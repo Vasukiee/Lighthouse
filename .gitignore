@@ -1,0 +1,14 @@
+game/.godot/
+build/
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+*.key
+*.pem
+*.p12
+*.password
+.env
+.env.*
+game/export_credentials.cfg

@@ -1,0 +1,26 @@
+config_version=5
+
+[application]
+
+config/name="Il faro nella nebbia"
+config/features=PackedStringArray("4.8", "Mobile")
+config/quit_on_go_back=false
+run/main_scene="res://view/light_probe.tscn"
+run/max_fps=60
+boot_splash/bg_color=Color(0.02, 0.027, 0.04, 1)
+boot_splash/show_image=false
+
+[display]
+
+window/size/viewport_width=360
+window/size/viewport_height=800
+window/handheld/orientation=1
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method="mobile"
+textures/canvas_textures/default_texture_filter=0
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.02, 0.027, 0.04, 1)
