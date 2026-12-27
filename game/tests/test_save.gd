@@ -116,7 +116,7 @@ func test_impossible_values() -> void:
 	good.char_order.assign([&"becchino", &"veggente", &"guardiano"])
 	# Valori al limite, ma possibili.
 	var allowed := {
-		phase = [&"card", &"combat"], round = [1, 15], hp = [0.5], oil = [0], light = [3.0, 9.0],
+		phase = [&"combat"], round = [1, 15], hp = [0.5], oil = [0], light = [3.0, 9.0],
 		upgrades = [_with(good.upgrades, &"lente", 5)], growth = [_with(good.growth, &"veggente", 1.0)],
 		cards = [_names([&"debito"])], char_card = [&"presagio"],
 	}
@@ -150,6 +150,14 @@ func test_impossible_values() -> void:
 	var ordering := RunState.new_run(1).to_dict()
 	store.save_run(ordering)
 	eq(store.load_run(), ordering, "prima della scelta l'ordine è vuoto")
+	var choosing := good.to_dict()
+	choosing.phase = &"card"
+	store.save_run(choosing)
+	eq(store.load_run(), {}, "senza proposte la scelta della carta non finirebbe mai")
+	eq(store.last_error, "offered: valore impossibile")
+	choosing.offered = _names([&"presagio", &"epitaffio", &"debito"])
+	store.save_run(choosing)
+	eq(store.load_run(), choosing, "scelta della carta")
 
 
 ## Lunghezza giusta e contenuto illeggibile: Godot registra due errori, il gioco va avanti.

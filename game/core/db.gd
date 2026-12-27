@@ -120,6 +120,11 @@ static func boss(id: StringName) -> Dictionary:
 	return _entry(&"boss", id)
 
 
+## Dove stanno i testi di un nemico o di un boss: "nemici.larva", "boss.banco".
+static func creature_path(kind: StringName) -> String:
+	return "%s.%s" % [&"boss" if kind in ids(&"boss") else &"nemici", kind]
+
+
 static func upgrade(id: StringName) -> Dictionary:
 	return _entry(&"potenziamenti", id)
 
@@ -144,6 +149,17 @@ static func text(key: String) -> String:
 	for found in _placeholder.search_all(result):
 		result = result.replace(found.get_string(), _placeholder_value(found.get_string(1), found.get_string(2)))
 	return result
+
+
+## Tutto ciò che fa una carta, compreso il prezzo dei patti.
+static func card_effect(id: StringName) -> String:
+	var effect := text("carte.%s.effetto" % id)
+	return effect + " " + text("carte.%s.prezzo" % id) if card(id).tipo == &"patto" else effect
+
+
+## Un numero come si scrive in italiano: 0.5 diventa 0,5 e 10.0 diventa 10. Al massimo due decimali.
+static func number(value: float) -> String:
+	return ("%.2f" % value).rstrip("0").rstrip(".").replace(".", ",")
 
 
 ## Elenca i problemi trovati nei dati. Vuoto se è tutto a posto.
@@ -213,8 +229,7 @@ static func _placeholder_value(path: String, percent: String) -> String:
 	if not value is int and not value is float:
 		push_error("segnaposto sconosciuto: " + path)
 		return path
-	var number: float = value * (1.0 if percent.is_empty() else 100.0)
-	return ("%.2f" % number).rstrip("0").rstrip(".").replace(".", ",") + percent
+	return number(value * (1.0 if percent.is_empty() else 100.0)) + percent
 
 
 static func _entry(kind: StringName, id: StringName) -> Dictionary:
@@ -359,6 +374,8 @@ static func _check_cards(problems: PackedStringArray) -> void:
 				problems.append("%s: personaggio sconosciuto: %s" % [path, member])
 		if "tipo" not in entry:
 			continue
+		if entry.tipo == &"patto" and path + ".prezzo" not in _data[&"testi"]:
+			problems.append("testi: manca %s.prezzo" % path)
 		if entry.tipo not in CARD_MEMBERS:
 			problems.append("%s: tipo sconosciuto: %s" % [path, entry.tipo])
 		elif members.size() != CARD_MEMBERS[entry.tipo]:

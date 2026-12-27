@@ -1,0 +1,148 @@
+class_name Effects
+extends Node2D
+## I segni brevi del combattimento: attacchi, schegge, esplosioni, fosse. Solo grafica, disegnata qui.
+## L'origine è il centro del faro, le misure sono in pixel della base.
+
+## La lanterna, da cui partono gli sguardi e i raggi.
+const LANTERN := Vector2(0, -7)
+## Oltre questo numero di segni insieme se ne perde qualcuno: non si distinguerebbero comunque.
+const MAX_MARKS := 48
+## Segno → durata in secondi.
+const DURATIONS := {
+	&"shovel": 0.28, &"gaze": 0.4, &"beam": 0.4, &"burst": 0.4, &"splinter": 0.18, &"impact": 0.2,
+	&"clods": 0.45, &"dust": 0.45,
+}
+const BONE := Color("d9e2e4")
+const EARTH := Color("8b8f8c")
+const WARM := Color("f2b45c")
+## Quanto si vedono al massimo i bagliori con meno lampi.
+const GENTLE_GLOW := 0.5
+## Direzioni delle zolle che saltano, sempre le stesse.
+const CLODS: Array[Vector2] = [
+	Vector2(-7, -9), Vector2(-3, -14), Vector2(2, -12), Vector2(6, -15), Vector2(9, -8),
+]
+
+## Dove sono i nemici bloccati dalla Fossa: i loro piedi.
+var pits := PackedVector2Array()
+
+## I bagliori si accendono piano e restano deboli.
+var gentle := false
+
+## Forza del segno che si sta disegnando, da 0 a 1.
+var _glow := 1.0
+
+## {kind, at, power, age}.
+var _marks: Array[Dictionary] = []
+
+
+## `power` va da 0 a 1 e rende il segno più forte.
+func add(kind: StringName, at: Vector2, power := 1.0) -> void:
+	if _marks.size() < MAX_MARKS:
+		_marks.append({kind = kind, at = at, power = power, age = 0.0})
+
+
+## I segni visibili adesso, dal più vecchio.
+func kinds() -> Array[StringName]:
+	var result: Array[StringName] = []
+	for mark in _marks:
+		result.append(mark.kind)
+	return result
+
+
+func clear() -> void:
+	_marks.clear()
+	pits.clear()
+	queue_redraw()
+
+
+func advance(delta: float) -> void:
+	for mark in _marks:
+		mark.age += delta
+	_marks = _marks.filter(func(mark: Dictionary) -> bool: return mark.age < DURATIONS[mark.kind])
+	queue_redraw()
+
+
+func _draw() -> void:
+	for at in pits:
+		_draw_pit(at)
+	for mark in _marks:
+		var progress: float = mark.age / DURATIONS[mark.kind]
+		_glow = GENTLE_GLOW * sin(progress * PI) if gentle else 1.0
+		match mark.kind:
+			&"shovel":
+				_draw_shovel(mark.at, progress)
+			&"gaze":
+				_draw_gaze(mark.at, progress, mark.power)
+			&"beam":
+				_draw_beam(mark.at, progress)
+			&"burst":
+				_draw_burst(mark.at, progress)
+			&"splinter":
+				_draw_splinter(mark.at, progress)
+			&"impact":
+				_draw_impact(mark.at, progress)
+			&"clods", &"dust":
+				_draw_clods(mark.at, progress, EARTH if mark.kind == &"clods" else BONE)
+
+
+## Becchino: un colpo di pala ad arco sul nemico, con la terra lanciata dal faro.
+func _draw_shovel(at: Vector2, progress: float) -> void:
+	var fade := 1.0 - progress * progress
+	var out := at.normalized()
+	var turn := lerpf(-1.3, 1.3, minf(1.0, progress * 2.5))
+	draw_arc(at - out * 6.0, 14.0, out.angle() - 1.3, out.angle() + turn + 0.05, 10, Color(BONE, fade), 3.0)
+	for i in 4:
+		var along := clampf(progress * 2.2 - i * 0.12, 0.0, 1.0)
+		if along < 1.0:
+			_dot(at * along + Vector2(0, -8.0 * sin(along * PI)), 3.0, Color(EARTH.lightened(0.3), 0.9))
+
+
+## Veggente: uno sguardo sottile che si fa più intenso a ogni colpo di seguito.
+func _draw_gaze(at: Vector2, progress: float, power: float) -> void:
+	var color := Color(BONE, _glow * (1.0 - progress) * lerpf(0.65, 1.0, power))
+	draw_line(LANTERN, at, color, lerpf(1.5, 3.5, power))
+	draw_arc(at, lerpf(11.0, 7.0, progress), 0.0, TAU, 16, color, 1.0 + power)
+
+
+## Guardiano: un raggio di luce largo quanto la fila che colpisce.
+func _draw_beam(at: Vector2, progress: float) -> void:
+	var half: float = Db.character(&"guardiano").mezza_larghezza_m * Arena.PX_PER_M
+	var side := at.normalized().orthogonal() * half
+	var fade := _glow * (1.0 - progress)
+	draw_colored_polygon(PackedVector2Array([
+		LANTERN - side * 0.3, at - side, at + at.normalized() * half, at + side, LANTERN + side * 0.3,
+	]), Color(WARM, 0.5 * fade))
+	draw_line(LANTERN, at, Color(WARM.lightened(0.5), 0.9 * fade), 2.0)
+
+
+func _draw_burst(at: Vector2, progress: float) -> void:
+	var radius: float = Db.card(&"epitaffio").raggio_m * Arena.PX_PER_M
+	draw_arc(at, radius * sqrt(progress), 0.0, TAU, 24, Color(BONE, _glow * (1.0 - progress)), 3.0 - 2.0 * progress)
+
+
+func _draw_splinter(at: Vector2, progress: float) -> void:
+	var tip := at.lerp(LANTERN, progress)
+	draw_line(tip, tip + at.normalized() * 8.0, BONE, 2.0)
+
+
+func _draw_impact(at: Vector2, progress: float) -> void:
+	for i in 5:
+		var ray := Vector2.from_angle(at.angle() + (i - 2) * 0.5)
+		var from := ray * (8.0 + 8.0 * progress)
+		draw_line(from, from + ray * 5.0, Color(BONE, 1.0 - progress), 2.0)
+
+
+func _draw_clods(at: Vector2, progress: float, color: Color) -> void:
+	for way in CLODS:
+		_dot(at + Vector2(way.x * progress, way.y * sin(progress * PI)), 2.0, Color(color, 1.0 - progress))
+
+
+## Un orlo di terra davanti ai piedi.
+func _draw_pit(at: Vector2) -> void:
+	draw_rect(Rect2(at.round() + Vector2(-9, -2), Vector2(18, 4)), EARTH.darkened(0.55))
+	for i in 5:
+		_dot(at + Vector2(-8 + i * 4, -3 if i % 2 == 0 else -1), 3.0, EARTH)
+
+
+func _dot(at: Vector2, side: float, color: Color) -> void:
+	draw_rect(Rect2((at - Vector2(side, side) / 2.0).round(), Vector2(side, side)), color)

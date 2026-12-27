@@ -232,7 +232,7 @@ func test_no_placeholder_left_and_no_handwritten_number() -> void:
 	for key: String in raw:
 		var text := Db.text(key)
 		ok("{" not in text and "}" not in text, "%s: %s" % [key, text])
-		if key.get_slice(".", 0) in ["carte", "potenziamenti", "personaggi"]:
+		if key.get_slice(".", 0) in ["carte", "potenziamenti", "personaggi", "nemici", "boss"]:
 			ok(digit.search(placeholder.sub(raw[key], "", true)) == null, "%s: %s" % [key, raw[key]])
 
 
@@ -253,7 +253,18 @@ func test_texts_mention_every_number() -> void:
 					expected["%s.%s.%s" % [id, part, field]] = "personaggi.%s.%s" % [id, part]
 	for path: String in expected:
 		var text: String = raw[expected[path]]
+		# Il prezzo di un patto è scritto a parte.
+		text += raw.get(expected[path].replace(".effetto", ".prezzo"), "")
 		ok("{%s}" % path in text or "{%s%%}" % path in text, "%s non cita %s" % [expected[path], path])
+
+
+## Ogni patto, e solo lui, ha un prezzo. L'effetto completo li dice tutti e due.
+func test_pacts_have_a_price() -> void:
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/testi.json"))
+	for id in Db.ids(&"carte"):
+		eq("carte.%s.prezzo" % id in raw, Db.card(id).tipo == &"patto", id)
+	eq(Db.card_effect(&"notte_corta"), "Nemici con il 25% di salute in meno. Nemici il 25% più veloci.")
+	eq(Db.card_effect(&"cristallo"), Db.text("carte.cristallo.effetto"))
 
 
 func test_unknown_id() -> void:

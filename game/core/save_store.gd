@@ -160,6 +160,8 @@ static func _value_problem(data: Dictionary) -> String:
 		char_order = data.phase == &"order" or _is_permutation(data.char_order, Db.ids(&"personaggi")),
 		boss_order = _is_permutation(data.boss_order, Db.ids(&"boss")),
 		cards = cards.all(func(id: Variant) -> bool: return id is StringName and id in Db.ids(&"carte")),
+		# Senza proposte non si potrebbe scegliere, e la partita resterebbe ferma lì.
+		offered = data.phase != &"card" or not data.offered.is_empty(),
 		upgrades = Db.ids(&"potenziamenti").all(func(id: StringName) -> bool:
 			return data.upgrades[id] >= 0 and data.upgrades[id] <= Db.COST_COUNT),
 		growth = Db.ids(&"personaggi").all(func(id: StringName) -> bool:

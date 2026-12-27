@@ -3,14 +3,32 @@ extends Node
 ## Uso: godot --path game res://tools/shot.tscn -- --caso=NOME[,NOME] --out=FILE [--dim=360x808[,LxA]]
 ## Con più casi o misure ogni immagine si chiama FILE-caso-misura.png. Esce con 1 se un controllo fallisce.
 ## Casi:
-##   creature_buio  tutte le creature nel buio; senza occhi l'immagine è identica a quella vuota
+##   creature_buio  tutte le creature nel buio; senza occhi, anche appena colpite, l'immagine è
+##                  identica a quella vuota
 ##   creature_luce  le stesse alla luce
 ##   boss_bordo     un boss a metà sul bordo; il bordo cade nello stesso punto a ogni misura
+##   preparazione, combattimento, pausa  la schermata di gioco al round 15
+##   prima_preparazione  la stessa al round 1, con le istruzioni
+##   menu, conferma, ordine, carte, fine, diario, impostazioni  le altre schermate, senza salvataggi
 
+const PLAY: PackedScene = preload("res://ui/play.tscn")
+const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "pausa", "prima_preparazione"]
+const SCREENS := {
+	"menu": preload("res://ui/menu.tscn"), "conferma": preload("res://ui/menu.tscn"),
+	"ordine": preload("res://ui/order.tscn"), "carte": preload("res://ui/cards.tscn"),
+	"fine": preload("res://ui/result.tscn"), "diario": preload("res://ui/diary.tscn"),
+	"impostazioni": preload("res://ui/settings.tscn"),
+}
+const LAST_ROUND := 15
+const FRAME_S := 1.0 / 60.0
+## Quando ci sono in campo due gruppi e il boss.
+const FIGHT_S := 16.0
 const ARENA: PackedScene = preload("res://view/arena.tscn")
 const DEFAULT_SIZE := "360x808"
 ## Tempo della scena, sempre lo stesso: due catture sono confrontabili.
 const TIME_S := 1.0
+## Al primo round, in un momento in cui due paia di occhi sono accese.
+const FIRST_ROUND_S := 0.4
 ## Luce che contiene tutte le creature, più larga di quella di gioco.
 const ALL_LIT_M := 14.5
 const BOSS := &"palombaro"
@@ -62,6 +80,10 @@ func _shoot(case_name: String, size_text: String) -> Image:
 	var viewport := _viewport(size_text)
 	if viewport == null:
 		return null
+	if case_name in PLAY_CASES:
+		return await _shoot_play(viewport, case_name)
+	if case_name in SCREENS:
+		return await _shoot_screen(viewport, case_name)
 	var arena: Arena = ARENA.instantiate()
 	viewport.add_child(arena)
 	arena.set_process(false)
@@ -92,6 +114,61 @@ func _shoot(case_name: String, size_text: String) -> Image:
 		await _check_edge(viewport, arena, size_text)
 	else:
 		await _check_dark(viewport, arena, case_name == "creature_buio")
+	viewport.free()
+	return image
+
+
+## La schermata di gioco, fatta avanzare a mano: la finestrella può perdere il primo piano, e la pausa
+## che ne segue non deve entrare nelle altre immagini.
+func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
+	var play: Play = PLAY.instantiate()
+	play.controller = Play.debug_controller(1 if case_name == "prima_preparazione" else LAST_ROUND)
+	viewport.add_child(play)
+	play.set_process(false)
+	if case_name in ["combattimento", "pausa"]:
+		play.controller.ignite()
+		play.show_phase()
+	play.ticker.paused = false
+	var seconds: float = {"preparazione": TIME_S, "prima_preparazione": FIRST_ROUND_S}.get(case_name, FIGHT_S)
+	for i in roundi(seconds / FRAME_S):
+		play.advance(FRAME_S)
+	if case_name == "pausa":
+		play.pause()
+	# La disposizione si sistema in più fotogrammi.
+	for i in 3:
+		await get_tree().process_frame
+	play.get_node("%Pause").visible = case_name == "pausa"
+	var image := await _capture(viewport)
+	viewport.free()
+	return image
+
+
+## Una delle altre schermate, con una partita inventata.
+func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
+	var state := Play.debug_controller(9).state
+	state.phase = &"lost"
+	state.offered.assign([&"sguardo_lungo", &"fossa_luminosa", &"notte_corta"])
+	state.stats.cards_taken = [&"fame_di_terra", &"epitaffio"]
+	state.stats.damage_by_char = {&"becchino": 1900.0, &"veggente": 1400.0}
+	state.stats.damage_to_tower_by_enemy = {&"naufrago": 40.0, &"polena": 75.0, &"levriero": 20.0}
+	var screen: Control = SCREENS[case_name].instantiate()
+	match case_name:
+		"menu", "conferma":
+			screen.run = {round = 9}
+		"ordine", "carte", "fine":
+			screen.state = state
+		"diario":
+			screen.known = [&"naufrago", &"levriero", &"grappolo", &"larva", &"soffio"]
+	viewport.add_child(screen)
+	if case_name == "conferma":
+		screen.get_node("%New").pressed.emit()
+	elif case_name == "ordine":
+		screen.entries[&"veggente"].tapped.emit()
+	elif case_name == "carte":
+		screen.entries[&"fossa_luminosa"].tapped.emit()
+	for i in 4:
+		await get_tree().process_frame
+	var image := await _capture(viewport)
 	viewport.free()
 	return image
 
@@ -131,6 +208,9 @@ func _capture(viewport: SubViewport) -> Image:
 ## La stessa scena con e senza nemici, sempre senza occhi. Alla luce le due immagini devono essere
 ## diverse: dimostra che il confronto vede davvero i corpi.
 func _check_dark(viewport: SubViewport, arena: Arena, expect_same: bool) -> void:
+	for view: EnemyView in arena.views.values():
+		view.hit()
+		view.recover(0.0)
 	var bodies := await _bodies_only(viewport, arena)
 	print("BUIO pixel dei corpi visibili: %d (%s)" % [bodies.count,
 			"devono essere 0" if expect_same else "devono essere molti"])

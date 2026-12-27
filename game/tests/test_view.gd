@@ -74,6 +74,15 @@ func test_view_layers() -> void:
 	arena.free()
 
 
+## Fuori dall'arena si vedono tutti gli occhi, e nient'altro del disegno.
+func test_eyes_texture() -> void:
+	for kind in _creatures():
+		var texture := EnemyView.eyes_texture(kind)
+		var picture := texture.atlas.get_image().get_region(texture.region)
+		eq(_shapes(picture).size(), _data(kind).occhi.numero, kind)
+		eq(picture.get_used_rect(), Rect2i(Vector2i.ZERO, picture.get_size()), kind)
+
+
 func test_eye_movements() -> void:
 	var arena := await _arena()
 	for kind in _creatures():
@@ -246,6 +255,213 @@ func test_preview_blinks_out_of_phase() -> void:
 				together += int(time in changes[j])
 			ok(together < changes[i].size() / 4.0, "occhi %d e %d sfasati" % [i, j])
 	arena.free()
+
+
+## Chi muore non sparisce di colpo: gli occhi si spengono. Un combattimento nuovo toglie anche loro.
+## Con meno lampi gli occhi in anteprima si accendono e si spengono piano, ma si accendono davvero.
+func test_gentle_preview_fades() -> void:
+	var arena := await _arena()
+	arena.gentle = true
+	arena.show_preview({side = 0.0, kinds = PREVIEW.kinds, boss = &"palombaro"})
+	var lowest := PackedFloat32Array()
+	var highest := PackedFloat32Array()
+	var last := PackedFloat32Array()
+	for view: EnemyView in arena.preview_views:
+		last.append(_eyes_light(view))
+		lowest.append(1.0)
+		highest.append(0.0)
+	var jump := 0.0
+	for step in 1800:
+		arena.advance(FRAME_S)
+		for i in last.size():
+			var now := _eyes_light(arena.preview_views[i])
+			jump = maxf(jump, absf(now - last[i]))
+			last[i] = now
+			lowest[i] = minf(lowest[i], now)
+			highest[i] = maxf(highest[i], now)
+	ok(jump <= 0.05, "mai di colpo: %.2f in un fotogramma" % jump)
+	for i in last.size():
+		eq([lowest[i], highest[i]], [0.0, 1.0], "occhi %d" % i)
+	arena.gentle = false
+	arena.advance(FRAME_S)
+	for view: EnemyView in arena.preview_views:
+		ok(_eyes_light(view) in [0.0, 1.0], "tolta l'opzione lampeggiano come prima")
+	arena.free()
+
+
+func test_gentle_combat_has_no_flash() -> void:
+	for gentle: bool in [false, true]:
+		var arena := await _arena()
+		var c := _combat()
+		var e := c.spawn(&"naufrago", 0.0, 3.0)
+		arena.bind(c)
+		arena.sync(1.0)
+		arena.gentle = gentle
+		arena.react([_hit(e), {type = &"tower_hit", uid = e.uid, amount = 6}] as Array[Dictionary])
+		arena.advance(FRAME_S)
+		eq(arena.views[e.uid].body.modulate == Color.WHITE, gentle, "corpo del nemico")
+		eq(arena.tower.modulate == Color.WHITE, gentle, "faro")
+		ok(arena.views[e.uid].body.position != Vector2.ZERO, "il colpo si vede comunque")
+		eq(arena.effects.gentle, gentle)
+		arena.free()
+
+
+## La Polena spegne un occhio una volta sola, senza sfarfallio.
+func test_gentle_eyes_do_not_flicker() -> void:
+	var arena := await _arena()
+	for gentle: bool in [false, true]:
+		arena.gentle = gentle
+		var view := _spawn_view(arena, &"polena")
+		view.gentle = gentle
+		var changes := 0
+		view.animate(1.5)
+		var last := view.eyes.frame
+		for i in 186:
+			view.animate(1.5 + i * FRAME_S)
+			changes += int(view.eyes.frame != last)
+			last = view.eyes.frame
+		eq(changes, 2 if gentle else 6)
+	arena.free()
+
+
+## L'opzione arriva quando l'anteprima c'è già: chi era spento non deve accendersi di colpo.
+func test_gentle_starts_without_a_flash() -> void:
+	var arena := await _arena()
+	arena.show_preview({side = 0.0, kinds = PREVIEW.kinds, boss = &""})
+	var before := arena.preview_views.map(_eyes_light)
+	arena.gentle = true
+	arena.advance(FRAME_S)
+	for i in before.size():
+		near(_eyes_light(arena.preview_views[i]), before[i], 0.05, "occhi %d" % i)
+	arena.free()
+
+
+## Quanto si vedono gli occhi, da 0 a 1.
+func _eyes_light(view: EnemyView) -> float:
+	return view.eyes.modulate.a if view.eyes.visible else 0.0
+
+
+func test_death_fades() -> void:
+	var arena := await _arena()
+	var c := _combat()
+	var e := c.spawn(&"naufrago", 0.0, 4.0)
+	arena.bind(c)
+	arena.sync(0.0)
+	var view := arena.views[e.uid]
+	c.enemies.erase(e)
+	arena.sync(0.0)
+	ok(is_instance_valid(view) and not view.is_queued_for_deletion(), "si vede ancora")
+	arena.advance(0.1)
+	ok(view.modulate.a < 1.0, "si sta spegnendo")
+	arena.advance(1.0)
+	ok(view.is_queued_for_deletion())
+	arena.free()
+
+
+## Un colpo si vede sul nemico. Nel buio il corpo resta nascosto: lo stesso materiale lo copre ancora.
+func test_hit_flashes() -> void:
+	var arena := await _arena()
+	var c := _combat()
+	var near_one := c.spawn(&"naufrago", 0.0, 4.0)
+	var far_one := c.spawn(&"naufrago", PI, 9.0)
+	arena.bind(c)
+	arena.sync(0.0)
+	arena.react([_hit(near_one), _hit(far_one)] as Array[Dictionary])
+	arena.advance(0.0)
+	for e: Enemy in [near_one, far_one]:
+		ok(arena.views[e.uid].body.modulate.r > 1.5, "lampo")
+		eq(arena.views[e.uid].eyes.modulate, Color.WHITE, "il colore degli occhi dice chi è: non cambia mai")
+		eq(arena.views[e.uid].body.material, EnemyView.BODY_MATERIAL)
+	arena.advance(1.0)
+	eq(arena.views[near_one.uid].body.modulate, Color.WHITE, "dura poco")
+	arena.free()
+
+
+func test_each_character_has_its_attack() -> void:
+	var arena := await _arena()
+	var c := _combat()
+	var e := c.spawn(&"naufrago", 0.0, 4.0)
+	var behind := c.spawn(&"naufrago", 0.0, 5.0)
+	arena.bind(c)
+	arena.sync(0.0)
+	var shown := {}
+	for id in Db.ids(&"personaggi"):
+		arena.effects.clear()
+		arena.react([_hit(e, id), _hit(behind, id)] as Array[Dictionary])
+		shown[arena.effects.kinds()[0]] = true
+		if id == &"guardiano":
+			eq(arena.effects.kinds().size(), 1, "un raggio solo, che li attraversa")
+	eq(shown.size(), 3, "tre segni diversi: %s" % [shown.keys()])
+	arena.free()
+
+
+## I danni di un'esplosione portano il nome di chi è attivo, ma non sono un suo attacco.
+func test_explosion_is_not_an_attack() -> void:
+	var arena := await _arena()
+	var c := _combat()
+	var a := c.spawn(&"naufrago", 0.0, 4.0)
+	var b := c.spawn(&"naufrago", 0.0, 5.0)
+	var other := c.spawn(&"naufrago", PI, 5.0)
+	arena.bind(c)
+	arena.sync(0.0)
+	arena.react([_hit(a, &"veggente"), {type = &"explosion", uid = a.uid}, _hit(b, &"veggente"),
+			{type = &"die", uid = a.uid}, _hit(other, &"veggente")] as Array[Dictionary])
+	eq(arena.effects.kinds().count(&"gaze"), 2, "gli attacchi veri")
+	eq(arena.effects.kinds().count(&"burst"), 1)
+	arena.advance(0.0)
+	ok(arena.views[b.uid].body.modulate.r > 1.5, "ma il colpo si vede")
+	arena.free()
+
+
+func test_tower_reacts_to_hits() -> void:
+	var arena := await _arena()
+	var c := _combat()
+	var close := c.spawn(&"naufrago", 0.0, 0.5)
+	var polena := c.spawn(&"polena", PI, 5.0)
+	arena.bind(c)
+	arena.sync(0.0)
+	arena.react([{type = &"tower_hit", uid = close.uid, amount = 6}] as Array[Dictionary])
+	arena.advance(0.01)
+	ok(arena.tower.position != Vector2.ZERO, "il faro trema")
+	eq(arena.position, Vector2.ZERO, "la luce no")
+	ok(&"splinter" not in arena.effects.kinds())
+	arena.react([{type = &"tower_hit", uid = polena.uid, amount = 5}] as Array[Dictionary])
+	ok(&"splinter" in arena.effects.kinds(), "la Polena colpisce da lontano")
+	arena.advance(2.0)
+	eq(arena.tower.position, Vector2.ZERO)
+	eq(arena.effects.kinds(), [], "i segni durano poco")
+	arena.free()
+
+
+## Le fosse si vedono solo alla luce: nel buio direbbero dov'è un nemico.
+func test_trapped_enemies_are_marked() -> void:
+	var arena := await _arena()
+	var c := _combat()
+	for r: float in [4.0, 9.0]:
+		var e := c.spawn(&"naufrago", 0.0, r)
+		e.stun_t = 1.0
+	arena.bind(c)
+	arena.sync(0.0)
+	eq(arena.effects.pits.size(), 1)
+	c.enemies[0].stun_t = 0.0
+	arena.sync(0.0)
+	eq(arena.effects.pits.size(), 0)
+	arena.free()
+
+
+## Eventi di chi è nato e morto tra un fotogramma e l'altro: non c'è niente da mostrare.
+func test_unknown_uid_is_ignored() -> void:
+	var arena := await _arena()
+	arena.bind(_combat())
+	arena.react([{type = &"hit", uid = 99, amount = 1.0, source = &"becchino"}, {type = &"explosion", uid = 99},
+			{type = &"die", uid = 99}, {type = &"tower_hit", uid = 98, amount = 1}] as Array[Dictionary])
+	arena.sync(1.0)
+	eq(arena.effects.kinds(), [])
+	arena.free()
+
+
+func _hit(e: Enemy, source := &"becchino") -> Dictionary:
+	return {type = &"hit", uid = e.uid, amount = 5.0, source = source}
 
 
 ## Quanti fotogrammi di camminata diversi si vedono in `steps` passi di combattimento.
