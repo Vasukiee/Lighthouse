@@ -1,0 +1,197 @@
+extends TestCase
+## I valori attesi sono quelli decisi per il gioco.
+
+const ORDER: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
+const BIG_SEED := 0x7123456789ABCDEF
+
+
+func test_blocks() -> void:
+	var s := _state(1)
+	var expected := {1: 0, 5: 0, 6: 1, 10: 1, 11: 2, 15: 2}
+	for number: int in expected:
+		s.round = number
+		eq(s.active(), ORDER[expected[number]], "round %d" % number)
+	eq(s.supports(), [&"becchino", &"veggente"])
+	s.round = 6
+	eq(s.supports(), [&"becchino", &"guardiano"])
+
+
+func test_no_active_before_order() -> void:
+	var s := RunState.new_run(7)
+	eq(s.active(), &"")
+	eq(s.supports().size(), 0)
+
+
+func test_start() -> void:
+	var s := RunState.new_run(7)
+	eq(s.seed, 7)
+	eq(s.round, 1)
+	eq(s.phase, &"order")
+	near(s.hp, 100.0)
+	eq(s.oil, 20)
+	near(s.light, 6.0)
+	near(s.max_light(), 6.0)
+	near(s.min_light(), 4.0)
+	eq(s.upgrades, {&"mura": 0, &"riparazione": 0, &"lente": 0, &"sale": 0, &"riserva": 0})
+	eq(s.growth, {&"becchino": 0.0, &"veggente": 0.0, &"guardiano": 0.0})
+	eq(s.boss_order.size(), 3)
+	for id in Db.ids(&"boss"):
+		ok(id in s.boss_order, "manca %s" % id)
+
+
+func test_max_hp() -> void:
+	var s := _state(1)
+	s.upgrades[&"mura"] = 2
+	near(s.max_hp(), 140.0)
+	s.cards.append(&"vetro_incrinato")
+	near(s.max_hp(), 84.0)
+
+
+func test_light() -> void:
+	var s := _state(11)
+	s.upgrades[&"lente"] = 5
+	near(s.max_light(), 9.0)
+	near(s.min_light(), 4.0)
+	s.char_card = &"stoppino_corto"
+	near(s.min_light(), 3.0)
+
+
+func test_clamp_light() -> void:
+	var s := _state(1)
+	s.light = 99.0
+	s.clamp_light()
+	near(s.light, 6.0)
+	s.light = 2.0
+	s.clamp_light()
+	near(s.light, 4.0)
+	s.light = 5.3
+	s.clamp_light()
+	near(s.light, 5.3)
+
+
+func test_upgrade_cost() -> void:
+	var s := _state(1)
+	var costs: Array[int] = []
+	for level in 6:
+		s.upgrades[&"riserva"] = level
+		costs.append(s.upgrade_cost(&"riserva"))
+	eq(costs, [15, 25, 35, 45, 55, -1])
+	eq(s.upgrade_cost(&"mura"), 20)
+
+
+func test_level_bonus() -> void:
+	near(_state(1).level_bonus(), 0.0)
+	near(_state(15).level_bonus(), 0.56)
+
+
+func test_passive_power() -> void:
+	var s := _state(1)
+	near(s.passive_power(&"veggente"), 1.0)
+	s.growth[&"veggente"] = 1.0
+	near(s.passive_power(&"veggente"), 1.5)
+	near(s.passive_power(&"guardiano"), 1.0)
+	s.cards.append(&"voci_nella_nebbia")
+	near(s.passive_power(&"veggente"), 3.0)
+
+
+func test_has_card() -> void:
+	var s := _state(1)
+	eq(s.has_card(&"debito"), false)
+	s.cards.append(&"debito")
+	s.char_card = &"doppia_pala"
+	eq(s.has_card(&"debito"), true)
+	eq(s.has_card(&"doppia_pala"), true)
+
+
+func test_synergy_needs_active_member() -> void:
+	var s := _state(1)
+	eq(s.synergy_on(&"epitaffio"), false, "non posseduta")
+	s.cards.append(&"epitaffio")
+	eq(s.synergy_on(&"epitaffio"), true, "becchino attivo")
+	s.round = 6
+	eq(s.synergy_on(&"epitaffio"), true, "veggente attiva")
+	s.round = 11
+	eq(s.synergy_on(&"epitaffio"), false, "guardiano attivo")
+
+
+func test_rng() -> void:
+	var s := _state(3)
+	eq(s.rng("carte").seed, hash([5, 3, "carte"]))
+	eq(s.rng("carte").randi(), s.rng("carte").randi(), "stesso scopo")
+	ok(s.rng("carte").randi() != s.rng("nemici").randi(), "scopo diverso")
+	var first := s.rng("carte").randi()
+	s.round = 4
+	ok(s.rng("carte").randi() != first, "round diverso")
+
+
+func test_roundtrip() -> void:
+	var s := _full_state()
+	# Il passaggio in byte è quello dei salvataggi (store_var).
+	var saved: Dictionary = bytes_to_var(var_to_bytes(s.to_dict()))
+	var copy := RunState.from_dict(saved)
+	var fields := _fields(s)
+	eq(fields.size(), 16)
+	for field in fields:
+		eq(copy.get(field), s.get(field), field)
+		ok(s.get(field) != RunState.new().get(field), "%s ha ancora il valore iniziale" % field)
+	eq(copy.seed, BIG_SEED)
+
+
+func test_dict_is_independent() -> void:
+	var s := _full_state()
+	var saved := s.to_dict()
+	var copy := RunState.from_dict(saved)
+	for state: RunState in [s, copy]:
+		state.cards.clear()
+		state.upgrades[&"mura"] = 5
+		state.stats.kill_times[1].append(9.0)
+	eq(saved.cards, [&"epitaffio", &"debito"])
+	eq(saved.upgrades[&"mura"], 2)
+	eq(saved.stats.kill_times[1], [1.5, 2.0])
+
+
+func test_boss_order_varies() -> void:
+	var seen := {}
+	for number in 60:
+		seen[RunState.new_run(number).boss_order] = true
+	eq(seen.size(), 6)
+	eq(RunState.new_run(9).boss_order, RunState.new_run(9).boss_order)
+
+
+func _state(number: int) -> RunState:
+	var s := RunState.new_run(5)
+	s.char_order = ORDER.duplicate()
+	s.round = number
+	return s
+
+
+## Una partita in cui ogni campo è diverso dal valore iniziale.
+func _full_state() -> RunState:
+	var s := RunState.new_run(BIG_SEED)
+	s.phase = &"combat"
+	s.char_order = ORDER.duplicate()
+	s.round = 7
+	s.hp = 63.5
+	s.oil = 41
+	s.upgrades[&"mura"] = 2
+	s.growth[&"becchino"] = 0.35
+	s.cards.assign([&"epitaffio", &"debito"])
+	s.char_card = &"presagio"
+	s.seen_cards.assign([&"epitaffio", &"debito", &"presagio"])
+	s.offered.assign([&"presagio", &"faro_puntato", &"olio_nero"])
+	s.debt_rounds = 3
+	s.light = 5.3
+	s.stats.damage_by_char[&"becchino"] = 120.0
+	s.stats.damage_to_tower_by_enemy[&"naufrago"] = 12.0
+	s.stats.kill_times[1] = [1.5, 2.0]
+	s.stats.upgrades_bought.append(&"mura")
+	s.stats.cards_taken.append(&"epitaffio")
+	return s
+
+
+func _fields(s: RunState) -> Array[String]:
+	var names: Array[String] = []
+	for property in s.get_property_list():
+		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			names.append(property.name)
+	return names

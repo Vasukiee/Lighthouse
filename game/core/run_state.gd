@@ -1,0 +1,166 @@
+class_name RunState
+extends RefCounted
+## Stato di una partita e valori che ne derivano. Non decide le fasi: lo fa RunController.
+
+## I campi salvati: tutti quelli dello stato.
+const FIELDS: Array[StringName] = [
+	&"seed", &"phase", &"boss_order", &"char_order", &"round", &"hp", &"oil", &"upgrades", &"growth",
+	&"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"light", &"stats",
+]
+
+@warning_ignore("shadowed_global_identifier")
+var seed: int
+## order, card, prep, combat, won, lost.
+var phase := &"order"
+var boss_order: Array[StringName] = []
+## Vuoto finché il giocatore non ha scelto.
+var char_order: Array[StringName] = []
+## Da 1 a 15.
+@warning_ignore("shadowed_global_identifier")
+var round := 1
+var hp: float
+var oil: int
+## Id del potenziamento → livello, da 0 a 5.
+var upgrades := {}
+## Id del personaggio → barra di crescita, da 0.0 a 1.0.
+var growth := {}
+## Sincronie e patti: valgono fino a fine partita.
+var cards: Array[StringName] = []
+## La carta di chi è attivo, &"" se non c'è.
+var char_card := &""
+## Carte già proposte.
+var seen_cards: Array[StringName] = []
+## Le proposte tra cui scegliere adesso.
+var offered: Array[StringName] = []
+## Round in cui solo i boss danno ancora olio.
+var debt_rounds: int
+## Raggio regolato in preparazione, in metri.
+var light: float
+## kill_times: round → istanti delle uccisioni. upgrades_bought e cards_taken: id in ordine.
+var stats := {
+	damage_by_char = {},
+	damage_to_tower_by_enemy = {},
+	kill_times = {},
+	upgrades_bought = [],
+	cards_taken = [],
+}
+
+
+@warning_ignore("shadowed_global_identifier")
+static func new_run(seed: int) -> RunState:
+	var s := RunState.new()
+	s.seed = seed
+	for id in Db.ids(&"potenziamenti"):
+		s.upgrades[id] = 0
+	for id in Db.ids(&"personaggi"):
+		s.growth[id] = 0.0
+	s.boss_order = shuffled(Db.ids(&"boss"), s.rng("boss"))
+	s.oil = Db.rules().olio.iniziale
+	s.hp = s.max_hp()
+	s.light = s.max_light()
+	return s
+
+
+## Il personaggio attivo nel round, &"" se l'ordine non è ancora scelto.
+func active() -> StringName:
+	if char_order.is_empty():
+		return &""
+	var rounds_per_block: int = Db.rules().partita.round_per_blocco
+	@warning_ignore("integer_division")
+	return char_order[(round - 1) / rounds_per_block]
+
+
+func supports() -> Array[StringName]:
+	var current := active()
+	return char_order.filter(func(id: StringName) -> bool: return id != current)
+
+
+func has_card(id: StringName) -> bool:
+	return id == char_card or id in cards
+
+
+## Vero se la sincronia è posseduta e uno dei suoi due personaggi è attivo.
+func synergy_on(id: StringName) -> bool:
+	return has_card(id) and active() in Db.card(id).di
+
+
+func max_hp() -> float:
+	var total: float = Db.rules().faro.salute + Db.upgrade(&"mura").salute * upgrades[&"mura"]
+	if has_card(&"vetro_incrinato"):
+		total *= 1.0 - Db.card(&"vetro_incrinato").meno_salute_max
+	return total
+
+
+## Raggio massimo regolabile, in metri.
+func max_light() -> float:
+	return Db.rules().luce.regolabile_max_m + Db.upgrade(&"lente").raggio_m * upgrades[&"lente"]
+
+
+## Raggio minimo regolabile, in metri.
+func min_light() -> float:
+	if has_card(&"stoppino_corto"):
+		return Db.card(&"stoppino_corto").luce_min_m
+	return Db.rules().luce.regolabile_min_m
+
+
+## Costo del prossimo livello, -1 se non ce ne sono altri.
+func upgrade_cost(id: StringName) -> int:
+	var costs: Array[int] = Db.upgrade(id).costi
+	var level: int = upgrades[id]
+	return costs[level] if level < costs.size() else -1
+
+
+## Bonus al danno per i round già superati: 0.04 = +4%.
+func level_bonus() -> float:
+	return Db.rules().crescita.bonus_per_round * (round - 1)
+
+
+## Moltiplicatore della passiva di un personaggio.
+func passive_power(id: StringName) -> float:
+	var power := lerpf(1.0, Db.rules().crescita.passiva_piena, growth[id])
+	if has_card(&"voci_nella_nebbia"):
+		power *= Db.card(&"voci_nella_nebbia").moltiplicatore_passive
+	return power
+
+
+## Generatore casuale sempre uguale a parità di seme, round e scopo.
+func rng(purpose: String) -> RandomNumberGenerator:
+	var generator := RandomNumberGenerator.new()
+	generator.seed = hash([seed, round, purpose])
+	return generator
+
+
+## Riporta la luce regolata tra il minimo e il massimo.
+func clamp_light() -> void:
+	light = clampf(light, min_light(), max_light())
+
+
+## Una copia indipendente dello stato, adatta a store_var.
+func to_dict() -> Dictionary:
+	var data := {}
+	for field in FIELDS:
+		data[field] = _copy(get(field))
+	return data
+
+
+## Ricrea lo stato da un risultato di to_dict(): i campi devono esserci tutti.
+static func from_dict(d: Dictionary) -> RunState:
+	var s := RunState.new()
+	for field in FIELDS:
+		s.set(field, _copy(d[field]))
+	return s
+
+
+## Una copia mescolata: l'ordine dipende solo dal generatore.
+static func shuffled(ids: Array[StringName], generator: RandomNumberGenerator) -> Array[StringName]:
+	var result: Array[StringName] = ids.duplicate()
+	for i in range(result.size() - 1, 0, -1):
+		var j := generator.randi_range(0, i)
+		var swapped := result[i]
+		result[i] = result[j]
+		result[j] = swapped
+	return result
+
+
+static func _copy(value: Variant) -> Variant:
+	return value.duplicate(true) if value is Array or value is Dictionary else value

@@ -1,0 +1,32 @@
+class_name Enemy
+extends RefCounted
+## Un nemico in campo. Lo muove Combat. Distanze in metri dal centro del faro, tempi in secondi.
+
+var uid: int
+var kind: StringName
+var is_boss: bool
+## La voce di nemici.json o boss.json, in sola lettura.
+var data: Dictionary
+## Lato da cui arriva, in radianti.
+var angle: float
+var r: float
+## Distanza al passo precedente: serve alla grafica per interpolare.
+var prev_r: float
+var hp: float
+var max_hp: float
+## Vero se adesso è illuminato.
+var lit: bool
+## Vero da quando è entrato nella luce la prima volta.
+var entered: bool
+## Candidato al Marchio: se è attivo lo dice Combat.is_marked().
+var marked: bool
+## Tempo di blocco rimasto.
+var stun_t: float
+## Tempo rimasto del rallentamento d'ingresso (Luce ferma).
+var slow_entry_t: float
+## Rallentamento totale nell'ultimo passo: 0.3 = 30%.
+var slow: float
+## Tempo che manca al prossimo colpo al faro.
+var attack_t: float
+## Colpi di seguito ricevuti dalla Veggente.
+var hits_in_row: int

@@ -1,0 +1,265 @@
+extends TestCase
+## I valori attesi sono quelli decisi per il gioco.
+## Il confronto tra dizionari distingue int e float, quindi prova anche i tipi.
+
+
+func test_values() -> void:
+	eq(Db.validate(), PackedStringArray())
+	eq(Db.character(&"veggente").danno, 18)
+	near(Db.character(&"becchino").colpi_s, 1.25)
+	eq(Db.enemy(&"granchio").salute, 60)
+	eq(Db.enemy(&"larva").danno, 3)
+	eq(Db.upgrade(&"riserva").costi, [15, 25, 35, 45, 55])
+	eq(Db.ids(&"carte").size(), 21)
+	eq(typeof(Db.upgrade(&"mura").costi[0]), TYPE_INT)
+	eq(typeof(Db.ids(&"nemici")[0]), TYPE_STRING_NAME)
+
+
+func test_ids() -> void:
+	eq(Db.ids(&"personaggi"), [&"becchino", &"veggente", &"guardiano"])
+	eq(Db.ids(&"nemici"), [&"naufrago", &"levriero", &"grappolo", &"larva", &"polena", &"granchio", &"falena"])
+	eq(Db.ids(&"boss"), [&"palombaro", &"soffio", &"banco"])
+	eq(Db.ids(&"potenziamenti"), [&"mura", &"riparazione", &"lente", &"sale", &"riserva"])
+	eq(Db.ids(&"carte"), [
+		&"doppia_pala", &"fame_di_terra", &"fossa_comune", &"terzo_occhio", &"sguardo_lungo",
+		&"presagio", &"cristallo", &"stoppino_corto", &"turno_di_notte", &"epitaffio",
+		&"nome_sulla_lapide", &"fossa_luminosa", &"ultimo_metro", &"faro_puntato", &"occhio_nel_buio",
+		&"olio_nero", &"debito", &"notte_corta", &"voci_nella_nebbia", &"vetro_incrinato", &"occhi_chiusi"])
+
+
+func test_rules() -> void:
+	eq(Db.rules(), {
+		partita = {round_totali = 15, round_per_blocco = 5},
+		faro = {salute = 100, recupero = 5},
+		olio = {iniziale = 20, fine_round = 20},
+		luce = {comparsa_m = 14.0, bordo_m = 0.5, regolabile_min_m = 4.0, regolabile_max_m = 6.0,
+				effettiva_min_m = 3.0},
+		crescita = {bonus_per_round = 0.04, passiva_piena = 1.5},
+		limiti = {moltiplicatore_colpo = 3.0, danno_subito = 0.5, rallentamento = 0.6},
+		nemici = {crescita_salute = 0.05, contatto_m = 0.5},
+		boss = {moltiplicatori_salute = [1.0, 1.8, 3.0]},
+		composizione = {base = 8.0, per_round = 1.6, quota_con_boss = 0.5, gruppi = 3, pausa_gruppi_s = 12.0,
+				durata_gruppo_s = 2.0, ventaglio_gradi = 12.0, tipi_max = 3, nuovi_max = 3, quota_limitati = 0.34},
+		marea = {inizio_s = 90.0, danno_s = 2.0, aumento = 1.0, aumento_ogni_s = 5.0},
+	})
+
+
+func test_characters() -> void:
+	eq(Db.character(&"becchino"), {
+		danno = 21, colpi_s = 1.25, bersaglio = &"vicino",
+		abilita = {id = &"fossa", attesa_s = 12.0, durata_s = 2.0, durata_boss_s = 0.5, nemici = 3},
+		crescita = {id = &"anime", per_morte = 0.05, raggio_m = 3.0, bonus_danno = 0.4, attesa_s = 6.0},
+		passiva = {id = &"terra_smossa", raggio_m = 3.0, rallentamento = 0.2},
+	})
+	eq(Db.character(&"veggente"), {
+		danno = 18, colpi_s = 2.0, bersaglio = &"piu_salute",
+		abilita = {id = &"fissare", per_colpo = 0.1, bonus_max = 1.0},
+		crescita = {id = &"visioni", per_colpo = 0.015, dal_colpo = 2, bonus_velocita = 0.1},
+		passiva = {id = &"marchio", danno_subito = 0.2},
+	})
+	eq(Db.character(&"guardiano"), {
+		danno = 16, colpi_s = 1.0, bersaglio = &"vicino", mezza_larghezza_m = 0.5, nemici = 2,
+		abilita = {id = &"fuoco_stretto", bonus_danno = 0.6, luce_larga_m = 9.0, luce_stretta_m = 4.0},
+		crescita = {id = &"disciplina", per_round = 0.25, luce_max_m = 5.0, bonus_danno = 0.3, nemici_extra = 2},
+		passiva = {id = &"luce_ferma", rallentamento = 0.3, durata_s = 1.5},
+	})
+
+
+func test_enemies() -> void:
+	# salute, velocità, danno, intervallo tra i colpi, olio
+	var expected := {
+		naufrago = [20, 1.0, 6, 1.5, 1], levriero = [14, 2.0, 5, 1.5, 1], grappolo = [30, 0.8, 8, 1.5, 1],
+		larva = [8, 1.2, 3, 1.5, 0], polena = [35, 1.4, 5, 3.0, 1], granchio = [60, 0.6, 12, 1.5, 1],
+		falena = [18, 1.2, 3, 1.5, 1],
+	}
+	for id: StringName in Db.ids(&"nemici"):
+		var enemy := Db.enemy(id)
+		eq([enemy.salute, enemy.velocita, enemy.danno, enemy.intervallo_s, enemy.olio], expected[id], id)
+	# primo round, peso nella composizione, limite di un terzo
+	var rounds := {
+		naufrago = [1, 1, false], levriero = [2, 1, false], grappolo = [4, 2, true],
+		polena = [6, 1, true], granchio = [8, 1, false], falena = [11, 1, false],
+	}
+	for id: String in rounds:
+		var enemy := Db.enemy(id)
+		eq([enemy.dal_round, enemy.peso, enemy.limitato], rounds[id], id)
+	ok(not Db.enemy(&"larva").has("dal_round"), "la larva nasce solo dal Grappolo e dal Banco")
+	eq(Db.enemy(&"grappolo").figlio, &"larva")
+	eq(Db.enemy(&"grappolo").figli, 3)
+	eq(Db.enemy(&"polena").arresto_m, 1.0)
+	eq(Db.enemy(&"granchio").corazza, 3)
+	eq(Db.enemy(&"granchio").danno_minimo, 1)
+	eq(Db.enemy(&"falena").accorcia_m, 0.5)
+	eq(Db.enemy(&"falena").accorcia_max_m, 2.0)
+
+
+func test_bosses() -> void:
+	var expected := {
+		palombaro = [300, 0.35, 12, 2.0, 30], soffio = [300, 0.35, 8, 2.0, 30], banco = [300, 0.35, 8, 2.0, 30],
+	}
+	for id: StringName in Db.ids(&"boss"):
+		var boss := Db.boss(id)
+		eq([boss.salute, boss.velocita, boss.danno, boss.intervallo_s, boss.olio], expected[id], id)
+	eq(Db.boss(&"soffio").accorcia_m, 1.5)
+	eq(Db.boss(&"soffio").accorcia_ogni_s, 8.0)
+	eq(Db.boss(&"soffio").accorcia_durata_s, 4.0)
+	eq(Db.boss(&"banco").figlio, &"larva")
+	eq(Db.boss(&"banco").figli, 4)
+	eq(Db.boss(&"banco").ogni_salute_persa, 0.2)
+
+
+func test_upgrades() -> void:
+	const COSTS := [20, 35, 50, 70, 90]
+	eq(Db.upgrade(&"mura"), {costi = COSTS, salute = 20})
+	eq(Db.upgrade(&"riparazione"), {costi = COSTS, salute = 4})
+	eq(Db.upgrade(&"lente"), {costi = COSTS, raggio_m = 0.6})
+	eq(Db.upgrade(&"sale"), {costi = COSTS, rallentamento = 0.08, fascia_m = 2.0})
+	eq(Db.upgrade(&"riserva"), {costi = [15, 25, 35, 45, 55], olio = 6})
+
+
+func test_cards() -> void:
+	var expected := {
+		doppia_pala = {nemici_extra = 1, quota_danno = 0.3},
+		fame_di_terra = {raggio_m = 4.5},
+		fossa_comune = {nemici = 6, durata_extra_s = 1.0},
+		terzo_occhio = {quota_mantenuta = 0.5},
+		sguardo_lungo = {per_colpo = 0.2},
+		presagio = {bonus_velocita = 0.3, soglia_salute = 0.5},
+		cristallo = {nemici_extra = 2},
+		stoppino_corto = {luce_min_m = 3.0, bonus_danno = 0.8},
+		turno_di_notte = {per_round = 0.5},
+		epitaffio = {colpi_di_seguito = 2, danno = 10, raggio_m = 2.0},
+		nome_sulla_lapide = {colpi_di_seguito = 2, raggio_m = 3.0, barra = 0.03},
+		fossa_luminosa = {danno_subito = 0.2},
+		ultimo_metro = {luce_max_m = 5.0, raggio_m = 3.0, rallentamento = 0.3},
+		faro_puntato = {colpi_fissare = 3, bonus_danno = 1.0},
+		occhio_nel_buio = {oltre_luce_m = 1.5},
+		olio_nero = {bonus_danno = 0.5},
+		debito = {olio = 80, round_senza_olio = 5},
+		notte_corta = {meno_salute = 0.25, piu_velocita = 0.25},
+		voci_nella_nebbia = {moltiplicatore_passive = 2.0, meno_danno = 0.2},
+		vetro_incrinato = {bonus_velocita = 0.2, meno_salute_max = 0.4},
+		occhi_chiusi = {salute = 1, ogni_uccisi = 3},
+	}
+	for id: StringName in Db.ids(&"carte"):
+		var numbers := Db.card(id).duplicate()
+		numbers.erase("tipo")
+		numbers.erase("di")
+		eq(numbers, expected[id], id)
+
+
+func test_each_pair_has_two_synergies_and_each_character_three_cards() -> void:
+	var count := {}
+	for id: StringName in Db.ids(&"carte"):
+		var card := Db.card(id)
+		eq(card.di.get_typed_builtin(), TYPE_STRING_NAME, id)
+		var members: Array = card.di.duplicate()
+		members.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
+		var key := "%s %s" % [card.tipo, "+".join(members)]
+		count[key] = count.get(key, 0) + 1
+	eq(count, {
+		"personaggio becchino": 3, "personaggio veggente": 3, "personaggio guardiano": 3,
+		"sincronia becchino+veggente": 2, "sincronia becchino+guardiano": 2, "sincronia guardiano+veggente": 2,
+		"patto ": 6,
+	})
+
+
+func test_eyes_differ_beyond_colour() -> void:
+	var eyes := {}
+	for id in Db.ids(&"nemici"):
+		eyes[id] = Db.enemy(id).occhi
+	for id in Db.ids(&"boss"):
+		eyes[id] = Db.boss(id).occhi
+	var numbers := {}
+	for id: StringName in eyes:
+		numbers[String(id)] = eyes[id].numero
+		ok(Color.html_is_valid(eyes[id].colore), "%s: colore" % id)
+	eq(numbers, {naufrago = 2, levriero = 2, grappolo = 3, larva = 1, polena = 2, granchio = 4, falena = 8,
+			palombaro = 1, soffio = 6, banco = 9})
+	# Due creature qualsiasi differiscono in almeno due aspetti oltre al colore.
+	var names := eyes.keys()
+	for i in names.size():
+		for j in range(i + 1, names.size()):
+			var differences := 0
+			for field: String in ["forma", "numero", "dimensione", "movimento"]:
+				if eyes[names[i]][field] != eyes[names[j]][field]:
+					differences += 1
+			ok(differences >= 2, "%s e %s si somigliano troppo" % [names[i], names[j]])
+
+
+func test_data_is_read_only() -> void:
+	ok(Db.rules().is_read_only())
+	ok(Db.rules().luce.is_read_only())
+	ok(Db.character(&"becchino").abilita.is_read_only())
+	ok(Db.upgrade(&"mura").costi.is_read_only())
+	ok(Db.ids(&"boss").is_read_only())
+
+
+func test_text() -> void:
+	eq(Db.text("nemici.levriero.nome"), "Levriero di sale")
+	expect_error("testo mancante: nemici.nessuno.nome")
+	eq(Db.text("nemici.nessuno.nome"), "nemici.nessuno.nome")
+
+
+func test_unknown_id() -> void:
+	expect_error("nemici: id sconosciuto: nessuno")
+	eq(Db.enemy(&"nessuno"), {})
+
+
+func test_override_and_reset() -> void:
+	Db.reset()
+	var before := Db.character(&"becchino")
+	# Un numero intero resta int nei campi interi e diventa float negli altri.
+	Db.override("personaggi.becchino.danno", 30.0)
+	Db.override("personaggi.becchino.colpi_s", 2)
+	Db.override("personaggi.becchino.abilita.attesa_s", 9)
+	Db.override("regole.boss.moltiplicatori_salute", [1, 2, 3.5])
+	Db.override("carte.epitaffio.di", ["guardiano", "veggente"])
+	var after := Db.character(&"becchino")
+	ok(is_same(after.danno, 30))
+	ok(is_same(after.colpi_s, 2.0))
+	ok(is_same(after.abilita.attesa_s, 9.0))
+	eq(Db.rules().boss.moltiplicatori_salute, [1.0, 2.0, 3.5])
+	eq(typeof(Db.rules().boss.moltiplicatori_salute[0]), TYPE_FLOAT)
+	eq(Db.card(&"epitaffio").di.get_typed_builtin(), TYPE_STRING_NAME)
+	ok(after.abilita.is_read_only())
+	eq(before.danno, 21, "chi aveva già letto i dati non li vede cambiare")
+	Db.reset()
+	eq(Db.character(&"becchino").danno, 21)
+	eq(Db.rules().boss.moltiplicatori_salute, [1.0, 1.8, 3.0])
+
+
+func test_override_rejects_mistakes() -> void:
+	Db.reset()
+	expect_error("percorso sconosciuto: personaggi.becchino.dano")
+	expect_error("percorso sconosciuto: carte")
+	expect_error("tipo non valido: personaggi.becchino.danno")
+	Db.override("personaggi.becchino.dano", 30)
+	Db.override("carte", {})
+	Db.override("personaggi.becchino.danno", "30")
+	ok(not Db.character(&"becchino").has("dano"))
+	eq(Db.ids(&"carte").size(), 21)
+	eq(Db.character(&"becchino").danno, 21)
+	Db.reset()
+
+
+func test_validate_finds_mistakes() -> void:
+	var mistakes := {
+		"carte.epitaffio.di": [["becchino", "nessuno"], "carte.epitaffio: personaggio sconosciuto: nessuno"],
+		"carte.olio_nero.di": [["becchino"], "carte.olio_nero: numero di personaggi sbagliato"],
+		"carte.debito.tipo": ["altro", "carte.debito: tipo sconosciuto: altro"],
+		"nemici.grappolo.figlio": ["nessuno", "nemici.grappolo: nemico sconosciuto: nessuno"],
+		"potenziamenti.mura.costi": [[20, 35, 50, 70], "potenziamenti.mura: servono 5 costi interi e positivi"],
+		"potenziamenti.sale.costi": [[20, 35, 50, 70, 90.5], "potenziamenti.sale: servono 5 costi interi e positivi"],
+		"nemici.larva": [{}, "nemici.larva: manca salute"],
+		"boss.banco.occhi": [{}, "boss.banco.occhi: manca forma"],
+		"personaggi.veggente": [{}, "personaggi.veggente: manca passiva"],
+		"regole.luce": [{}, "regole.luce: nessun valore"],
+	}
+	for path: String in mistakes:
+		Db.reset()
+		Db.override(path, mistakes[path][0])
+		var problems := Db.validate()
+		ok(mistakes[path][1] in problems, "%s: trovato %s" % [path, problems])
+	Db.reset()
+	eq(Db.validate(), PackedStringArray())
