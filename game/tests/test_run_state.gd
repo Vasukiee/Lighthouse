@@ -130,7 +130,7 @@ func test_roundtrip() -> void:
 	var saved: Dictionary = bytes_to_var(var_to_bytes(s.to_dict()))
 	var copy := RunState.from_dict(saved)
 	var fields := _fields(s)
-	eq(fields.size(), 16)
+	eq(fields.size(), 17)
 	for field in fields:
 		eq(copy.get(field), s.get(field), field)
 		ok(s.get(field) != RunState.new().get(field), "%s ha ancora il valore iniziale" % field)
@@ -180,6 +180,7 @@ func _full_state() -> RunState:
 	s.seen_cards.assign([&"epitaffio", &"debito", &"presagio"])
 	s.offered.assign([&"presagio", &"faro_puntato", &"olio_nero"])
 	s.debt_rounds = 3
+	s.closed_eyes_kills = 2
 	s.light = 5.3
 	s.stats.damage_by_char[&"becchino"] = 120.0
 	s.stats.damage_to_tower_by_enemy[&"naufrago"] = 12.0

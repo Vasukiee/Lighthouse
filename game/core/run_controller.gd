@@ -59,9 +59,8 @@ func choose_order(ids: Array[StringName]) -> bool:
 
 
 func choose_card(id: StringName) -> bool:
-	if not _in_phase(&"card") or id not in state.offered:
+	if not _in_phase(&"card") or not Deck.take(state, id):
 		return false
-	Deck.take(state, id)
 	state.phase = &"prep"
 	_commit()
 	return true
@@ -69,7 +68,7 @@ func choose_card(id: StringName) -> bool:
 
 ## `from_level` è il livello che il giocatore vede quando compra.
 func buy(id: StringName, from_level: int) -> bool:
-	if not _in_phase(&"prep") or state.upgrades.get(id, -1) != from_level:
+	if not _in_phase(&"prep") or id not in state.upgrades or state.upgrades[id] != from_level:
 		return false
 	var cost := state.upgrade_cost(id)
 	if cost < 0 or cost > state.oil:

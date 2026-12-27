@@ -28,6 +28,8 @@ func step() -> void:
 		_set_focus(null)
 	if _active_data().abilita.id == &"fossa":
 		_step_fossa()
+	# Un tempo già a zero vuol dire che si aspettava un bersaglio.
+	var was_waiting := _attack_t <= Combat.EPSILON
 	_attack_t -= Combat.TICK
 	if _attack_t > Combat.EPSILON:
 		return
@@ -35,7 +37,7 @@ func step() -> void:
 	if hit.is_empty():
 		_attack_t = 0.0
 		return
-	_attack_t += 1.0 / attack_rate(hit[0])
+	_attack_t = Combat.next_wait(_attack_t, 1.0 / attack_rate(hit[0]), was_waiting)
 	_attack(hit[0])
 	for e: Enemy in hit.slice(1):
 		_attack(e, Db.card(&"doppia_pala").quota_danno if _has_card(&"doppia_pala") else 1.0)
@@ -113,6 +115,7 @@ func _explode(source: Enemy) -> void:
 
 
 func _step_fossa() -> void:
+	var was_waiting := _fossa_t <= Combat.EPSILON
 	_fossa_t -= Combat.TICK
 	if _fossa_t > Combat.EPSILON:
 		return
@@ -127,7 +130,7 @@ func _step_fossa() -> void:
 	if trapped.is_empty():
 		_fossa_t = 0.0
 		return
-	_fossa_t += lerpf(ability.attesa_s, data.crescita.attesa_s, _growth())
+	_fossa_t = Combat.next_wait(_fossa_t, lerpf(ability.attesa_s, data.crescita.attesa_s, _growth()), was_waiting)
 	var uids: Array[int] = []
 	for e: Enemy in trapped:
 		e.stun_t = maxf(e.stun_t, ability.durata_boss_s if e.is_boss else duration)

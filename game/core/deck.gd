@@ -20,7 +20,10 @@ static func offer(s: RunState) -> Array[StringName]:
 
 
 ## Sceglie una carta: le proposte non torneranno più, e quella di chi è uscito decade.
-static func take(s: RunState, id: StringName) -> void:
+## Restituisce false, senza effetti, se non è tra quelle proposte.
+static func take(s: RunState, id: StringName) -> bool:
+	if id not in s.offered:
+		return false
 	s.seen_cards.append_array(s.offered)
 	s.offered.clear()
 	s.char_card = &""
@@ -36,3 +39,4 @@ static func take(s: RunState, id: StringName) -> void:
 		&"vetro_incrinato":
 			s.hp = minf(s.hp, s.max_hp())
 	s.clamp_light()
+	return true

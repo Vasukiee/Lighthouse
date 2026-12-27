@@ -96,6 +96,12 @@ func damage(e: Enemy, amount: float, source: StringName) -> void:
 		_split(e)
 
 
+## Quanto manca alla prossima azione, appena compiuta una. `timer` è il tempo dopo aver tolto il passo.
+## Con un ritmo continuo il resto si conserva; dopo un'attesa a vuoto l'intervallo riparte intero.
+static func next_wait(timer: float, interval: float, was_waiting: bool) -> float:
+	return interval if was_waiting else timer + interval
+
+
 ## Vero se il Marchio della Veggente è attivo su questo nemico.
 func is_marked(e: Enemy) -> bool:
 	return e.marked and _has_passive(&"veggente")
@@ -189,11 +195,12 @@ func _step_enemy(e: Enemy) -> void:
 	var stop := _stop_distance(e)
 	if e.r > stop:
 		e.r = maxf(stop, e.r - e.data.velocita * _speed_multiplier() * (1.0 - e.slow) * TICK)
+	var was_waiting := e.attack_t <= EPSILON
 	e.attack_t -= TICK
 	if e.attack_t > EPSILON:
 		return
 	if e.r <= stop + EPSILON:
-		e.attack_t += e.data.intervallo_s
+		e.attack_t = next_wait(e.attack_t, e.data.intervallo_s, was_waiting)
 		_hit_tower(e)
 	else:
 		e.attack_t = 0.0
@@ -244,15 +251,13 @@ func _die(e: Enemy) -> void:
 		_split(e)
 
 
-## Occhi chiusi: conta le uccisioni di tutta la partita, così a fine round il resto non si perde.
+## Occhi chiusi: conta le uccisioni da quando si ha la carta. A fine round il resto non si perde.
 func _heal_by_kills() -> void:
 	if not state.has_card(&"occhi_chiusi"):
 		return
 	var card := Db.card(&"occhi_chiusi")
-	var kills := 0
-	for times: Array in state.stats.kill_times.values():
-		kills += times.size()
-	if kills % card.ogni_uccisi == 0:
+	state.closed_eyes_kills += 1
+	if state.closed_eyes_kills % card.ogni_uccisi == 0:
 		state.hp = minf(state.max_hp(), state.hp + card.salute)
 
 

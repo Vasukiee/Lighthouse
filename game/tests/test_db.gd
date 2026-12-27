@@ -176,6 +176,12 @@ func test_eyes_differ_beyond_colour() -> void:
 		ok(Color.html_is_valid(eyes[id].colore), "%s: colore" % id)
 	eq(numbers, {naufrago = 2, levriero = 2, grappolo = 3, larva = 1, polena = 2, granchio = 4, falena = 8,
 			palombaro = 1, soffio = 6, banco = 9})
+	var layouts := {}
+	for id: StringName in eyes:
+		layouts[String(id)] = eyes[id].get("disposizione")
+	eq(layouts, {naufrago = &"coppia", levriero = &"coppia", grappolo = &"sparsi", larva = &"singolo",
+			polena = &"coppia", granchio = &"fila_bassa", falena = &"cerchio", palombaro = &"singolo",
+			soffio = &"due_colonne", banco = &"cerchio"})
 	# Due creature qualsiasi differiscono in almeno due aspetti oltre al colore.
 	var names := eyes.keys()
 	for i in names.size():
@@ -199,6 +205,55 @@ func test_text() -> void:
 	eq(Db.text("nemici.levriero.nome"), "Levriero di sale")
 	expect_error("testo mancante: nemici.nessuno.nome")
 	eq(Db.text("nemici.nessuno.nome"), "nemici.nessuno.nome")
+
+
+func test_text_numbers_come_from_data() -> void:
+	Db.reset()
+	ok(Db.text("carte.epitaffio.effetto").ends_with("esplodono: 10 danni entro 2 m."), Db.text("carte.epitaffio.effetto"))
+	Db.override("carte.epitaffio.danno", 14)
+	Db.override("carte.epitaffio.raggio_m", 2.25)
+	Db.override("personaggi.veggente.crescita.per_colpo", 0.025)
+	Db.override("personaggi.becchino.abilita.durata_boss_s", 1.5)
+	Db.override("potenziamenti.sale.rallentamento", 0.1)
+	ok(Db.text("carte.epitaffio.effetto").ends_with("esplodono: 14 danni entro 2,25 m."), Db.text("carte.epitaffio.effetto"))
+	ok("+2,5% per ogni colpo" in Db.text("personaggi.veggente.crescita"), Db.text("personaggi.veggente.crescita"))
+	ok("(i boss per 1,5 s)" in Db.text("personaggi.becchino.abilita"), Db.text("personaggi.becchino.abilita"))
+	ok(Db.text("potenziamenti.sale.effetto").begins_with("-10% velocità"), Db.text("potenziamenti.sale.effetto"))
+	# Una carta che cita il valore di un altro.
+	Db.override("personaggi.becchino.crescita.raggio_m", 3.5)
+	ok("invece di 3,5" in Db.text("carte.fame_di_terra.effetto"), Db.text("carte.fame_di_terra.effetto"))
+	Db.reset()
+
+
+func test_no_placeholder_left_and_no_handwritten_number() -> void:
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/testi.json"))
+	var placeholder := RegEx.create_from_string("\\{[^}]*\\}")
+	var digit := RegEx.create_from_string("[0-9]")
+	for key: String in raw:
+		var text := Db.text(key)
+		ok("{" not in text and "}" not in text, "%s: %s" % [key, text])
+		if key.get_slice(".", 0) in ["carte", "potenziamenti", "personaggi"]:
+			ok(digit.search(placeholder.sub(raw[key], "", true)) == null, "%s: %s" % [key, raw[key]])
+
+
+## Ogni numero di una carta, un potenziamento o un personaggio è citato nel suo testo.
+func test_texts_mention_every_number() -> void:
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/testi.json"))
+	var expected := {}
+	for kind: StringName in [&"carte", &"potenziamenti"]:
+		for id in Db.ids(kind):
+			var entry := Db.card(id) if kind == &"carte" else Db.upgrade(id)
+			for field: String in entry:
+				if field not in ["tipo", "di", "costi"]:
+					expected["%s.%s" % [id, field]] = "%s.%s.effetto" % [kind, id]
+	for id in Db.ids(&"personaggi"):
+		for part: String in ["abilita", "crescita", "passiva"]:
+			for field: String in Db.character(id)[part]:
+				if field != "id":
+					expected["%s.%s.%s" % [id, part, field]] = "personaggi.%s.%s" % [id, part]
+	for path: String in expected:
+		var text: String = raw[expected[path]]
+		ok("{%s}" % path in text or "{%s%%}" % path in text, "%s non cita %s" % [expected[path], path])
 
 
 func test_unknown_id() -> void:
@@ -255,6 +310,18 @@ func test_validate_finds_mistakes() -> void:
 		"boss.banco.occhi": [{}, "boss.banco.occhi: manca forma"],
 		"personaggi.veggente": [{}, "personaggi.veggente: manca passiva"],
 		"regole.luce": [{}, "regole.luce: nessun valore"],
+		"regole.marea": [{inizio_s = 90}, "regole.marea: manca danno_s"],
+		"personaggi.becchino.abilita": [{id = "fossa"}, "personaggi.becchino.abilita: manca attesa_s"],
+		"personaggi.veggente.crescita": [{id = "visioni"}, "personaggi.veggente.crescita: manca dal_colpo"],
+		"personaggi.guardiano.passiva": [{id = "luce_ferma"}, "personaggi.guardiano.passiva: manca durata_s"],
+		"personaggi.guardiano.passiva.id": ["altro", "personaggi.guardiano.passiva: id sconosciuto: altro"],
+		"carte.epitaffio": [{tipo = "sincronia", di = ["becchino", "veggente"], danno = 10},
+				"carte.epitaffio: manca raggio_m"],
+		"carte.epitaffio.danno": [10.5, "carte.epitaffio.danno: deve essere intero"],
+		"personaggi.becchino.abilita.nemici": [2.5, "personaggi.becchino.abilita.nemici: deve essere intero"],
+		"regole.partita.round_totali": [15.5, "regole.partita.round_totali: deve essere intero"],
+		"boss.banco.occhi.numero": [9.5, "boss.banco.occhi.numero: deve essere intero"],
+		"nemici.falena.occhi": [{colore = "ffffff"}, "nemici.falena.occhi: manca disposizione"],
 	}
 	for path: String in mistakes:
 		Db.reset()

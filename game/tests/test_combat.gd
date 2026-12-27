@@ -14,7 +14,7 @@ func test_naufrago_reaches_tower() -> void:
 	eq(hits.size(), 4)
 	near(hits[0], 13.5, 0.1)
 	for i in range(1, hits.size()):
-		near(hits[i] - hits[i - 1], 1.5, 0.051, "colpo %d" % i)
+		near(hits[i] - hits[i - 1], 1.5, 0.001, "colpo %d" % i)
 	near(c.state.hp, 76.0)
 	near(c.enemies[0].r, 0.5)
 	near(c.state.stats.damage_to_tower_by_enemy[&"naufrago"], 24.0)
@@ -26,7 +26,10 @@ func test_attack_timer_keeps_remainder() -> void:
 	var c := _combat()
 	c.state.hp = HUGE_HP
 	c.spawn(&"naufrago", 0.0, 0.5)
-	eq(_hit_times(c, 60.9).size(), 41)
+	var hits := _hit_times(c, 60.9)
+	eq(hits.size(), 41)
+	for i in hits.size():
+		near(hits[i] - hits[0], 1.52 * i, TICK + 0.001, "colpo %d" % i)
 	Db.reset()
 
 
@@ -38,8 +41,8 @@ func test_polena_stops_inside_light() -> void:
 	var hits := _hit_times(c, 7.0)
 	near(e.r, 5.0)
 	eq(hits.size(), 3)
-	near(hits[1] - hits[0], 3.0, 0.051)
-	near(hits[2] - hits[1], 3.0, 0.051)
+	near(hits[1] - hits[0], 3.0)
+	near(hits[2] - hits[1], 3.0)
 	near(c.state.hp, 85.0)
 	c.state.light = 4.0
 	_advance(c, 3.0)

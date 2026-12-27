@@ -1,0 +1,178 @@
+extends SceneTree
+## Gioca partite senza schermo e scrive una riga JSON per ognuna. Lo lancia tools/sim.sh.
+## Uso: godot --headless --path game -s sim/simulate.gd -- --mode=MODO [opzioni]
+##   --mode=reasoned|random|cards|defeats o --mode=first:POTENZIAMENTO
+##   --from=A --to=B      partite da A a B-1: ogni 36 si percorre tutta la tabella 6×6
+##   --first-seed=K       il seme della partita numero n è K + n
+##   --runs=n,n,...       solo per defeats: i numeri delle partite perse dal ragionato
+##   --set=PERCORSO=VALORE  cambia un valore dei dati, scritto in JSON
+
+const VARIANTS := 60
+const KILL_WINDOW_S := 10.0
+## Luce delle varianti, in metri: poi vale il massimo del momento.
+const VARIANT_LIGHT_MIN := 3.0
+const VARIANT_LIGHT_MAX := 9.0
+
+
+func _initialize() -> void:
+	var options := {"mode": "reasoned", "from": "0", "to": "0", "first-seed": "1", "runs": ""}
+	for arg in OS.get_cmdline_user_args():
+		var parts := arg.trim_prefix("--").split("=", true, 1)
+		if parts.size() != 2 or (parts[0] != "set" and parts[0] not in options):
+			push_error("opzione sconosciuta: " + arg)
+			return
+		if parts[0] == "set":
+			var change := parts[1].split("=", true, 1)
+			Db.override(change[0], JSON.parse_string(change[1]) if change.size() == 2 else null)
+		else:
+			options[parts[0]] = parts[1]
+	var problems := Db.validate()
+	if not problems.is_empty():
+		push_error("dati non validi: " + "; ".join(problems))
+		return
+	var first_seed: int = options["first-seed"].to_int()
+	if options.mode == "defeats":
+		for number: String in options.runs.split(",", false):
+			_print_defeat(number.to_int(), first_seed)
+		return
+	for number in range(options.from.to_int(), options.to.to_int()):
+		_print_run(options.mode, number, first_seed)
+
+
+## Chiude il programma al primo fotogramma, anche se _initialize() si è interrotto per un errore.
+func _process(_delta: float) -> bool:
+	return true
+
+
+## Una partita intera. I boss arrivano nell'ordine dato, non in quello del seme.
+@warning_ignore("shadowed_global_identifier")
+static func play(c: RunController, seed: int, order: Array[StringName], bosses: Array[StringName],
+		bot: RefCounted) -> Dictionary:
+	c.start(seed)
+	c.state.boss_order = bosses.duplicate()
+	c.choose_order(order)
+	var offers: Array = []
+	var durations: Array[float] = []
+	var growth: Array = []
+	while c.state.phase not in [&"won", &"lost"]:
+		if c.state.phase == &"card":
+			offers.append(c.state.offered.duplicate())
+			c.choose_card(bot.pick_card(c.state, c.state.offered))
+		bot.shop(c)
+		c.set_light(bot.light(c.state))
+		c.ignite()
+		c.combat.record_events = false
+		while not c.combat.finished:
+			c.combat.step()
+		var duration := c.combat.t
+		var number := c.state.round
+		var active := c.state.active()
+		c.finish_combat()
+		if c.state.phase == &"lost":
+			break
+		durations.append(duration)
+		if number % Db.rules().partita.round_per_blocco == 0:
+			growth.append([active, c.state.growth[active]])
+	return {
+		won = c.state.phase == &"won",
+		round = c.state.round,
+		offers = offers,
+		taken = c.state.stats.cards_taken,
+		damage = c.state.stats.damage_to_tower_by_enemy,
+		most_kills = most_kills(c.state.stats.kill_times),
+		durations = durations,
+		growth = growth,
+	}
+
+
+## Il massimo di uccisioni in 10 secondi, contando ogni round per conto suo.
+static func most_kills(kill_times: Dictionary) -> int:
+	var best := 0
+	for times: Array in kill_times.values():
+		var start := 0
+		for end in times.size():
+			while times[end] - times[start] > KILL_WINDOW_S + Combat.EPSILON:
+				start += 1
+			best = maxi(best, end - start + 1)
+	return best
+
+
+## Un altro modo di giocare una partita persa con `order`: prima solo gli altri ordini, poi
+## anche carte, acquisti e luce a caso. Restituisce {order, bot}.
+@warning_ignore("shadowed_global_identifier")
+static func variant(seed: int, order: Array[StringName], number: int) -> Dictionary:
+	var orders := permutations(Db.ids(&"personaggi"))
+	var bot := BotReasoned.new()
+	if number >= orders.size() - 1:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([seed, "variant", number])
+		bot.ranking = RunState.shuffled(bot.ranking, rng)
+		bot.rotation = RunState.shuffled(bot.rotation, rng)
+		var upgrades := Db.ids(&"potenziamenti")
+		for i in bot.plan.size():
+			bot.plan[i] = upgrades[rng.randi_range(0, upgrades.size() - 1)]
+		for id in Db.ids(&"personaggi"):
+			bot.light_by_character[id] = rng.randf_range(VARIANT_LIGHT_MIN, VARIANT_LIGHT_MAX)
+	return {order = orders[(orders.find(order) + 1 + number) % orders.size()], bot = bot}
+
+
+## Tutti gli ordini possibili, sempre nella stessa sequenza.
+static func permutations(ids: Array[StringName]) -> Array[Array]:
+	if ids.is_empty():
+		return [[] as Array[StringName]]
+	var result: Array[Array] = []
+	for id in ids:
+		for rest: Array[StringName] in permutations(ids.filter(func(other: StringName) -> bool: return other != id)):
+			var whole: Array[StringName] = [id]
+			whole.append_array(rest)
+			result.append(whole)
+	return result
+
+
+## Ordine dei personaggi e dei boss della partita numero `number`.
+static func _cell(number: int) -> Dictionary:
+	var orders := permutations(Db.ids(&"personaggi"))
+	var bosses := permutations(Db.ids(&"boss"))
+	@warning_ignore("integer_division")
+	return {
+		order = orders[number / bosses.size() % orders.size()],
+		bosses = bosses[number % bosses.size()],
+	}
+
+
+@warning_ignore("shadowed_global_identifier")
+static func _make_bot(mode: String, seed: int) -> RefCounted:
+	if mode == "random":
+		return BotRandom.new(seed)
+	var bot := BotReasoned.new()
+	if mode == "cards":
+		# Con una graduatoria a caso ogni proposta ha la stessa probabilità di essere scelta.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([seed, "ranking"])
+		bot.ranking = RunState.shuffled(bot.ranking, rng)
+	elif mode.begins_with("first:"):
+		bot.always_first(mode.trim_prefix("first:"))
+	return bot
+
+
+static func _print_run(mode: String, number: int, first_seed: int) -> void:
+	var cell := _cell(number)
+	@warning_ignore("shadowed_global_identifier")
+	var seed := first_seed + number
+	var record := play(RunController.new(), seed, cell.order, cell.bosses, _make_bot(mode, seed))
+	record.merge({mode = mode, number = number, order = cell.order, bosses = cell.bosses})
+	print(JSON.stringify(record))
+
+
+## Rigioca una partita persa finché una variante vince. `winner` è -1 se non vince nessuna.
+static func _print_defeat(number: int, first_seed: int) -> void:
+	var cell := _cell(number)
+	@warning_ignore("shadowed_global_identifier")
+	var seed := first_seed + number
+	var winner := -1
+	for i in VARIANTS:
+		var other := variant(seed, cell.order, i)
+		if play(RunController.new(), seed, other.order, cell.bosses, other.bot).won:
+			winner = i
+			break
+	print(JSON.stringify({mode = "defeats", number = number, winner = winner}))

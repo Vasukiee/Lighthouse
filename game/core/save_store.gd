@@ -11,6 +11,7 @@ const TEMP_SUFFIX := ".tmp"
 const HISTORY_MAX := 50
 ## Byte con cui store_var scrive la lunghezza del contenuto.
 const LENGTH_BYTES := 4
+const PHASES: Array[StringName] = [&"order", &"card", &"prep", &"combat", &"won", &"lost"]
 
 ## Perché l'ultima load_run() non ha potuto leggere la partita. Vuoto se è riuscita o se non c'era.
 var last_error := ""
@@ -85,11 +86,27 @@ func _write(file: String, data: Variant) -> void:
 	if f == null:
 		push_error("%s: %s" % [temp, error_string(FileAccess.get_open_error())])
 		return
-	var written := f.store_var({version = VERSION, data = data})
+	var content := {version = VERSION, data = data}
+	f.store_var(content)
 	f.close()
-	var error := DirAccess.rename_absolute(temp, _path(file)) if written else ERR_FILE_CANT_WRITE
+	_replace(file, content)
+
+
+## Mette il temporaneo al posto del file solo se contiene davvero `content`.
+## Si rilegge perché con il disco pieno né store_var né get_error segnalano nulla.
+func _replace(file: String, content: Dictionary) -> bool:
+	var temp := _path(file + TEMP_SUFFIX)
+	var expected := var_to_bytes(content)
+	var written := FileAccess.get_file_as_bytes(temp)
+	if written.size() != LENGTH_BYTES + expected.size() or written.decode_u32(0) != expected.size() \
+			or written.slice(LENGTH_BYTES) != expected:
+		push_error("%s: scrittura incompleta, resta il file di prima" % _path(file))
+		DirAccess.remove_absolute(temp)
+		return false
+	var error := DirAccess.rename_absolute(temp, _path(file))
 	if error != OK:
 		push_error("%s: %s" % [_path(file), error_string(error)])
+	return error == OK
 
 
 ## I dati di un file, null se manca, è rovinato o ha un'altra versione.
@@ -115,6 +132,56 @@ static func _run_problem(data: Variant) -> String:
 		var value: Variant = data.get(field)
 		if typeof(value) != typeof(expected) \
 				or (expected is Array and not expected.is_same_typed(value)) \
-				or (expected is Dictionary and not value.has_all(expected.keys())):
+				or (expected is Dictionary and not _same_entries(value, expected)):
 			return "%s manca o non è valido" % field
+	return _value_problem(data)
+
+
+## Vero se `value` ha tutte le chiavi di `expected`, con valori dello stesso tipo.
+static func _same_entries(value: Dictionary, expected: Dictionary) -> bool:
+	return expected.keys().all(func(key: Variant) -> bool:
+		return key in value and typeof(value[key]) == typeof(expected[key]))
+
+
+## Quale valore, pur del tipo giusto, è impossibile in una partita. "" se vanno tutti bene.
+static func _value_problem(data: Dictionary) -> String:
+	# Prima di tutto: con NAN ogni confronto è falso.
+	if not _is_finite(data):
+		return "un numero non è finito"
+	var light_rules: Dictionary = Db.rules().luce
+	var min_light := minf(light_rules.regolabile_min_m, Db.card(&"stoppino_corto").luce_min_m)
+	var max_light: float = light_rules.regolabile_max_m + Db.upgrade(&"lente").raggio_m * Db.COST_COUNT
+	var cards: Array = data.cards + data.seen_cards + data.offered + data.stats.cards_taken
+	if data.char_card != &"":
+		cards.append(data.char_card)
+	var valid := {
+		round = data.round >= 1 and data.round <= Db.rules().partita.round_totali,
+		phase = data.phase in PHASES,
+		char_order = data.phase == &"order" or _is_permutation(data.char_order, Db.ids(&"personaggi")),
+		boss_order = _is_permutation(data.boss_order, Db.ids(&"boss")),
+		cards = cards.all(func(id: Variant) -> bool: return id is StringName and id in Db.ids(&"carte")),
+		upgrades = Db.ids(&"potenziamenti").all(func(id: StringName) -> bool:
+			return data.upgrades[id] >= 0 and data.upgrades[id] <= Db.COST_COUNT),
+		growth = Db.ids(&"personaggi").all(func(id: StringName) -> bool:
+			return data.growth[id] >= 0.0 and data.growth[id] <= 1.0),
+		hp = data.hp > 0.0 or data.phase in [&"won", &"lost"],
+		oil = data.oil >= 0,
+		light = data.light >= min_light - Combat.EPSILON and data.light <= max_light + Combat.EPSILON,
+	}
+	for field: String in valid:
+		if not valid[field]:
+			return "%s: valore impossibile" % field
 	return ""
+
+
+static func _is_permutation(ids: Array[StringName], expected: Array[StringName]) -> bool:
+	return ids.size() == expected.size() and expected.all(func(id: StringName) -> bool: return id in ids)
+
+
+## Falso se dentro `value`, a qualsiasi profondità, c'è un NAN o un infinito.
+static func _is_finite(value: Variant) -> bool:
+	if value is float:
+		return is_finite(value)
+	if value is Dictionary:
+		return value.values().all(_is_finite)
+	return not value is Array or value.all(_is_finite)

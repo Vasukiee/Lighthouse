@@ -41,7 +41,7 @@ func test_offer_reaches_every_card() -> void:
 func test_take() -> void:
 	var s := _state(&"becchino", 1)
 	s.offered.assign([&"doppia_pala", &"epitaffio", &"olio_nero"])
-	Deck.take(s, &"doppia_pala")
+	eq(Deck.take(s, &"doppia_pala"), true)
 	eq(s.char_card, &"doppia_pala")
 	eq(s.cards, [])
 	eq(s.seen_cards, [&"doppia_pala", &"epitaffio", &"olio_nero"])
@@ -58,19 +58,28 @@ func test_take() -> void:
 	near(s.hp, 100.0)
 
 
+func test_take_needs_an_offer() -> void:
+	var s := _state(&"becchino", 1)
+	for offered: Array in [[], [&"doppia_pala", &"epitaffio", &"olio_nero"]]:
+		s.offered.assign(offered)
+		var before := s.to_dict()
+		eq(Deck.take(s, &"debito"), false, str(offered))
+		eq(s.to_dict(), before, "nessun effetto")
+
+
 func test_take_clamps_light() -> void:
 	var s := _state(&"guardiano", 1)
-	Deck.take(s, &"stoppino_corto")
+	_take(s, &"stoppino_corto")
 	near(s.min_light(), 3.0)
 	s.light = 3.0
 	s.round = 6
-	Deck.take(s, &"olio_nero")
+	_take(s, &"olio_nero")
 	near(s.light, 4.0)
 
 
 func test_debito() -> void:
 	var s := _state(&"becchino", 1)
-	Deck.take(s, &"debito")
+	_take(s, &"debito")
 	eq(s.oil, 100)
 	eq(s.debt_rounds, 5)
 
@@ -80,13 +89,13 @@ func test_vetro_incrinato() -> void:
 		var s := _state(&"becchino", 1)
 		s.upgrades[&"mura"] = 2
 		s.hp = case[0]
-		Deck.take(s, &"vetro_incrinato")
+		_take(s, &"vetro_incrinato")
 		near(s.max_hp(), 84.0)
 		near(s.hp, case[1])
 	for case: Array in [[&"becchino", 1.5], [&"veggente", 2.4], [&"guardiano", 1.2]]:
 		var c := _combat(case[0], [&"vetro_incrinato"])
 		near(c.attacks.attack_rate(_dummy(c, 4.0)), case[1])
-	near(_hits(_with_dummy(&"becchino", [&"vetro_incrinato"]), 60.0).size(), 90, 1.0)
+	near(_hits(_with_dummy(&"becchino", [&"vetro_incrinato"]), 60.0).size(), 90, 0.0)
 
 
 func test_doppia_pala() -> void:
@@ -165,9 +174,9 @@ func test_presagio() -> void:
 	e.hp = HUGE_HP + 1.0
 	near(c.attacks.attack_rate(e), 2.6)
 	e.hp = 2.0 * HUGE_HP
-	near(_hits(c, 60.0).size(), 156, 1.0)
+	near(_hits(c, 60.0).size(), 156, 0.0)
 	e.hp = 0.9 * HUGE_HP
-	near(_hits(c, 60.0).size(), 120, 1.0)
+	near(_hits(c, 60.0).size(), 120, 0.0)
 	Db.reset()
 
 
@@ -392,12 +401,26 @@ func test_occhi_chiusi() -> void:
 	for i in 2:
 		_kill(c, _dummy(c, 5.0))
 	near(c.state.hp, 100.0, 0.001, "entro il massimo")
-	# Un nemico ucciso nel round prima conta ancora.
-	c = _combat(&"guardiano", [&"occhi_chiusi"], 2)
-	c.state.hp = 50.0
-	c.state.stats.kill_times[1] = [1.0, 2.0]
+
+
+func test_occhi_chiusi_counts_from_when_taken() -> void:
+	var s := _state(&"becchino", 5)
+	var c := Combat.new(s, {groups = [], boss = &""})
+	for i in 2:
+		_kill(c, _dummy(c, 5.0))
+	s.round = 6
+	_take(s, &"occhi_chiusi")
+	s.hp = 50.0
+	c = Combat.new(s, {groups = [], boss = &""})
+	for i in 2:
+		_kill(c, _dummy(c, 5.0))
+		near(s.hp, 50.0, 0.001, "gli uccisi di prima non contano")
+	# Il resto passa al round dopo, anche salvando.
+	s = RunState.from_dict(s.to_dict())
+	s.round = 7
+	c = Combat.new(s, {groups = [], boss = &""})
 	_kill(c, _dummy(c, 5.0))
-	near(c.state.hp, 51.0)
+	near(s.hp, 51.0)
 
 
 func test_full_slow_cap() -> void:
@@ -441,6 +464,12 @@ func _state(id: StringName, number: int) -> RunState:
 ## Le Visioni cambierebbero il ritmo mentre lo si misura.
 func _stop_veggente_growth() -> void:
 	Db.override("personaggi.veggente.crescita.bonus_velocita", 0.0)
+
+
+## Prende una carta come se fosse stata proposta.
+func _take(s: RunState, id: StringName) -> void:
+	s.offered.assign([id])
+	Deck.take(s, id)
 
 
 func _give(s: RunState, cards: Array) -> void:

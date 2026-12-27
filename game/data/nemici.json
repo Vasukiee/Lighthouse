@@ -2,39 +2,39 @@
 	"naufrago": {
 		"salute": 20, "velocita": 1, "danno": 6, "intervallo_s": 1.5, "olio": 1,
 		"dal_round": 1, "peso": 1, "limitato": false,
-		"occhi": {"colore": "dfe9ee", "forma": "tondo", "numero": 2, "dimensione": "piccola", "movimento": "battito_lento"}
+		"occhi": {"colore": "dfe9ee", "forma": "tondo", "numero": 2, "dimensione": "piccola", "movimento": "battito_lento", "disposizione": "coppia"}
 	},
 	"levriero": {
 		"salute": 14, "velocita": 2, "danno": 5, "intervallo_s": 1.5, "olio": 1,
 		"dal_round": 2, "peso": 1, "limitato": false,
-		"occhi": {"colore": "e5483c", "forma": "fessura_inclinata", "numero": 2, "dimensione": "media", "movimento": "sobbalzo"}
+		"occhi": {"colore": "e5483c", "forma": "fessura_inclinata", "numero": 2, "dimensione": "media", "movimento": "sobbalzo", "disposizione": "coppia"}
 	},
 	"grappolo": {
 		"salute": 30, "velocita": 0.8, "danno": 8, "intervallo_s": 1.5, "olio": 1,
 		"dal_round": 4, "peso": 2, "limitato": true,
 		"figlio": "larva", "figli": 3,
-		"occhi": {"colore": "7fd8a0", "forma": "tondo", "numero": 3, "dimensione": "varia", "movimento": "fisso"}
+		"occhi": {"colore": "7fd8a0", "forma": "tondo", "numero": 3, "dimensione": "varia", "movimento": "fisso", "disposizione": "sparsi"}
 	},
 	"larva": {
 		"salute": 8, "velocita": 1.2, "danno": 3, "intervallo_s": 1.5, "olio": 0,
-		"occhi": {"colore": "7fd8a0", "forma": "tondo", "numero": 1, "dimensione": "piccola", "movimento": "guizzo"}
+		"occhi": {"colore": "7fd8a0", "forma": "tondo", "numero": 1, "dimensione": "piccola", "movimento": "guizzo", "disposizione": "singolo"}
 	},
 	"polena": {
 		"salute": 35, "velocita": 1.4, "danno": 5, "intervallo_s": 3, "olio": 1,
 		"dal_round": 6, "peso": 1, "limitato": true,
 		"arresto_m": 1,
-		"occhi": {"colore": "79c4ee", "forma": "mandorla", "numero": 2, "dimensione": "media", "movimento": "uno_si_spegne"}
+		"occhi": {"colore": "79c4ee", "forma": "mandorla", "numero": 2, "dimensione": "media", "movimento": "uno_si_spegne", "disposizione": "coppia"}
 	},
 	"granchio": {
 		"salute": 60, "velocita": 0.6, "danno": 12, "intervallo_s": 1.5, "olio": 1,
 		"dal_round": 8, "peso": 1, "limitato": false,
 		"corazza": 3, "danno_minimo": 1,
-		"occhi": {"colore": "f2a93b", "forma": "tondo", "numero": 4, "dimensione": "media", "movimento": "fisso"}
+		"occhi": {"colore": "f2a93b", "forma": "tondo", "numero": 4, "dimensione": "media", "movimento": "fisso", "disposizione": "fila_bassa"}
 	},
 	"falena": {
 		"salute": 18, "velocita": 1.2, "danno": 3, "intervallo_s": 1.5, "olio": 1,
 		"dal_round": 11, "peso": 1, "limitato": false,
 		"accorcia_m": 0.5, "accorcia_max_m": 2,
-		"occhi": {"colore": "b38cf0", "forma": "puntino", "numero": 8, "dimensione": "piccola", "movimento": "tremolio"}
+		"occhi": {"colore": "b38cf0", "forma": "puntino", "numero": 8, "dimensione": "piccola", "movimento": "tremolio", "disposizione": "cerchio"}
 	}
 }

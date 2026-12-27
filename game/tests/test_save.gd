@@ -37,6 +37,32 @@ func test_interrupted_write_keeps_old_save() -> void:
 	eq(store.load_run().oil, 5)
 
 
+## Disco pieno: il temporaneo resta vuoto o a metà senza che Godot segnali nulla.
+func test_incomplete_temp_keeps_old_save() -> void:
+	expect_error("scrittura incompleta")
+	var store := SaveStore.new(temp_dir())
+	var saved := RunState.new_run(1).to_dict()
+	store.save_run(saved)
+	var content := {version = SaveStore.VERSION, data = RunState.new_run(2).to_dict()}
+	var bytes := _packed(content)
+	var altered := bytes.duplicate()
+	altered[-1] ^= 1
+	var cases := {
+		"vuoto": PackedByteArray(),
+		"solo la lunghezza": bytes.slice(0, SaveStore.LENGTH_BYTES),
+		"troncato": bytes.slice(0, bytes.size() - 1),
+		"alterato": altered,
+	}
+	for label: String in cases:
+		_write_bytes(SaveStore.RUN_FILE + SaveStore.TEMP_SUFFIX, cases[label])
+		eq(store._replace(SaveStore.RUN_FILE, content), false, label)
+		eq(store.load_run(), saved, label + ": resta il salvataggio di prima")
+		eq(DirAccess.get_files_at(temp_dir()), PackedStringArray([SaveStore.RUN_FILE]), label + ": temporaneo cancellato")
+	_write_bytes(SaveStore.RUN_FILE + SaveStore.TEMP_SUFFIX, bytes)
+	eq(store._replace(SaveStore.RUN_FILE, content), true, "completo")
+	eq(store.load_run(), content.data)
+
+
 func test_corrupt_save() -> void:
 	var good := RunState.new_run(1).to_dict()
 	var store := SaveStore.new(temp_dir())
@@ -83,6 +109,49 @@ func test_corrupt_save() -> void:
 	eq(store.last_error, "")
 
 
+## Tipi giusti e valori che una partita non può avere.
+func test_impossible_values() -> void:
+	var good := RunState.new_run(1)
+	good.phase = &"prep"
+	good.char_order.assign([&"becchino", &"veggente", &"guardiano"])
+	# Valori al limite, ma possibili.
+	var allowed := {
+		phase = [&"card", &"combat"], round = [1, 15], hp = [0.5], oil = [0], light = [3.0, 9.0],
+		upgrades = [_with(good.upgrades, &"lente", 5)], growth = [_with(good.growth, &"veggente", 1.0)],
+		cards = [_names([&"debito"])], char_card = [&"presagio"],
+	}
+	var rejected := {
+		phase = [&"", &"pausa"], round = [0, 16, -3], hp = [0.0, -5.0, NAN, INF], oil = [-1],
+		light = [2.9, 9.1, NAN, -INF],
+		char_order = [_names([]), _names([&"becchino", &"veggente"]), _names([&"becchino", &"veggente", &"veggente"]),
+				_names([&"becchino", &"veggente", &"banco"]),
+				_names([&"becchino", &"veggente", &"guardiano", &"becchino"])],
+		boss_order = [_names([]), _names([&"banco", &"banco", &"soffio"]), _names([&"banco", &"soffio", &"larva"])],
+		cards = [_names([&"debito", &"asso"])], char_card = [&"asso"], seen_cards = [_names([&"asso"])],
+		offered = [_names([&"asso"])],
+		upgrades = [_with(good.upgrades, &"mura", 6), _with(good.upgrades, &"mura", -1),
+				_with(good.upgrades, &"mura", 1.5), _with(good.upgrades, &"mura", "due")],
+		growth = [_with(good.growth, &"becchino", 1.1), _with(good.growth, &"becchino", -0.1),
+				_with(good.growth, &"becchino", NAN), _with(good.growth, &"becchino", "piena")],
+		stats = [_with(good.stats, "cards_taken", [&"asso"]), _with(good.stats, "cards_taken", [7]),
+				_with(good.stats, "damage_by_char", {&"becchino": INF}), _with(good.stats, "damage_by_char", 3),
+				_with(good.stats, "kill_times", {1: [2.0, NAN]})],
+	}
+	var store := SaveStore.new(temp_dir())
+	for cases: Dictionary in [allowed, rejected]:
+		for field: String in cases:
+			for value: Variant in cases[field]:
+				var data := good.to_dict()
+				data[StringName(field)] = value
+				store.save_run(data)
+				var label := "%s = %s" % [field, value]
+				eq(store.load_run().is_empty(), cases == rejected, label)
+				eq(store.last_error.is_empty(), cases == allowed, label)
+	var ordering := RunState.new_run(1).to_dict()
+	store.save_run(ordering)
+	eq(store.load_run(), ordering, "prima della scelta l'ordine è vuoto")
+
+
 ## Lunghezza giusta e contenuto illeggibile: Godot registra due errori, il gioco va avanti.
 func test_corrupt_content() -> void:
 	expect_error("ERR_INVALID_DATA")
@@ -116,6 +185,17 @@ func test_history_keeps_50() -> void:
 		store.append_history({number = i})
 	var numbers := SaveStore.new(temp_dir()).history().map(func(e: Dictionary) -> int: return e.number)
 	eq(numbers, range(3, 53))
+
+
+func _names(ids: Array) -> Array[StringName]:
+	return Array(ids, TYPE_STRING_NAME, &"", null)
+
+
+## Una copia di `source` con un valore cambiato.
+func _with(source: Dictionary, key: Variant, value: Variant) -> Dictionary:
+	var copy := source.duplicate(true)
+	copy[key] = value
+	return copy
 
 
 func _path(file: String) -> String:

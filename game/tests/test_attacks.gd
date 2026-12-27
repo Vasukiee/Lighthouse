@@ -76,7 +76,7 @@ func test_fossa() -> void:
 			c.events.clear()
 		near(times[0], 0.0, 0.001, "subito pronta")
 		for i in range(1, times.size()):
-			near(times[i] - times[i - 1], 6.0 if growth == 1.0 else 12.0, 0.051, "attesa %d" % i)
+			near(times[i] - times[i - 1], 6.0 if growth == 1.0 else 12.0, 0.001, "attesa %d" % i)
 
 
 func test_fossa_waits_for_light() -> void:
@@ -112,7 +112,7 @@ func test_veggente_focus() -> void:
 	var second := _dummy(c, 4.0)
 	c.damage(first, 2.0 * HUGE_HP, &"veggente")
 	c.events.clear()
-	var hits := _hits(c, 1.0)
+	var hits := _hits(c, 0.9)
 	eq(hits[0].uid, second.uid)
 	near(hits[0].amount, 18.0, 0.001, "bersaglio nuovo")
 	near(hits[1].amount, 19.8)
@@ -214,6 +214,34 @@ func test_attack_speed_not_rounded() -> void:
 	near(_hits(c, 60.0).size(), 132, 1.0)
 
 
+## Dopo un'attesa a vuoto il primo colpo è immediato e il primo intervallo è intero.
+func test_intervals_after_waiting() -> void:
+	for case: Array in [[&"becchino", 0.8], [&"veggente", 0.5], [&"guardiano", 1.0]]:
+		for wait: float in [0.0, 1.0]:
+			var c := _combat(case[0])
+			var e := _dummy(c, 8.0)
+			_advance(c, wait)
+			e.r = 5.0
+			var start := c.t
+			var hits := _hits(c, 2.05)
+			near(hits[0].t, start, 0.001, "%s, subito" % case[0])
+			near(hits[1].t - hits[0].t, case[1], 0.001, "%s, primo intervallo" % case[0])
+			near(hits[2].t - hits[1].t, case[1], 0.001, "%s, secondo intervallo" % case[0])
+
+
+func test_fossa_interval_after_waiting() -> void:
+	var c := _combat(&"becchino")
+	var e := _dummy(c, 8.0)
+	_advance(c, 3.0)
+	e.r = 5.0
+	c.step()
+	eq(_events(c, &"fossa").size(), 1)
+	_advance(c, 11.95)
+	eq(_events(c, &"fossa").size(), 1, "prima di 12 s")
+	c.step()
+	eq(_events(c, &"fossa").size(), 2, "a 12 s")
+
+
 func test_first_attack_is_immediate() -> void:
 	var c := _combat(&"guardiano")
 	var e := _dummy(c, 8.0)
@@ -221,7 +249,8 @@ func test_first_attack_is_immediate() -> void:
 	e.r = 5.0
 	eq(_hits(c, TICK).size(), 1)
 	# L'attesa a vuoto non accumula colpi.
-	eq(_hits(c, 0.9).size(), 0)
+	eq(_hits(c, 0.95).size(), 0)
+	eq(_hits(c, TICK).size(), 1)
 
 
 func test_no_leak() -> void:

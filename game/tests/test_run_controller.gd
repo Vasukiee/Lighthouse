@@ -135,7 +135,8 @@ func test_buy() -> void:
 	near(c.state.hp, 115.0)
 	c.state.oil = 500
 	eq(c.buy(&"mura", 2), false, "livello diverso da quello mostrato")
-	eq(c.buy(&"torre", 0), false, "id sconosciuto")
+	for level: int in [-1, 0, 5]:
+		eq(c.buy(&"torre", level), false, "id sconosciuto, livello %d" % level)
 	c.state.upgrades[&"mura"] = 5
 	eq(c.buy(&"mura", 5), false, "livello massimo")
 	eq(c.state.oil, 500)

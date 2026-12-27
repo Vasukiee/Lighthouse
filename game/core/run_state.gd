@@ -5,7 +5,8 @@ extends RefCounted
 ## I campi salvati: tutti quelli dello stato.
 const FIELDS: Array[StringName] = [
 	&"seed", &"phase", &"boss_order", &"char_order", &"round", &"hp", &"oil", &"upgrades", &"growth",
-	&"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"light", &"stats",
+	&"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"closed_eyes_kills",
+	&"light", &"stats",
 ]
 
 @warning_ignore("shadowed_global_identifier")
@@ -34,6 +35,8 @@ var seen_cards: Array[StringName] = []
 var offered: Array[StringName] = []
 ## Round in cui solo i boss danno ancora olio.
 var debt_rounds: int
+## Nemici uccisi da quando si ha la carta Occhi chiusi.
+var closed_eyes_kills: int
 ## Raggio regolato in preparazione, in metri.
 var light: float
 ## kill_times: round → istanti delle uccisioni. upgrades_bought e cards_taken: id in ordine.

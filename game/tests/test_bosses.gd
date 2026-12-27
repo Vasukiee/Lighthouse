@@ -35,7 +35,7 @@ func test_boss_damage() -> void:
 				times.append(c.t)
 		eq(times.size(), 4, id)
 		for i in range(1, times.size()):
-			near(times[i] - times[i - 1], 2.0, 0.051, "%s, colpo %d" % [id, i])
+			near(times[i] - times[i - 1], 2.0, 0.001, "%s, colpo %d" % [id, i])
 
 
 func test_soffio_shortens_light() -> void:

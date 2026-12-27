@@ -1,8 +1,10 @@
 extends SceneTree
 ## Esegue i metodi test_* dei file tests/test_*.gd.
-## Uso: godot --headless --path game -s tests/run.gd -- [filtro]
+## Uso: godot --headless --path game -s tests/run.gd -- [opzioni] [filtro]
+##   --file=NOME     solo questo file
+##   --dir=CARTELLA  dove cercare i file, al posto di res://tests
+##   --limit=SECONDI tempo massimo per ogni test, al posto di 60
 
-const TESTS_DIR := "res://tests"
 const NOT_TESTS := ["test_case.gd"]
 
 
@@ -33,28 +35,92 @@ class ErrorLog extends Logger:
 		return taken
 
 
+## Tempo in più, in secondi, prima di chiudere un processo bloccato.
+const GRACE := 1.0
+
 var _log := ErrorLog.new()
 var _executed := 0
 var _failed := 0
+var _dir := "res://tests"
+var _limit := 60.0
+## Il test in corso e il suo inizio in secondi. Li legge anche _watch(), da un altro thread.
+var _current := ""
+var _started := 0.0
+var _stopping := false
+var _mutex := Mutex.new()
 
 
 func _initialize() -> void:
 	OS.add_logger(_log)
-	var args := OS.get_cmdline_user_args()
-	var filter := args[0] if args.size() > 0 else ""
-	for file in DirAccess.get_files_at(TESTS_DIR):
-		if file.begins_with("test_") and file.ends_with(".gd") and file not in NOT_TESTS:
+	var filter := ""
+	var only_file := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--file="):
+			only_file = arg.trim_prefix("--file=")
+		elif arg.begins_with("--dir="):
+			_dir = arg.trim_prefix("--dir=")
+		elif arg.begins_with("--limit="):
+			_limit = arg.trim_prefix("--limit=").to_float()
+		else:
+			filter = arg
+	var watcher := Thread.new()
+	watcher.start(_watch)
+	for file in DirAccess.get_files_at(_dir):
+		if file.begins_with("test_") and file.ends_with(".gd") and file not in NOT_TESTS \
+				and (only_file.is_empty() or file == only_file):
 			await _run_file(file, filter)
+	_mutex.lock()
+	_stopping = true
+	_mutex.unlock()
+	watcher.wait_to_finish()
 	OS.remove_logger(_log)
-	print("%d test eseguiti, %d falliti" % [_executed, _failed])
-	if _executed == 0:
+	_print_summary()
+	# Di un file solo il filtro può non trovare nulla: il totale lo giudica chi li lancia tutti.
+	var nothing_run := _executed == 0 and only_file.is_empty()
+	if nothing_run:
 		print("ERRORE: nessun test eseguito")
-	quit(0 if _failed == 0 and _executed > 0 else 1)
+	quit(1 if _failed > 0 or nothing_run else 0)
+
+
+## Gira in un thread: un test che non lascia mai il controllo si ferma solo chiudendo il processo.
+func _watch() -> void:
+	while true:
+		OS.delay_msec(20)
+		_mutex.lock()
+		var stopping := _stopping
+		var stuck := _current if not _current.is_empty() and _elapsed() > _limit + GRACE else ""
+		_mutex.unlock()
+		if stopping:
+			return
+		if not stuck.is_empty():
+			_report(stuck, [_never_ended()])
+			_print_summary()
+			OS.kill(OS.get_process_id())
+			return
+
+
+func _set_current(full_name: String) -> void:
+	_mutex.lock()
+	_current = full_name
+	_started = Time.get_ticks_msec() / 1000.0
+	_mutex.unlock()
+
+
+func _elapsed() -> float:
+	return Time.get_ticks_msec() / 1000.0 - _started
+
+
+func _never_ended() -> String:
+	return "mai concluso: superato il limite di %s s" % _limit
+
+
+func _print_summary() -> void:
+	print("%d test eseguiti, %d falliti" % [_executed, _failed])
 
 
 func _run_file(file: String, filter: String) -> void:
 	_log.take()
-	var script := load(TESTS_DIR.path_join(file)) as GDScript
+	var script := load(_dir.path_join(file)) as GDScript
 	var instance: Object = script.new() if script != null and script.can_instantiate() else null
 	var load_errors := _log.take()
 	if not instance is TestCase or not load_errors.is_empty():
@@ -70,10 +136,12 @@ func _run_file(file: String, filter: String) -> void:
 func _run_test(script: GDScript, method: String, full_name: String) -> void:
 	var test: TestCase = script.new()
 	var state := {done = false}
+	_set_current(full_name)
 	_call_test(test, method, state)
 	# Un errore dopo un await interrompe il test senza mai concluderlo.
-	while not state.done and _unexpected(_log.peek(), test).is_empty():
+	while not state.done and _elapsed() <= _limit and _unexpected(_log.peek(), test).is_empty():
 		await process_frame
+	_set_current("")
 	var errors := _log.take()
 	var problems := test.failures.duplicate()
 	for error in _unexpected(errors, test):
@@ -81,6 +149,8 @@ func _run_test(script: GDScript, method: String, full_name: String) -> void:
 	for text in test.expected_errors:
 		if not errors.any(func(e: String) -> bool: return text in e):
 			problems.append("errore atteso mai arrivato: " + text)
+	if not state.done and _unexpected(errors, test).is_empty():
+		problems.append(_never_ended())
 	if test.checks == 0:
 		problems.append("nessun controllo eseguito")
 	_report(full_name, problems)

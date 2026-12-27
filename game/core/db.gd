@@ -17,7 +17,9 @@ const INT_FIELDS: Array[String] = [
 	"colpi_fissare", "ogni_uccisi",
 ]
 ## Campi che contengono id o nomi fissi: diventano StringName.
-const NAME_FIELDS: Array[String] = ["id", "tipo", "di", "figlio", "bersaglio", "forma", "dimensione", "movimento"]
+const NAME_FIELDS: Array[String] = [
+	"id", "tipo", "di", "figlio", "bersaglio", "forma", "dimensione", "movimento", "disposizione",
+]
 
 const CREATURE_FIELDS: Array[String] = [
 	"salute", "velocita", "danno", "intervallo_s", "olio", "occhi",
@@ -29,12 +31,65 @@ const REQUIRED := {
 	&"potenziamenti": ["costi"],
 	&"carte": ["tipo", "di"],
 }
-const EYE_FIELDS: Array[String] = ["colore", "forma", "numero", "dimensione", "movimento"]
+const EYE_FIELDS: Array[String] = ["colore", "forma", "numero", "dimensione", "movimento", "disposizione"]
 ## Servono solo ai nemici estratti nei round, non a quelli generati da altri.
 const DRAWN_FIELDS: Array[String] = ["dal_round", "peso", "limitato"]
-const RULE_SECTIONS: Array[String] = [
-	"partita", "faro", "olio", "luce", "crescita", "limiti", "nemici", "boss", "composizione", "marea",
-]
+const RULE_FIELDS := {
+	"partita": ["round_totali", "round_per_blocco"],
+	"faro": ["salute", "recupero"],
+	"olio": ["iniziale", "fine_round"],
+	"luce": ["comparsa_m", "bordo_m", "regolabile_min_m", "regolabile_max_m", "effettiva_min_m"],
+	"crescita": ["bonus_per_round", "passiva_piena"],
+	"limiti": ["moltiplicatore_colpo", "danno_subito", "rallentamento"],
+	"nemici": ["crescita_salute", "contatto_m"],
+	"boss": ["moltiplicatori_salute"],
+	"composizione": [
+		"base", "per_round", "quota_con_boss", "gruppi", "pausa_gruppi_s", "durata_gruppo_s",
+		"ventaglio_gradi", "tipi_max", "nuovi_max", "quota_limitati",
+	],
+	"marea": ["inizio_s", "danno_s", "aumento", "aumento_ogni_s"],
+}
+## I numeri di abilità, crescite e passive, per id.
+const TRAIT_FIELDS := {
+	"abilita": {
+		&"fossa": ["attesa_s", "durata_s", "durata_boss_s", "nemici"],
+		&"fissare": ["per_colpo", "bonus_max"],
+		&"fuoco_stretto": ["bonus_danno", "luce_larga_m", "luce_stretta_m"],
+	},
+	"crescita": {
+		&"anime": ["per_morte", "raggio_m", "bonus_danno", "attesa_s"],
+		&"visioni": ["per_colpo", "dal_colpo", "bonus_velocita"],
+		&"disciplina": ["per_round", "luce_max_m", "bonus_danno", "nemici_extra"],
+	},
+	"passiva": {
+		&"terra_smossa": ["raggio_m", "rallentamento"],
+		&"marchio": ["danno_subito"],
+		&"luce_ferma": ["rallentamento", "durata_s"],
+	},
+}
+const CARD_FIELDS := {
+	&"doppia_pala": ["nemici_extra", "quota_danno"],
+	&"fame_di_terra": ["raggio_m"],
+	&"fossa_comune": ["nemici", "durata_extra_s"],
+	&"terzo_occhio": ["quota_mantenuta"],
+	&"sguardo_lungo": ["per_colpo"],
+	&"presagio": ["bonus_velocita", "soglia_salute"],
+	&"cristallo": ["nemici_extra"],
+	&"stoppino_corto": ["luce_min_m", "bonus_danno"],
+	&"turno_di_notte": ["per_round"],
+	&"epitaffio": ["colpi_di_seguito", "danno", "raggio_m"],
+	&"nome_sulla_lapide": ["colpi_di_seguito", "raggio_m", "barra"],
+	&"fossa_luminosa": ["danno_subito"],
+	&"ultimo_metro": ["luce_max_m", "raggio_m", "rallentamento"],
+	&"faro_puntato": ["colpi_fissare", "bonus_danno"],
+	&"occhio_nel_buio": ["oltre_luce_m"],
+	&"olio_nero": ["bonus_danno"],
+	&"debito": ["olio", "round_senza_olio"],
+	&"notte_corta": ["meno_salute", "piu_velocita"],
+	&"voci_nella_nebbia": ["moltiplicatore_passive", "meno_danno"],
+	&"vetro_incrinato": ["bonus_velocita", "meno_salute_max"],
+	&"occhi_chiusi": ["salute", "ogni_uccisi"],
+}
 const TEXTS := {
 	&"personaggi": ["nome", "ruolo", "abilita", "crescita", "passiva"],
 	&"nemici": ["nome", "aspetto", "comportamento"],
@@ -46,6 +101,7 @@ const TEXTS := {
 static var _original: Dictionary = _load_all()
 static var _data: Dictionary = _original
 static var _ids: Dictionary = _collect_ids()
+static var _placeholder := RegEx.create_from_string("\\{([^}%]+)(%?)\\}")
 
 
 static func rules() -> Dictionary:
@@ -77,20 +133,28 @@ static func ids(kind: StringName) -> Array[StringName]:
 	return _ids[kind]
 
 
+## Un testo di testi.json. I segnaposto prendono il valore dai dati: {epitaffio.danno} diventa 10,
+## {becchino.crescita.bonus_danno%} diventa 40%.
 static func text(key: String) -> String:
 	var texts: Dictionary = _data[&"testi"]
 	if key not in texts:
 		push_error("testo mancante: " + key)
 		return key
-	return texts[key]
+	var result: String = texts[key]
+	for found in _placeholder.search_all(result):
+		result = result.replace(found.get_string(), _placeholder_value(found.get_string(1), found.get_string(2)))
+	return result
 
 
 ## Elenca i problemi trovati nei dati. Vuoto se è tutto a posto.
 static func validate() -> PackedStringArray:
 	var problems := PackedStringArray()
-	for section in RULE_SECTIONS:
-		if rules().get(section, {}).is_empty():
+	for section: String in RULE_FIELDS:
+		var values: Dictionary = rules().get(section, {})
+		if values.is_empty():
 			problems.append("regole.%s: nessun valore" % section)
+		_check_fields(values, RULE_FIELDS[section], "regole." + section, problems)
+	_check_integers(rules(), "regole", problems)
 	for kind in KINDS:
 		if ids(kind).is_empty():
 			problems.append("%s: nessuna voce" % kind)
@@ -98,6 +162,7 @@ static func validate() -> PackedStringArray:
 			var entry := _entry(kind, id)
 			var path := "%s.%s" % [kind, id]
 			_check_fields(entry, REQUIRED[kind], path, problems)
+			_check_integers(entry, path, problems)
 			for field: String in TEXTS[kind]:
 				if "%s.%s" % [path, field] not in _data[&"testi"]:
 					problems.append("testi: manca %s.%s" % [path, field])
@@ -106,6 +171,7 @@ static func validate() -> PackedStringArray:
 			if "figlio" in entry and entry.figlio not in ids(&"nemici"):
 				problems.append("%s: nemico sconosciuto: %s" % [path, entry.figlio])
 	_check_drawn_enemies(problems)
+	_check_traits(problems)
 	_check_costs(problems)
 	_check_cards(problems)
 	return problems
@@ -134,6 +200,21 @@ static func override(path: String, value: Variant) -> void:
 ## Torna ai valori dei file.
 static func reset() -> void:
 	_data = _original
+
+
+## `path` comincia con l'id di una voce, senza il gruppo: gli id sono tutti diversi.
+static func _placeholder_value(path: String, percent: String) -> String:
+	var keys := path.split(".")
+	var value: Variant = null
+	for kind in KINDS:
+		value = _data[kind].get(keys[0], value)
+	for key in keys.slice(1):
+		value = value.get(key) if value is Dictionary else null
+	if not value is int and not value is float:
+		push_error("segnaposto sconosciuto: " + path)
+		return path
+	var number: float = value * (1.0 if percent.is_empty() else 100.0)
+	return ("%.2f" % number).rstrip("0").rstrip(".").replace(".", ",") + percent
 
 
 static func _entry(kind: StringName, id: StringName) -> Dictionary:
@@ -226,6 +307,28 @@ static func _check_fields(entry: Dictionary, fields: Array, path: String, proble
 			problems.append("%s: manca %s" % [path, field])
 
 
+## Segnala i campi interi che contengono un numero con la virgola. Degli elenchi si occupa _check_costs().
+static func _check_integers(entry: Dictionary, path: String, problems: PackedStringArray) -> void:
+	for field: String in entry:
+		var field_path := "%s.%s" % [path, field]
+		if entry[field] is Dictionary:
+			_check_integers(entry[field], field_path, problems)
+		elif field in INT_FIELDS and entry[field] is float:
+			problems.append(field_path + ": deve essere intero")
+
+
+static func _check_traits(problems: PackedStringArray) -> void:
+	for id in ids(&"personaggi"):
+		for part: String in TRAIT_FIELDS:
+			var entry: Dictionary = character(id).get(part, {})
+			var path := "personaggi.%s.%s" % [id, part]
+			var trait_id: StringName = entry.get("id", &"")
+			if trait_id in TRAIT_FIELDS[part]:
+				_check_fields(entry, TRAIT_FIELDS[part][trait_id], path, problems)
+			else:
+				problems.append("%s: id sconosciuto: %s" % [path, trait_id])
+
+
 static func _check_drawn_enemies(problems: PackedStringArray) -> void:
 	var spawned: Array[StringName] = []
 	for table: Dictionary in [_data[&"nemici"], _data[&"boss"]]:
@@ -250,6 +353,7 @@ static func _check_cards(problems: PackedStringArray) -> void:
 		var entry := card(id)
 		var path := "carte.%s" % id
 		var members: Array = entry.get("di", [])
+		_check_fields(entry, CARD_FIELDS.get(id, []), path, problems)
 		for member: StringName in members:
 			if member not in ids(&"personaggi"):
 				problems.append("%s: personaggio sconosciuto: %s" % [path, member])

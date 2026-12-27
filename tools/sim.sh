@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Gioca migliaia di partite senza schermo e stampa il rapporto sul bilanciamento.
+# Uso: tools/sim.sh [--quick|--full] [--seeds N] [--first-seed K] [--set percorso=valore ...]
+#   --quick       ragionato, casuale e tabella 6×6 (predefinito, 30 semi per casella)
+#   --full        anche carte, acquisti fissi e sconfitte rigiocate (60 semi per casella)
+#   --seeds       semi per casella: ogni modo di giocare fa 36×N partite
+#   --first-seed  il primo seme, 1 se manca
+#   --set         valori da provare al posto di quelli dei dati, scritti in JSON
+set -euo pipefail
+cd "$(dirname "$0")/.."
+CELLS=36
+DEFEATS=200
+DEFEATS_PER_JOB=2
+
+usage() {
+	sed -n '3,8s/^# //p' "$0" >&2
+	exit 2
+}
+
+full=0
+seeds=""
+first_seed=1
+overrides=()
+while [[ $# -gt 0 ]]; do
+	case $1 in
+		--quick) full=0; shift ;;
+		--full) full=1; shift ;;
+		--seeds) seeds=${2:-}; [[ $seeds =~ ^[1-9][0-9]*$ ]] || usage; shift 2 ;;
+		--first-seed) first_seed=${2:-}; [[ $first_seed =~ ^[0-9]+$ ]] || usage; shift 2 ;;
+		--set)
+			shift
+			[[ ${1:-} == *=* ]] || usage
+			while [[ ${1:-} == *=* ]]; do overrides+=("$1"); shift; done ;;
+		*) usage ;;
+	esac
+done
+[[ -n $seeds ]] || seeds=$((full ? 60 : 30))
+modes=(reasoned random)
+if [[ $full -eq 1 ]]; then
+	modes+=(cards)
+	for id in mura riparazione lente sale riserva; do modes+=("first:$id"); done
+fi
+processes=$(($(nproc) - 2))
+processes=$((processes > 12 ? 12 : processes < 1 ? 1 : processes))
+
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+export out first_seed
+printf -- '--set=%s\n' "${overrides[@]}" > "$out/overrides"
+[[ ${#overrides[@]} -gt 0 ]] || : > "$out/overrides"
+
+# Un lavoro: scrive le sue partite in $out/NUMERO.rows. Godot esce con 0 anche dopo un errore
+# di script, quindi si guarda ciò che ha scritto. Il codice 255 ferma anche gli altri lavori.
+run_job() {
+	local rows=$out/$1.rows errors=$out/$1.errors overrides
+	mapfile -t overrides < "$out/overrides"
+	if ! timeout 900 godot --headless --no-header --path game -s sim/simulate.gd -- \
+			"--first-seed=$first_seed" "${@:2}" "${overrides[@]}" > "$rows" 2> "$errors" || grep -q ERROR "$errors"; then
+		echo "ERRORE nel lavoro $1" >&2
+		cat "$errors" >&2
+		exit 255
+	fi
+}
+export -f run_job
+
+# Legge un lavoro per riga: NOME OPZIONI...
+run_jobs() {
+	xargs -P "$processes" -L 1 bash -c 'run_job "$@"' _
+}
+
+if ! timeout 180 godot --headless --path game --import > "$out/import" 2>&1; then
+	cat "$out/import" >&2
+	exit 1
+fi
+# Un giro senza partite: con un valore sbagliato ci si ferma subito.
+(run_job check)
+
+total=$((CELLS * seeds))
+for mode in "${modes[@]}"; do
+	for ((from = 0; from < total; from += CELLS)); do
+		echo "$mode-$from --mode=$mode --from=$from --to=$((from + CELLS))"
+	done
+done | run_jobs
+
+if [[ $full -eq 1 ]]; then
+	cat "$out"/reasoned-*.rows | python3 tools/sim_report.py --pick-defeats "$DEFEATS" \
+		| xargs -r -n "$DEFEATS_PER_JOB" | while read -r numbers; do
+			echo "defeats-${numbers// /-} --mode=defeats --runs=${numbers// /,}"
+		done | run_jobs
+fi
+
+echo "Semi per casella: $seeds, dal $first_seed. Valori cambiati: ${overrides[*]:-nessuno}"
+cat "$out"/*.rows | python3 tools/sim_report.py --seeds "$seeds"
