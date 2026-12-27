@@ -22,6 +22,7 @@ var events: Array[Dictionary] = []
 ## Da spento: niente attacchi, abilità e passive dei personaggi.
 var attackers_enabled := true
 var record_events := true
+var attacks: Attacks
 
 var _rng: RandomNumberGenerator
 ## Chi deve ancora comparire, in ordine di tempo: {t, kind, angle, marked}.
@@ -34,6 +35,7 @@ var _tide_started := false
 func _init(s: RunState, round_def: Dictionary) -> void:
 	state = s
 	_rng = s.rng("combat")
+	attacks = Attacks.new(self)
 	light = _effective_light()
 	_fill_queue(round_def)
 
@@ -50,6 +52,8 @@ func step() -> void:
 	if state.hp <= 0.0:
 		finished = true
 		return
+	if attackers_enabled:
+		attacks.step()
 	t += TICK
 	if _queue.is_empty() and enemies.is_empty():
 		finished = true
@@ -70,7 +74,7 @@ func spawn(kind: StringName, angle: float, r: float) -> Enemy:
 	e.hp = e.max_hp
 	e.marked = e.is_boss
 	enemies.append(e)
-	_emit({type = &"spawn", uid = e.uid})
+	emit_event({type = &"spawn", uid = e.uid})
 	return e
 
 
@@ -82,15 +86,30 @@ func damage(e: Enemy, amount: float, source: StringName) -> void:
 	if "corazza" in e.data:
 		dealt = maxf(e.data.danno_minimo, amount - e.data.corazza)
 	_add_stat(state.stats.damage_by_char, source, minf(dealt, e.hp))
+	var releases := -_releases_due(e)
 	e.hp = maxf(0.0, e.hp - dealt)
-	_emit({type = &"hit", uid = e.uid, amount = dealt, source = source})
+	releases += _releases_due(e)
+	emit_event({type = &"hit", uid = e.uid, amount = dealt, source = source})
 	if e.hp <= 0.0:
 		_die(e)
+	for i in releases:
+		_split(e)
 
 
 ## Vero se il Marchio della Veggente è attivo su questo nemico.
 func is_marked(e: Enemy) -> bool:
-	return attackers_enabled and e.marked and &"veggente" in state.supports()
+	return e.marked and _has_passive(&"veggente")
+
+
+## Aggiunge un evento a `events`, se si registrano.
+func emit_event(event: Dictionary) -> void:
+	if record_events:
+		events.append(event)
+
+
+## Le passive valgono solo in supporto.
+func _has_passive(id: StringName) -> bool:
+	return attackers_enabled and id != state.active() and id in state.char_order
 
 
 func _fill_queue(round_def: Dictionary) -> void:
@@ -122,19 +141,30 @@ func _update_light() -> void:
 		var was_lit := e.lit
 		e.lit = e.r <= light
 		if e.lit and not was_lit:
+			if not e.entered and _has_passive(&"guardiano"):
+				e.slow_entry_t = Db.character(&"guardiano").passiva.durata_s
 			e.entered = true
-			_emit({type = &"enter", uid = e.uid})
+			emit_event({type = &"enter", uid = e.uid})
 		elif was_lit and not e.lit:
-			_emit({type = &"leave", uid = e.uid})
+			emit_event({type = &"leave", uid = e.uid})
 
 
-## La luce regolata, meno ciò che tolgono le Falene già entrate.
+## La luce regolata, meno ciò che tolgono le Falene già entrate e il Soffio.
 func _effective_light() -> float:
-	var shortened := 0.0
+	var by_moths := 0.0
+	var by_boss := 0.0
 	for e in enemies:
 		if e.entered and "accorcia_max_m" in e.data:
-			shortened = minf(shortened + e.data.accorcia_m, e.data.accorcia_max_m)
-	return maxf(Db.rules().luce.effettiva_min_m, state.light - shortened)
+			by_moths = minf(by_moths + e.data.accorcia_m, e.data.accorcia_max_m)
+		elif "accorcia_ogni_s" in e.data and _is_shortening(e):
+			by_boss = e.data.accorcia_m
+	return maxf(Db.rules().luce.effettiva_min_m, state.light - by_moths - by_boss)
+
+
+## Vero all'inizio di ogni ciclo, a partire dal secondo.
+func _is_shortening(e: Enemy) -> bool:
+	var elapsed := t + EPSILON
+	return elapsed >= e.data.accorcia_ogni_s and fmod(elapsed, e.data.accorcia_ogni_s) < e.data.accorcia_durata_s
 
 
 func _apply_tide() -> void:
@@ -144,7 +174,7 @@ func _apply_tide() -> void:
 		return
 	if not _tide_started:
 		_tide_started = true
-		_emit({type = &"tide", uid = 0})
+		emit_event({type = &"tide", uid = 0})
 	var per_second: float = rules.danno_s + rules.aumento * floorf(elapsed / rules.aumento_ogni_s)
 	state.hp = maxf(0.0, state.hp - per_second * TICK)
 
@@ -158,7 +188,7 @@ func _step_enemy(e: Enemy) -> void:
 		return
 	var stop := _stop_distance(e)
 	if e.r > stop:
-		e.r = maxf(stop, e.r - e.data.velocita * (1.0 - e.slow) * TICK)
+		e.r = maxf(stop, e.r - e.data.velocita * _speed_multiplier() * (1.0 - e.slow) * TICK)
 	e.attack_t -= TICK
 	if e.attack_t > EPSILON:
 		return
@@ -183,6 +213,14 @@ func _slow(e: Enemy) -> float:
 		total += salt.rallentamento * state.upgrades[&"sale"]
 	if e.slow_entry_t > EPSILON:
 		total += Db.character(&"guardiano").passiva.rallentamento * state.passive_power(&"guardiano")
+	if _has_passive(&"becchino"):
+		var passive: Dictionary = Db.character(&"becchino").passiva
+		if e.r <= passive.raggio_m:
+			total += passive.rallentamento * state.passive_power(&"becchino")
+	if attackers_enabled and state.synergy_on(&"ultimo_metro"):
+		var card := Db.card(&"ultimo_metro")
+		if state.light <= card.luce_max_m and e.r <= card.raggio_m:
+			total += card.rallentamento
 	return minf(total, Db.rules().limiti.rallentamento)
 
 
@@ -190,21 +228,47 @@ func _hit_tower(e: Enemy) -> void:
 	var dealt := minf(e.data.danno, state.hp)
 	state.hp -= dealt
 	_add_stat(state.stats.damage_to_tower_by_enemy, e.kind, dealt)
-	_emit({type = &"tower_hit", uid = e.uid, amount = e.data.danno})
+	emit_event({type = &"tower_hit", uid = e.uid, amount = e.data.danno})
 
 
 func _die(e: Enemy) -> void:
 	enemies.erase(e)
+	if attackers_enabled:
+		attacks.on_death(e)
 	if e.is_boss or state.debt_rounds == 0:
 		state.oil += e.data.olio
 	state.stats.kill_times.get_or_add(state.round, []).append(t)
-	_emit({type = &"die", uid = e.uid})
+	_heal_by_kills()
+	emit_event({type = &"die", uid = e.uid})
 	if not e.is_boss and "figlio" in e.data:
 		_split(e)
 
 
+## Occhi chiusi: conta le uccisioni di tutta la partita, così a fine round il resto non si perde.
+func _heal_by_kills() -> void:
+	if not state.has_card(&"occhi_chiusi"):
+		return
+	var card := Db.card(&"occhi_chiusi")
+	var kills := 0
+	for times: Array in state.stats.kill_times.values():
+		kills += times.size()
+	if kills % card.ogni_uccisi == 0:
+		state.hp = minf(state.max_hp(), state.hp + card.salute)
+
+
+## Quante volte il Banco deve aver liberato larve, con la salute che ha adesso.
+## A salute zero non se ne aggiungono.
+func _releases_due(e: Enemy) -> int:
+	if "ogni_salute_persa" not in e.data:
+		return 0
+	var step_size: float = e.data.ogni_salute_persa
+	var lost := 1.0 - e.hp / e.max_hp
+	return mini(floori(lost / step_size + EPSILON), ceili(1.0 / step_size - EPSILON) - 1)
+
+
+## Fa nascere i figli di un nemico attorno a lui.
 func _split(e: Enemy) -> void:
-	_emit({type = &"split", uid = e.uid})
+	emit_event({type = &"split", uid = e.uid})
 	for i: int in e.data.figli:
 		var r := e.r + _rng.randf_range(-SPLIT_DISTANCE, SPLIT_DISTANCE)
 		spawn(e.data.figlio, e.angle + _rng.randf_range(-SPLIT_ANGLE, SPLIT_ANGLE),
@@ -212,16 +276,18 @@ func _split(e: Enemy) -> void:
 
 
 func _health_multiplier(is_boss: bool) -> float:
+	var multiplier := 1.0
+	if state.has_card(&"notte_corta"):
+		multiplier -= Db.card(&"notte_corta").meno_salute
 	if is_boss:
 		@warning_ignore("integer_division")
-		return Db.rules().boss.moltiplicatori_salute[(state.round - 1) / Db.rules().partita.round_per_blocco]
-	return 1.0 + Db.rules().nemici.crescita_salute * (state.round - 1)
+		return multiplier * Db.rules().boss.moltiplicatori_salute[(state.round - 1) / Db.rules().partita.round_per_blocco]
+	return multiplier * (1.0 + Db.rules().nemici.crescita_salute * (state.round - 1))
+
+
+func _speed_multiplier() -> float:
+	return 1.0 + (Db.card(&"notte_corta").piu_velocita if state.has_card(&"notte_corta") else 0.0)
 
 
 static func _add_stat(totals: Dictionary, id: StringName, amount: float) -> void:
 	totals[id] = totals.get(id, 0.0) + amount
-
-
-func _emit(event: Dictionary) -> void:
-	if record_events:
-		events.append(event)

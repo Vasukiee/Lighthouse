@@ -5,6 +5,12 @@ extends RefCounted
 var checks := 0
 var failures: Array[String] = []
 var expected_errors: Array[String] = []
+var _temp_dir := ""
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and not _temp_dir.is_empty():
+		_remove_dir(_temp_dir)
 
 
 func eq(actual: Variant, expected: Variant, msg := "") -> void:
@@ -26,6 +32,20 @@ func ok(cond: bool, msg := "") -> void:
 ## Dichiara un errore atteso: il test fallisce se nessun errore contiene `text`.
 func expect_error(text: String) -> void:
 	expected_errors.append(text)
+
+
+## Una cartella vuota solo per questo test, cancellata alla fine. Mai i salvataggi veri.
+func temp_dir() -> String:
+	if _temp_dir.is_empty():
+		_temp_dir = "user://test_%d_%d" % [OS.get_process_id(), get_instance_id()]
+		DirAccess.make_dir_recursive_absolute(_temp_dir)
+	return _temp_dir
+
+
+static func _remove_dir(path: String) -> void:
+	for file in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(file))
+	DirAccess.remove_absolute(path)
 
 
 func _comparable(a: Variant, b: Variant) -> bool:
