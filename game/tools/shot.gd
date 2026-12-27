@@ -1,0 +1,204 @@
+extends Node
+## Cattura scene in PNG e controlla il buio pixel per pixel. Apre una finestrella: serve uno schermo.
+## Uso: godot --path game res://tools/shot.tscn -- --caso=NOME[,NOME] --out=FILE [--dim=360x808[,LxA]]
+## Con più casi o misure ogni immagine si chiama FILE-caso-misura.png. Esce con 1 se un controllo fallisce.
+## Casi:
+##   creature_buio  tutte le creature nel buio; senza occhi l'immagine è identica a quella vuota
+##   creature_luce  le stesse alla luce
+##   boss_bordo     un boss a metà sul bordo; il bordo cade nello stesso punto a ogni misura
+
+const ARENA: PackedScene = preload("res://view/arena.tscn")
+const DEFAULT_SIZE := "360x808"
+## Tempo della scena, sempre lo stesso: due catture sono confrontabili.
+const TIME_S := 1.0
+## Luce che contiene tutte le creature, più larga di quella di gioco.
+const ALL_LIT_M := 14.5
+const BOSS := &"palombaro"
+const EDGE_LIGHT_M := 6.0
+## Lati, in gradi, da cui si misura il bordo: lontani dal boss, che sta a destra.
+const EDGE_SIDES := Vector2(120.0, 240.0)
+const EDGE_TOLERANCE_PX := 0.75
+## Creatura → gradi e metri dal faro.
+const PLACES := {
+	&"palombaro": Vector2(90.0, 9.5), &"soffio": Vector2(210.0, 9.5), &"banco": Vector2(330.0, 9.5),
+	&"naufrago": Vector2(30.0, 5.2), &"levriero": Vector2(150.0, 5.2), &"larva": Vector2(270.0, 5.0),
+	&"grappolo": Vector2(22.0, 10.5), &"polena": Vector2(262.0, 9.6), &"granchio": Vector2(158.0, 10.5),
+	&"falena": Vector2(282.0, 9.8),
+}
+
+var _failed := false
+
+
+func _ready() -> void:
+	get_window().size = Vector2i(200, 120)
+	var options := {"caso": "", "out": "", "dim": DEFAULT_SIZE}
+	for arg in OS.get_cmdline_user_args():
+		var parts := arg.trim_prefix("--").split("=", true, 1)
+		if parts.size() == 2 and parts[0] in options:
+			options[parts[0]] = parts[1]
+		else:
+			_fail("opzione sconosciuta: " + arg)
+	var cases: PackedStringArray = options.caso.split(",", false)
+	var sizes: PackedStringArray = options.dim.split(",", false)
+	if cases.is_empty() or options.out.is_empty():
+		_fail("servono --caso e --out")
+	for case_name in cases:
+		if _failed:
+			break
+		for size_text in sizes:
+			var image := await _shoot(case_name, size_text)
+			if image == null:
+				break
+			var path: String = options.out
+			if cases.size() * sizes.size() > 1:
+				path = "%s-%s-%s.png" % [path.get_basename(), case_name, size_text]
+			if image.save_png(path) != OK:
+				_fail("immagine non scritta: " + path)
+	get_tree().quit(1 if _failed else 0)
+
+
+## Prepara la scena di un caso, la controlla e ne restituisce l'immagine.
+func _shoot(case_name: String, size_text: String) -> Image:
+	var viewport := _viewport(size_text)
+	if viewport == null:
+		return null
+	var arena: Arena = ARENA.instantiate()
+	viewport.add_child(arena)
+	arena.set_process(false)
+	arena.position = (viewport.get_visible_rect().size / 2.0).floor()
+	var c := Combat.new(RunState.new_run(1), {groups = [], boss = &""})
+	match case_name:
+		"creature_buio":
+			c.light = Db.rules().luce.effettiva_min_m
+			_spawn_all(c)
+		"creature_luce":
+			c.light = ALL_LIT_M
+			_spawn_all(c)
+		"boss_bordo":
+			c.light = EDGE_LIGHT_M
+			c.spawn(BOSS, 0.0, EDGE_LIGHT_M)
+		_:
+			_fail("caso sconosciuto: " + case_name)
+			viewport.free()
+			return null
+	arena.bind(c)
+	arena.sync(1.0)
+	arena.advance(TIME_S)
+	# Il primo fotogramma ha tutti gli occhi aperti.
+	for view: EnemyView in arena.views.values():
+		view.eyes.frame = 0
+	var image := await _capture(viewport)
+	if case_name == "boss_bordo":
+		await _check_edge(viewport, arena, size_text)
+	else:
+		await _check_dark(viewport, arena, case_name == "creature_buio")
+	viewport.free()
+	return image
+
+
+func _spawn_all(c: Combat) -> void:
+	for kind: StringName in PLACES:
+		var place: Vector2 = PLACES[kind]
+		c.spawn(kind, deg_to_rad(place.x), place.y)
+
+
+## Una tela con le stesse regole della finestra di gioco: base 360×800, aspetto "expand".
+func _viewport(size_text: String) -> SubViewport:
+	var numbers := size_text.split("x")
+	var pixels := Vector2i(numbers[0].to_int(), numbers[-1].to_int())
+	if numbers.size() != 2 or pixels.x <= 0 or pixels.y <= 0:
+		_fail("misura non valida: " + size_text)
+		return null
+	var base := Vector2(ProjectSettings.get_setting("display/window/size/viewport_width"),
+			ProjectSettings.get_setting("display/window/size/viewport_height"))
+	var ratio := minf(pixels.x / base.x, pixels.y / base.y)
+	var viewport := SubViewport.new()
+	viewport.size = pixels
+	viewport.size_2d_override = Vector2i((pixels / ratio).round())
+	viewport.size_2d_override_stretch = true
+	viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(viewport)
+	return viewport
+
+
+func _capture(viewport: SubViewport) -> Image:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	return viewport.get_texture().get_image()
+
+
+## La stessa scena con e senza nemici, sempre senza occhi. Alla luce le due immagini devono essere
+## diverse: dimostra che il confronto vede davvero i corpi.
+func _check_dark(viewport: SubViewport, arena: Arena, expect_same: bool) -> void:
+	var bodies := await _bodies_only(viewport, arena)
+	print("BUIO pixel dei corpi visibili: %d (%s)" % [bodies.count,
+			"devono essere 0" if expect_same else "devono essere molti"])
+	if (bodies.count == 0) != expect_same:
+		_fail("il controllo del buio non torna")
+
+
+## Confronta la scena senza occhi con quella senza nemici: quanti pixel cambiano, e fino a che
+## distanza dal faro, in pixel della base.
+func _bodies_only(viewport: SubViewport, arena: Arena) -> Dictionary:
+	for view: EnemyView in arena.views.values():
+		view.eyes.visible = false
+	var with_bodies := await _capture(viewport)
+	for view: EnemyView in arena.views.values():
+		view.visible = false
+	var empty := await _capture(viewport)
+	var ratio := _ratio(viewport)
+	var count := 0
+	var farthest := 0.0
+	for y in empty.get_height():
+		for x in empty.get_width():
+			if empty.get_pixel(x, y) != with_bodies.get_pixel(x, y):
+				count += 1
+				farthest = maxf(farthest, (Vector2(x + 0.5, y + 0.5) / ratio).distance_to(arena.position))
+	return {count = count, farthest = farthest, empty = empty}
+
+
+## Misura il raggio della luce nell'immagine: in pixel della base è lo stesso a ogni misura.
+func _check_edge(viewport: SubViewport, arena: Arena, size_text: String) -> void:
+	var bodies := await _bodies_only(viewport, arena)
+	var expected := EDGE_LIGHT_M * Arena.PX_PER_M
+	# A metà della sfumatura.
+	var middle: float = expected - Db.rules().luce.bordo_m * Arena.PX_PER_M / 2.0
+	var measured := _measure_edge(bodies.empty, arena.position, _ratio(viewport), middle)
+	print("BORDO %s: raggio %.2f px su %d di larghezza (atteso %.2f), corpo del boss fino a %.2f px (limite %.2f)" % [
+			size_text, measured, viewport.size_2d_override.x, middle, bodies.farthest, expected])
+	if absf(measured - middle) > EDGE_TOLERANCE_PX:
+		_fail("il bordo della luce non è dove deve")
+	if bodies.count == 0 or bodies.farthest > expected:
+		_fail("il corpo del boss non si ferma al bordo")
+
+
+## Il raggio a cui il calore medio (rosso meno blu) scende a metà tra dentro e fuori.
+func _measure_edge(image: Image, center: Vector2, ratio: float, middle: float) -> float:
+	const MARGIN_PX := 8.0
+	const STEP_PX := 0.25
+	var half := (_warmth(image, center, ratio, middle - MARGIN_PX)
+			+ _warmth(image, center, ratio, middle + MARGIN_PX)) / 2.0
+	var radius := middle - MARGIN_PX
+	while radius < middle + MARGIN_PX and _warmth(image, center, ratio, radius) > half:
+		radius += STEP_PX
+	return radius
+
+
+func _warmth(image: Image, center: Vector2, ratio: float, radius: float) -> float:
+	const SAMPLES := 720
+	var total := 0.0
+	for i in SAMPLES:
+		var angle := deg_to_rad(lerpf(EDGE_SIDES.x, EDGE_SIDES.y, float(i) / SAMPLES))
+		var pixel := image.get_pixelv(Vector2i((center + Vector2.from_angle(angle) * radius) * ratio))
+		total += pixel.r - pixel.b
+	return total / SAMPLES
+
+
+func _ratio(viewport: SubViewport) -> float:
+	return viewport.size.x / viewport.get_visible_rect().size.x
+
+
+func _fail(message: String) -> void:
+	printerr("ERRORE: ", message)
+	_failed = true

@@ -1,0 +1,387 @@
+extends TestCase
+## Disegni, occhi e arena. I pixel dello schermo li controlla tools/shot.gd.
+
+const PX_PER_M := 12.0
+const FRAME_S := 1.0 / 60.0
+const PREVIEW := {side = 0.5, kinds = [&"naufrago", &"levriero"] as Array[StringName], boss = &""}
+
+
+func test_every_creature_has_files() -> void:
+	for kind in _creatures():
+		for part: String in ["corpo", "occhi"]:
+			ok(ResourceLoader.exists("res://art/%s_%s.png" % [kind, part]), "%s_%s" % [kind, part])
+	for id: String in [&"faro"] + Db.ids(&"personaggi"):
+		ok(ResourceLoader.exists("res://art/%s.png" % id), id)
+	for id: String in Db.ids(&"carte") + Db.ids(&"potenziamenti"):
+		ok(ResourceLoader.exists("res://art/icona_%s.png" % id), "icona_" + id)
+
+
+## Le griglie dello script sono regolari e coprono tutti i file: un errore qui fa fallire il test.
+func test_drawings_are_well_formed() -> void:
+	const MakeSprites := preload("res://tools/make_sprites.gd")
+	var images := MakeSprites.build()
+	eq(images.size(), 2 * _creatures().size() + 1 + Db.ids(&"personaggi").size()
+			+ Db.ids(&"carte").size() + Db.ids(&"potenziamenti").size())
+	for name: String in images:
+		ok(FileAccess.file_exists("res://art/%s.png" % name), name)
+
+
+func test_bodies_size_and_colour() -> void:
+	for kind in _creatures():
+		var sheet := _image("%s_corpo" % kind)
+		@warning_ignore("integer_division")
+		var width := sheet.get_width() / 2
+		var limits := Vector2i(48, 64) if kind in Db.ids(&"boss") else Vector2i(16, 28)
+		var frames: Array[Image] = []
+		for i in 2:
+			var frame := sheet.get_region(Rect2i(i * width, 0, width, sheet.get_height()))
+			var used := frame.get_used_rect().size
+			var side := maxi(used.x, used.y)
+			ok(side >= limits.x and side <= limits.y, "%s: lato %d" % [kind, side])
+			frames.append(frame)
+		ok(frames[0].get_data() != frames[1].get_data(), "%s: due fotogrammi diversi" % kind)
+		ok(_is_cold_grey(sheet), "%s: solo grigi freddi" % kind)
+
+
+func test_eyes_match_data() -> void:
+	for kind in _creatures():
+		var eyes: Dictionary = _data(kind).occhi
+		var sheet := _image("%s_occhi" % kind)
+		@warning_ignore("integer_division")
+		var size := Vector2i(_image("%s_corpo" % kind).get_width() / 2, sheet.get_height())
+		eq(sheet.get_width() % size.x, 0, "%s: fotogrammi interi" % kind)
+		var colour := Color(eyes.colore as String)
+		for y in sheet.get_height():
+			for x in sheet.get_width():
+				var pixel := sheet.get_pixel(x, y)
+				if pixel.a > 0.0 and not Color(pixel, 1.0).is_equal_approx(colour):
+					ok(false, "%s: colore %s in (%d, %d)" % [kind, pixel.to_html(), x, y])
+					return
+		var shapes := _shapes(sheet.get_region(Rect2i(Vector2i.ZERO, size)))
+		eq(shapes.size(), eyes.numero, "%s: numero" % kind)
+		_check_shape(kind, eyes, shapes)
+		_check_layout(kind, eyes.disposizione, shapes, size)
+
+
+func test_view_layers() -> void:
+	var arena := await _arena()
+	for kind in _creatures():
+		var view := _spawn_view(arena, kind)
+		eq(view.body.material.shader.resource_path, "res://view/body.gdshader", kind)
+		ok(_layer(view.eyes) > _layer(arena.fog), "%s: occhi sopra la nebbia" % kind)
+		ok(_layer(view.body) < _layer(arena.fog), "%s: corpo sotto la nebbia" % kind)
+		eq(view.body.get_rect(), view.eyes.get_rect(), "%s: corpo e occhi allineati" % kind)
+	arena.free()
+
+
+func test_eye_movements() -> void:
+	var arena := await _arena()
+	for kind in _creatures():
+		var view := _spawn_view(arena, kind)
+		var frames := {}
+		var places := {}
+		for i in 600:
+			view.animate(i * FRAME_S)
+			frames[view.eyes.frame] = true
+			places[view.eyes.position] = true
+			eq(view.eyes.position, view.body.position, "%s: gli occhi restano sul corpo" % kind)
+		var still: bool = _data(kind).occhi.movimento == &"fisso"
+		eq(frames.size() == 1 and places.size() == 1, still, "%s: fermo solo se fisso" % kind)
+		eq(frames.size(), view.eyes.hframes, "%s: usa tutti i fotogrammi" % kind)
+	arena.free()
+
+
+func test_light_reaches_shaders() -> void:
+	var arena := await _arena()
+	arena.position = Vector2(150, 260)
+	arena.set_light(4.5)
+	# Lo spostamento arriva ai nodi a fine fotogramma, prima del disegno.
+	await arena.get_tree().process_frame
+	for shader_material: ShaderMaterial in [arena.fog.material, EnemyView.BODY_MATERIAL]:
+		near(shader_material.get_shader_parameter("light_px"), 54.0)
+		near(shader_material.get_shader_parameter("edge_px"), Db.rules().luce.bordo_m * PX_PER_M)
+		eq(shader_material.get_shader_parameter("center_px"), Vector2(150, 260))
+	eq(arena.fog.get_global_rect(), arena.get_viewport_rect(), "la nebbia copre tutto lo schermo")
+	arena.free()
+
+
+func test_sync_interpolates() -> void:
+	var arena := await _arena()
+	var c := _combat()
+	var e := c.spawn(&"naufrago", PI / 2.0, 10.0)
+	e.prev_r = 10.0
+	e.r = 9.0
+	arena.bind(c)
+	for alpha: float in [0.0, 0.25, 1.0]:
+		arena.sync(alpha)
+		var view: EnemyView = arena.views[e.uid]
+		near(view.position.x, 0.0)
+		near(view.position.y, (10.0 - alpha) * PX_PER_M)
+		ok(view.body.visible, "in combattimento il corpo lo nasconde lo shader")
+	arena.free()
+
+
+func test_sync_follows_combat() -> void:
+	var arena := await _arena()
+	var c := _combat()
+	arena.show_preview(PREVIEW)
+	arena.bind(c)
+	eq(arena.preview_views.size(), 0, "il combattimento toglie l'anteprima")
+	var a := c.spawn(&"naufrago", 0.0, 10.0)
+	var b := c.spawn(&"levriero", PI, 10.0)
+	c.light = 5.0
+	var events := c.events.duplicate()
+	arena.sync(0.0)
+	eq(arena.views.keys(), [a.uid, b.uid])
+	near(EnemyView.BODY_MATERIAL.get_shader_parameter("light_px"), 60.0)
+	ok(arena.views[a.uid].body.flip_h, "da destra guarda a sinistra")
+	ok(not arena.views[b.uid].body.flip_h, "da sinistra guarda a destra")
+	eq(arena.views[a.uid].eyes.flip_h, true, "gli occhi si girano con il corpo")
+	c.enemies.erase(a)
+	arena.sync(0.0)
+	eq(arena.views.keys(), [b.uid])
+	eq(c.events, events, "gli eventi restano a chi li deve leggere")
+	arena.bind(_combat())
+	arena.sync(0.0)
+	eq(arena.views.size(), 0, "un combattimento nuovo parte vuoto")
+	arena.free()
+
+
+## Cammina solo chi avanza davvero: né chi è bloccato, né chi si è fermato.
+func test_walk_follows_movement() -> void:
+	var arena := await _arena()
+	var c := _combat()
+	c.attackers_enabled = false
+	var hound := c.spawn(&"levriero", 0.0, 13.0)
+	var polena := c.spawn(&"polena", PI, 5.0)
+	arena.bind(c)
+	eq(_walk_frames(arena, c, hound, 20), 2, "in corsa")
+	hound.stun_t = 2.0
+	eq(_walk_frames(arena, c, hound, 35), 1, "bloccato")
+	eq(_walk_frames(arena, c, hound, 20), 2, "finito il blocco riparte")
+	eq(_walk_frames(arena, c, polena, 40), 1, "la Polena ferma nella luce")
+	arena.free()
+
+
+func test_preview_count_is_fixed() -> void:
+	var arena := await _arena()
+	var all: Array[StringName] = [&"naufrago", &"granchio", &"falena"]
+	for count in range(1, all.size() + 1):
+		for boss: StringName in [&"", &"soffio"]:
+			var kinds := all.slice(0, count)
+			arena.show_preview({side = 2.0, kinds = kinds, boss = boss})
+			var shown: Array[StringName] = []
+			for view: EnemyView in arena.preview_views:
+				shown.append(view.kind)
+				ok(not view.body.visible, "nel buio solo occhi")
+				near(angle_difference(view.position.angle(), 2.0), 0.0, 0.5, "dal lato giusto")
+				ok(view.position.length() > 10.0 * PX_PER_M, "fuori dalla luce più larga")
+			eq(shown.count(boss), 0 if boss == &"" else 1)
+			shown.erase(boss)
+			eq(shown.size(), 4, "%d tipi, boss '%s'" % [count, boss])
+			for kind in kinds:
+				ok(kind in shown, "manca %s" % kind)
+	arena.show_preview({})
+	eq(arena.preview_views.size(), 0, "con Occhi chiusi non si vede nulla")
+	arena.free()
+
+
+## Due creature sovrapposte sembrerebbero una terza creatura.
+func test_preview_eyes_never_touch() -> void:
+	var arena := await _arena()
+	var enemies := Db.ids(&"nemici")
+	for boss in Db.ids(&"boss"):
+		for i in enemies.size():
+			var kinds: Array[StringName] = [enemies[i], enemies[(i + 1) % enemies.size()], enemies[(i + 3) % enemies.size()]]
+			for turn in 12:
+				arena.show_preview({side = TAU * turn / 12.0, kinds = kinds, boss = boss})
+				var rects: Array[Rect2] = []
+				for view: EnemyView in arena.preview_views:
+					var rect := _eyes_rect(view)
+					for other in rects:
+						if rect.intersects(other):
+							ok(false, "%s con %s, lato %d: occhi sovrapposti" % [boss, kinds, turn * 30])
+					rects.append(rect)
+				eq(rects.size(), 5)
+	arena.free()
+
+
+## Quando un paio è acceso si vedono tutti i suoi occhi, per tutto il tempo.
+func test_preview_eyes_stay_open() -> void:
+	var arena := await _arena()
+	arena.show_preview({side = 0.0, kinds = [&"naufrago", &"polena"] as Array[StringName], boss = &"soffio"})
+	for i in 600:
+		arena.advance(FRAME_S)
+		for view: EnemyView in arena.preview_views:
+			eq(view.eyes.frame, 0, view.kind)
+	arena.free()
+
+
+func test_preview_blinks_out_of_phase() -> void:
+	var arena := await _arena()
+	arena.show_preview({side = 0.0, kinds = PREVIEW.kinds, boss = &"palombaro"})
+	var changes: Array[PackedFloat32Array] = []
+	var lit: Array[bool] = []
+	for view: EnemyView in arena.preview_views:
+		changes.append(PackedFloat32Array([0.0]))
+		lit.append(view.eyes.visible)
+	for step in range(1, 3601):
+		arena.advance(FRAME_S)
+		for i in lit.size():
+			var now: bool = arena.preview_views[i].eyes.visible
+			if now == lit[i]:
+				continue
+			var time := step * FRAME_S
+			var duration := time - changes[i][-1]
+			var limits := Vector2(0.3, 0.8) if lit[i] else Vector2(0.6, 1.6)
+			ok(duration >= limits.x - 2.0 * FRAME_S and duration <= limits.y + 2.0 * FRAME_S,
+					"occhi %d %s per %.2f s" % [i, "accesi" if lit[i] else "spenti", duration])
+			changes[i].append(time)
+			lit[i] = now
+	for i in changes.size():
+		ok(changes[i].size() > 40, "occhi %d: lampeggiano" % i)
+		for j in i:
+			var together := 0
+			for time in changes[i]:
+				together += int(time in changes[j])
+			ok(together < changes[i].size() / 4.0, "occhi %d e %d sfasati" % [i, j])
+	arena.free()
+
+
+## Quanti fotogrammi di camminata diversi si vedono in `steps` passi di combattimento.
+func _walk_frames(arena: Arena, c: Combat, e: Enemy, steps: int) -> int:
+	# Il primo passo può ancora riguardare ciò che c'era prima.
+	c.step()
+	var frames := {}
+	for i in steps:
+		c.step()
+		arena.sync(1.0)
+		frames[arena.views[e.uid].body.frame] = true
+	return frames.size()
+
+
+## Il rettangolo degli occhi aperti attorno al faro, con lo spazio per i sobbalzi.
+func _eyes_rect(view: EnemyView) -> Rect2:
+	var size := view.eyes.get_rect().size
+	var used := Rect2(_image("%s_occhi" % view.kind).get_region(Rect2i(Vector2i.ZERO, size)).get_used_rect())
+	if view.eyes.flip_h:
+		used.position.x = size.x - used.end.x
+	return Rect2(view.position - size / 2.0 + used.position, used.size).grow(1.5)
+
+
+func _creatures() -> Array[StringName]:
+	return Db.ids(&"nemici") + Db.ids(&"boss")
+
+
+func _data(kind: StringName) -> Dictionary:
+	return Db.boss(kind) if kind in Db.ids(&"boss") else Db.enemy(kind)
+
+
+func _image(name: String) -> Image:
+	return Image.load_from_file(ProjectSettings.globalize_path("res://art/%s.png" % name))
+
+
+func _is_cold_grey(image: Image) -> bool:
+	for y in image.get_height():
+		for x in image.get_width():
+			var p := image.get_pixel(x, y)
+			if p.a > 0.0 and (p.r > p.g or p.g > p.b or p.b - p.r > 0.1):
+				return false
+	return true
+
+
+## I gruppi di pixel pieni che si toccano: uno per occhio. L'alone è trasparente e non conta.
+func _shapes(image: Image) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	var seen := {}
+	for y in image.get_height():
+		for x in image.get_width():
+			var todo: Array[Vector2i] = [Vector2i(x, y)]
+			var rect := Rect2i(x, y, 1, 1)
+			var area := 0
+			while not todo.is_empty():
+				var p: Vector2i = todo.pop_back()
+				if p in seen or not Rect2i(Vector2i.ZERO, image.get_size()).has_point(p) \
+						or image.get_pixelv(p).a < 1.0:
+					continue
+				seen[p] = true
+				area += 1
+				rect = rect.merge(Rect2i(p, Vector2i.ONE))
+				for dy in range(-1, 2):
+					for dx in range(-1, 2):
+						todo.append(p + Vector2i(dx, dy))
+			if area > 0:
+				found.append({rect = rect, area = area, center = Vector2(rect.position) + rect.size / 2.0})
+	return found
+
+
+func _check_shape(kind: StringName, eyes: Dictionary, shapes: Array[Dictionary]) -> void:
+	const AREAS := {&"piccola": Vector2i(1, 4), &"media": Vector2i(5, 12), &"enorme": Vector2i(60, 200)}
+	var areas := {}
+	for shape in shapes:
+		areas[shape.area] = true
+		var size: Vector2i = shape.rect.size
+		if eyes.forma in [&"tondo", &"puntino"]:
+			eq(size.x, size.y, "%s: tondo" % kind)
+		else:
+			ok(size.x > size.y, "%s: allungato" % kind)
+		if eyes.dimensione in AREAS:
+			var limits: Vector2i = AREAS[eyes.dimensione]
+			ok(shape.area >= limits.x and shape.area <= limits.y, "%s: area %d" % [kind, shape.area])
+	eq(areas.size() >= 3, eyes.dimensione == &"varia", "%s: misure diverse" % kind)
+
+
+func _check_layout(kind: StringName, layout: StringName, shapes: Array[Dictionary], size: Vector2i) -> void:
+	var xs := {}
+	var ys := {}
+	var middle := Vector2.ZERO
+	for shape in shapes:
+		xs[shape.center.x] = true
+		ys[shape.center.y] = true
+		middle += shape.center / shapes.size()
+	match layout:
+		&"coppia":
+			eq(ys.size(), 1, "%s: alla stessa altezza" % kind)
+		&"fila_bassa":
+			eq(ys.size(), 1, "%s: in fila" % kind)
+			ok(middle.y > size.y / 2.0, "%s: bassi" % kind)
+		&"due_colonne":
+			eq([xs.size(), ys.size()], [2, 3], "%s: due colonne" % kind)
+		&"cerchio":
+			var radius: float = shapes[0].center.distance_to(middle)
+			for shape in shapes:
+				near(shape.center.distance_to(middle), radius, 1.5, "%s: in cerchio" % kind)
+		&"sparsi":
+			eq([xs.size(), ys.size()], [shapes.size(), shapes.size()], "%s: sparsi" % kind)
+		_:
+			eq(layout, &"singolo", kind)
+
+
+func _layer(item: CanvasItem) -> int:
+	var z := 0
+	while item != null:
+		z += item.z_index
+		item = item.get_parent() as CanvasItem
+	return z
+
+
+func _spawn_view(arena: Arena, kind: StringName) -> EnemyView:
+	var c := _combat()
+	var e := c.spawn(kind, 0.0, 10.0)
+	arena.bind(c)
+	arena.sync(0.0)
+	return arena.views[e.uid]
+
+
+func _arena() -> Arena:
+	var tree := Engine.get_main_loop() as SceneTree
+	var arena: Arena = load("res://view/arena.tscn").instantiate()
+	tree.root.add_child(arena)
+	# Nel primo fotogramma del processo la scena non è ancora pronta.
+	await tree.process_frame
+	arena.set_process(false)
+	return arena
+
+
+func _combat() -> Combat:
+	return Combat.new(RunState.new_run(1), {groups = [], boss = &""})
