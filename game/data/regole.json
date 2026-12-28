@@ -15,5 +15,6 @@
 		"gruppi": 3, "pausa_gruppi_s": 12, "durata_gruppo_s": 2, "ventaglio_gradi": 12,
 		"tipi_max": 3, "nuovi_max": 3, "quota_limitati": 0.34
 	},
-	"marea": {"inizio_s": 90, "danno_s": 2, "aumento": 1, "aumento_ogni_s": 5}
+	"marea": {"inizio_s": 90, "danno_s": 2, "aumento": 1, "aumento_ogni_s": 5},
+	"bestiario": {"uccisioni": 15, "uccisioni_boss": 2}
 }

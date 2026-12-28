@@ -44,6 +44,13 @@ theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1
 autowrap_mode = 3
 
+[node name="Discoveries" type="Label" parent="Page/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Warm"
+horizontal_alignment = 1
+autowrap_mode = 3
+
 [node name="Scroll" type="ScrollContainer" parent="Page/Column"]
 layout_mode = 2
 size_flags_vertical = 3
@@ -54,7 +61,7 @@ scroll_deadzone = 12
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 1
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
 [node name="DamageTitle" type="Label" parent="Page/Column/Scroll/Rows"]
 unique_name_in_owner = true

@@ -1,13 +1,18 @@
 class_name ResultScreen
 extends Control
-## La fine della partita: fin dove si è arrivati e perché. Chi la usa imposta `state` prima di aggiungerla.
+## La fine della partita: fin dove si è arrivati e perché. Chi la usa imposta `state` e
+## `discoveries` prima di aggiungerla.
 
 signal retry_requested
 signal menu_requested
 
 const ENTRY: PackedScene = preload("res://ui/entry.tscn")
+## Oltre questo numero di scoperte si dicono solo le prime due e quante sono le altre.
+const MAX_NAMES := 3
 
 var state: RunState
+## Chi si è scoperto o conosciuto meglio in questa partita, nell'ordine del bestiario.
+var discoveries: Array[StringName] = []
 
 
 func _ready() -> void:
@@ -15,6 +20,8 @@ func _ready() -> void:
 	var rounds: int = Db.rules().partita.round_totali
 	%Title.text = Db.text("gioco.vinta" if won else "gioco.persa")
 	%Round.text = Db.text("fine.vinta") % rounds if won else Db.text("fine.round") % [state.round, rounds]
+	%Discoveries.text = _discoveries_line()
+	%Discoveries.visible = not discoveries.is_empty()
 	%DamageTitle.text = Db.text("fine.danno")
 	%EnemyTitle.text = Db.text("fine.nemico")
 	%CardsTitle.text = Db.text("fine.carte")
@@ -47,6 +54,16 @@ static func percentages(amounts: Array[float]) -> Array[int]:
 	for i in missing:
 		result[by_rest[i]] += 1
 	return result
+
+
+func _discoveries_line() -> String:
+	if discoveries.is_empty():
+		return ""
+	var names := discoveries.map(func(id: StringName) -> String: return Db.text(Db.creature_path(id) + ".nome"))
+	var list := ", ".join(names)
+	if names.size() > MAX_NAMES:
+		list = Db.text("fine.bestiario.altre") % [names[0], names[1], names.size() - 2]
+	return Db.text("fine.bestiario") % list
 
 
 func _show_damage() -> void:

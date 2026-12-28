@@ -15,14 +15,14 @@ func test_settings_are_saved() -> void:
 	await _open()
 	await _tap_on(_main.screen.get_node("%Settings"))
 	var profile := _main.store.profile()
-	profile.diary = [&"naufrago"]
+	profile.bestiary = {&"naufrago": {seen = 1, kills = 0, read = 0}}
 	_main.store.save_profile(profile)
 	_main.screen.get_node("%Volume").value = 30.0
 	await _tap_on(_main.screen.get_node("%Vibration"))
 	await _tap_on(_main.screen.get_node("%Flashes"))
 	await _reopen()
 	eq(_main.settings, {volume = 0.3, vibration = false, fewer_flashes = true})
-	eq(_main.store.profile().diary, [&"naufrago"], "il diario resta")
+	eq(_main.store.profile().bestiary.keys(), [&"naufrago"], "il bestiario resta")
 	near(AudioServer.get_bus_volume_linear(0), 0.3, 0.001)
 	await _tap_on(_main.screen.get_node("%Settings"))
 	var texts := _texts(_main)
@@ -108,7 +108,7 @@ func test_back_gesture() -> void:
 	await _open()
 	var quits := [0]
 	_main.quit = func() -> void: quits[0] += 1
-	for button: String in ["%Diary", "%Settings"]:
+	for button: String in ["%Bestiary", "%Settings"]:
 		await _tap_on(_main.screen.get_node(button))
 		ok(not _main.screen is MenuScreen, button)
 		await _back()

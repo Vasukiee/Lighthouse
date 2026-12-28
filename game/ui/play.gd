@@ -25,6 +25,8 @@ const GUARD_S := 0.35
 
 var controller: RunController
 var ticker := Ticker.new()
+## Chi suona: lo imposta chi usa la schermata, prima di aggiungerla. Senza, si gioca in silenzio.
+var sfx: Sfx
 
 var _moment := Moment.PREP
 ## Tempo passato dall'inizio del momento.
@@ -105,6 +107,7 @@ func show_phase() -> void:
 		# Un combattimento ripreso ha già i suoi nemici in campo.
 		arena.sync(1.0)
 		arena.set_light(0.0)
+		_play_sound(&"campana")
 		_say(Db.text("gioco.inizio") % controller.state.round, "", START_S)
 	else:
 		arena.show_preview(RoundGen.preview(controller.state))
@@ -145,6 +148,9 @@ func pause() -> void:
 	_commit_light()
 	if not ticker.paused:
 		controller.save_fight()
+		# Solo la prima volta: con le Impostazioni sopra il mare si deve sentire.
+		if sfx != null:
+			sfx.paused = true
 	ticker.paused = true
 	%Pause.visible = true
 
@@ -207,6 +213,8 @@ func _fight(delta: float) -> void:
 	var events := _combat.events.duplicate()
 	_combat.events.clear()
 	arena.react(events)
+	if sfx != null:
+		sfx.react(events, _combat)
 	for event in events:
 		if event.type == &"tide":
 			_say(Db.text("gioco.marea"), "", TIDE_S)
@@ -230,8 +238,11 @@ func _end_round() -> void:
 	_panel.lock_upgrades()
 	controller.finish_combat()
 	if not _combat.won:
+		_play_sound(&"sconfitta")
 		_say(Db.text("gioco.persa"), Db.text("gioco.inizio") % number, END_S)
 		return
+	if s.phase == &"won":
+		_play_sound(&"vittoria")
 	var gains := PackedStringArray()
 	if s.oil > oil:
 		gains.append(Db.text("gioco.guadagno.olio") % (s.oil - oil))
@@ -285,6 +296,8 @@ func _guard() -> void:
 
 func _resume() -> void:
 	ticker.paused = false
+	if sfx != null:
+		sfx.paused = false
 	%Pause.visible = false
 
 
@@ -300,8 +313,16 @@ func _buy(id: StringName, from_level: int) -> void:
 	if _moment == Moment.END:
 		return
 	_commit_light()
-	if controller.buy(id, from_level) and _moment == Moment.PREP:
+	if not controller.buy(id, from_level):
+		return
+	_play_sound(&"acquisto")
+	if _moment == Moment.PREP:
 		arena.set_light(controller.state.light)
+
+
+func _play_sound(id: StringName) -> void:
+	if sfx != null:
+		sfx.play(id)
 
 
 func _ignite() -> void:

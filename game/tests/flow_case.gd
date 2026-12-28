@@ -24,8 +24,14 @@ func _open() -> void:
 	_open_viewport(PHONE)
 	_main = load("res://ui/main.tscn").instantiate()
 	_main.store = SaveStore.new(temp_dir())
+	_main.sfx = _make_sfx()
 	_viewport.add_child(_main)
 	await _ready_to_tap()
+
+
+## Chi suona al posto di quello vero. Con null, Main crea il suo.
+func _make_sfx() -> Sfx:
+	return null
 
 
 func _close() -> void:
@@ -146,11 +152,11 @@ func _play_until_end(shopping := false) -> void:
 ## svelata. Dopo la sconfitta si legge chi ha colpito il faro: il round è finito.
 func _check_texts() -> void:
 	_seen_screens[String(_main.screen.name)] = true
-	var known: Array = _main.store.profile().diary
+	var bestiary: Dictionary = _main.store.profile().bestiary
 	var hidden: Array[String] = []
 	if not _main.screen is ResultScreen:
-		for kind: StringName in Db.ids(&"nemici") + Db.ids(&"boss"):
-			if kind not in known:
+		for kind in Bestiary.ids():
+			if Bestiary.level(bestiary, kind) == Bestiary.UNKNOWN:
 				hidden.append(Db.text(Db.creature_path(kind) + ".nome").to_lower())
 	var number := RegEx.create_from_string("[0-9]{4,}")
 	for node in _main.find_children("*", "Control", true, false):

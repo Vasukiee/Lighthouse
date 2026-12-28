@@ -1,0 +1,89 @@
+class_name BestiaryScreen
+extends Control
+## Il bestiario: la griglia delle creature e la scheda di quella toccata.
+## Chi lo usa imposta `bestiary` prima di aggiungerlo.
+
+signal closed
+## Dalla griglia a una scheda, o il contrario: sotto il dito c'è altro.
+signal page_changed
+
+const TILE: PackedScene = preload("res://ui/bestiary_tile.tscn")
+
+## Le voci del profilo, vedi Bestiary.
+var bestiary := {}
+var tiles: Dictionary[StringName, BestiaryTile] = {}
+
+
+func _ready() -> void:
+	%Title.text = Db.text("bestiario.titolo")
+	%Count.text = Db.text("bestiario.conto") % [Bestiary.discovered_count(bestiary), Bestiary.ids().size()]
+	%Close.text = Db.text("bestiario.chiudi")
+	%Close.pressed.connect(func() -> void:
+		if not close_sheet():
+			closed.emit())
+	for id in Bestiary.ids():
+		var tile: BestiaryTile = TILE.instantiate()
+		%Tiles.add_child(tile)
+		tiles[id] = tile
+		tile.tapped.connect(_open_sheet.bind(id))
+		if Bestiary.level(bestiary, id) == Bestiary.UNKNOWN:
+			tile.setup(&"", Db.text("bestiario.ignoto"), false)
+		else:
+			tile.setup(id, Db.text(Db.creature_path(id) + ".nome"), Bestiary.is_new(bestiary, id))
+
+
+## Torna dalla scheda alla griglia. Falso se nessuna scheda era aperta.
+func close_sheet() -> bool:
+	if not %Sheet.visible:
+		return false
+	_show_page(false)
+	return true
+
+
+func _show_page(sheet: bool) -> void:
+	%Sheet.visible = sheet
+	%Grid.visible = not sheet
+	page_changed.emit()
+
+
+## Ciò che non si sa ancora resta vuoto: nella scheda non c'è nemmeno nascosto.
+func _open_sheet(id: StringName) -> void:
+	var level := Bestiary.level(bestiary, id)
+	var known := level >= Bestiary.SEEN
+	var faced := level >= Bestiary.FACED
+	var studied := level >= Bestiary.STUDIED
+	var path := Db.creature_path(id)
+	var data := Db.boss(id) if id in Db.ids(&"boss") else Db.enemy(id)
+	%Pictures.visible = known
+	%Dark.kind = id if known else &""
+	%Lit.kind = %Dark.kind
+	_write(%Name, Db.text(path + ".nome") if known else Db.text("bestiario.ignoto"))
+	_write(%Look, Db.text(path + ".aspetto") if known else Db.text("bestiario.ignoto.nota"))
+	_write(%Behaviour, Db.text(path + ".comportamento") if faced else "")
+	%Values.visible = studied
+	_write(%Health, Db.text("bestiario.salute") % Db.number(data.salute) if studied else "")
+	_write(%Speed, Db.text("bestiario.velocita") % Db.number(data.velocita) if studied else "")
+	_write(%Damage, Db.text("bestiario.danno") % [Db.number(data.danno), Db.number(data.intervallo_s)] if studied else "")
+	_write(%Story, Db.text(path + ".storia") if studied else "")
+	_write(%Kills, _kills(bestiary[id].kills) if known else "")
+	_write(%Missing, _missing(id, level))
+	_show_page(true)
+
+
+func _write(label: Label, text: String) -> void:
+	label.text = text
+	label.visible = not text.is_empty()
+
+
+func _kills(kills: int) -> String:
+	if kills > Hud.MAX_SHOWN:
+		return Db.text("bestiario.uccisioni.tante") % Hud.MAX_SHOWN
+	return Db.text("bestiario.uccisioni") % kills
+
+
+## Quante uccisioni servono per sapere altro, "" se si sa tutto o non si sa ancora nulla.
+func _missing(id: StringName, level: int) -> String:
+	var missing := Bestiary.missing_kills(bestiary, id)
+	if missing == 0:
+		return ""
+	return Db.text("bestiario.manca.comportamento" if level == Bestiary.SEEN else "bestiario.manca.storia") % missing

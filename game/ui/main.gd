@@ -9,11 +9,14 @@ const ORDER: PackedScene = preload("res://ui/order.tscn")
 const CARDS: PackedScene = preload("res://ui/cards.tscn")
 const PLAY: PackedScene = preload("res://ui/play.tscn")
 const RESULT: PackedScene = preload("res://ui/result.tscn")
-const DIARY: PackedScene = preload("res://ui/diary.tscn")
+const BESTIARY: PackedScene = preload("res://ui/bestiary.tscn")
 const SETTINGS: PackedScene = preload("res://ui/settings.tscn")
 
 ## Dove si salva. Le prove ne impostano uno loro prima di aggiungere la scena.
 var store: SaveStore
+## Suoni e vibrazione di tutta l'app: qui, perché cambiando schermata non si interrompano.
+## Le prove possono metterne uno loro prima di aggiungere la scena.
+var sfx: Sfx
 var controller: RunController
 var settings: Dictionary
 ## La schermata che si vede.
@@ -34,8 +37,12 @@ func _ready() -> void:
 	if store == null:
 		store = SaveStore.new()
 	controller = RunController.new(store)
+	if sfx == null:
+		sfx = Sfx.new()
+	add_child(sfx)
 	settings = SettingsScreen.read(store.profile().settings)
 	_apply_settings()
+	sfx.start_ambience()
 	get_viewport().size_changed.connect(_update_safe_margins)
 	_update_safe_margins()
 	show_menu()
@@ -58,9 +65,10 @@ func show_menu() -> void:
 	var menu: MenuScreen = MENU.instantiate()
 	menu.run = store.load_run()
 	menu.unreadable = not store.last_error.is_empty()
+	menu.discovered = Bestiary.discovered_count(store.profile().bestiary)
 	menu.continue_requested.connect(_continue)
 	menu.new_requested.connect(_start)
-	menu.diary_requested.connect(_show_diary)
+	menu.bestiary_requested.connect(_show_bestiary)
 	menu.settings_requested.connect(_show_settings)
 	_show(menu)
 
@@ -80,11 +88,13 @@ func show_phase() -> void:
 			cards.state = controller.state
 			cards.chosen.connect(func(id: StringName) -> void:
 				if controller.choose_card(id):
+					sfx.play(&"carta")
 					show_phase())
 			_show(cards)
 		&"prep", &"combat":
 			var play: Play = PLAY.instantiate()
 			play.controller = controller
+			play.sfx = sfx
 			play.ticker.speed = _speed
 			play.left.connect(func(_phase: StringName) -> void: show_phase())
 			play.menu_requested.connect(_leave_play)
@@ -94,6 +104,7 @@ func show_phase() -> void:
 		&"won", &"lost":
 			var result: ResultScreen = RESULT.instantiate()
 			result.state = controller.state
+			result.discoveries = Bestiary.discoveries(store.profile(), controller.state.seed)
 			result.retry_requested.connect(_start)
 			result.menu_requested.connect(show_menu)
 			_show(result)
@@ -114,17 +125,29 @@ func _start() -> void:
 
 ## Durante la scritta finale la partita è già chiusa: prima del menu si vede com'è andata.
 func _leave_play() -> void:
+	_leave_only_ambience()
 	if controller.state.phase in [&"won", &"lost"]:
 		show_phase()
 	else:
 		show_menu()
 
 
-func _show_diary() -> void:
-	var diary: DiaryScreen = DIARY.instantiate()
-	diary.known = store.profile().diary
-	diary.closed.connect(show_menu)
-	_show(diary)
+## Toglie la pausa ai suoni, ma di quelli della partita ferma non ne riprende nessuno.
+func _leave_only_ambience() -> void:
+	sfx.stop_effects()
+	sfx.paused = false
+
+
+func _show_bestiary() -> void:
+	var profile := store.profile()
+	var page: BestiaryScreen = BESTIARY.instantiate()
+	# Una copia: i segni "nuovo" restano per tutta la visita, nel profilo sono già letti.
+	page.bestiary = profile.bestiary.duplicate(true)
+	if Bestiary.mark_read(profile):
+		store.save_profile(profile)
+	page.page_changed.connect(_guard)
+	page.closed.connect(show_menu)
+	_show(page)
 
 
 func _show_settings() -> void:
@@ -138,6 +161,8 @@ func _show_settings() -> void:
 		_covered = screen
 		_covered.visible = false
 		screen = null
+		# Il mare serve a sentire il volume che si sceglie.
+		_leave_only_ambience()
 	_show(page)
 
 
@@ -150,6 +175,7 @@ func _close_settings() -> void:
 	screen = _covered
 	_covered = null
 	screen.visible = true
+	sfx.paused = true
 	_guard()
 
 
@@ -163,7 +189,7 @@ func _save_settings() -> void:
 	if not _settings_unsaved:
 		return
 	_settings_unsaved = false
-	# Si rilegge il profilo: intanto il diario può essere cambiato.
+	# Si rilegge il profilo: intanto il bestiario può essere cambiato.
 	var profile := store.profile()
 	profile.settings = settings
 	store.save_profile(profile)
@@ -172,6 +198,7 @@ func _save_settings() -> void:
 func _apply_settings() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(settings.volume))
 	AudioServer.set_bus_mute(0, settings.volume == 0.0)
+	sfx.vibration = settings.vibration
 	if _covered != null:
 		_covered.arena.gentle = settings.fewer_flashes
 
@@ -183,7 +210,7 @@ func _go_back() -> void:
 	elif screen is MenuScreen:
 		if not screen.close_confirm():
 			quit.call()
-	elif not screen is Play:
+	elif not screen is Play and not (screen is BestiaryScreen and screen.close_sheet()):
 		show_menu()
 
 

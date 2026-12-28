@@ -77,7 +77,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
 
-[node name="Diary" type="Button" parent="Page/Column/Buttons"]
+[node name="Bestiary" type="Button" parent="Page/Column/Buttons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2

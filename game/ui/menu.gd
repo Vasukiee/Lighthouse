@@ -1,11 +1,12 @@
 class_name MenuScreen
 extends Control
-## Il menu iniziale. Chi lo usa imposta `run` e `unreadable` prima di aggiungerlo.
+## Il menu iniziale. Chi lo usa imposta `run`, `unreadable` e `discovered` prima di
+## aggiungerlo.
 
 signal continue_requested
 ## Confermato, se c'era una partita in corso.
 signal new_requested
-signal diary_requested
+signal bestiary_requested
 signal settings_requested
 
 const LIGHT_M := 6.0
@@ -14,6 +15,8 @@ const LIGHT_M := 6.0
 var run := {}
 ## C'era una partita salvata, ma non si legge.
 var unreadable := false
+## Quante creature del bestiario sono state scoperte.
+var discovered := 0
 
 @onready var _arena: Arena = $Arena
 
@@ -26,7 +29,7 @@ func _ready() -> void:
 	%Continue.text = Db.text("menu.continua")
 	%Continue.visible = not run.is_empty()
 	%New.text = Db.text("menu.nuova")
-	%Diary.text = Db.text("menu.diario")
+	%Bestiary.text = Db.text("menu.bestiario") % [discovered, Bestiary.ids().size()]
 	%Settings.text = Db.text("menu.impostazioni")
 	%ConfirmTitle.text = Db.text("menu.conferma.titolo")
 	%Yes.text = Db.text("menu.conferma.si")
@@ -38,7 +41,7 @@ func _ready() -> void:
 		%ConfirmNote.text = Db.text("menu.conferma.nota") % run.round
 	%Continue.pressed.connect(continue_requested.emit)
 	%New.pressed.connect(_ask_new)
-	%Diary.pressed.connect(diary_requested.emit)
+	%Bestiary.pressed.connect(bestiary_requested.emit)
 	%Settings.pressed.connect(settings_requested.emit)
 	%Yes.pressed.connect(new_requested.emit)
 	%No.pressed.connect(close_confirm)

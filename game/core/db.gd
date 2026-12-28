@@ -18,7 +18,7 @@ const INT_FIELDS: Array[String] = [
 	"salute", "danno", "danno_minimo", "corazza", "costi", "olio", "recupero", "iniziale", "fine_round",
 	"round_totali", "round_per_blocco", "round_senza_olio", "dal_round", "dal_colpo", "peso", "numero",
 	"nemici", "nemici_extra", "figli", "gruppi", "tipi_max", "nuovi_max", "colpi_di_seguito",
-	"colpi_fissare", "ogni_uccisi", "valore_occhi",
+	"colpi_fissare", "ogni_uccisi", "valore_occhi", "uccisioni", "uccisioni_boss",
 ]
 ## Campi che contengono id o nomi fissi: diventano StringName.
 const NAME_FIELDS: Array[String] = [
@@ -53,6 +53,7 @@ const RULE_FIELDS := {
 		"ventaglio_gradi", "tipi_max", "nuovi_max", "quota_limitati",
 	],
 	"marea": ["inizio_s", "danno_s", "aumento", "aumento_ogni_s"],
+	"bestiario": ["uccisioni", "uccisioni_boss"],
 }
 ## I numeri di abilità, crescite e passive, per id.
 const TRAIT_FIELDS := {
@@ -108,8 +109,8 @@ const HERO_UPGRADE_FIELDS := {
 }
 const TEXTS := {
 	&"personaggi": ["nome", "ruolo", "abilita", "crescita", "passiva"],
-	&"nemici": ["nome", "aspetto", "comportamento"],
-	&"boss": ["nome", "aspetto", "comportamento"],
+	&"nemici": ["nome", "aspetto", "comportamento", "storia"],
+	&"boss": ["nome", "aspetto", "comportamento", "storia"],
 	&"potenziamenti": ["nome", "effetto"],
 	&"potenziamenti_eroe": ["nome", "effetto"],
 	&"carte": ["nome", "effetto"],

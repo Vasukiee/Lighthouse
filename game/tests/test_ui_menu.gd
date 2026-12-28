@@ -36,13 +36,13 @@ func test_unreadable_save_is_announced() -> void:
 ## Lo stesso dito, un attimo dopo, trova un'altra schermata.
 func test_second_tap_does_not_reach_the_next_screen() -> void:
 	await _open()
-	var spot: Vector2 = _main.screen.get_node("%Diary").get_global_rect().get_center()
+	var spot: Vector2 = _main.screen.get_node("%Bestiary").get_global_rect().get_center()
 	_tap(spot)
-	ok(_main.screen is DiaryScreen)
+	ok(_main.screen is BestiaryScreen)
 	await _settle()
 	var close: Vector2 = _main.screen.get_node("%Close").get_global_rect().get_center()
 	_tap(close)
-	ok(_main.screen is DiaryScreen, "troppo presto")
+	ok(_main.screen is BestiaryScreen, "troppo presto")
 	_main._process(Main.GUARD_S)
 	_tap(close)
 	ok(_main.screen is MenuScreen)

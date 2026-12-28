@@ -10,10 +10,11 @@ const ENEMIES: Array[StringName] = [
 ]
 const OTHERS: Array[StringName] = [
 	&"campana", &"colpo_becchino", &"colpo_veggente", &"colpo_guardiano", &"faro_colpito", &"fossa",
-	&"carta", &"acquisto", &"vittoria", &"sconfitta",
+	&"carta", &"acquisto", &"vittoria", &"sconfitta", &"morte", &"esplosione", &"marea",
 ]
 ## Suoni che possono far sobbalzare: devono crescere, non scattare.
-const SCARY_OTHERS: Array[StringName] = [&"campana", &"faro_colpito", &"fossa", &"sconfitta"]
+const SCARY_OTHERS: Array[StringName] = [&"campana", &"faro_colpito", &"fossa", &"sconfitta",
+	&"morte", &"esplosione", &"marea"]
 const MAX_PEAK := 0.5012
 ## Limiti per non far male a chi ascolta in cuffia, uguali per ogni suono, anche futuro.
 ## Volume pesato A dei 50 ms più forti, in dB: appena sopra il più forte approvato, verso_soffio.
@@ -80,6 +81,16 @@ func test_scary_sounds_do_not_jump() -> void:
 		ok(attack >= 10.0, "%s: attacco di %.1f ms" % [id, attack])
 
 
+## Un suono che comincia piano, tace e poi scatta fa sobbalzare lo stesso.
+func test_the_attack_is_measured_on_the_whole_sound() -> void:
+	var samples := _tone(220.0, 0.4)
+	for i in RATE:
+		var t := float(i) / RATE
+		samples[i] *= clampf(t / 0.2, 0.0, 1.0) if t < 0.4 else (0.0 if t < 0.6 else 1.0)
+	ok(_attack_ms(samples.slice(0, roundi(0.4 * RATE))) >= 10.0, "la prima parte va bene")
+	ok(_attack_ms(samples) < 10.0, "lo scatto dopo no: %.1f ms" % _attack_ms(samples))
+
+
 func test_no_sound_hurts_the_ears() -> void:
 	for id in _all_ids():
 		var heard := _a_weighted(_samples(id))
@@ -112,7 +123,7 @@ func test_polena_and_falena_are_gentle() -> void:
 		# Le prime versioni stavano a -17,9 dB.
 		ok(loudness <= -22.9, "%s: volume pesato A %.1f dB" % [id, loudness])
 		var roughness := _roughness(heard)
-		ok(roughness <= 0.3, "%s: ruvidità %.2f" % [id, roughness])
+		ok(roughness <= 0.22, "%s: ruvidità %.2f" % [id, roughness])
 		var high := _share_between(heard, 2000.0, RATE / 2.0)
 		ok(high <= 0.1, "%s: energia sopra 2 kHz %.2f" % [id, high])
 		var tone := _strongest_tone_above_1k(heard)
@@ -156,9 +167,9 @@ func test_cries_differ() -> void:
 			ok(distance > 0.4, "%s e %s si somigliano: %.2f" % [ENEMIES[i], ENEMIES[j], distance])
 
 
-## Lo script produce sempre gli stessi file.
+## Lo script produce sempre gli stessi file, tutti.
 func test_the_generator_is_repeatable() -> void:
-	for id: StringName in [&"verso_larva", &"carta"]:
+	for id in _all_ids():
 		var made: PackedFloat32Array = Sounds.render(id)
 		var saved := _samples(id)
 		eq(made.size(), saved.size(), id)
@@ -328,6 +339,7 @@ func test_attacks_and_tower_hits_from_a_real_round() -> void:
 			eq(_sfx.voices_of(&"colpo_" + active).size(), int(&"hit" in types))
 			eq(_sfx.voices_of(&"fossa").size(), int(&"fossa" in types))
 			eq(_sfx.voices_of(&"faro_colpito").size(), int(&"tower_hit" in types))
+			eq(_sfx.voices_of(&"morte").size(), int(&"die" in types))
 			hits += int(&"hit" in types)
 			pits += int(&"fossa" in types)
 			_sfx.stop_effects()
@@ -355,6 +367,51 @@ func test_explosions_are_not_attacks() -> void:
 	eq(types, [&"explosion", &"hit", &"die"])
 	_sfx.react(combat.events, combat)
 	eq(_sfx.voices_of(&"colpo_veggente").size(), 0)
+	for id: StringName in [&"esplosione", &"morte"]:
+		var voices := _sfx.voices_of(id)
+		eq(voices.size(), 1, id)
+		near(voices[0].panner.pan, -Sfx.PAN_MAX, 0.001, "dal lato di chi muore")
+	await _end()
+
+
+## A velocità doppia un fotogramma contiene più passi: chi vi compare e vi muore si sente lo stesso,
+## dal suo lato, anche se Combat l'ha già tolto.
+func test_born_and_dead_in_the_same_frame() -> void:
+	await _start()
+	for angle: float in [LEFT, RIGHT]:
+		var combat := _combat(1)
+		_sfx.react(combat.events, combat)
+		var enemy := combat.spawn(&"levriero", angle, 14.0)
+		combat.damage(enemy, 999.0, &"becchino")
+		eq(combat.enemies.size(), 0)
+		_sfx.react(combat.events, combat)
+		for id: StringName in [&"verso_levriero", &"colpo_becchino", &"morte"]:
+			var voices := _sfx.voices_of(id)
+			eq(voices.size(), 1, id)
+			if not voices.is_empty():
+				near(voices[0].panner.pan, Sfx.PAN_MAX * cos(angle), 0.001, id)
+		_sfx.stop_effects()
+	await _end()
+
+
+## La marea arriva da tutte le parti, e si sente anche nella folla.
+func test_the_tide_is_heard_in_a_crowd() -> void:
+	await _start()
+	for kind in ENEMIES:
+		_sfx.play(_cry(kind))
+	var combat := _combat(1)
+	combat.emit_event({type = &"tide", uid = 0})
+	_sfx.react(combat.events, combat)
+	eq(_sfx.voices_of(&"marea").size(), 1)
+	eq(_sfx.voices_of(&"marea")[0].panner.pan, 0.0)
+	await _end()
+
+
+## Ogni suono è già in memoria prima che serva: in combattimento non si legge dal disco.
+func test_every_sound_is_loaded_at_the_start() -> void:
+	await _start()
+	for id in _all_ids():
+		ok(id in _sfx._streams, id)
 	await _end()
 
 
@@ -460,19 +517,19 @@ func test_background_and_pause_are_separate() -> void:
 ## Il volume lo regola Main sul bus 0: a zero tutto tace, e da nessun'altra parte si passa.
 func test_volume_zero_is_silence() -> void:
 	var store := SaveStore.new(temp_dir())
-	store.save_profile({diary = [], settings = {volume = 0.0, vibration = true, fewer_flashes = false}})
+	store.save_profile({settings = {volume = 0.0, vibration = true, fewer_flashes = false}})
 	var main: Main = load("res://ui/main.tscn").instantiate()
 	main.store = store
+	if not _tree().root.is_inside_tree():
+		await _tree().process_frame
 	_tree().root.add_child(main)
-	await _start()
-	_sfx.start_ambience()
-	_sfx.play(&"faro_colpito")
+	main.sfx.play(&"faro_colpito")
 	var silent := await _measure(0.3)
 	ok(silent.x < -100.0, "a zero %.1f dB" % silent.x)
 	main._change_settings({volume = 1.0, vibration = true, fewer_flashes = false})
 	ok((await _measure(0.3)).x > -60.0, "a volume pieno si sente")
-	await _end()
 	main.free()
+	await _wait(0.05)
 	AudioServer.set_bus_volume_db(0, 0.0)
 	AudioServer.set_bus_mute(0, false)
 
@@ -516,8 +573,8 @@ func _wait(seconds: float) -> void:
 
 ## Il picco più alto uscito dal bus 0 in questo tempo, in dB: x sinistra, y destra.
 func _measure(seconds: float) -> Vector2:
-	# Si scarta ciò che era già in coda.
-	await _wait(0.06)
+	# Si scarta ciò che era già in coda: con il computer occupato è di più.
+	await _wait(0.15)
 	var highest := Vector2(-200.0, -200.0)
 	var until := Time.get_ticks_msec() + seconds * 1000.0
 	while Time.get_ticks_msec() < until:
@@ -710,17 +767,28 @@ func _above_200(samples: PackedFloat32Array) -> PackedFloat32Array:
 	return result
 
 
-## Quanto ci mette a passare dal 10% al 90% del massimo, in millisecondi.
+## Quanto ci mette a passare dal 10% al 90% del massimo, in millisecondi: la volta più rapida, tra
+## tutte quelle in cui parte dal silenzio.
 func _attack_ms(samples: PackedFloat32Array) -> float:
 	var highest := _peak(samples)
-	var from := -1
+	# Tra due creste di un suono grave c'è sempre un attimo più debole: non è silenzio.
+	var gap := RATE * 12 / 1000.0
+	var fastest := INF
+	var last := -INF
+	var from := 0
+	var arrived := false
 	for i in samples.size():
 		var level := absf(samples[i])
-		if from < 0 and level >= highest * 0.1:
+		if level < highest * 0.1:
+			continue
+		if i - last > gap:
 			from = i
-		if level >= highest * 0.9:
-			return (i - from) * 1000.0 / RATE
-	return 0.0
+			arrived = false
+		last = i
+		if level >= highest * 0.9 and not arrived:
+			arrived = true
+			fastest = minf(fastest, (i - from) * 1000.0 / RATE)
+	return fastest
 
 
 ## Come si distribuisce il suono: 4 parti di tempo per 7 di frequenza, la somma vale 1.

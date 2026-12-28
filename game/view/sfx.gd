@@ -11,10 +11,11 @@ const CRY_COPY_DB := -4.0
 const AMBIENCE: Array[StringName] = [&"mare", &"vento"]
 const EFFECTS: Array[StringName] = [
 	&"campana", &"faro_colpito", &"fossa", &"carta", &"acquisto", &"vittoria", &"sconfitta",
+	&"morte", &"esplosione", &"marea",
 ]
 ## Senza voci libere, questi e i versi dei boss prendono il posto di un suono qualunque.
 const IMPORTANT: Array[StringName] = [
-	&"campana", &"faro_colpito", &"carta", &"acquisto", &"vittoria", &"sconfitta",
+	&"campana", &"faro_colpito", &"carta", &"acquisto", &"vittoria", &"sconfitta", &"marea",
 ]
 ## Dove si mescola tutto prima del bus 0: un limitatore evita che tanti suoni insieme distorcano o assordino.
 const BUS := &"Suoni"
@@ -163,15 +164,20 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 	# Come per la grafica: tra l'esplosione di un nemico e la sua morte i colpi non sono attacchi.
 	var exploding: Array[int] = []
 	for event in events:
+		# Chi è comparso e morto dopo l'ultima chiamata non è più tra i nemici: lo porta l'evento.
+		if event.type == &"spawn":
+			_known[event.uid] = event.enemy
 		var enemy: Enemy = _known.get(event.uid)
 		match event.type:
-			&"spawn" when enemy != null:
+			&"spawn":
 				_play_at("verso_" + enemy.kind, enemy, started)
 			&"hit" when exploding.is_empty():
 				_play_at("colpo_" + event.source, enemy, started)
 			&"explosion":
 				exploding.append(event.uid)
+				_play_at(&"esplosione", enemy, started)
 			&"die":
+				_play_at(&"morte", enemy, started)
 				exploding.erase(event.uid)
 				_known.erase(event.uid)
 			&"fossa":
@@ -180,6 +186,8 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 				# Il faro è al centro, da qualunque lato arrivi il colpo.
 				_play_at(&"faro_colpito", null, started)
 				_vibrate()
+			&"tide":
+				_play_at(&"marea", null, started)
 
 
 ## Le voci che stanno suonando `id`.

@@ -41,6 +41,7 @@ func test_rules() -> void:
 		composizione = {base = 8.0, per_round = 1.6, quota_con_boss = 0.5, gruppi = 3, pausa_gruppi_s = 12.0,
 				durata_gruppo_s = 2.0, ventaglio_gradi = 12.0, tipi_max = 3, nuovi_max = 3, quota_limitati = 0.34},
 		marea = {inizio_s = 90.0, danno_s = 2.0, aumento = 1.0, aumento_ogni_s = 5.0},
+		bestiario = {uccisioni = 15, uccisioni_boss = 2},
 	})
 
 

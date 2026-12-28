@@ -54,7 +54,6 @@ func test_defeat() -> void:
 	eq(store.load_run(), {})
 	eq(store.history().size(), 1)
 	eq(store.history()[0].outcome, &"lost")
-	eq(store.profile().diary, [], "il round non è finito")
 	eq(c.finish_combat(), false)
 	eq(store.history().size(), 1)
 
@@ -256,36 +255,6 @@ func test_disciplina_on_last_round_of_block() -> void:
 	c.set_light(4.0)
 	_win_round(c)
 	near(c.state.growth[&"guardiano"], 0.5)
-
-
-func test_diary() -> void:
-	var store := SaveStore.new(temp_dir())
-	store.save_profile({diary = [&"naufrago"], settings = {volume = 0.5}})
-	var c := _in_prep(ORDER, store)
-	c.state.round = 5
-	c.state.boss_order = [&"banco", &"soffio", &"palombaro"]
-	c.ignite()
-	var expected := {&"naufrago": true, &"banco": true, &"larva": true}
-	for group: Dictionary in RoundGen.generate(c.state).groups:
-		for id: StringName in group.enemies:
-			expected[id] = true
-	eq(store.profile().diary, [&"naufrago"], "solo a round finito")
-	_win(c)
-	var diary: Array = store.profile().diary
-	for id: StringName in expected:
-		eq(diary.count(id), 1, id)
-	eq(diary.size(), expected.size())
-	eq(store.profile().settings, {volume = 0.5})
-
-
-## Le larve di un Grappolo contano come comparse.
-func test_diary_grappolo() -> void:
-	var store := SaveStore.new(temp_dir())
-	var c := _in_prep(ORDER, store)
-	c.state.round = 4
-	_win_round(c)
-	ok(&"grappolo" in store.profile().diary)
-	ok(&"larva" in store.profile().diary)
 
 
 func test_resume_everywhere() -> void:

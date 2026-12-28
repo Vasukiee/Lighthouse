@@ -112,19 +112,5 @@ func test_result_percentages() -> void:
 	_viewport.free()
 
 
-func test_diary() -> void:
-	var screen: DiaryScreen = load("res://ui/diary.tscn").instantiate()
-	screen.known = [&"naufrago", &"banco"]
-	await _open_alone(screen)
-	var texts := _texts(screen)
-	eq(texts.count("???"), 8)
-	for text: String in ["Naufrago", "Marinaio annegato, coperto di alghe.\nCammina dritto, in branco.", "Il Banco"]:
-		ok(text in texts, text)
-	var pictures := screen.find_children("Icon", "TextureRect", true, false).filter(
-			func(t: TextureRect) -> bool: return t.is_visible_in_tree())
-	eq(pictures.size(), 2, "di chi non si conosce non si vedono nemmeno gli occhi")
-	_viewport.free()
-
-
 func _badges(screen: OrderScreen) -> Array:
 	return Db.ids(&"personaggi").map(func(id: StringName) -> String: return screen.entries[id].get_node("%Badge").text)

@@ -43,6 +43,9 @@ const MIX := {
 	&"acquisto": {db = -22.0, rise = 0.005, fall = 0.25},
 	&"vittoria": {db = -18.0, rise = 0.3, fall = 1.5},
 	&"sconfitta": {db = -16.0, rise = 0.08, fall = 1.2},
+	&"morte": {db = -23.3, rise = 0.03, fall = 0.2},
+	&"esplosione": {db = -17.5, rise = 0.035, fall = 0.6},
+	&"marea": {db = -17.5, rise = 0.9, fall = 1.6},
 }
 
 static var _rng := RandomNumberGenerator.new()
@@ -375,6 +378,43 @@ static func _sconfitta() -> PackedFloat32Array:
 	_add(out, _shape(water, _curve([[0.0, 0.0], [1.0, 0.1], [2.5, 1.0], [4.4, 0.0]])), 1.0)
 	for i in 18:
 		_bubble(out, _rng.randf_range(2.0, 3.7), _rng.randf_range(220.0, 520.0), 0.1, 0.1)
+	return out
+
+
+## Una creatura si disfa: un fiato corto che si sgonfia, e una nota che cade. Se ne sentono tante:
+## è bassa e senza spigoli.
+static func _morte() -> PackedFloat32Array:
+	var sigh := _filter(_noise(0.42), &"band", _curve([[0.0, 620.0], [0.42, 270.0]]), 1.2)
+	sigh = _even(_filter(sigh, &"low", _curve([[0.0, 900.0]]), 0.6), 0.012)
+	var out := _shape(sigh, _curve([[0.0, 0.0], [0.07, 1.0], [0.42, 0.0]]))
+	var drop := _filter(_voice(0.42, [[0.0, 330.0], [0.42, 175.0]], 0.004, 0.0), &"low", _curve([[0.0, 600.0]]), 0.6)
+	_add(out, _shape(drop, _curve([[0.0, 0.0], [0.06, 1.0], [0.42, 0.0]])), 0.9)
+	return out
+
+
+## La lapide che cede: un tonfo largo sotto terra, l'aria che esce, la terra che ricade.
+static func _esplosione() -> PackedFloat32Array:
+	var out := _modes(1.2, 0.035, [
+		[98.0, 0.2, 0.5], [147.0, 0.2, 0.7], [220.0, 0.18, 1.0], [294.0, 0.14, 0.7], [440.0, 0.09, 0.35],
+	])
+	var blast := _filter(_noise(1.2), &"low", _curve([[0.0, 1300.0], [0.35, 520.0], [1.2, 240.0]]), 0.7)
+	blast = _even(blast, 0.015)
+	_add(out, _shape(blast, _curve([[0.0, 0.0], [0.05, 1.0], [0.3, 0.4], [1.2, 0.0]])), 0.6)
+	var soil := _filter(_noise(1.2), &"band", _curve([[0.0, 1000.0], [1.2, 500.0]]), 0.8)
+	_add(out, _shape(soil, _curve([[0.0, 0.0], [0.3, 0.0], [0.5, 1.0], [1.2, 0.0]])), 0.25)
+	return out
+
+
+## Il mare che sale fino al faro: un'onda più grande delle altre, con una nota profonda sotto.
+static func _marea() -> PackedFloat32Array:
+	var body := _filter(_noise(4.5), &"low", _curve([[0.0, 260.0], [2.2, 900.0], [4.5, 300.0]]), 0.7)
+	var out := _shape(body, _curve([[0.0, 0.1], [2.2, 1.0], [2.8, 0.9], [4.5, 0.0]]))
+	var foam := _filter(_noise(4.5), &"band", _curve([[0.0, 900.0], [2.5, 1900.0], [4.5, 900.0]]), 0.6)
+	_add(out, _shape(foam, _curve([[0.0, 0.0], [1.4, 0.1], [2.5, 1.0], [4.5, 0.0]])), 0.3)
+	for note: float in [110.0, 164.8, 220.0]:
+		var deep := _voice(4.5, [[0.0, note * 0.94], [2.2, note], [4.5, note * 0.89]], 0.003, 0.0)
+		deep = _filter(deep, &"low", _curve([[0.0, 420.0]]), 0.6)
+		_add(out, _shape(deep, _curve([[0.0, 0.0], [1.8, 1.0], [2.8, 0.9], [4.5, 0.0]])), 0.3)
 	return out
 
 

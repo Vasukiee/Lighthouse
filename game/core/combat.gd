@@ -19,11 +19,15 @@ var light: float
 var finished := false
 var won := false
 ## Ciò che è successo, per grafica e suoni: {type, uid, ...}. Lo svuota chi legge.
+## `spawn` porta anche il nemico: quando si legge può essere già morto.
 ## Tipi: spawn, enter, leave, hit, die, split, tower_hit, fossa, explosion, tide.
 var events: Array[Dictionary] = []
 ## Da spento: niente attacchi, abilità e passive dei personaggi.
 var attackers_enabled := true
 var record_events := true
+## Per il bestiario, id → {seen: quanti sono entrati nella luce, kills: quanti sono morti}. Si conta anche
+## senza registrare gli eventi: rifacendo un combattimento interrotto torna uguale.
+var tally := {}
 var attacks: Attacks
 
 var _rng: RandomNumberGenerator
@@ -82,7 +86,7 @@ func spawn(kind: StringName, angle: float, r: float) -> Enemy:
 	e.hp = e.max_hp
 	e.marked = e.is_boss
 	enemies.append(e)
-	emit_event({type = &"spawn", uid = e.uid})
+	emit_event({type = &"spawn", uid = e.uid, enemy = e})
 	return e
 
 
@@ -157,6 +161,8 @@ func _update_light() -> void:
 		if e.lit and not was_lit:
 			if not e.entered and _has_passive(&"guardiano"):
 				e.slow_entry_t = Db.character(&"guardiano").passiva.durata_s
+			if not e.entered:
+				_count(e.kind, &"seen")
 			e.entered = true
 			emit_event({type = &"enter", uid = e.uid})
 		elif was_lit and not e.lit:
@@ -254,9 +260,14 @@ func _die(e: Enemy) -> void:
 	state.eyes += e.data.valore_occhi
 	state.stats.kill_times.get_or_add(state.round, []).append(t)
 	_heal_by_kills()
+	_count(e.kind, &"kills")
 	emit_event({type = &"die", uid = e.uid})
 	if not e.is_boss and "figlio" in e.data:
 		_split(e)
+
+
+func _count(kind: StringName, what: StringName) -> void:
+	tally.get_or_add(kind, {seen = 0, kills = 0})[what] += 1
 
 
 ## Occhi chiusi: conta le uccisioni da quando si ha la carta. A fine round il resto non si perde.

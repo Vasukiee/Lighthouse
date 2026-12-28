@@ -72,15 +72,18 @@ func clear_run() -> void:
 		DirAccess.remove_absolute(_path(RUN_FILE))
 
 
-## {diary: Array, settings: Dictionary}. Ciò che manca o non si legge è vuoto.
+## {bestiary, counted, settings}: le voci del bestiario, l'ultimo combattimento contato (vedi Bestiary) e
+## le impostazioni. Ciò che manca o non si legge è vuoto.
 func profile() -> Dictionary:
-	var result := {diary = [], settings = {}}
 	var data: Variant = _read(PROFILE_FILE)
-	if data is Dictionary:
-		for key: String in result:
-			if typeof(data.get(key)) == typeof(result[key]):
-				result[key] = data[key]
-	return result
+	if not data is Dictionary:
+		data = {}
+	var saved_settings: Variant = data.get("settings")
+	return {
+		bestiary = Bestiary.read_entries(data),
+		counted = Bestiary.read_counted(data),
+		settings = saved_settings if saved_settings is Dictionary else {},
+	}
 
 
 func save_profile(d: Dictionary) -> void:

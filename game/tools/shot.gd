@@ -13,7 +13,9 @@ extends Node
 ##   eroe, eroe_combattimento  la pagina Eroe in preparazione, e in combattimento all'ultimo round
 ##   scheda_eroe  la scheda di chi combatte con dei potenziamenti comprati
 ##   prima_preparazione  la stessa al round 1
-##   menu, conferma, ordine, carte, fine, diario, impostazioni  le altre schermate, senza salvataggi
+##   menu, conferma, ordine, carte, fine, impostazioni  le altre schermate, senza salvataggi
+##   bestiario  la griglia con voci di ogni livello, alcune nuove
+##   voce_studiata, voce_avvistata, voce_boss  le schede di tre voci del bestiario
 
 const PLAY: PackedScene = preload("res://ui/play.tscn")
 const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "carta_aperta", "pausa",
@@ -22,9 +24,17 @@ const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "carta_apert
 const SCREENS := {
 	"menu": preload("res://ui/menu.tscn"), "conferma": preload("res://ui/menu.tscn"),
 	"ordine": preload("res://ui/order.tscn"), "carte": preload("res://ui/cards.tscn"),
-	"fine": preload("res://ui/result.tscn"), "diario": preload("res://ui/diary.tscn"),
+	"fine": preload("res://ui/result.tscn"), "bestiario": preload("res://ui/bestiary.tscn"),
+	"voce_studiata": preload("res://ui/bestiary.tscn"), "voce_avvistata": preload("res://ui/bestiary.tscn"),
+	"voce_boss": preload("res://ui/bestiary.tscn"),
 	"impostazioni": preload("res://ui/settings.tscn"),
 }
+## Un bestiario a metà: id → [visti, uccisi, livello già letto].
+const BESTIARY := {
+	&"naufrago": [48, 41, 3], &"levriero": [23, 19, 2], &"grappolo": [9, 6, 2], &"larva": [21, 17, 3],
+	&"polena": [2, 0, 0], &"palombaro": [3, 2, 3], &"banco": [1, 0, 1],
+}
+const SHEETS := {"voce_studiata": &"naufrago", "voce_avvistata": &"polena", "voce_boss": &"palombaro"}
 const LAST_ROUND := 15
 ## Il round delle altre immagini: gli altri casi sono all'ultimo.
 const ROUNDS := {"prima_preparazione": 1, "eroe": 12}
@@ -176,12 +186,19 @@ func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 	match case_name:
 		"menu", "conferma":
 			screen.run = {round = 9}
+			screen.discovered = BESTIARY.size()
 		"ordine", "carte", "fine":
 			screen.state = state
-		"diario":
-			screen.known = [&"naufrago", &"levriero", &"grappolo", &"larva", &"soffio"]
+		"bestiario", "voce_studiata", "voce_avvistata", "voce_boss":
+			for id: StringName in BESTIARY:
+				var numbers: Array = BESTIARY[id]
+				screen.bestiary[id] = {seen = numbers[0], kills = numbers[1], read = numbers[2]}
+	if case_name == "fine":
+		screen.discoveries.assign([&"levriero", &"polena", &"banco"])
 	viewport.add_child(screen)
-	if case_name == "conferma":
+	if case_name in SHEETS:
+		screen.tiles[SHEETS[case_name]].tapped.emit()
+	elif case_name == "conferma":
 		screen.get_node("%New").pressed.emit()
 	elif case_name == "ordine":
 		screen.entries[&"veggente"].tapped.emit()

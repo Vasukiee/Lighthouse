@@ -248,17 +248,22 @@ func test_corrupt_content() -> void:
 
 func test_profile() -> void:
 	var store := SaveStore.new(temp_dir())
-	eq(store.profile(), {diary = [], settings = {}})
-	store.save_profile({diary = [&"naufrago"], settings = {volume = 0.5}})
-	eq(SaveStore.new(temp_dir()).profile(), {diary = [&"naufrago"], settings = {volume = 0.5}})
+	eq(store.profile(), {bestiary = {}, counted = {}, settings = {}})
+	var profile := {
+		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}},
+		counted = {seed = 7, round = 3, discovered = [&"naufrago"]},
+		settings = {volume = 0.5},
+	}
+	store.save_profile(profile)
+	eq(SaveStore.new(temp_dir()).profile(), profile)
 
 
 func test_corrupt_profile() -> void:
 	var store := SaveStore.new(temp_dir())
 	for bytes: PackedByteArray in [PackedByteArray(), PackedByteArray([9, 9, 9, 9, 9]),
-			_packed({version = 1, data = {diary = 3}})]:
+			_packed({version = 1, data = {diary = 3, settings = []}}), _packed({version = 1, data = 3})]:
 		_write_bytes(SaveStore.PROFILE_FILE, bytes)
-		eq(store.profile(), {diary = [], settings = {}})
+		eq(store.profile(), {bestiary = {}, counted = {}, settings = {}})
 		eq(store.last_error, "", "last_error riguarda solo la partita")
 
 

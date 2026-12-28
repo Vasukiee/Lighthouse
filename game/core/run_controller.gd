@@ -26,9 +26,11 @@ func _init(store: SaveStore = null) -> void:
 
 @warning_ignore("shadowed_global_identifier")
 func start(seed: int) -> void:
+	_record_abandoned()
 	state = RunState.new_run(seed)
 	combat = null
 	_commit()
+	_forget_counted()
 
 
 ## Riprende la partita salvata. Un combattimento interrotto riprende dal passo salvato.
@@ -77,6 +79,7 @@ func save_fight() -> void:
 
 ## Cancella la partita in corso, anche solo salvata. Non finisce nello storico.
 func abandon() -> void:
+	_record_abandoned()
 	state = null
 	combat = null
 	if _store != null:
@@ -143,6 +146,7 @@ func finish_combat() -> bool:
 	if not _in_phase(&"combat") or not combat.finished:
 		return false
 	var won := combat.won
+	_record_fight(self)
 	combat = null
 	if not won:
 		_end(&"lost")
@@ -150,7 +154,6 @@ func finish_combat() -> bool:
 	_grow_discipline()
 	_add_round_oil()
 	_repair()
-	_update_diary()
 	if state.round == Db.rules().partita.round_totali:
 		_end(&"won")
 		return true
@@ -257,23 +260,34 @@ func _heal(amount: float) -> void:
 	state.hp = minf(state.max_hp(), state.hp + amount)
 
 
-## Aggiunge al diario chi è comparso nel round appena finito, compresi i figli.
-func _update_diary() -> void:
+## Scrive nel bestiario chi si è visto e ucciso in un combattimento. Va fatto prima di salvare la partita:
+## se l'app si chiude nel mezzo il round si rifà, e Bestiary sa di averlo già contato.
+func _record_fight(fight: RunController) -> void:
+	if _store == null or fight.combat.tally.is_empty():
+		return
+	var profile := _store.profile()
+	Bestiary.record(profile, fight.combat.tally, fight.state.seed, fight.state.round)
+	_store.save_profile(profile)
+
+
+## Il combattimento che si sta per buttare via conta per il bestiario, anche se è solo sul disco.
+func _record_abandoned() -> void:
+	if combat != null:
+		_record_fight(self)
+	elif _store != null and not _store.load_run().is_empty():
+		var saved := _store.take_rebuilt()
+		if saved != null:
+			_record_fight(saved)
+
+
+## Comincia un'altra partita, che può avere lo stesso seme: i suoi round non sono ancora contati.
+func _forget_counted() -> void:
 	if _store == null:
 		return
-	var round_def := RoundGen.generate(state)
-	var seen: Array[StringName] = []
-	for group: Dictionary in round_def.groups:
-		seen.append_array(group.enemies)
-	if round_def.boss != &"":
-		seen.append(round_def.boss)
 	var profile := _store.profile()
-	for id in seen:
-		var data := Db.boss(id) if id == round_def.boss else Db.enemy(id)
-		for entry: StringName in [id, data.get("figlio", id)]:
-			if entry not in profile.diary:
-				profile.diary.append(entry)
-	_store.save_profile(profile)
+	if not profile.counted.is_empty():
+		profile.counted = {}
+		_store.save_profile(profile)
 
 
 func _end(outcome: StringName) -> void:
