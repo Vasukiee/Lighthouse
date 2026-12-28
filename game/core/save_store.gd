@@ -17,6 +17,10 @@ const PHASES: Array[StringName] = [&"order", &"card", &"prep", &"combat", &"won"
 var last_error := ""
 
 var _dir: String
+## La partita che load_run() ha rifatto per verificarne il combattimento, e i dati da cui l'ha rifatta.
+## null se non serviva, o se take_rebuilt() l'ha già consegnata.
+var _rebuilt: RunController
+var _rebuilt_from := {}
 
 
 func _init(dir := "user://") -> void:
@@ -29,7 +33,7 @@ func save_run(d: Dictionary) -> void:
 	_write(RUN_FILE, d)
 
 
-## La partita salvata, {} se manca o non è valida.
+## La partita salvata, {} se manca o non è valida. Gli stessi dati non si verificano due volte.
 func load_run() -> Dictionary:
 	last_error = ""
 	if not FileAccess.file_exists(_path(RUN_FILE)):
@@ -38,11 +42,29 @@ func load_run() -> Dictionary:
 	if data == null:
 		last_error = "file rovinato o di un'altra versione"
 		return {}
+	_add_missing(data)
+	if _rebuilt != null and data is Dictionary and data == _rebuilt_from:
+		return data
+	_rebuilt = null
 	var problem := _run_problem(data)
+	if problem.is_empty() and "fight" in data:
+		_rebuilt = _rebuild_fight(data)
+		if _rebuilt == null:
+			problem = "fight: valore impossibile"
+		else:
+			_rebuilt_from = data.duplicate(true)
 	if not problem.is_empty():
 		last_error = problem
 		return {}
 	return data
+
+
+## Consegna la partita rifatta dall'ultima load_run(), null se non c'è. Una volta sola: chi la prende
+## la fa andare avanti.
+func take_rebuilt() -> RunController:
+	var result := _rebuilt
+	_rebuilt = null
+	return result
 
 
 func clear_run() -> void:
@@ -123,6 +145,15 @@ func _read(file: String) -> Variant:
 	return content.get("data")
 
 
+## Le prime versioni non avevano né Occhi né potenziamenti dell'eroe: quelle partite ne hanno zero.
+## Se manca solo uno dei due, il file è rovinato.
+static func _add_missing(data: Variant) -> void:
+	if data is Dictionary and &"eyes" not in data and &"hero_upgrades" not in data:
+		var model := RunState.new_run(0)
+		data[&"eyes"] = model.eyes
+		data[&"hero_upgrades"] = model.hero_upgrades
+
+
 ## Cosa impedisce di riprendere una partita, "" se è a posto.
 static func _run_problem(data: Variant) -> String:
 	if not data is Dictionary:
@@ -135,10 +166,7 @@ static func _run_problem(data: Variant) -> String:
 				or (expected is Array and not expected.is_same_typed(value)) \
 				or (expected is Dictionary and not _same_entries(value, expected)):
 			return "%s manca o non è valido" % field
-	var problem := _value_problem(data)
-	if problem.is_empty() and "fight" in data and not _is_fight_possible(data):
-		return "fight: valore impossibile"
-	return problem
+	return _value_problem(data)
 
 
 ## Vero se `value` ha tutte le chiavi di `expected`, con valori dello stesso tipo.
@@ -172,6 +200,9 @@ static func _value_problem(data: Dictionary) -> String:
 			return data.growth[id] >= 0.0 and data.growth[id] <= 1.0),
 		hp = data.hp > 0.0 or data.phase in [&"won", &"lost"],
 		oil = data.oil >= 0,
+		eyes = data.eyes >= 0,
+		hero_upgrades = _are_hero_upgrades_possible(data),
+		stats = _are_stats_possible(data.stats),
 		light = data.light >= min_light - Combat.EPSILON and data.light <= max_light + Combat.EPSILON,
 	}
 	for field: String in valid:
@@ -180,20 +211,68 @@ static func _value_problem(data: Dictionary) -> String:
 	return ""
 
 
-## Vero se il combattimento si può rifare. Se gli acquisti si potevano pagare lo dice solo rifacendolo.
-static func _is_fight_possible(data: Dictionary) -> bool:
+## Vero se ci sono solo i potenziamenti dell'eroe esistenti, con livelli possibili, e comprati solo per chi è
+## attivo: finché si scelgono l'ordine o la carta non se ne può avere nessuno.
+static func _are_hero_upgrades_possible(data: Dictionary) -> bool:
+	var active := &""
+	@warning_ignore("integer_division")
+	var block: int = (data.round - 1) / Db.rules().partita.round_per_blocco
+	# Con un round o un ordine impossibile qui non c'è nessuno: a rifiutarli ci pensano le loro righe.
+	if data.phase not in [&"order", &"card"] and block >= 0 and block < data.char_order.size():
+		active = data.char_order[block]
+	return data.hero_upgrades.keys().all(func(id: Variant) -> bool:
+		if not id is StringName or id not in Db.ids(&"potenziamenti_eroe"):
+			return false
+		var highest := Db.HERO_COST_COUNT if Db.hero_upgrade(id).eroe == active else 0
+		return data.hero_upgrades[id] >= 0 and data.hero_upgrades[id] <= highest)
+
+
+## Vero se dentro le statistiche ci sono solo id, round e numeri possibili. Combattendo ci si scrive
+## sopra: anche un elenco vuoto, ma di un altro tipo, darebbe un errore di script.
+static func _are_stats_possible(stats: Dictionary) -> bool:
+	var times: Dictionary = stats.kill_times
+	if stats.upgrades_bought.is_typed() or stats.cards_taken.is_typed() or times.is_typed():
+		return false
+	for number: Variant in times:
+		if not number is int or number < 1 or number > Db.rules().partita.round_totali \
+				or not times[number] is Array or times[number].is_typed() or not times[number].all(_is_amount):
+			return false
+	return stats.upgrades_bought.all(func(id: Variant) -> bool:
+				return id is StringName and id in _purchasable()) \
+			and _are_totals(stats.damage_by_char, Db.ids(&"personaggi")) \
+			and _are_totals(stats.damage_to_tower_by_enemy, Db.ids(&"nemici") + Db.ids(&"boss"))
+
+
+## Vero se `totals` dà a ciascun id, tra quelli in `ids`, una quantità.
+static func _are_totals(totals: Dictionary, ids: Array[StringName]) -> bool:
+	return not totals.is_typed() and totals.values().all(_is_amount) \
+			and totals.keys().all(func(id: Variant) -> bool: return id is StringName and id in ids)
+
+
+static func _purchasable() -> Array[StringName]:
+	return Db.ids(&"potenziamenti") + Db.ids(&"potenziamenti_eroe")
+
+
+static func _is_amount(value: Variant) -> bool:
+	return (value is float or value is int) and value >= 0
+
+
+## La partita con il combattimento rifatto, null se è impossibile. Se gli acquisti si potevano pagare
+## lo dice solo rifacendolo.
+static func _rebuild_fight(data: Dictionary) -> RunController:
 	var fight: Variant = data.fight
 	if data.phase != &"combat" or not fight is Dictionary or not fight.get("tick") is int \
 			or not fight.get("purchases") is Array:
-		return false
+		return null
 	var earliest := 0
 	for purchase: Variant in fight.purchases:
 		if not purchase is Dictionary or not purchase.get("tick") is int \
-				or not purchase.get("id") is StringName or purchase.id not in Db.ids(&"potenziamenti") \
+				or not purchase.get("id") is StringName or purchase.id not in _purchasable() \
 				or purchase.tick < earliest:
-			return false
+			return null
 		earliest = purchase.tick
-	return fight.tick >= earliest and RunController.new().restore(data)
+	var rebuilt := RunController.new()
+	return rebuilt if fight.tick >= earliest and rebuilt.restore(data) else null
 
 
 static func _is_permutation(ids: Array[StringName], expected: Array[StringName]) -> bool:

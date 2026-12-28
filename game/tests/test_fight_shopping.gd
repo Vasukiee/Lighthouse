@@ -131,6 +131,36 @@ func test_resume_is_exact() -> void:
 		eq(second.state.to_dict(), c.state.to_dict(), label + ": fine del round")
 
 
+## Lo stesso con gli Occhi: guadagnati e spesi in combattimento, mescolati agli acquisti con l'olio.
+func test_resume_is_exact_with_hero_upgrades() -> void:
+	for number: int in [3, 7, 12]:
+		var store := SaveStore.new(temp_dir())
+		var c := _in_prep(number, store)
+		c.state.eyes = 40
+		c.state.oil = 200
+		var ids := Db.hero_upgrades_of(c.state.active())
+		eq(c.buy(ids[0], 0), true)
+		c.ignite()
+		_step(c, 90)
+		eq(c.buy(ids[1], 0), true, "round %d" % number)
+		eq(c.buy(&"mura", c.state.upgrades[&"mura"]), true)
+		while c.state.eyes < 15 and not c.combat.finished:
+			_step(c, 1)
+		eq(c.buy(ids[2], 0), true, "round %d: con gli Occhi appena presi" % number)
+		var bought := _picture(c)
+		_step(c, 30)
+		eq(_differences(_picture(_resumed(store)), bought), [], "chiusura brusca")
+		c.save_fight()
+		var resumed := _resumed(store)
+		eq(_differences(_picture(resumed), _picture(c)), [], "round %d" % number)
+		eq(store.load_run().fight.purchases.map(func(p: Dictionary) -> StringName: return p.id), [ids[1], &"mura", ids[2]])
+		for game: RunController in [resumed, c]:
+			while not game.combat.finished:
+				_step(game, 1)
+			eq(game.finish_combat(), true)
+		eq(resumed.state.to_dict(), c.state.to_dict(), "round %d: fine del round" % number)
+
+
 ## Una partita con seme e scelte uguali, mai interrotta, fa da confronto per ogni passo di pausa.
 func test_resume_at_any_step() -> void:
 	var store := SaveStore.new(temp_dir())
@@ -175,6 +205,7 @@ func test_old_saves_load() -> void:
 		var c := _resumed(store)
 		eq(c.state.phase, phases[name], name)
 		eq(c.state.to_dict(), saved, name)
+		eq([c.state.eyes, c.state.hero_upgrades.values().max()], [0, 0], name)
 		eq(c.combat != null, name == "combattimento", name)
 		if c.combat == null:
 			continue
@@ -187,6 +218,22 @@ func test_old_saves_load() -> void:
 		eq(c.finish_combat(), true)
 
 
+## Scritto dal codice di 8f576b1: a metà combattimento, con acquisti e senza Occhi. Da "Accendi" in poi
+## si rifà con le regole di adesso, quindi le creature già uccise ne danno.
+func test_old_fight_with_purchases_loads() -> void:
+	var store := SaveStore.new(temp_dir())
+	var bytes := FileAccess.get_file_as_bytes(OLD_SAVES % "acquisti")
+	FileAccess.open(temp_dir().path_join(SaveStore.RUN_FILE), FileAccess.WRITE).store_buffer(bytes)
+	var saved := store.load_run()
+	eq(store.last_error, "")
+	eq([saved.eyes, saved.hero_upgrades.values().max()], [0, 0])
+	var c := _resumed(store)
+	eq([c.state.round, c.combat.tick], [7, 400])
+	eq(c.state.stats.upgrades_bought.slice(-2), [&"riparazione", &"riparazione"])
+	c.state.eyes = 15
+	eq(c.buy(Db.hero_upgrades_of(c.state.active())[0], 0), true)
+
+
 func test_impossible_fights() -> void:
 	var store := SaveStore.new(temp_dir())
 	var c := _in_prep(7, store)
@@ -194,6 +241,7 @@ func test_impossible_fights() -> void:
 	c.state.upgrades[&"mura"] = 5
 	var good := c.state.to_dict()
 	good.oil = 60
+	good.eyes = 29
 	var buy := func(tick: Variant, id: Variant) -> Dictionary: return {tick = tick, id = id}
 	var rejected := {
 		"id sconosciuto": [90, [buy.call(3, &"torre")]],
@@ -209,6 +257,8 @@ func test_impossible_fights() -> void:
 		"non un elenco": [90, 4],
 		"troppo caro": [90, [buy.call(3, &"sale"), buy.call(3, &"lente")]],
 		"già al massimo": [90, [buy.call(3, &"mura")]],
+		"Occhi insufficienti": [90, [buy.call(3, &"sguardo_ardente"), buy.call(3, &"memoria")]],
+		"di un altro personaggio": [90, [buy.call(3, &"pala_affilata")]],
 		"a combattimento finito": [1 << 40, [buy.call(1 << 40, &"riserva")]],
 	}
 	for label: String in rejected:
@@ -227,6 +277,8 @@ func test_impossible_fights() -> void:
 	eq(store.load_run(), {}, "in preparazione non c'è un combattimento")
 	store.save_run(_with_fight(good, 90, [buy.call(3, &"sale")]))
 	ok(not store.load_run().is_empty(), "olio sufficiente")
+	store.save_run(_with_fight(good, 90, [buy.call(3, &"sguardo_ardente")]))
+	ok(not store.load_run().is_empty(), "Occhi sufficienti")
 
 
 ## Se con valori nuovi il round finisce prima del passo salvato, la partita non si perde.

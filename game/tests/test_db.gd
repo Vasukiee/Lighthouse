@@ -117,6 +117,24 @@ func test_upgrades() -> void:
 	eq(Db.upgrade(&"riserva"), {costi = [15, 25, 35, 45, 55], olio = 6})
 
 
+func test_hero_upgrades() -> void:
+	const COSTS := [15, 30, 50]
+	var expected := {
+		&"pala_affilata": {eroe = &"becchino", bonus_danno = 0.1},
+		&"fossa_profonda": {eroe = &"becchino", durata_s = 0.5, nemici = 1},
+		&"anime_inquiete": {eroe = &"becchino", per_morte = 0.01},
+		&"sguardo_ardente": {eroe = &"veggente", bonus_danno = 0.1},
+		&"pupilla_fissa": {eroe = &"veggente", per_colpo = 0.03},
+		&"memoria": {eroe = &"veggente", quota_mantenuta = 0.15, quota_max = 0.75},
+		&"lampada_rovente": {eroe = &"guardiano", bonus_danno = 0.1},
+		&"raggio_lungo": {eroe = &"guardiano", nemici_extra = 1},
+		&"fuoco_vivo": {eroe = &"guardiano", bonus_max = 0.1},
+	}
+	eq(Db.ids(&"potenziamenti_eroe"), expected.keys())
+	for id: StringName in expected:
+		eq(Db.hero_upgrade(id), {costi = COSTS}.merged(expected[id]), id)
+
+
 func test_cards() -> void:
 	var expected := {
 		doppia_pala = {nemici_extra = 1, quota_danno = 0.3},
@@ -235,7 +253,7 @@ func test_no_placeholder_left_and_no_handwritten_number() -> void:
 	for key: String in raw:
 		var text := Db.text(key)
 		ok("{" not in text and "}" not in text, "%s: %s" % [key, text])
-		if key.get_slice(".", 0) in ["carte", "potenziamenti", "personaggi", "nemici", "boss"]:
+		if key.get_slice(".", 0) in ["carte", "potenziamenti", "potenziamenti_eroe", "personaggi", "nemici", "boss"]:
 			ok(digit.search(placeholder.sub(raw[key], "", true)) == null, "%s: %s" % [key, raw[key]])
 
 
@@ -243,11 +261,11 @@ func test_no_placeholder_left_and_no_handwritten_number() -> void:
 func test_texts_mention_every_number() -> void:
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/testi.json"))
 	var expected := {}
-	for kind: StringName in [&"carte", &"potenziamenti"]:
+	for kind: StringName in [&"carte", &"potenziamenti", &"potenziamenti_eroe"]:
 		for id in Db.ids(kind):
-			var entry := Db.card(id) if kind == &"carte" else Db.upgrade(id)
+			var entry: Dictionary = Db._entry(kind, id)
 			for field: String in entry:
-				if field not in ["tipo", "di", "costi"]:
+				if field not in ["tipo", "di", "eroe", "costi"]:
 					expected["%s.%s" % [id, field]] = "%s.%s.effetto" % [kind, id]
 	for id in Db.ids(&"personaggi"):
 		for part: String in ["abilita", "crescita", "passiva"]:
@@ -321,6 +339,11 @@ func test_validate_finds_mistakes() -> void:
 		"potenziamenti.mura.costi": [[20, 35, 50, 70], "potenziamenti.mura: servono 5 costi interi e positivi"],
 		"potenziamenti.sale.costi": [[20, 35, 50, 70, 90.5], "potenziamenti.sale: servono 5 costi interi e positivi"],
 		"nemici.larva": [{}, "nemici.larva: manca salute"],
+		"nemici.polena.valore_occhi": [1.5, "nemici.polena.valore_occhi: deve essere intero"],
+		"potenziamenti_eroe.memoria.costi": [[15, 30], "potenziamenti_eroe.memoria: servono 3 costi interi e positivi"],
+		"potenziamenti_eroe.memoria.eroe": ["nessuno", "potenziamenti_eroe.memoria: personaggio sconosciuto: nessuno"],
+		"potenziamenti_eroe.fuoco_vivo": [{eroe = "guardiano", costi = [15, 30, 50]},
+				"potenziamenti_eroe.fuoco_vivo: manca bonus_max"],
 		"boss.banco.occhi": [{}, "boss.banco.occhi: manca forma"],
 		"personaggi.veggente": [{}, "personaggi.veggente: manca passiva"],
 		"regole.luce": [{}, "regole.luce: nessun valore"],

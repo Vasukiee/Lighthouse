@@ -3,6 +3,8 @@ extends TestCase
 
 const MakeSprites := preload("res://tools/make_sprites.gd")
 ## Icona dell'app → lato in pixel richiesto da Android.
+## Le icone di Olio e Occhi.
+const CURRENCIES: Array[StringName] = [&"olio", &"occhi"]
 const APP_ICONS := {"app_normale": 192, "app_primo_piano": 432, "app_sfondo": 432}
 ## La maschera più stretta: un cerchio di 66 dp sui 108 dell'icona adattiva.
 const SAFE_ZONE := 66.0 / 108.0
@@ -27,7 +29,7 @@ func test_every_creature_has_files() -> void:
 			ok(ResourceLoader.exists("res://art/%s_%s.png" % [kind, part]), "%s_%s" % [kind, part])
 	for id: String in [&"faro"] + Db.ids(&"personaggi"):
 		ok(ResourceLoader.exists("res://art/%s.png" % id), id)
-	for id: String in Db.ids(&"carte") + Db.ids(&"potenziamenti"):
+	for id: String in Db.ids(&"carte") + Db.ids(&"potenziamenti") + Db.ids(&"potenziamenti_eroe") + CURRENCIES:
 		ok(ResourceLoader.exists("res://art/icona_%s.png" % id), "icona_" + id)
 
 
@@ -35,7 +37,8 @@ func test_every_creature_has_files() -> void:
 func test_drawings_are_well_formed() -> void:
 	var images := MakeSprites.build()
 	eq(images.size(), APP_ICONS.size() + 2 * _creatures().size() + 1 + Db.ids(&"personaggi").size()
-			+ Db.ids(&"carte").size() + Db.ids(&"potenziamenti").size())
+			+ Db.ids(&"carte").size() + Db.ids(&"potenziamenti").size()
+			+ Db.ids(&"potenziamenti_eroe").size() + CURRENCIES.size())
 	for name: String in images:
 		ok(FileAccess.file_exists("res://art/%s.png" % name), name)
 

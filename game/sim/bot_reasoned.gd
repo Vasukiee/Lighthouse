@@ -15,6 +15,14 @@ var plan: Array[StringName] = [
 	&"riserva", &"riserva", &"mura", &"mura", &"riparazione", &"riparazione",
 ]
 var rotation: Array[StringName] = [&"mura", &"riparazione", &"sale", &"lente"]
+## Per ogni personaggio i suoi potenziamenti, dal primo da comprare: un livello di ognuno, poi da capo.
+var hero_order := {
+	&"becchino": [&"pala_affilata", &"fossa_profonda", &"anime_inquiete"],
+	&"veggente": [&"sguardo_ardente", &"memoria", &"pupilla_fissa"],
+	&"guardiano": [&"lampada_rovente", &"fuoco_vivo", &"raggio_lungo"],
+}
+## Prima di questo round gli Occhi si conservano.
+var spend_eyes_from := 1
 ## Dopo questo round la Riserva non ripaga più il suo costo.
 var last_reserve_round := 9
 ## Vero se il primo acquisto di ogni preparazione risponde agli occhi visti.
@@ -31,10 +39,15 @@ func pick_card(_s: RunState, offered: Array[StringName]) -> StringName:
 
 
 func shop(c: RunController) -> void:
+	_shop_for_tower(c)
+	_shop_for_hero(c)
+
+
+func _shop_for_tower(c: RunController) -> void:
 	# Anche in combattimento si segue l'elenco, ma agli occhi si è già risposto in preparazione.
 	var answers := reads_preview and c.state.phase == &"prep"
 	var answer := _answer_to_preview(c.state) if answers else &""
-	if answer != &"" and _can_buy(c.state, answer):
+	if answer != &"" and c.state.can_buy(answer):
 		c.buy(answer, c.state.upgrades[answer])
 	var wanted := {}
 	for id in _shopping_list():
@@ -42,9 +55,19 @@ func shop(c: RunController) -> void:
 		if c.state.upgrades[id] >= wanted[id] or not _is_useful(c.state, id):
 			continue
 		# Se l'olio non basta si risparmia per la prossima volta.
-		if not _can_buy(c.state, id):
+		if not c.state.can_buy(id):
 			return
 		c.buy(id, c.state.upgrades[id])
+
+
+## Spende tutti gli Occhi che può: se il prossimo della lista costa troppo passa a quello dopo.
+func _shop_for_hero(c: RunController) -> void:
+	if c.state.round < spend_eyes_from:
+		return
+	for wanted in range(1, Db.HERO_COST_COUNT + 1):
+		for id: StringName in hero_order[c.state.active()]:
+			if c.state.hero_upgrades[id] < wanted and _is_useful(c.state, id) and c.state.can_buy(id):
+				c.buy(id, c.state.hero_upgrades[id])
 
 
 func light(s: RunState) -> float:
@@ -85,9 +108,7 @@ func _is_useful(s: RunState, id: StringName) -> bool:
 			return s.round <= last_reserve_round
 		&"riparazione":
 			return not s.has_card(&"olio_nero")
+		&"memoria":
+			var level: int = s.hero_upgrades[id]
+			return Abilities.focus_kept_at(s, level + 1) > Abilities.focus_kept_at(s, level)
 	return true
-
-
-func _can_buy(s: RunState, id: StringName) -> bool:
-	var cost := s.upgrade_cost(id)
-	return cost >= 0 and cost <= s.oil

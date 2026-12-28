@@ -109,8 +109,9 @@ func _ignite() -> void:
 
 
 func _buy_everything() -> void:
-	for button: Button in _main.screen.get_node("%Panel").buttons.values():
-		if button.is_visible_in_tree() and not button.disabled:
+	var panel: ControlPanel = _main.screen.get_node("%Panel")
+	for button: Button in panel.buttons.values() + panel.hero_buttons:
+		if panel.is_visible_in_tree() and not button.disabled:
 			button.pressed.emit()
 
 

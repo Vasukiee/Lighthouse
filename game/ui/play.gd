@@ -16,13 +16,11 @@ enum Moment { PREP, START, FIGHT, END }
 const START_S := 1.3
 const END_S := 2.2
 const TIDE_S := 2.0
-## Fino a quando, nel primo combattimento, resta scritto come funziona.
-const HINT_S := 8.0
 ## Quanto ci mette la luce ad accendersi o a spegnersi.
 const LAMP_S := 0.8
 ## La scritta sfuma negli ultimi istanti.
 const BANNER_FADE_S := 0.3
-## Cambiato pannello, per un attimo non si tocca nulla: sotto il dito c'è un altro pulsante.
+## Cambiato pannello o chiusa una scheda, per un attimo non si tocca nulla: sotto il dito c'è un altro pulsante.
 const GUARD_S := 0.35
 
 var controller: RunController
@@ -40,6 +38,7 @@ var _guard_left := 0.0
 @onready var _hud: Hud = %Hud
 @onready var _crew: Crew = %Crew
 @onready var _panel: ControlPanel = %Panel
+@onready var _sheet: CharacterSheet = %Sheet
 
 
 func _ready() -> void:
@@ -66,6 +65,8 @@ func _ready() -> void:
 	_panel.buy_requested.connect(_buy)
 	_panel.ignite_requested.connect(_ignite)
 	_panel.card_opened.connect(_show_card)
+	_crew.opened.connect(_open_sheet)
+	_sheet.closed.connect(_guard)
 	controller.changed.connect(_refresh)
 	%Space.item_rect_changed.connect(_place_arena)
 	get_viewport().size_changed.connect(_update_safe_margins)
@@ -79,9 +80,12 @@ func _process(delta: float) -> void:
 
 func _notification(what: int) -> void:
 	match what:
-		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_GO_BACK_REQUEST:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
 			if is_node_ready():
 				pause()
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			if is_node_ready():
+				_go_back()
 
 
 ## Mostra la fase in cui è la partita, prep o combat. Va chiamato dopo averla cambiata da fuori.
@@ -90,9 +94,7 @@ func show_phase() -> void:
 	_moment = Moment.START if fighting else Moment.PREP
 	_moment_t = 0.0
 	_refresh()
-	_prepare_hint()
-	_guard_left = GUARD_S
-	%Guard.visible = true
+	_guard()
 	_panel.show_fight(fighting)
 	var top_slot: Control = _hud.get_node("%Slot")
 	top_slot.visible = not fighting
@@ -111,10 +113,10 @@ func show_phase() -> void:
 
 ## Fa scorrere il tempo. Lo chiama _process(): si può anche dare a mano.
 func advance(delta: float) -> void:
-	if ticker.paused:
+	# La scheda ferma il gioco per conto suo: chiuderla non toglie una pausa.
+	if ticker.paused or _sheet.visible:
 		return
 	_moment_t += delta
-	_update_hint()
 	match _moment:
 		Moment.START:
 			arena.set_light(_combat.light * ease(minf(1.0, _moment_t / LAMP_S), 0.4))
@@ -150,6 +152,7 @@ func pause() -> void:
 ## Tiene il contenuto lontano da fotocamera e angoli: sinistra, alto, destra, basso.
 func apply_safe_margins(margins: Vector4) -> void:
 	set_margins(%Safe, margins)
+	set_margins(_sheet.get_node("%Safe"), margins)
 
 
 static func set_margins(box: MarginContainer, margins: Vector4) -> void:
@@ -258,6 +261,28 @@ func _refresh() -> void:
 	_panel.show_state(controller.state)
 
 
+## Il gesto "indietro" chiude la scheda, se è davanti a tutto. Altrimenti mette in pausa.
+func _go_back() -> void:
+	if _sheet.visible and not ticker.paused:
+		_sheet.close()
+	else:
+		pause()
+
+
+func _open_sheet(id: StringName) -> void:
+	# A fine round la partita è già a quello dopo, ma le caselle mostrano ancora chi ha combattuto.
+	if _moment == Moment.END:
+		return
+	_commit_light()
+	_sheet.open(controller.state, id, controller.combat)
+
+
+## Per un attimo non si tocca nulla.
+func _guard() -> void:
+	_guard_left = GUARD_S
+	%Guard.visible = true
+
+
 func _resume() -> void:
 	ticker.paused = false
 	%Pause.visible = false
@@ -291,7 +316,6 @@ func _show_card(id: StringName) -> void:
 	if id != &"":
 		%CardName.text = Db.text("carte.%s.nome" % id)
 		%CardEffect.text = Db.card_effect(id)
-	_update_hint()
 
 
 func _say(title: String, detail: String, seconds: float) -> void:
@@ -299,35 +323,6 @@ func _say(title: String, detail: String, seconds: float) -> void:
 	%Detail.text = detail
 	_banner_left = seconds
 	%BannerBox.modulate.a = 1.0
-
-
-## Al primo round, in poche parole, cosa fare. La scritta sta dal lato opposto a chi arriva.
-## In preparazione, con Occhi chiusi, il lato non si deve capire: resta sempre in basso.
-func _prepare_hint() -> void:
-	var s := controller.state
-	var hint: Label = %Hint
-	var side := 0.0
-	if s.phase == &"combat":
-		hint.text = Db.text("gioco.guida.combattimento") % Db.text("personaggi.%s.nome" % s.active())
-		side = RoundGen.generate(s).groups[0].side
-	else:
-		var preview := RoundGen.preview(s)
-		hint.text = Db.text("gioco.guida.preparazione")
-		if not preview.is_empty():
-			hint.text = Db.text("gioco.guida.occhi") + " " + hint.text
-			side = preview.side
-	var on_top: bool = sin(side) > 0.0
-	hint.anchor_top = 0.0 if on_top else 1.0
-	hint.anchor_bottom = hint.anchor_top
-	hint.offset_top = 0.0
-	hint.offset_bottom = 0.0
-	hint.grow_vertical = Control.GROW_DIRECTION_END if on_top else Control.GROW_DIRECTION_BEGIN
-	_update_hint()
-
-
-func _update_hint() -> void:
-	%Hint.visible = controller.state.round == 1 and not %CardInfo.visible and (_moment == Moment.PREP
-			or _moment == Moment.FIGHT and _moment_t < HINT_S)
 
 
 ## Il faro sta al centro dello spazio libero, su un pixel intero.

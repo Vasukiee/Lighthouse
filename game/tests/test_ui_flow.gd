@@ -31,6 +31,7 @@ func test_from_menu_to_a_won_run() -> void:
 	for id: StringName in _main.controller.state.stats.cards_taken:
 		ok(Db.text("carte.%s.nome" % id) in _texts(_main), id)
 	eq(_main.controller.state.stats.cards_taken.size(), 3)
+	ok(&"pala_affilata" in _main.controller.state.stats.upgrades_bought, "anche l'eroe si potenzia")
 	eq(_seen_screens.keys(), ["Menu", "Order", "Cards", "Play", "Result"])
 	await _tap_on(_main.screen.get_node("%Retry"))
 	ok(_main.screen is OrderScreen, "Riprova")

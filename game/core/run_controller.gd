@@ -34,7 +34,13 @@ func start(seed: int) -> void:
 ## Riprende la partita salvata. Un combattimento interrotto riprende dal passo salvato.
 func resume() -> bool:
 	var saved := _store.load_run() if _store != null else {}
-	if saved.is_empty() or not restore(saved):
+	if saved.is_empty():
+		return false
+	# La verifica del file ha già rifatto il combattimento: si continua da lì.
+	var rebuilt := _store.take_rebuilt()
+	if rebuilt != null:
+		_adopt(rebuilt)
+	elif not restore(saved):
 		return false
 	changed.emit()
 	return true
@@ -98,11 +104,12 @@ func choose_card(id: StringName) -> bool:
 	return true
 
 
-## Si compra in preparazione e finché si combatte. `from_level` è il livello che il giocatore vede.
+## Compra un livello, del faro o dell'eroe attivo, in preparazione e finché si combatte.
+## `from_level` è il livello che il giocatore vede.
 func buy(id: StringName, from_level: int) -> bool:
 	var fighting := _in_phase(&"combat") and not combat.finished
-	if not (_in_phase(&"prep") or fighting) or id not in state.upgrades \
-			or state.upgrades[id] != from_level or not _purchase(id):
+	if not (_in_phase(&"prep") or fighting) or (id not in state.upgrades and id not in state.hero_upgrades) \
+			or state.upgrade_level(id) != from_level or not _purchase(id):
 		return false
 	if fighting:
 		_purchases.append({tick = combat.tick, id = id})
@@ -156,6 +163,13 @@ func finish_combat() -> bool:
 	return true
 
 
+func _adopt(other: RunController) -> void:
+	state = other.state
+	combat = other.combat
+	_at_ignite = other._at_ignite
+	_purchases = other._purchases
+
+
 func _in_phase(phase: StringName) -> bool:
 	return state != null and state.phase == phase
 
@@ -171,11 +185,17 @@ func _advance_to(tick: int) -> void:
 		combat.step()
 
 
-## Paga un livello e ne applica gli effetti immediati. Falso se è già al massimo o l'olio non basta.
+## Paga un livello e ne applica gli effetti immediati. Falso se è già al massimo, non si può pagare
+## o è di un personaggio che non combatte.
 func _purchase(id: StringName) -> bool:
-	var cost := state.upgrade_cost(id)
-	if cost < 0 or cost > state.oil:
+	if not state.can_buy(id):
 		return false
+	var cost := state.upgrade_cost(id)
+	if id in state.hero_upgrades:
+		state.eyes -= cost
+		state.hero_upgrades[id] += 1
+		state.stats.upgrades_bought.append(id)
+		return true
 	var widest := state.light >= state.max_light() - Combat.EPSILON
 	state.oil -= cost
 	state.upgrades[id] += 1
@@ -203,8 +223,10 @@ func _saved() -> Dictionary:
 	return _at_ignite.merged({fight = {tick = combat.tick, purchases = _purchases}})
 
 
-## Entra un personaggio: la carta di chi esce decade, e con lei il suo limite della luce.
+## Entra un personaggio: carta e potenziamenti di chi esce decadono, e con la carta il suo limite della
+## luce. Gli Occhi non spesi restano.
 func _enter_character() -> void:
+	state.lose_hero_upgrades()
 	state.char_card = &""
 	state.clamp_light()
 	Deck.offer(state)
@@ -216,10 +238,7 @@ func _grow_discipline() -> void:
 	var growth: Dictionary = Db.character(id).crescita
 	if growth.id != &"disciplina" or state.light > growth.luce_max_m:
 		return
-	var amount: float = growth.per_round
-	if state.has_card(&"turno_di_notte"):
-		amount = Db.card(&"turno_di_notte").per_round
-	state.growth[id] = minf(1.0, state.growth[id] + amount)
+	state.growth[id] = minf(1.0, state.growth[id] + Abilities.disciplina_per_round(state))
 
 
 func _add_round_oil() -> void:

@@ -19,12 +19,18 @@ theme_override_constants/margin_top = 3
 theme_override_constants/margin_right = 6
 theme_override_constants/margin_bottom = 3
 
-[node name="Row" type="HBoxContainer" parent="Content"]
+[node name="Rows" type="VBoxContainer" parent="Content"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Row" type="HBoxContainer" parent="Content/Rows"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 5
 
-[node name="Icon" type="TextureRect" parent="Content/Row"]
+[node name="Icon" type="TextureRect" parent="Content/Rows/Row"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
@@ -32,34 +38,34 @@ size_flags_vertical = 4
 mouse_filter = 2
 expand_mode = 1
 
-[node name="Texts" type="VBoxContainer" parent="Content/Row"]
+[node name="Texts" type="VBoxContainer" parent="Content/Rows/Row"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 0
 
-[node name="Title" type="Label" parent="Content/Row/Texts"]
+[node name="Title" type="Label" parent="Content/Rows/Row/Texts"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Details" type="HBoxContainer" parent="Content/Row/Texts"]
+[node name="Details" type="HBoxContainer" parent="Content/Rows/Row/Texts"]
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Level" type="Label" parent="Content/Row/Texts/Details"]
+[node name="Level" type="Label" parent="Content/Rows/Row/Texts/Details"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"Small"
 
-[node name="Cost" type="Label" parent="Content/Row/Texts/Details"]
+[node name="Cost" type="Label" parent="Content/Rows/Row/Texts/Details"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Warm"
 theme_override_font_sizes/font_size = 12
 
-[node name="Effect" type="Label" parent="Content/Row/Texts"]
+[node name="Effect" type="Label" parent="Content/Rows"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Small"

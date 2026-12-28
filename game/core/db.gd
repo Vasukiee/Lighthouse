@@ -4,8 +4,12 @@ extends RefCounted
 ## Tutto ciò che restituisce è in sola lettura. Le percentuali sono frazioni: 0.3 = 30%.
 
 const DATA_DIR := "res://data"
-const KINDS: Array[StringName] = [&"personaggi", &"nemici", &"boss", &"potenziamenti", &"carte"]
+const KINDS: Array[StringName] = [
+	&"personaggi", &"nemici", &"boss", &"potenziamenti", &"potenziamenti_eroe", &"carte",
+]
+## Quanti livelli hanno i potenziamenti del faro e quelli dell'eroe.
 const COST_COUNT := 5
+const HERO_COST_COUNT := 3
 ## Quanti personaggi riguarda ogni tipo di carta.
 const CARD_MEMBERS := {&"personaggio": 1, &"sincronia": 2, &"patto": 0}
 
@@ -14,21 +18,22 @@ const INT_FIELDS: Array[String] = [
 	"salute", "danno", "danno_minimo", "corazza", "costi", "olio", "recupero", "iniziale", "fine_round",
 	"round_totali", "round_per_blocco", "round_senza_olio", "dal_round", "dal_colpo", "peso", "numero",
 	"nemici", "nemici_extra", "figli", "gruppi", "tipi_max", "nuovi_max", "colpi_di_seguito",
-	"colpi_fissare", "ogni_uccisi",
+	"colpi_fissare", "ogni_uccisi", "valore_occhi",
 ]
 ## Campi che contengono id o nomi fissi: diventano StringName.
 const NAME_FIELDS: Array[String] = [
-	"id", "tipo", "di", "figlio", "bersaglio", "forma", "dimensione", "movimento", "disposizione",
+	"id", "tipo", "di", "eroe", "figlio", "bersaglio", "forma", "dimensione", "movimento", "disposizione",
 ]
 
 const CREATURE_FIELDS: Array[String] = [
-	"salute", "velocita", "danno", "intervallo_s", "olio", "occhi",
+	"salute", "velocita", "danno", "intervallo_s", "olio", "valore_occhi", "occhi",
 ]
 const REQUIRED := {
 	&"personaggi": ["danno", "colpi_s", "bersaglio", "abilita", "crescita", "passiva"],
 	&"nemici": CREATURE_FIELDS,
 	&"boss": CREATURE_FIELDS,
 	&"potenziamenti": ["costi"],
+	&"potenziamenti_eroe": ["eroe", "costi"],
 	&"carte": ["tipo", "di"],
 }
 const EYE_FIELDS: Array[String] = ["colore", "forma", "numero", "dimensione", "movimento", "disposizione"]
@@ -90,11 +95,23 @@ const CARD_FIELDS := {
 	&"vetro_incrinato": ["bonus_velocita", "meno_salute_max"],
 	&"occhi_chiusi": ["salute", "ogni_uccisi"],
 }
+const HERO_UPGRADE_FIELDS := {
+	&"pala_affilata": ["bonus_danno"],
+	&"fossa_profonda": ["durata_s", "nemici"],
+	&"anime_inquiete": ["per_morte"],
+	&"sguardo_ardente": ["bonus_danno"],
+	&"pupilla_fissa": ["per_colpo"],
+	&"memoria": ["quota_mantenuta", "quota_max"],
+	&"lampada_rovente": ["bonus_danno"],
+	&"raggio_lungo": ["nemici_extra"],
+	&"fuoco_vivo": ["bonus_max"],
+}
 const TEXTS := {
 	&"personaggi": ["nome", "ruolo", "abilita", "crescita", "passiva"],
 	&"nemici": ["nome", "aspetto", "comportamento"],
 	&"boss": ["nome", "aspetto", "comportamento"],
 	&"potenziamenti": ["nome", "effetto"],
+	&"potenziamenti_eroe": ["nome", "effetto"],
 	&"carte": ["nome", "effetto"],
 }
 
@@ -127,6 +144,15 @@ static func creature_path(kind: StringName) -> String:
 
 static func upgrade(id: StringName) -> Dictionary:
 	return _entry(&"potenziamenti", id)
+
+
+static func hero_upgrade(id: StringName) -> Dictionary:
+	return _entry(&"potenziamenti_eroe", id)
+
+
+## I potenziamenti di un personaggio, nell'ordine del file.
+static func hero_upgrades_of(character_id: StringName) -> Array[StringName]:
+	return ids(&"potenziamenti_eroe").filter(func(id: StringName) -> bool: return hero_upgrade(id).eroe == character_id)
 
 
 static func card(id: StringName) -> Dictionary:
@@ -357,10 +383,21 @@ static func _check_drawn_enemies(problems: PackedStringArray) -> void:
 
 static func _check_costs(problems: PackedStringArray) -> void:
 	for id in ids(&"potenziamenti"):
-		var costs: Array = upgrade(id).get("costi", [])
-		var valid := func(cost: Variant) -> bool: return cost is int and cost > 0
-		if costs.size() != COST_COUNT or not costs.all(valid):
-			problems.append("potenziamenti.%s: servono %d costi interi e positivi" % [id, COST_COUNT])
+		_check_cost_list(upgrade(id), "potenziamenti.%s" % id, COST_COUNT, problems)
+	for id in ids(&"potenziamenti_eroe"):
+		var entry := hero_upgrade(id)
+		var path := "potenziamenti_eroe.%s" % id
+		_check_cost_list(entry, path, HERO_COST_COUNT, problems)
+		_check_fields(entry, HERO_UPGRADE_FIELDS.get(id, []), path, problems)
+		if entry.get("eroe") not in ids(&"personaggi"):
+			problems.append("%s: personaggio sconosciuto: %s" % [path, entry.get("eroe")])
+
+
+static func _check_cost_list(entry: Dictionary, path: String, count: int, problems: PackedStringArray) -> void:
+	var costs: Array = entry.get("costi", [])
+	var valid := func(cost: Variant) -> bool: return cost is int and cost > 0
+	if costs.size() != count or not costs.all(valid):
+		problems.append("%s: servono %d costi interi e positivi" % [path, count])
 
 
 static func _check_cards(problems: PackedStringArray) -> void:

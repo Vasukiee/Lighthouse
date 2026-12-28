@@ -4,7 +4,8 @@ extends RefCounted
 
 ## I campi salvati: tutti quelli dello stato.
 const FIELDS: Array[StringName] = [
-	&"seed", &"phase", &"boss_order", &"char_order", &"round", &"hp", &"oil", &"upgrades", &"growth",
+	&"seed", &"phase", &"boss_order", &"char_order", &"round", &"hp", &"oil", &"eyes", &"upgrades",
+	&"hero_upgrades", &"growth",
 	&"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"closed_eyes_kills",
 	&"light", &"stats",
 ]
@@ -21,8 +22,12 @@ var char_order: Array[StringName] = []
 var round := 1
 var hp: float
 var oil: int
+## Occhi: li danno i nemici uccisi e potenziano l'eroe attivo.
+var eyes: int
 ## Id del potenziamento → livello, da 0 a 5.
 var upgrades := {}
+## Id del potenziamento dell'eroe → livello, da 0 a 3. Solo quelli di chi è attivo possono superare lo 0.
+var hero_upgrades := {}
 ## Id del personaggio → barra di crescita, da 0.0 a 1.0.
 var growth := {}
 ## Sincronie e patti: valgono fino a fine partita.
@@ -39,7 +44,7 @@ var debt_rounds: int
 var closed_eyes_kills: int
 ## Raggio regolato in preparazione, in metri.
 var light: float
-## kill_times: round → istanti delle uccisioni. upgrades_bought e cards_taken: id in ordine.
+## kill_times: round → istanti delle uccisioni. upgrades_bought (faro ed eroe) e cards_taken: id in ordine.
 var stats := {
 	damage_by_char = {},
 	damage_to_tower_by_enemy = {},
@@ -55,6 +60,7 @@ static func new_run(seed: int) -> RunState:
 	s.seed = seed
 	for id in Db.ids(&"potenziamenti"):
 		s.upgrades[id] = 0
+	s.lose_hero_upgrades()
 	for id in Db.ids(&"personaggi"):
 		s.growth[id] = 0.0
 	s.boss_order = shuffled(Db.ids(&"boss"), s.rng("boss"))
@@ -71,6 +77,13 @@ func active() -> StringName:
 	var rounds_per_block: int = Db.rules().partita.round_per_blocco
 	@warning_ignore("integer_division")
 	return char_order[(round - 1) / rounds_per_block]
+
+
+## Il primo e l'ultimo round in cui combatte un personaggio.
+func rounds_of(id: StringName) -> Vector2i:
+	var rounds_per_block: int = Db.rules().partita.round_per_blocco
+	var first := char_order.find(id) * rounds_per_block
+	return Vector2i(first + 1, first + rounds_per_block)
 
 
 func supports() -> Array[StringName]:
@@ -106,11 +119,34 @@ func min_light() -> float:
 	return Db.rules().luce.regolabile_min_m
 
 
-## Costo del prossimo livello, -1 se non ce ne sono altri.
+## Livello comprato di un potenziamento, del faro o dell'eroe.
+func upgrade_level(id: StringName) -> int:
+	return hero_upgrades[id] if id in hero_upgrades else upgrades[id]
+
+
+## Costo del prossimo livello, in olio per il faro e in Occhi per l'eroe. -1 se non ce ne sono altri.
 func upgrade_cost(id: StringName) -> int:
-	var costs: Array[int] = Db.upgrade(id).costi
-	var level: int = upgrades[id]
+	var costs: Array[int] = (Db.hero_upgrade(id) if id in hero_upgrades else Db.upgrade(id)).costi
+	var level := upgrade_level(id)
 	return costs[level] if level < costs.size() else -1
+
+
+## Vero se il prossimo livello c'è e si può pagare. Quelli dell'eroe sono solo di chi è attivo.
+func can_buy(id: StringName) -> bool:
+	var is_hero := id in hero_upgrades
+	var cost := upgrade_cost(id)
+	return cost >= 0 and cost <= (eyes if is_hero else oil) \
+			and (not is_hero or Db.hero_upgrade(id).eroe == active())
+
+
+## Il livello che vale adesso di un potenziamento dell'eroe: 0 se il suo personaggio non è attivo.
+func hero_level(id: StringName) -> int:
+	return hero_upgrades[id] if Db.hero_upgrade(id).eroe == active() else 0
+
+
+func lose_hero_upgrades() -> void:
+	for id in Db.ids(&"potenziamenti_eroe"):
+		hero_upgrades[id] = 0
 
 
 ## Bonus al danno per i round già superati: 0.04 = +4%.

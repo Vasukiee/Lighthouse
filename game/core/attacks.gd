@@ -12,7 +12,7 @@ var _attack_t := 0.0
 var _fossa_t := 0.0
 ## Il bersaglio di Fissare, null se non c'è.
 var _focus: Enemy
-## Bonus di Fissare conservato dai bersagli precedenti (Terzo occhio).
+## Bonus di Fissare conservato dai bersagli precedenti (Terzo occhio, Memoria).
 var _kept_bonus := 0.0
 ## uid di chi ha già ricevuto un attacco (Faro puntato).
 var _already_hit := {}
@@ -52,7 +52,7 @@ func multiplier(bonus: float) -> float:
 func vulnerability(e: Enemy) -> float:
 	var total := 0.0
 	if _c().is_marked(e):
-		total += Db.character(&"veggente").passiva.danno_subito * _c().state.passive_power(&"veggente")
+		total += Abilities.passive_vulnerability(_c().state, &"veggente")
 	if _synergy_on(&"fossa_luminosa") and (e.stun_t > Combat.EPSILON or e.slow > 0.0):
 		total += Db.card(&"fossa_luminosa").danno_subito
 	return minf(total, Db.rules().limiti.danno_subito)
@@ -61,7 +61,7 @@ func vulnerability(e: Enemy) -> float:
 ## Attacchi al secondo contro un bersaglio.
 func attack_rate(target: Enemy) -> float:
 	var data := _active_data()
-	var bonus: float = data.crescita.get("bonus_velocita", 0.0) * _growth()
+	var bonus: float = Abilities.growth_speed(_c().state, _c().state.active())
 	if _has_card(&"vetro_incrinato"):
 		bonus += Db.card(&"vetro_incrinato").bonus_velocita
 	if _has_card(&"presagio") and target.hp > Db.card(&"presagio").soglia_salute * target.max_hp:
@@ -87,17 +87,15 @@ func targets() -> Array[Enemy]:
 ## Bonus al danno di Fissare in questo momento: 0.3 = +30%. Zero se la Veggente non ha ancora colpito.
 func focus_bonus() -> float:
 	var ability: Dictionary = Db.character(&"veggente").abilita
-	var per_hit: float = Db.card(&"sguardo_lungo").per_colpo if _has_card(&"sguardo_lungo") else ability.per_colpo
-	return minf(ability.bonus_max, _kept_bonus + per_hit * focus_stacks)
+	return minf(ability.bonus_max, _kept_bonus + Abilities.focus_per_hit(_c().state) * focus_stacks)
 
 
 ## Da chiamare quando un nemico muore, chiunque l'abbia ucciso.
 func on_death(e: Enemy) -> void:
 	var growth: Dictionary = _active_data().crescita
 	if growth.id == &"anime":
-		var radius: float = Db.card(&"fame_di_terra").raggio_m if _has_card(&"fame_di_terra") else growth.raggio_m
-		if e.r <= radius:
-			_grow(_c().state.active(), growth.per_morte)
+		if e.r <= Abilities.anime_radius_m(_c().state):
+			_grow(_c().state.active(), Abilities.anime_per_death(_c().state))
 	if _triggers(&"nome_sulla_lapide", e) and e.r <= Db.card(&"nome_sulla_lapide").raggio_m:
 		for id: StringName in Db.card(&"nome_sulla_lapide").di:
 			_grow(id, Db.card(&"nome_sulla_lapide").barra)
@@ -126,21 +124,15 @@ func _step_fossa() -> void:
 	_fossa_t -= Combat.TICK
 	if _fossa_t > Combat.EPSILON:
 		return
-	var data := _active_data()
-	var ability: Dictionary = data.abilita
-	var count: int = ability.nemici
-	var duration: float = ability.durata_s
-	if _has_card(&"fossa_comune"):
-		count = Db.card(&"fossa_comune").nemici
-		duration += Db.card(&"fossa_comune").durata_extra_s
-	var trapped := _by_distance(_c().enemies.filter(_can_hit)).slice(0, count)
+	var state := _c().state
+	var trapped := _by_distance(_c().enemies.filter(_can_hit)).slice(0, Abilities.fossa_targets(state))
 	if trapped.is_empty():
 		_fossa_t = 0.0
 		return
-	_fossa_t = Combat.next_wait(_fossa_t, lerpf(ability.attesa_s, data.crescita.attesa_s, _growth()), was_waiting)
+	_fossa_t = Combat.next_wait(_fossa_t, Abilities.fossa_wait_s(state), was_waiting)
 	var uids: Array[int] = []
 	for e: Enemy in trapped:
-		e.stun_t = maxf(e.stun_t, ability.durata_boss_s if e.is_boss else duration)
+		e.stun_t = maxf(e.stun_t, Abilities.fossa_duration_s(state, e.is_boss))
 		uids.append(e.uid)
 	_c().emit_event({type = &"fossa", uid = 0, uids = uids})
 
@@ -152,8 +144,8 @@ func _attack(e: Enemy, share := 1.0) -> void:
 	var is_focus: bool = data.abilita.id == &"fissare"
 	if is_focus and e != _focus:
 		_set_focus(e)
-	var bonus: float = state.level_bonus() + data.crescita.get("bonus_danno", 0.0) * _growth()
-	bonus += _ability_bonus() + _card_bonus()
+	var bonus: float = state.level_bonus() + Abilities.growth_damage(state, state.active())
+	bonus += _ability_bonus() + _card_bonus() + Abilities.hero_damage(state)
 	var pointed := _synergy_on(&"faro_puntato") and e.uid not in _already_hit
 	_already_hit[e.uid] = true
 	if pointed and not is_focus:
@@ -169,15 +161,11 @@ func _attack(e: Enemy, share := 1.0) -> void:
 
 ## Bonus al danno dato dall'abilità.
 func _ability_bonus() -> float:
-	var ability: Dictionary = _active_data().abilita
-	match ability.id:
+	match _active_data().abilita.id:
 		&"fissare":
 			return focus_bonus()
 		&"fuoco_stretto":
-			if _has_card(&"stoppino_corto"):
-				var card := Db.card(&"stoppino_corto")
-				return card.bonus_danno * inverse_lerp(ability.luce_larga_m, card.luce_min_m, _c().state.light)
-			return ability.bonus_danno * inverse_lerp(ability.luce_larga_m, ability.luce_stretta_m, _c().state.light)
+			return Abilities.narrow_light_damage(_c().state)
 	return 0.0
 
 
@@ -196,8 +184,7 @@ func _set_focus(e: Enemy) -> void:
 	# Tra un bersaglio e l'altro si passa anche da null: il bonus si dimezza solo lasciandone uno.
 	if _focus != null:
 		_focus.hits_in_row = 0
-		var share: float = Db.card(&"terzo_occhio").quota_mantenuta if _has_card(&"terzo_occhio") else 0.0
-		_kept_bonus = _ability_bonus() * share
+		_kept_bonus = _ability_bonus() * Abilities.focus_kept(_c().state)
 	_focus = e
 	focus_stacks = 0
 
@@ -228,10 +215,7 @@ func _in_line(main: Enemy) -> Array[Enemy]:
 	var crossed := _c().enemies.filter(func(e: Enemy) -> bool:
 		var offset := e.angle - main.angle
 		return _can_hit(e) and cos(offset) > 0.0 and absf(e.r * sin(offset)) <= data.mezza_larghezza_m)
-	var count: int = data.nemici + floori(data.crescita.nemici_extra * _growth())
-	if _has_card(&"cristallo"):
-		count += Db.card(&"cristallo").nemici_extra
-	return _by_distance(crossed).slice(0, count)
+	return _by_distance(crossed).slice(0, Abilities.beam_targets(_c().state))
 
 
 ## Ordina dal più vicino. L'uid decide i pari: sort_custom da solo non mantiene l'ordine.
@@ -253,10 +237,6 @@ func _has_card(id: StringName) -> bool:
 
 func _synergy_on(id: StringName) -> bool:
 	return _c().state.synergy_on(id)
-
-
-func _growth() -> float:
-	return _c().state.growth[_c().state.active()]
 
 
 func _grow(id: StringName, amount: float) -> void:

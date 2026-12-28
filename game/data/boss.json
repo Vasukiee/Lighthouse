@@ -1,15 +1,15 @@
 {
 	"palombaro": {
-		"salute": 300, "velocita": 0.35, "danno": 12, "intervallo_s": 2, "olio": 30,
+		"salute": 300, "velocita": 0.35, "danno": 12, "intervallo_s": 2, "olio": 30, "valore_occhi": 10,
 		"occhi": {"colore": "ffe14a", "forma": "tondo", "numero": 1, "dimensione": "enorme", "movimento": "fisso", "disposizione": "singolo"}
 	},
 	"soffio": {
-		"salute": 300, "velocita": 0.35, "danno": 8, "intervallo_s": 2, "olio": 30,
+		"salute": 300, "velocita": 0.35, "danno": 8, "intervallo_s": 2, "olio": 30, "valore_occhi": 10,
 		"accorcia_m": 1.5, "accorcia_ogni_s": 8, "accorcia_durata_s": 4,
 		"occhi": {"colore": "c4f1ff", "forma": "tondo", "numero": 6, "dimensione": "media", "movimento": "si_aprono_a_turno", "disposizione": "due_colonne"}
 	},
 	"banco": {
-		"salute": 300, "velocita": 0.35, "danno": 8, "intervallo_s": 2, "olio": 30,
+		"salute": 300, "velocita": 0.35, "danno": 8, "intervallo_s": 2, "olio": 30, "valore_occhi": 10,
 		"figlio": "larva", "figli": 4, "ogni_salute_persa": 0.2,
 		"occhi": {"colore": "ff7a2e", "forma": "tondo", "numero": 9, "dimensione": "varia", "movimento": "nuoto_in_cerchio", "disposizione": "cerchio"}
 	}

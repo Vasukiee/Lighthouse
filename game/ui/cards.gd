@@ -17,6 +17,9 @@ var entries: Dictionary[StringName, Entry] = {}
 func _ready() -> void:
 	%Portrait.texture = load("res://art/%s.png" % state.active())
 	%Title.text = Db.text("carta.titolo") % _name(state.active())
+	# Al primo round non ce ne sono ancora: la riga serve a chi entra dopo.
+	%Eyes.visible = state.round > 1
+	%EyesLeft.text = Db.text("carta.occhi") % Hud.shown(state.eyes)
 	%Guide.text = Db.text("carta.guida")
 	%Confirm.text = Db.text("carta.conferma")
 	%Confirm.disabled = true

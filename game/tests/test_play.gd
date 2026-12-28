@@ -172,10 +172,10 @@ func test_upgrade_buttons_tell_everything() -> void:
 	play.controller.changed.emit()
 	var expected := {
 		&"mura": ["Mura", "Livello 1/5", "+20, poi +40 salute", "35 olio", false],
-		&"riparazione": ["Riparazione", "Livello 0/5", "fine round +0, poi +4", "20 olio", false],
+		&"riparazione": ["Riparazione", "Livello 0/5", "fine round +0, poi +4 salute", "20 olio", false],
 		&"lente": ["Lente", "Livello 1/5", "6,6 m, poi 7,2 m", "35 olio", false],
 		&"sale": ["Sale", "Livello 2/5", "frena 16%, poi 24%", "50 olio", true],
-		&"riserva": ["Riserva", "Livello 5/5", "a fine round +30", "massimo", true],
+		&"riserva": ["Riserva", "Livello 5/5", "a fine round +30 olio", "massimo", true],
 	}
 	for id: StringName in expected:
 		var button: Button = play.get_node("%Panel").buttons[id]
@@ -268,12 +268,12 @@ func test_end_banner_keeps_the_old_round() -> void:
 		_win(play)
 		eq(play.get_node("%Hud/%Round").text, "Round %d/15" % round_number)
 		eq(play.get_node("%Hud/%Oil").text, "Olio %d" % play.controller.state.oil, "i guadagni si vedono subito")
-		eq(play.get_node("%Crew").cells[active].theme_type_variation, &"Active")
+		eq(play.get_node("%Crew").cells[active].theme_type_variation, &"ActiveCell")
 		eq(play.get_node("%Panel").get_node("%Cards").shown_buttons()[0].get_node("Icon").texture.resource_path, card,
 				"la carta di chi esce")
 		_run(play, Play.END_S + 0.1)
 		eq(play.get_node("%Hud/%Round").text, "Round %d/15" % (round_number + 1))
-		eq(play.get_node("%Crew").cells[play.controller.state.active()].theme_type_variation, &"Active")
+		eq(play.get_node("%Crew").cells[play.controller.state.active()].theme_type_variation, &"ActiveCell")
 		_free()
 
 
@@ -365,7 +365,7 @@ func test_crew() -> void:
 	for text: String in ["Il Becchino", "La Veggente", "Il Guardiano", "Disciplina 50%"]:
 		ok(text in texts, text)
 	for id: StringName in [&"becchino", &"veggente", &"guardiano"]:
-		eq(play.get_node("%Crew").cells[id].theme_type_variation == &"Active", id == &"guardiano", id)
+		eq(play.get_node("%Crew").cells[id].theme_type_variation == &"ActiveCell", id == &"guardiano", id)
 	_free()
 
 

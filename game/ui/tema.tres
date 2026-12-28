@@ -109,6 +109,32 @@ fill = 1
 fill_from = Vector2(0.5, 0.5)
 fill_to = Vector2(1, 0.5)
 
+[sub_resource type="StyleBoxFlat" id="active_button"]
+bg_color = Color(0.11, 0.153, 0.196, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 3
+border_color = Color(0.949, 0.706, 0.361, 1)
+
+[sub_resource type="StyleBoxFlat" id="tab"]
+bg_color = Color(0.11, 0.153, 0.196, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.267, 0.345, 0.408, 1)
+content_margin_left = 10.0
+
+[sub_resource type="StyleBoxFlat" id="tab_pressed"]
+bg_color = Color(0.18, 0.231, 0.278, 1)
+border_width_left = 1
+border_width_top = 2
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.949, 0.706, 0.361, 1)
+content_margin_left = 10.0
+
 [resource]
 default_font_size = 14
 Active/base_type = &"PanelContainer"
@@ -163,6 +189,13 @@ Warm/base_type = &"Label"
 Warm/colors/font_color = Color(0.949, 0.706, 0.361, 1)
 Price/base_type = &"Label"
 Price/colors/font_color = Color(1, 0.576, 0.439, 1)
+Tab/base_type = &"Button"
+Tab/constants/h_separation = 5
+Tab/font_sizes/font_size = 14
+Tab/styles/hover = SubResource("tab")
+Tab/styles/hover_pressed = SubResource("tab_pressed")
+Tab/styles/normal = SubResource("tab")
+Tab/styles/pressed = SubResource("tab_pressed")
 Tap/base_type = &"Button"
 Tap/styles/disabled = SubResource("empty")
 Tap/styles/focus = SubResource("empty")
@@ -170,3 +203,7 @@ Tap/styles/hover = SubResource("empty")
 Tap/styles/hover_pressed = SubResource("empty")
 Tap/styles/normal = SubResource("empty")
 Tap/styles/pressed = SubResource("empty")
+TapCell/base_type = &"Button"
+ActiveCell/base_type = &"Button"
+ActiveCell/styles/hover = SubResource("active_button")
+ActiveCell/styles/normal = SubResource("active_button")

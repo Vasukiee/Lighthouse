@@ -1,12 +1,14 @@
 extends SceneTree
 ## Gioca partite senza schermo e scrive una riga JSON per ognuna. Lo lancia tools/sim.sh.
 ## Uso: godot --headless --path game -s sim/simulate.gd -- --mode=MODO [opzioni]
-##   --mode=reasoned|random|cards|defeats o --mode=first:POTENZIAMENTO
+##   --mode=reasoned|random|saving|cards|defeats o --mode=first:POTENZIAMENTO
 ##   --from=A --to=B      partite da A a B-1: ogni 36 si percorre tutta la tabella 6×6
 ##   --first-seed=K       il seme della partita numero n è K + n
 ##   --runs=n,n,...       solo per defeats: i numeri delle partite perse dal ragionato
 ##   --set=PERCORSO=VALORE  cambia un valore dei dati, scritto in JSON
 
+## Con --mode=saving il ragionato conserva gli Occhi fino a questo round: li spende tutti l'ultimo eroe.
+const SAVE_EYES_UNTIL := 11
 const VARIANTS := 60
 const KILL_WINDOW_S := 10.0
 ## Ogni quanti passi di combattimento si prova a comprare: 2 secondi di gioco.
@@ -56,18 +58,20 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 	var offers: Array = []
 	var durations: Array[float] = []
 	var growth: Array = []
+	var eyes: Array[int] = []
+	var spent := 0
 	while c.state.phase not in [&"won", &"lost"]:
 		if c.state.phase == &"card":
 			offers.append(c.state.offered.duplicate())
 			c.choose_card(bot.pick_card(c.state, c.state.offered))
-		bot.shop(c)
+		spent += _shop(c, bot)
 		c.set_light(bot.light(c.state))
 		c.ignite()
 		c.combat.record_events = false
 		while not c.combat.finished:
 			c.combat.step()
 			if c.combat.tick % SHOP_TICKS == 0 and not c.combat.finished:
-				bot.shop(c)
+				spent += _shop(c, bot)
 		var duration := c.combat.t
 		var number := c.state.round
 		var active := c.state.active()
@@ -77,6 +81,8 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		durations.append(duration)
 		if number % Db.rules().partita.round_per_blocco == 0:
 			growth.append([active, c.state.growth[active]])
+			# Guadagnati dall'inizio, meno quelli dei blocchi prima.
+			eyes.append(c.state.eyes + spent - eyes.reduce(func(sum: int, block: int) -> int: return sum + block, 0))
 	return {
 		won = c.state.phase == &"won",
 		round = c.state.round,
@@ -86,7 +92,15 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		most_kills = most_kills(c.state.stats.kill_times),
 		durations = durations,
 		growth = growth,
+		eyes = eyes,
 	}
+
+
+## Fa comprare il giocatore automatico. Restituisce gli Occhi che ha speso.
+static func _shop(c: RunController, bot: RefCounted) -> int:
+	var before := c.state.eyes
+	bot.shop(c)
+	return before - c.state.eyes
 
 
 ## Il massimo di uccisioni in 10 secondi, contando ogni round per conto suo.
@@ -156,6 +170,8 @@ static func _make_bot(mode: String, seed: int) -> RefCounted:
 		bot.ranking = RunState.shuffled(bot.ranking, rng)
 	elif mode.begins_with("first:"):
 		bot.always_first(mode.trim_prefix("first:"))
+	elif mode == "saving":
+		bot.spend_eyes_from = SAVE_EYES_UNTIL
 	return bot
 
 

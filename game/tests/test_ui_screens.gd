@@ -73,6 +73,18 @@ func test_card_needs_two_taps() -> void:
 	_close()
 
 
+## Quando entra un nuovo eroe si leggono gli Occhi rimasti; al primo round non ce ne sono ancora.
+func test_card_screen_shows_the_eyes_left() -> void:
+	for number: int in [1, 6, 11]:
+		var screen := _cards_screen([&"presagio", &"epitaffio", &"debito"])
+		screen.state.round = number
+		screen.state.eyes = 42
+		await _open_alone(screen)
+		eq("Occhi rimasti: 42" in _texts(screen), number > 1, "round %d" % number)
+		eq(screen.get_node("%EyesIcon").is_visible_in_tree(), number > 1)
+		_viewport.free()
+
+
 func test_pact_price_stands_out() -> void:
 	for id in Db.ids(&"carte"):
 		var screen := _cards_screen([id])

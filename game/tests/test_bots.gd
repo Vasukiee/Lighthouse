@@ -158,6 +158,60 @@ func test_reasoned_fixed_purchase() -> void:
 	eq(c.state.stats.upgrades_bought, [&"sale", &"sale", &"sale", &"sale", &"sale", &"riserva"])
 
 
+## Spende tutti gli Occhi che può per chi è attivo: il primo della sua lista che riesce a pagare.
+func test_reasoned_buys_for_the_hero() -> void:
+	var expected := {
+		1: [&"pala_affilata", &"fossa_profonda", &"anime_inquiete", &"pala_affilata", &"fossa_profonda",
+				&"anime_inquiete", &"pala_affilata", &"fossa_profonda", &"anime_inquiete"],
+		6: [&"sguardo_ardente", &"memoria", &"pupilla_fissa", &"sguardo_ardente", &"memoria",
+				&"pupilla_fissa", &"sguardo_ardente", &"memoria", &"pupilla_fissa"],
+		11: [&"lampada_rovente", &"fuoco_vivo", &"raggio_lungo", &"lampada_rovente", &"fuoco_vivo",
+				&"raggio_lungo", &"lampada_rovente", &"fuoco_vivo", &"raggio_lungo"],
+	}
+	for number: int in expected:
+		var c := _in_prep(number)
+		c.state.eyes = 285
+		eq(_bought(c, 0), expected[number], "round %d" % number)
+		eq(c.state.eyes, 0)
+		c = _in_prep(number)
+		c.state.eyes = 44
+		eq(_bought(c, 0), expected[number].slice(0, 2), "non aspetta di avere più Occhi")
+		eq(c.state.eyes, 14)
+	# Con Terzo occhio al terzo livello Memoria non aggiunge nulla.
+	var c := _in_prep(6)
+	c.state.char_card = &"terzo_occhio"
+	c.state.eyes = 285
+	eq(_bought(c, 0).count(&"memoria"), 2)
+	eq(c.state.eyes, 50)
+
+
+func test_saving_mode_waits_for_the_last_hero() -> void:
+	for number: int in [1, 10, 11, 15]:
+		var c := _in_prep(number)
+		c.state.eyes = 15
+		Simulate._make_bot("saving", 1).shop(c)
+		eq(c.state.eyes, 15 if number < 11 else 0, "round %d" % number)
+
+
+## Gli acquisti per l'eroe hanno un caso tutto loro: quelli del faro restano com'erano.
+func test_random_buys_for_the_hero() -> void:
+	var bought := {}
+	for number in 30:
+		var tower: Array = []
+		for eyes: int in [0, 200]:
+			var c := _in_prep(6)
+			c.state.oil = 300
+			c.state.eyes = eyes
+			BotRandom.new(number).shop(c)
+			var ids: Array = c.state.stats.upgrades_bought
+			tower.append(ids.filter(func(id: StringName) -> bool: return id in c.state.upgrades))
+			for id: StringName in ids:
+				if id in c.state.hero_upgrades:
+					bought[id] = true
+		eq(tower[0], tower[1])
+	eq(bought.size(), 3, "tutti quelli della Veggente, e solo quelli")
+
+
 func test_play_record() -> void:
 	var bosses: Array[StringName] = [&"soffio", &"banco", &"palombaro"]
 	var c := RunController.new()
@@ -170,12 +224,31 @@ func test_play_record() -> void:
 	ok(record.durations.all(func(t: float) -> bool: return t > 24.0 and t < 200.0))
 	@warning_ignore("integer_division")
 	eq(record.growth.size(), record.durations.size() / 5)
+	eq(record.eyes.size(), record.growth.size())
+	ok(record.eyes.all(func(earned: int) -> bool: return earned > 50), str(record.eyes))
 	eq(record.taken, c.state.stats.cards_taken)
 	eq(record.offers.size(), record.taken.size())
 	for i in record.offers.size():
 		eq(record.offers[i].size(), 3)
 		ok(record.taken[i] in record.offers[i])
 	eq(record.damage, c.state.stats.damage_to_tower_by_enemy)
+
+
+## Gli Occhi guadagnati non dipendono da quanti se ne spendono.
+func test_record_counts_earned_eyes() -> void:
+	Db.override("regole.faro.salute", 100000)
+	var records := ["saving", "reasoned"].map(func(mode: String) -> Dictionary:
+		var c := RunController.new()
+		var record: Dictionary = Simulate.play(c, 5, ORDER, [&"soffio", &"banco", &"palombaro"] as Array[StringName],
+				Simulate._make_bot(mode, 5))
+		if mode == "saving":
+			eq(c.state.hero_upgrades.keys().filter(func(id: StringName) -> bool:
+				return c.state.hero_upgrades[id] > 0 and Db.hero_upgrade(id).eroe != &"guardiano"), [])
+		return record)
+	Db.reset()
+	eq(records[0].eyes.size(), 3)
+	# I due arrivano a uccidere in momenti diversi, ma le creature del primo blocco sono le stesse.
+	near(records[0].eyes[0], records[1].eyes[0], 10.0)
 
 
 func test_most_kills_in_window() -> void:

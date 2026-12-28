@@ -143,16 +143,32 @@ def report_cards(rows):
         criterion(card, percent(effect, error, sign=True), abs(effect) <= 0.15, "entro ±15 punti")
 
 
+def paired(rows, base_rows):
+    """Differenza di vittorie sugli stessi semi, con il suo margine."""
+    changes = [row["won"] - base["won"] for row, base in zip(rows, base_rows)]
+    return statistics.mean(changes), Z * statistics.stdev(changes) / math.sqrt(len(changes))
+
+
 def report_purchases(modes):
     title("Acquisti: sempre lo stesso per primo, e differenza dal ragionato sugli stessi semi")
     for mode, rows in modes.items():
         if not mode.startswith("first:"):
             continue
-        changes = [row["won"] - base["won"] for row, base in zip(rows, modes["reasoned"])]
-        change = statistics.mean(changes)
-        error = Z * statistics.stdev(changes) / math.sqrt(len(changes))
+        change, error = paired(rows, modes["reasoned"])
         criterion(mode.removeprefix("first:"), f"{rows_percent(rows)}, differenza {percent(change, error, sign=True)}",
                   change <= 0, "non più del ragionato")
+
+
+def report_eyes(reasoned, saving):
+    title("Occhi: spesi subito (ragionato) o conservati per l'ultimo eroe, stessi semi")
+    print(f"  spesi subito {rows_percent(reasoned)}, conservati {rows_percent(saving)}")
+    change, error = paired(saving, reasoned)
+    criterion("conservare meno spendere subito", percent(change, error, sign=True), abs(change) <= 0.1, "entro ±10 punti")
+    print("  guadagnati per blocco (blocchi superati, ragionato)")
+    for block in range(3):
+        earned = [row["eyes"][block] for row in reasoned if len(row["eyes"]) > block]
+        if earned:
+            print(f"    blocco {block + 1}: media {statistics.mean(earned):.0f}, da {min(earned)} a {max(earned)}")
 
 
 def report_defeats(rows):
@@ -216,6 +232,7 @@ def main():
             sys.exit(f"ERRORE: {mode}: {len(rows)} partite, attese {CELLS * args.seeds}")
     report_difficulty(modes["reasoned"], modes["random"])
     report_table(modes["reasoned"], args.seeds)
+    report_eyes(modes["reasoned"], modes["saving"])
     if "cards" in modes:
         report_cards(modes["cards"])
         report_purchases(modes)

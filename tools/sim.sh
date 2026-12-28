@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Gioca migliaia di partite senza schermo e stampa il rapporto sul bilanciamento.
 # Uso: tools/sim.sh [--quick|--full] [--seeds N] [--first-seed K] [--set percorso=valore ...]
-#   --quick       ragionato, casuale e tabella 6×6 (predefinito, 30 semi per casella)
+#   --quick       ragionato, casuale, Occhi conservati e tabella 6×6 (predefinito, 30 semi per casella)
 #   --full        anche carte, acquisti fissi e sconfitte rigiocate (60 semi per casella)
 #   --seeds       semi per casella: ogni modo di giocare fa 36×N partite
 #   --first-seed  il primo seme, 1 se manca
@@ -35,7 +35,7 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 [[ -n $seeds ]] || seeds=$((full ? 60 : 30))
-modes=(reasoned random)
+modes=(reasoned random saving)
 if [[ $full -eq 1 ]]; then
 	modes+=(cards)
 	for id in mura riparazione lente sale riserva; do modes+=("first:$id"); done

@@ -9,11 +9,16 @@ extends Node
 ##   boss_bordo     un boss a metà sul bordo; il bordo cade nello stesso punto a ogni misura
 ##   preparazione, combattimento, pausa  la schermata di gioco al round 15
 ##   carta_aperta  il combattimento con l'effetto di una carta aperto
-##   prima_preparazione  la stessa al round 1, con le istruzioni
+##   scheda, scheda_supporto  il combattimento con la scheda di chi combatte e di chi aiuta
+##   eroe, eroe_combattimento  la pagina Eroe in preparazione, e in combattimento all'ultimo round
+##   scheda_eroe  la scheda di chi combatte con dei potenziamenti comprati
+##   prima_preparazione  la stessa al round 1
 ##   menu, conferma, ordine, carte, fine, diario, impostazioni  le altre schermate, senza salvataggi
 
 const PLAY: PackedScene = preload("res://ui/play.tscn")
-const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "carta_aperta", "pausa", "prima_preparazione"]
+const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "carta_aperta", "pausa",
+		"prima_preparazione", "scheda", "scheda_supporto",
+		"eroe", "eroe_combattimento", "scheda_eroe"]
 const SCREENS := {
 	"menu": preload("res://ui/menu.tscn"), "conferma": preload("res://ui/menu.tscn"),
 	"ordine": preload("res://ui/order.tscn"), "carte": preload("res://ui/cards.tscn"),
@@ -21,6 +26,9 @@ const SCREENS := {
 	"impostazioni": preload("res://ui/settings.tscn"),
 }
 const LAST_ROUND := 15
+## Il round delle altre immagini: gli altri casi sono all'ultimo.
+const ROUNDS := {"prima_preparazione": 1, "eroe": 12}
+const HERO_LEVELS := {&"lampada_rovente": 2, &"raggio_lungo": 1, &"fuoco_vivo": 3}
 const FRAME_S := 1.0 / 60.0
 ## Quando ci sono in campo due gruppi e il boss.
 const FIGHT_S := 16.0
@@ -123,20 +131,29 @@ func _shoot(case_name: String, size_text: String) -> Image:
 ## che ne segue non deve entrare nelle altre immagini.
 func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
 	var play: Play = PLAY.instantiate()
-	play.controller = Play.debug_controller(1 if case_name == "prima_preparazione" else LAST_ROUND)
+	play.controller = Play.debug_controller(ROUNDS.get(case_name, LAST_ROUND))
+	if "eroe" in case_name:
+		play.controller.state.eyes = 38
+		play.controller.state.hero_upgrades.merge(HERO_LEVELS, true)
 	viewport.add_child(play)
 	play.set_process(false)
-	if case_name in ["combattimento", "carta_aperta", "pausa"]:
+	if case_name not in ["preparazione", "prima_preparazione", "eroe"]:
 		play.controller.ignite()
 		play.show_phase()
 	play.ticker.paused = false
-	var seconds: float = {"preparazione": TIME_S, "prima_preparazione": FIRST_ROUND_S}.get(case_name, FIGHT_S)
+	var seconds: float = {"preparazione": TIME_S, "prima_preparazione": FIRST_ROUND_S, "eroe": TIME_S}.get(case_name, FIGHT_S)
 	for i in roundi(seconds / FRAME_S):
 		play.advance(FRAME_S)
 	if case_name == "pausa":
 		play.pause()
 	elif case_name == "carta_aperta":
 		play.get_node("%Panel").get_node("%Cards").shown_buttons()[1].button_pressed = true
+	elif case_name in ["eroe", "eroe_combattimento"]:
+		play.get_node("%Panel").get_node("%HeroTab").button_pressed = true
+	elif case_name in ["scheda", "scheda_eroe"]:
+		play.get_node("%Crew").opened.emit(&"guardiano")
+	elif case_name == "scheda_supporto":
+		play.get_node("%Crew").opened.emit(&"becchino")
 	# La disposizione si sistema in più fotogrammi.
 	for i in 3:
 		await get_tree().process_frame
@@ -150,6 +167,7 @@ func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
 func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 	var state := Play.debug_controller(9).state
 	state.phase = &"lost"
+	state.eyes = 38
 	state.offered.assign([&"sguardo_lungo", &"fossa_luminosa", &"notte_corta"])
 	state.stats.cards_taken = [&"fame_di_terra", &"epitaffio"]
 	state.stats.damage_by_char = {&"becchino": 1900.0, &"veggente": 1400.0}

@@ -119,6 +119,8 @@ func test_impossible_values() -> void:
 		phase = [&"combat"], round = [1, 15], hp = [0.5], oil = [0], light = [3.0, 9.0],
 		upgrades = [_with(good.upgrades, &"lente", 5)], growth = [_with(good.growth, &"veggente", 1.0)],
 		cards = [_names([&"debito"])], char_card = [&"presagio"],
+		eyes = [0, 400], hero_upgrades = [_with(good.hero_upgrades, &"pala_affilata", 3)],
+		stats = [_with(good.stats, "upgrades_bought", [&"mura", &"pala_affilata"])],
 	}
 	var rejected := {
 		phase = [&"", &"pausa"], round = [0, 16, -3], hp = [0.0, -5.0, NAN, INF], oil = [-1],
@@ -131,11 +133,15 @@ func test_impossible_values() -> void:
 		offered = [_names([&"asso"])],
 		upgrades = [_with(good.upgrades, &"mura", 6), _with(good.upgrades, &"mura", -1),
 				_with(good.upgrades, &"mura", 1.5), _with(good.upgrades, &"mura", "due")],
+		eyes = [-1, 2.5, "tanti"],
+		hero_upgrades = [_with(good.hero_upgrades, &"pala_affilata", 4), _with(good.hero_upgrades, &"pala_affilata", -1),
+				_with(good.hero_upgrades, &"pala_affilata", 1.0), _with(good.hero_upgrades, &"memoria", 1),
+				_with(good.hero_upgrades, &"mura", 1), {}, {&"pala_affilata": 1}],
 		growth = [_with(good.growth, &"becchino", 1.1), _with(good.growth, &"becchino", -0.1),
 				_with(good.growth, &"becchino", NAN), _with(good.growth, &"becchino", "piena")],
 		stats = [_with(good.stats, "cards_taken", [&"asso"]), _with(good.stats, "cards_taken", [7]),
 				_with(good.stats, "damage_by_char", {&"becchino": INF}), _with(good.stats, "damage_by_char", 3),
-				_with(good.stats, "kill_times", {1: [2.0, NAN]})],
+				_with(good.stats, "kill_times", {1: [2.0, NAN]})] + _broken_stats(good.stats),
 	}
 	var store := SaveStore.new(temp_dir())
 	for cases: Dictionary in [allowed, rejected]:
@@ -150,6 +156,9 @@ func test_impossible_values() -> void:
 	var ordering := RunState.new_run(1).to_dict()
 	store.save_run(ordering)
 	eq(store.load_run(), ordering, "prima della scelta l'ordine è vuoto")
+	ordering.hero_upgrades[&"pala_affilata"] = 1
+	store.save_run(ordering)
+	eq(store.load_run(), {}, "senza ordine non combatte nessuno")
 	var choosing := good.to_dict()
 	choosing.phase = &"card"
 	store.save_run(choosing)
@@ -158,6 +167,73 @@ func test_impossible_values() -> void:
 	choosing.offered = _names([&"presagio", &"epitaffio", &"debito"])
 	store.save_run(choosing)
 	eq(store.load_run(), choosing, "scelta della carta")
+	# I salvataggi di prima non hanno né gli Occhi né i potenziamenti: se ne manca uno solo il file è rovinato.
+	for field: StringName in [&"eyes", &"hero_upgrades"]:
+		var broken := good.to_dict()
+		broken.erase(field)
+		store.save_run(broken)
+		eq(store.load_run(), {}, "manca solo %s" % field)
+
+
+## Le statistiche rovinate si scoprono prima di rifare il combattimento, che ci scrive sopra.
+func test_broken_stats_during_a_fight() -> void:
+	var store := SaveStore.new(temp_dir())
+	var c := RunController.new(store)
+	c.start(4)
+	c.choose_order(_names([&"becchino", &"veggente", &"guardiano"]))
+	c.choose_card(c.state.offered[0])
+	c.ignite()
+	while c.state.stats.kill_times.is_empty() and not c.combat.finished:
+		c.combat.step()
+	c.save_fight()
+	var good := store.load_run()
+	ok(good.fight.tick > 0)
+	good.oil = 100
+	good.fight.purchases = [{tick = 1, id = &"sale"}]
+	store.save_run(good)
+	eq(store.load_run(), good, "senza guasti si legge")
+	for stats: Dictionary in _broken_stats(good.stats):
+		store.save_run(_with(good, &"stats", stats))
+		eq(store.load_run(), {}, str(stats))
+		eq(store.last_error, "stats: valore impossibile", str(stats))
+
+
+## "Continua" usa il combattimento già rifatto per la verifica, una volta sola.
+func test_resume_reuses_the_checked_fight() -> void:
+	var store := SaveStore.new(temp_dir())
+	var c := RunController.new(store)
+	c.start(4)
+	c.choose_order(_names([&"becchino", &"veggente", &"guardiano"]))
+	c.choose_card(c.state.offered[0])
+	c.ignite()
+	for i in 100:
+		c.combat.step()
+	c.save_fight()
+	store = SaveStore.new(temp_dir())
+	# Il menu legge la partita per proporre "Continua".
+	var saved := store.load_run()
+	var checked := store._rebuilt
+	ok(checked != null)
+	eq(store.load_run(), saved)
+	ok(store._rebuilt == checked, "lo stesso file non si rifà")
+	c = RunController.new(store)
+	eq(c.resume(), true)
+	ok(checked != null and c.combat == checked.combat, "il combattimento è quello della verifica")
+	ok(c.combat.state == c.state)
+	eq(c.combat.tick, 100)
+	c.combat.step()
+	var again := RunController.new(store)
+	eq(again.resume(), true)
+	ok(again.combat != c.combat, "ognuno il suo")
+	eq(again.combat.tick, 100, "si riparte dal salvataggio")
+	# Un salvataggio diverso si verifica da capo.
+	store.load_run()
+	c.save_fight()
+	again = RunController.new(store)
+	eq(again.resume(), true)
+	eq(again.combat.tick, 101)
+	eq(again.buy(&"riserva", 0), true, "si può continuare a comprare")
+	eq(store.load_run().fight, {tick = 101, purchases = [{tick = 101, id = &"riserva"}]})
 
 
 ## Lunghezza giusta e contenuto illeggibile: Godot registra due errori, il gioco va avanti.
@@ -193,6 +269,24 @@ func test_history_keeps_50() -> void:
 		store.append_history({number = i})
 	var numbers := SaveStore.new(temp_dir()).history().map(func(e: Dictionary) -> int: return e.number)
 	eq(numbers, range(3, 53))
+
+
+## Statistiche con un guasto ciascuna, a ogni profondità.
+func _broken_stats(good: Dictionary) -> Array:
+	var broken := {
+		"damage_by_char": [{&"asso": 1.0}, {&"becchino": "tanto"}, {&"becchino": -1.0}, {"becchino": 1.0}, {3: 1.0},
+				Dictionary({}, TYPE_STRING_NAME, &"", null, TYPE_STRING, &"", null)],
+		"damage_to_tower_by_enemy": [{&"asso": 1.0}, {&"naufrago": []}, {&"naufrago": -1.0}],
+		"kill_times": [{1: "mai"}, {1: 2.0}, {1: ["presto"]}, {1: [-1.0]}, {"uno": [1.0]}, {0: [1.0]}, {16: [1.0]},
+				{1: Array([], TYPE_STRING, &"", null)}],
+		"upgrades_bought": [[&"asso"], [7], Array([], TYPE_INT, &"", null)],
+		"cards_taken": [Array([], TYPE_INT, &"", null)],
+	}
+	var result: Array = []
+	for key: String in broken:
+		for value: Variant in broken[key]:
+			result.append(_with(good, key, value))
+	return result
 
 
 func _names(ids: Array) -> Array[StringName]:

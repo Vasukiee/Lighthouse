@@ -1,6 +1,6 @@
 class_name Combat
 extends RefCounted
-## Il combattimento di un round, a passi fissi. Modifica salute, olio e statistiche di `state`.
+## Il combattimento di un round, a passi fissi. Modifica salute, olio, Occhi e statistiche di `state`.
 
 const TICK := 0.05
 ## Margine per confrontare tempi e distanze ottenuti sommando tanti passi.
@@ -227,11 +227,10 @@ func _slow(e: Enemy) -> float:
 	if e.r <= light and e.r > light - salt.fascia_m:
 		total += salt.rallentamento * state.upgrades[&"sale"]
 	if e.slow_entry_t > EPSILON:
-		total += Db.character(&"guardiano").passiva.rallentamento * state.passive_power(&"guardiano")
+		total += Abilities.passive_slow(state, &"guardiano")
 	if _has_passive(&"becchino"):
-		var passive: Dictionary = Db.character(&"becchino").passiva
-		if e.r <= passive.raggio_m:
-			total += passive.rallentamento * state.passive_power(&"becchino")
+		if e.r <= Db.character(&"becchino").passiva.raggio_m:
+			total += Abilities.passive_slow(state, &"becchino")
 	if attackers_enabled and state.synergy_on(&"ultimo_metro"):
 		var card := Db.card(&"ultimo_metro")
 		if state.light <= card.luce_max_m and e.r <= card.raggio_m:
@@ -252,6 +251,7 @@ func _die(e: Enemy) -> void:
 		attacks.on_death(e)
 	if e.is_boss or state.debt_rounds == 0:
 		state.oil += e.data.olio
+	state.eyes += e.data.valore_occhi
 	state.stats.kill_times.get_or_add(state.round, []).append(t)
 	_heal_by_kills()
 	emit_event({type = &"die", uid = e.uid})
