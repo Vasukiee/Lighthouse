@@ -2,7 +2,7 @@ class_name RoundGen
 extends RefCounted
 ## Composizione dei round: dipende solo dallo stato della partita, che non viene modificato.
 
-## Prende il posto di un tipo limitato quando mancano tipi vecchi senza limite.
+## Prende il posto di un tipo limitato quando quelli estratti sono tutti limitati.
 const FALLBACK := &"naufrago"
 
 
@@ -16,6 +16,7 @@ static func generate(s: RunState) -> Dictionary:
 	if boss != &"":
 		weight = roundi(weight * rules.quota_con_boss)
 	var enemies := RunState.shuffled(_draw_enemies(_draw_kinds(s.round, rng), s.round, weight, rng), rng)
+	_show_guaranteed_debut(enemies, s.round)
 	var groups: Array[Dictionary] = []
 	for i: int in rules.gruppi:
 		var members: Array[StringName] = []
@@ -47,17 +48,33 @@ static func _boss(s: RunState) -> StringName:
 	return s.boss_order[s.round / rounds_per_block - 1]
 
 
-## I tipi del round: quello nuovo, se c'è, e altri a caso tra i vecchi.
+## Al suo primo round una creatura garantita sta anche nel primo gruppo, così l'anteprima ne mostra gli occhi.
+## Se manca, un esemplare fa cambio con chi ha il suo stesso posto nel primo gruppo.
+static func _show_guaranteed_debut(enemies: Array[StringName], number: int) -> void:
+	var groups: int = Db.rules().composizione.gruppi
+	var places := range(enemies.size()).filter(func(i: int) -> bool:
+		var enemy := Db.enemy(enemies[i])
+		return enemy.garantito and enemy.dal_round == number)
+	if places.is_empty() or places.any(func(i: int) -> bool: return i % groups == 0):
+		return
+	var from: int = places[0]
+	var to := from - from % groups
+	var moved := enemies[to]
+	enemies[to] = enemies[from]
+	enemies[from] = moved
+
+
+## I tipi del round: quello nuovo, se c'è, quelli garantiti già comparsi e altri a caso tra i vecchi.
 static func _draw_kinds(number: int, rng: RandomNumberGenerator) -> Array[StringName]:
 	var kinds: Array[StringName] = []
 	var old: Array[StringName] = []
 	for id in Db.ids(&"nemici"):
 		# Chi nasce solo da altri nemici, come la Larva, non ha un round di comparsa.
 		var first_round: int = Db.enemy(id).get("dal_round", number + 1)
-		if first_round < number:
-			old.append(id)
-		elif first_round == number:
+		if first_round == number or (first_round < number and Db.enemy(id).garantito):
 			kinds.append(id)
+		elif first_round < number:
+			old.append(id)
 	var missing: int = Db.rules().composizione.tipi_max - kinds.size()
 	var drawn := RunState.shuffled(old, rng).slice(0, missing)
 	if not drawn.is_empty() and drawn.all(_is_limited):

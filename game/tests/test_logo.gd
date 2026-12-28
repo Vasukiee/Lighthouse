@@ -1,0 +1,165 @@
+extends UiCase
+## Il logo di avvio: durata, salto con un tocco e disposizione.
+
+const SHORT := Vector2i(360, 640)
+
+var _logo: LogoScreen
+var _finishes := 0
+
+
+func _open(canvas := CANVASES[0]) -> void:
+	_open_viewport(canvas)
+	_finishes = 0
+	_logo = load("res://ui/logo.tscn").instantiate()
+	_logo.finish = func() -> void: _finishes += 1
+	_viewport.add_child(_logo)
+	await _settle()
+	# Nei fotogrammi appena passati il logo è già partito: si ricomincia, e da qui lo muove il test.
+	_logo.set_process(false)
+	_logo._time = 0.0
+
+
+func _close() -> void:
+	# Il caricamento in corso va ritirato, altrimenti resta in sospeso.
+	ResourceLoader.load_threaded_get(LogoScreen.MAIN)
+	_viewport.free()
+
+
+func test_the_app_starts_from_the_logo() -> void:
+	eq(ProjectSettings.get_setting("application/run/main_scene"), "res://ui/logo.tscn")
+
+
+func test_ends_alone_once() -> void:
+	await _open()
+	var elapsed := 0.0
+	while _finishes == 0 and elapsed < 10.0:
+		_logo._process(FRAME_S)
+		elapsed += FRAME_S
+	near(elapsed, LogoScreen.DURATION_S, 2.0 * FRAME_S)
+	_tap(Vector2(100, 100))
+	eq(_finishes, 1, "una volta sola")
+	_close()
+
+
+func test_slow_frame_does_not_skip_it() -> void:
+	await _open()
+	_logo._process(5.0)
+	eq(_finishes, 0)
+	_close()
+
+
+func test_tap_skips() -> void:
+	await _open()
+	_touch(Vector2(180, 700), true)
+	eq(_finishes, 0, "il dito è ancora giù")
+	_touch(Vector2(180, 700), false)
+	eq(_finishes, 1)
+	_close()
+
+
+func test_click_skips() -> void:
+	await _open()
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	_viewport.push_input(click)
+	eq(_finishes, 1)
+	_close()
+
+
+func test_volume_keys_do_not_skip() -> void:
+	await _open()
+	var key := InputEventKey.new()
+	key.keycode = KEY_VOLUMEDOWN
+	key.pressed = true
+	_viewport.push_input(key)
+	eq(_finishes, 0)
+	_close()
+
+
+## Android fa arrivare l'inizio del gesto come un tocco, poi lo annulla.
+func test_back_gesture_is_not_a_tap() -> void:
+	await _open()
+	_touch(Vector2(2, 400), true)
+	var canceled := InputEventScreenTouch.new()
+	canceled.position = Vector2(60, 400)
+	canceled.canceled = true
+	_viewport.push_input(canceled)
+	eq(_finishes, 0)
+	_viewport.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _settle()
+	eq(_finishes, 1)
+	_close()
+
+
+## Aprire davvero il gioco userebbe i salvataggi veri: si guarda solo dove porta la fine del logo.
+func test_leads_to_the_game() -> void:
+	var logo: LogoScreen = load("res://ui/logo.tscn").instantiate()
+	eq(logo.finish.get_method(), &"_open_game")
+	logo.free()
+	var app: Node = load(LogoScreen.MAIN).instantiate()
+	ok(app is Main)
+	app.free()
+
+
+func test_back_skips() -> void:
+	await _open()
+	_viewport.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _settle()
+	eq(_finishes, 1)
+	_close()
+
+
+func test_fits_the_screen() -> void:
+	for canvas in CANVASES + [SHORT]:
+		await _open(canvas)
+		var picture := _logo.get_node("%Picture") as Control
+		var rect := picture.get_global_transform() * Rect2(Vector2.ZERO, picture.size)
+		ok(Rect2(Vector2.ZERO, canvas).encloses(rect), "%s: %s" % [canvas, rect])
+		near(rect.get_center().x, canvas.x / 2.0, 0.6)
+		_close()
+
+
+## Buio all'inizio e alla fine; in mezzo si vede tutto e la bocca è chiusa.
+func test_what_is_shown() -> void:
+	await _open()
+	for time: float in [0.0, LogoScreen.DURATION_S]:
+		_logo.show_at(time)
+		near(_logo.get_node("%Eyes").modulate.a, 0.0)
+		near(_strength("%Title"), 0.0)
+		ok(_strength("%Skull") * _light() < 0.001, "teschio al buio a %s s" % time)
+	_logo.show_at(0.7)
+	near(_logo.get_node("%Eyes").modulate.a, 1.0, 0.001, "prima gli occhi da soli")
+	near(_light(), 0.0)
+	_logo.show_at(2.5)
+	near(_strength("%Skull"), 1.0)
+	near(_strength("%Title"), 1.0)
+	near(_light(), LogoScreen.LIGHT_PX)
+	near(_logo.get_node("%Jaw").position.y, 0.0)
+	_logo.show_at(3.05)
+	ok(_logo.get_node("%Eyes").modulate.a > 0.3, "gli occhi si spengono per ultimi")
+	near(_strength("%Skull"), 0.0)
+	near(_strength("%Title"), 0.0)
+	_close()
+
+
+func test_jaw_claps_twice() -> void:
+	await _open()
+	var claps := 0
+	var was_open := false
+	for i in ceili(LogoScreen.DURATION_S / FRAME_S):
+		_logo.show_at(i * FRAME_S)
+		var is_open: bool = _logo.get_node("%Jaw").position.y >= LogoScreen.JAW_PX
+		if is_open and not was_open:
+			claps += 1
+		was_open = is_open
+	eq(claps, 2)
+	_close()
+
+
+func _strength(part: String) -> float:
+	return _logo.get_node(part).material.get_shader_parameter(&"strength")
+
+
+func _light() -> float:
+	return _logo.get_node("%Skull").material.get_shader_parameter(&"light_px")

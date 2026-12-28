@@ -93,7 +93,7 @@ func test_pact_price_stands_out() -> void:
 				func(l: Label) -> bool: return l.theme_type_variation == &"Price")
 		eq(prices.size(), int(Db.card(id).tipo == &"patto"), id)
 		if id == &"debito":
-			eq(prices[0].text, "Prezzo: per 5 round danno olio solo i boss.")
+			eq(prices[0].text, "Prezzo: per 2 round danno olio solo i boss.")
 		_viewport.free()
 
 

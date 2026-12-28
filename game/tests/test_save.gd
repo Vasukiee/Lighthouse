@@ -116,7 +116,7 @@ func test_impossible_values() -> void:
 	good.char_order.assign([&"becchino", &"veggente", &"guardiano"])
 	# Valori al limite, ma possibili.
 	var allowed := {
-		phase = [&"combat"], round = [1, 15], hp = [0.5], oil = [0], light = [3.0, 9.0],
+		phase = [&"combat"], round = [1, 15], hp = [0.5], oil = [0], light = [3.0, 10.0],
 		upgrades = [_with(good.upgrades, &"lente", 5)], growth = [_with(good.growth, &"veggente", 1.0)],
 		cards = [_names([&"debito"])], char_card = [&"presagio"],
 		eyes = [0, 400], hero_upgrades = [_with(good.hero_upgrades, &"pala_affilata", 3)],
@@ -124,7 +124,7 @@ func test_impossible_values() -> void:
 	}
 	var rejected := {
 		phase = [&"", &"pausa"], round = [0, 16, -3], hp = [0.0, -5.0, NAN, INF], oil = [-1],
-		light = [2.9, 9.1, NAN, -INF],
+		light = [2.9, 10.1, NAN, -INF],
 		char_order = [_names([]), _names([&"becchino", &"veggente"]), _names([&"becchino", &"veggente", &"veggente"]),
 				_names([&"becchino", &"veggente", &"banco"]),
 				_names([&"becchino", &"veggente", &"guardiano", &"becchino"])],

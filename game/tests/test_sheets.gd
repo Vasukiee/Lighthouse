@@ -170,14 +170,14 @@ func test_values_of_now() -> void:
 	var play := await _ready_play(1, false)
 	var s := play.controller.state
 	s.char_card = &""
-	eq(_values(play, &"becchino"), ["Ogni 12 s ne blocca 3 per 2 s, i boss per 0,5 s.",
+	eq(_values(play, &"becchino"), ["Ogni 12 s ne blocca 3 per 3 s, i boss per 2 s.",
 			"+2% per ogni morte entro 5 m dal faro. Adesso dà +0% danno e una Fossa ogni 12 s.",
-			"Entro 3 m dal faro: -20% velocità. La sua barra la rafforza: forza ×1."])
+			"Entro 5 m dal faro: -20% velocità. La sua barra la rafforza: forza ×1."])
 	s.growth = {&"becchino": 0.4, &"veggente": 0.5, &"guardiano": 0.5}
 	s.char_card = &"fossa_comune"
-	eq(_values(play, &"becchino"), ["Ogni 9,6 s ne blocca 6 per 3 s, i boss per 0,5 s.",
-			"+2% per ogni morte entro 5 m dal faro. Adesso dà +16% danno e una Fossa ogni 9,6 s.",
-			"Entro 3 m dal faro: -24% velocità. La sua barra la rafforza: forza ×1,2."])
+	eq(_values(play, &"becchino"), ["Ogni 9,6 s ne blocca 6 per 4 s, i boss per 2 s.",
+			"+2% per ogni morte entro 5 m dal faro. Adesso dà +20% danno e una Fossa ogni 9,6 s.",
+			"Entro 5 m dal faro: -24% velocità. La sua barra la rafforza: forza ×1,2."])
 	eq(_sheet(play).get_node("%Growth").get_node("%Amount").text, "Anime 40%")
 	s.char_card = &"fame_di_terra"
 	ok("entro 7 m" in _values(play, &"becchino")[1])
@@ -192,14 +192,14 @@ func test_values_of_now() -> void:
 	ok("Cambiando nemico ne resta il 50%." in _values(play, &"veggente")[0])
 	s.round = 11
 	s.char_card = &""
-	s.light = 6.5
-	eq(_values(play, &"guardiano"), ["Con la luce a 6,5 m: +30% danno.",
-			"+25% a ogni round finito con la luce a 5 m o meno. Adesso dà +15% danno e colpisce fino a 3 nemici in fila.",
+	s.light = 7.0
+	eq(_values(play, &"guardiano"), ["Con la luce a 7 m: +30% danno.",
+			"+15% a ogni round finito con la luce a 5 m o meno. Adesso dà +25% danno e colpisce fino a 4 nemici in fila.",
 			"-37,5% velocità per 1,5 s. La sua barra la rafforza: forza ×1,25."])
 	s.char_card = &"cristallo"
-	ok("fino a 5 nemici" in _values(play, &"guardiano")[1])
+	ok("fino a 7 nemici" in _values(play, &"guardiano")[1])
 	s.char_card = &"turno_di_notte"
-	ok("+50% a ogni round" in _values(play, &"guardiano")[1])
+	ok("+100% a ogni round" in _values(play, &"guardiano")[1])
 	s.char_card = &"stoppino_corto"
 	s.light = 3.0
 	eq(_values(play, &"guardiano")[0], "Con la luce a 3 m: +80% danno.")
@@ -217,22 +217,22 @@ func test_values_with_hero_upgrades() -> void:
 	_values(play, &"becchino")
 	eq(role.text, "Il Becchino combatte: usa abilità e crescita.")
 	s.hero_upgrades.merge({&"pala_affilata": 2, &"fossa_profonda": 1, &"anime_inquiete": 3}, true)
-	eq(_values(play, &"becchino").slice(0, 2), ["Ogni 12 s ne blocca 4 per 2,5 s, i boss per 0,5 s.",
+	eq(_values(play, &"becchino").slice(0, 2), ["Ogni 12 s ne blocca 4 per 3,5 s, i boss per 2 s.",
 			"+5% per ogni morte entro 5 m dal faro. Adesso dà +0% danno e una Fossa ogni 12 s."])
-	eq(role.text, "Il Becchino combatte: usa abilità e crescita. Pala affilata: +20% danno.")
+	eq(role.text, "Il Becchino combatte: usa abilità e crescita. Pala affilata: +50% danno.")
 	_values(play, &"veggente")
 	ok("danno" not in role.text, "chi aiuta non ne ha")
 	s.round = 6
 	s.hero_upgrades.merge({&"sguardo_ardente": 1, &"pupilla_fissa": 2, &"memoria": 3}, true)
 	eq(_values(play, &"veggente")[0], "+16% danno a ogni colpo di seguito, fino a +100%. Cambiando nemico ne resta il 45%.")
-	ok(role.text.ends_with("Sguardo ardente: +10% danno."), role.text)
+	ok(role.text.ends_with("Sguardo ardente: +20% danno."), role.text)
 	s.round = 11
 	s.light = 4.0
 	s.hero_upgrades.merge({&"lampada_rovente": 3, &"raggio_lungo": 2, &"fuoco_vivo": 1}, true)
 	var values := _values(play, &"guardiano")
 	eq(values[0], "Con la luce a 4 m: +70% danno.")
-	ok("fino a 4 nemici" in values[1], values[1])
-	ok(role.text.ends_with("Lampada rovente: +30% danno."), role.text)
+	ok("fino a 5 nemici" in values[1], values[1])
+	ok(role.text.ends_with("Lampada rovente: +45% danno."), role.text)
 	_free()
 
 

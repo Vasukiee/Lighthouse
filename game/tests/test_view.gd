@@ -2,6 +2,8 @@ extends TestCase
 ## Disegni, occhi e arena. I pixel dello schermo li controlla tools/shot.gd.
 
 const MakeSprites := preload("res://tools/make_sprites.gd")
+## I pezzi del logo di avvio.
+const LOGO: Array[String] = ["mascella", "teschio", "nome", "occhi"]
 ## Le icone di Olio e Occhi.
 const CURRENCIES: Array[StringName] = [&"olio", &"occhi"]
 ## Icona dell'app → lato in pixel richiesto da Android.
@@ -38,12 +40,14 @@ func test_drawings_are_well_formed() -> void:
 	var images := MakeSprites.build()
 	eq(images.size(), APP_ICONS.size() + 2 * _creatures().size() + 1 + Db.ids(&"personaggi").size()
 			+ Db.ids(&"carte").size() + Db.ids(&"potenziamenti").size()
-			+ Db.ids(&"potenziamenti_eroe").size() + CURRENCIES.size())
+			+ Db.ids(&"potenziamenti_eroe").size() + CURRENCIES.size() + LOGO.size())
 	for name: String in images:
 		ok(FileAccess.file_exists("res://art/%s.png" % name), name)
 	# Il conto torna anche se manca un'icona e ce n'è una di troppo: si cercano una per una.
 	for id: String in Db.ids(&"carte") + Db.ids(&"potenziamenti") + Db.ids(&"potenziamenti_eroe") + CURRENCIES:
 		ok("icona_" + id in images, "manca l'icona di " + id)
+	for layer in LOGO:
+		ok("logo_" + layer in images, "manca il pezzo del logo " + layer)
 
 
 ## Le immagini su disco sono quelle che lo script disegna adesso, pixel per pixel.

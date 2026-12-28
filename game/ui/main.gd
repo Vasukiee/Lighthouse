@@ -208,7 +208,8 @@ func _go_back() -> void:
 	if screen is SettingsScreen:
 		_close_settings()
 	elif screen is MenuScreen:
-		if not screen.close_confirm():
+		# Appena aperto il menu, un gesto cominciato sulla schermata di prima non deve chiudere l'app.
+		if not screen.close_confirm() and _guard_left <= 0.0:
 			quit.call()
 	elif not screen is Play and not (screen is BestiaryScreen and screen.close_sheet()):
 		show_menu()

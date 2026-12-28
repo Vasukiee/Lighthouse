@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Rapporto sulle partite simulate: legge da stdin le righe JSON di game/sim/simulate.gd.
 
-I margini sono al 95%. OK e FUORI guardano il valore stimato: se la soglia sta dentro il margine
-servono più semi.
+Stampa solo le parti di cui ha i modi. I margini sono al 95%. OK e FUORI guardano il valore stimato: se
+la soglia sta dentro il margine servono più semi. N.D. vuol dire che nessuna partita permette di misurarlo.
 """
 import argparse
 import json
@@ -15,6 +15,13 @@ from collections import defaultdict
 Z = 1.96
 CELLS = 36
 KILLS_TARGET = 15
+ROUNDS_PER_BLOCK = 5
+BLOCKS = 3
+# Prima di questo round nessuno deve aver visto tutte le creature comuni.
+LAST_NEW_ROUND = 14
+# Quanto può costare rinunciare a un potenziamento dell'eroe, o comprarlo sempre per primo.
+HERO_LIMIT = 0.15
+CHOICES = {"tower": "acquisti del faro", "hero": "acquisti dell'eroe", "light": "luce", "cards": "carte"}
 
 
 def wins(rows):
@@ -52,7 +59,9 @@ def group(rows, key):
 
 
 def criterion(name, value, passed, target):
-    print(f"  {'OK   ' if passed else 'FUORI'}  {name}: {value}  [{target}]")
+    """`passed` è None se non si può misurare."""
+    status = "N.D." if passed is None else "OK" if passed else "FUORI"
+    print(f"  {status:<5}  {name}: {value}  [{target}]")
 
 
 def title(text):
@@ -77,6 +86,12 @@ def pick_defeats(modes, count):
         print(number)
 
 
+def paired(rows, base_rows):
+    """Differenza di vittorie sugli stessi semi, con il suo margine."""
+    changes = [row["won"] - base["won"] for row, base in zip(rows, base_rows)]
+    return statistics.mean(changes), Z * statistics.stdev(changes) / math.sqrt(len(changes))
+
+
 def best_on_other_half(cells, orders):
     """Vittorie dell'ordine migliore, scelto su metà delle partite e misurato sull'altra metà."""
     results = []
@@ -86,10 +101,28 @@ def best_on_other_half(cells, orders):
     return statistics.mean(results)
 
 
+def order_weight(table, orders, bosses):
+    """Vittorie dell'ordine migliore meno quelle del peggiore, in media sugli ordini dei boss, con il margine.
+    I due si scelgono su metà delle partite e si misurano sull'altra metà, e poi al contrario."""
+    changes = []
+    errors = []
+    for boss in bosses:
+        for chosen, measured in ((0, 1), (1, 0)):
+            def on_chosen(order):
+                return rate(table[order, boss][chosen::2])
+            best = table[max(orders, key=on_chosen), boss][measured::2]
+            worst = table[min(orders, key=on_chosen), boss][measured::2]
+            changes.append(rate(best) - rate(worst))
+            errors += [margin(wins(best), len(best)), margin(wins(worst), len(worst))]
+    return statistics.mean(changes), math.hypot(*errors) / len(changes)
+
+
 def report_difficulty(reasoned, chance):
     title("Vittorie")
-    criterion("ragionato", rows_percent(reasoned), 0.4 <= rate(reasoned) <= 0.6, "tra 40% e 60%")
-    criterion("a caso", rows_percent(chance), rate(chance) < 0.15, "meno di 15%")
+    if reasoned:
+        criterion("ragionato", rows_percent(reasoned), 0.4 <= rate(reasoned) <= 0.6, "tra 40% e 60%")
+    if chance:
+        criterion("a caso", rows_percent(chance), rate(chance) < 0.15, "meno di 15%")
 
 
 def report_table(reasoned, seeds):
@@ -143,10 +176,41 @@ def report_cards(rows):
         criterion(card, percent(effect, error, sign=True), abs(effect) <= 0.15, "entro ±15 punti")
 
 
-def paired(rows, base_rows):
-    """Differenza di vittorie sugli stessi semi, con il suo margine."""
-    changes = [row["won"] - base["won"] for row, base in zip(rows, base_rows)]
-    return statistics.mean(changes), Z * statistics.stdev(changes) / math.sqrt(len(changes))
+def report_weights(modes, seeds):
+    title("Quanto pesano le scelte: vittorie del ragionato meno quelle di chi ne sbaglia una, stessi semi")
+    reasoned = modes["reasoned"]
+    if seeds > 1:
+        table = group(reasoned, lambda row: (short(row["order"]), short(row["bosses"])))
+        order, order_error = order_weight(table, *(list(dict.fromkeys(names)) for names in zip(*table)))
+        print(f"         ordine: {percent(order, order_error, sign=True)}"
+              " (il migliore meno il peggiore per ogni ordine dei boss, scelti su metà dei semi e misurati sull'altra)")
+        if "random" in modes:
+            loss, error = paired(modes["random"], reasoned)
+            ratio = f"{100 * -loss / order:.0f}%" if order > 0 else "l'ordine non pesa"
+            criterion("scelte in partita rispetto all'ordine",
+                      f"{ratio} (scelte {percent(0 - loss, error, sign=True)}, ordine {percent(order, order_error, sign=True)})",
+                      -loss >= 0.75 * order, "almeno 75%")
+    for part, name in CHOICES.items():
+        if f"random:{part}" in modes:
+            loss, error = paired(modes[f"random:{part}"], reasoned)
+            criterion(f"{name} a caso", percent(0 - loss, error, sign=True), -loss >= 0.05, "almeno 5 punti")
+
+
+def report_hero_upgrades(modes):
+    title("Potenziamenti dell'eroe: differenza dal ragionato sugli stessi semi")
+    for upgrade in dict.fromkeys(mode.split(":")[1] for mode in modes if mode.startswith(("never:", "hero_first:"))):
+        never = never_error = None
+        if f"never:{upgrade}" in modes:
+            never, never_error = paired(modes[f"never:{upgrade}"], modes["reasoned"])
+            criterion(f"{upgrade}, rinunciandoci", percent(never, never_error, sign=True), never > -HERO_LIMIT,
+                      "non obbligatorio: costa meno di 15 punti")
+        if f"hero_first:{upgrade}" in modes:
+            first, error = paired(modes[f"hero_first:{upgrade}"], modes["reasoned"])
+            passed = first >= -HERO_LIMIT
+            if passed:
+                passed = None if never is None else never <= never_error
+            criterion(f"{upgrade}, sempre come primo acquisto", percent(first, error, sign=True), passed,
+                      "non ignorabile: non perde più di 15 punti, e rinunciarci non guadagna oltre il margine")
 
 
 def report_purchases(modes):
@@ -167,10 +231,13 @@ def report_orders(reasoned, attentive):
 
 
 def report_eyes(reasoned, saving):
-    title("Occhi: spesi subito (ragionato) o conservati per l'ultimo eroe, stessi semi")
-    print(f"  spesi subito {rows_percent(reasoned)}, conservati {rows_percent(saving)}")
-    change, error = paired(saving, reasoned)
-    criterion("conservare meno spendere subito", percent(change, error, sign=True), abs(change) <= 0.1, "entro ±10 punti")
+    if saving:
+        title("Occhi: spesi subito (ragionato) o conservati per l'ultimo eroe, stessi semi")
+        print(f"  spesi subito {rows_percent(reasoned)}, conservati {rows_percent(saving)}")
+        change, error = paired(saving, reasoned)
+        criterion("conservare meno spendere subito", percent(change, error, sign=True), abs(change) <= 0.1, "entro ±10 punti")
+    else:
+        title("Occhi")
     print("  guadagnati per blocco (blocchi superati, ragionato)")
     for block in range(3):
         earned = [row["eyes"][block] for row in reasoned if len(row["eyes"]) > block]
@@ -188,6 +255,94 @@ def report_defeats(rows):
               won / len(rows) >= 0.9, "almeno 90%")
     by_order = sum(0 <= row["winner"] < 5 for row in rows)
     print(f"         bastava cambiare l'ordine: {percent(by_order / len(rows))}")
+
+
+def completed_rounds(row):
+    return row["round"] if row["won"] else row["round"] - 1
+
+
+def first_rounds(row, common):
+    """Creatura comune → round della prima comparsa in questa partita."""
+    return {name: min(row["appeared"][name]) for name in common if row["appeared"][name]}
+
+
+def longest_wait(row, common):
+    """La serie più lunga di round superati senza una comune nuova né un boss, come elenco di round."""
+    news = set(first_rounds(row, common).values())
+    news.update(number for boss in row["bosses"] for number in row["appeared"][boss])
+    longest = current = []
+    for number in range(1, completed_rounds(row) + 1):
+        current = [] if number in news else current + [number]
+        longest = max(longest, current, key=len)
+    return longest
+
+
+def report_creatures(reasoned, chance):
+    title("Creature: prima comparsa, partite che le scoprono, round diversi in una partita completa")
+    rows = reasoned + chance
+    full = [row for row in rows if row["won"]]
+    creatures = list(rows[0]["appeared"])
+    common = [name for name in creatures if name not in rows[0]["bosses"]]
+    often = {}
+    appearances = {name: sorted(min(row["appeared"][name]) for row in rows if row["appeared"][name]) for name in creatures}
+    for name, firsts in sorted(appearances.items(), key=lambda item: (item[1] or [math.inf], item[0])):
+        if not firsts:
+            print(f"  {name:<12} mai comparsa")
+            continue
+        spread = ", ".join(f"{number}: {100 * firsts.count(number) / len(firsts):.0f}%" for number in dict.fromkeys(firsts))
+        found = ", ".join(f"{label} {percent(sum(bool(row['seen'][name]) for row in group_rows) / len(group_rows))}"
+                          for label, group_rows in (("ragionato", reasoned), ("a caso", chance)) if group_rows)
+        line = f"  {name:<12} dal round {firsts[0]} ({spread}); la scopre: {found}"
+        if full:
+            often[name] = statistics.mean(len(row["appeared"][name]) for row in full)
+            line += f"; in {often[name]:.1f} round"
+        print(line)
+
+    # I boss qui non contano: il terzo arriva solo all'ultimo round, e ognuno compare una volta sola.
+    early = [row for row in rows if not row["won"] and row["round"] < LAST_NEW_ROUND]
+    complete = sum(all(row["seen"][name] for name in common) for row in early)
+    criterion(f"comuni viste tutte prima del round {LAST_NEW_ROUND}",
+              f"{complete} partite su {len(early)}" if early else "nessuna partita finita prima",
+              complete == 0 if early else None, "nessuna")
+
+    wait = max((longest_wait(row, common) for row in rows), key=len)
+    passed = False if len(wait) > 3 else True if full else None
+    where = f", dal {wait[0]} al {wait[-1]}" if wait else ""
+    criterion("attesa più lunga senza novità", "nessuna partita completa" if passed is None else f"{len(wait)} round{where}",
+              passed, "al massimo 3 round")
+
+    fewest = {}
+    for row in rows:
+        firsts = first_rounds(row, common).values()
+        for block in range(completed_rounds(row) // ROUNDS_PER_BLOCK):
+            new = sum((number - 1) // ROUNDS_PER_BLOCK == block for number in firsts)
+            fewest[block] = min(new, fewest.get(block, new))
+    passed = False if 0 in fewest.values() else True if len(fewest) == BLOCKS else None
+    criterion("comuni nuove in ogni blocco",
+              ", ".join(f"blocco {block + 1} {fewest[block]}" for block in sorted(fewest)) or "nessun blocco completo",
+              passed, "almeno 1, in ogni partita")
+
+    rarest = min(common, key=lambda name: often.get(name, 0))
+    criterion("round diversi della comune più rara",
+              f"{rarest} {often.get(rarest, 0):.1f}" if full else "nessuna partita completa",
+              often.get(rarest, 0) >= 2 if full else None, "almeno 2 in media")
+
+
+def report_cap(reasoned):
+    blocks = [[sum(row["hits"][block][i] for row in reasoned if len(row["hits"]) > block) for i in (0, 1)]
+              for block in range(BLOCKS)]
+    if not any(count for count, _ in blocks):
+        return
+    title("Tetto del danno (ragionato)")
+    print("  colpi al tetto: " + ", ".join(f"blocco {block} {percent(capped / count)}"
+                                          for block, (count, capped) in enumerate(blocks, 1) if count))
+    print("  danno in più dato dall'ultimo livello del danno, nell'ultimo blocco, a chi lo ha comprato:")
+    reached = [row for row in reasoned if len(row["hits"]) == BLOCKS]
+    for hero, rows in sorted(group(reached, lambda row: row["order"][-1]).items()):
+        bought = [row["last_level"] for row in rows if row["last_level"][1] > 0]
+        gain = percent(sum(with_it for with_it, _ in bought) / sum(without for _, without in bought) - 1, sign=True) \
+            if bought else "mai comprato"
+        print(f"    {hero} {gain} ({len(bought)} partite su {len(rows)})")
 
 
 def report_rounds(reasoned):
@@ -228,24 +383,46 @@ def report_rounds(reasoned):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", type=int, help="semi per casella della tabella")
+    parser.add_argument("--defeats", action="store_true", help="le sconfitte sono state rigiocate")
     parser.add_argument("--pick-defeats", type=int, metavar="N", help="stampa solo i numeri di N partite perse")
     args = parser.parse_args()
     modes = read_rows()
     if args.pick_defeats:
         pick_defeats(modes, args.pick_defeats)
         return
+    cells = {}
     for mode, rows in modes.items():
-        if mode != "defeats" and len(rows) != CELLS * args.seeds:
+        if mode == "defeats":
+            continue
+        if len(rows) != CELLS * args.seeds:
             sys.exit(f"ERRORE: {mode}: {len(rows)} partite, attese {CELLS * args.seeds}")
-    report_difficulty(modes["reasoned"], modes["random"])
-    report_table(modes["reasoned"], args.seeds)
-    report_orders(modes["reasoned"], modes["attentive"])
-    report_eyes(modes["reasoned"], modes["saving"])
+        for row in rows:
+            cell = (row["order"], row["bosses"])
+            if cells.setdefault(row["number"], cell) != cell:
+                sys.exit(f"ERRORE: {mode}: la partita {row['number']} non ha gli stessi ordini degli altri modi")
+    reasoned = modes.get("reasoned", [])
+    chance = modes.get("random", [])
+    if reasoned or chance:
+        report_difficulty(reasoned, chance)
+    if reasoned:
+        report_table(reasoned, args.seeds)
+        report_weights(modes, args.seeds)
+        if "attentive" in modes:
+            report_orders(reasoned, modes["attentive"])
+        report_eyes(reasoned, modes.get("saving"))
+        if any(mode.startswith(("never:", "hero_first:")) for mode in modes):
+            report_hero_upgrades(modes)
     if "cards" in modes:
         report_cards(modes["cards"])
+    if reasoned and any(mode.startswith("first:") for mode in modes):
         report_purchases(modes)
-        report_defeats(modes["defeats"])
-    report_rounds(modes["reasoned"])
+    if args.defeats:
+        report_defeats(modes.get("defeats", []))
+    if reasoned or chance:
+        report_creatures(reasoned, chance)
+    if reasoned:
+        report_cap(reasoned)
+        report_rounds(reasoned)
 
 
 main()

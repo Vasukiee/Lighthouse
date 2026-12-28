@@ -55,7 +55,7 @@ func test_take() -> void:
 	eq(s.stats.cards_taken, [&"doppia_pala", &"faro_puntato"])
 	eq(s.oil, 20)
 	eq(s.debt_rounds, 0)
-	near(s.hp, 100.0)
+	near(s.hp, 80.0)
 
 
 func test_take_needs_an_offer() -> void:
@@ -80,22 +80,22 @@ func test_take_clamps_light() -> void:
 func test_debito() -> void:
 	var s := _state(&"becchino", 1)
 	_take(s, &"debito")
-	eq(s.oil, 100)
-	eq(s.debt_rounds, 5)
+	eq(s.oil, 220)
+	eq(s.debt_rounds, 2)
 
 
 func test_vetro_incrinato() -> void:
-	for case: Array in [[140.0, 84.0], [50.0, 50.0]]:
+	for case: Array in [[140.0, 98.0], [50.0, 50.0]]:
 		var s := _state(&"becchino", 1)
 		s.upgrades[&"mura"] = 2
 		s.hp = case[0]
 		_take(s, &"vetro_incrinato")
-		near(s.max_hp(), 84.0)
+		near(s.max_hp(), 98.0)
 		near(s.hp, case[1])
-	for case: Array in [[&"becchino", 1.5], [&"veggente", 2.4], [&"guardiano", 1.2]]:
+	for case: Array in [[&"becchino", 1.4375], [&"veggente", 2.3], [&"guardiano", 1.15]]:
 		var c := _combat(case[0], [&"vetro_incrinato"])
 		near(c.attacks.attack_rate(_dummy(c, 4.0)), case[1])
-	near(_hits(_with_dummy(&"becchino", [&"vetro_incrinato"]), 60.0).size(), 90, 0.0)
+	near(_hits(_with_dummy(&"becchino", [&"vetro_incrinato"]), 60.0).size(), 87, 0.0)
 
 
 func test_doppia_pala() -> void:
@@ -105,13 +105,13 @@ func test_doppia_pala() -> void:
 	var first := _dummy(c, 4.0, 1.0)
 	var hits := _hits(c, TICK)
 	eq(_uids(hits), [first.uid, second.uid])
-	near(hits[0].amount, 21.0)
-	near(hits[1].amount, 6.3)
+	near(hits[0].amount, 30.0)
+	near(hits[1].amount, 13.5)
 	c.damage(first, 2.0 * HUGE_HP, &"becchino")
 	c.state.growth[&"becchino"] = 1.0
 	hits = _hits(c, 0.8)
-	near(hits[0].amount, 29.4)
-	near(hits[1].amount, 8.82, 0.001, "il 30% del colpo intero")
+	near(hits[0].amount, 45.0)
+	near(hits[1].amount, 20.25, 0.001, "il 45% del colpo intero")
 	eq(_hits(_with_dummy(&"becchino", [&"doppia_pala"]), TICK).size(), 1, "un solo nemico")
 
 
@@ -129,9 +129,9 @@ func test_fossa_comune() -> void:
 	for i in 6:
 		others.append(_walker(c, 3.5 + 0.1 * i))
 	c.step()
-	near(boss.stun_t, 0.5, 0.001, "boss")
+	near(boss.stun_t, 2.0, 0.001, "boss")
 	for i in 5:
-		near(others[i].stun_t, 3.0)
+		near(others[i].stun_t, 4.0)
 	eq(others[5].stun_t, 0.0, "solo 6 in tutto")
 
 
@@ -146,23 +146,23 @@ func test_terzo_occhio() -> void:
 		var second := _dummy(c, 4.0)
 		var hits := _hits(c, 0.5)
 		eq(hits.size(), 1)
-		near(hits[0].amount, 18.0 * (1.0 + case[1]), 0.001, "metà del bonus")
+		near(hits[0].amount, 22.0 * (1.0 + case[1]), 0.001, "metà del bonus")
 		eq(second.hits_in_row, 1, "i colpi di seguito ripartono")
 		_kill(c, second)
 		_dummy(c, 4.0)
 		hits = _hits(c, 1.0)
-		near(hits[0].amount, 18.0 * (1.0 + case[2]), 0.001, "metà della metà più un colpo")
-		near(hits[1].amount, 18.0 * (1.1 + case[2]), 0.001, "poi risale")
+		near(hits[0].amount, 22.0 * (1.0 + case[2]), 0.001, "metà della metà più un colpo")
+		near(hits[1].amount, 22.0 * (1.1 + case[2]), 0.001, "poi risale")
 	Db.reset()
 
 
 func test_sguardo_lungo() -> void:
 	var amounts := _amounts(_hits(_with_dummy(&"veggente", [&"sguardo_lungo"]), 5.0))
-	near(amounts[0], 18.0)
-	near(amounts[1], 21.6)
-	near(amounts[2], 25.2)
-	near(amounts[5], 36.0)
-	near(amounts[8], 36.0, 0.001, "tetto")
+	near(amounts[0], 22.0)
+	near(amounts[1], 26.4)
+	near(amounts[2], 30.8)
+	near(amounts[5], 44.0)
+	near(amounts[8], 44.0, 0.001, "tetto")
 
 
 func test_presagio() -> void:
@@ -181,19 +181,19 @@ func test_presagio() -> void:
 
 
 func test_cristallo() -> void:
-	for case: Array in [[0.0, 4], [1.0, 6]]:
+	for case: Array in [[0.0, 6], [1.0, 8]]:
 		var c := _combat(&"guardiano", [&"cristallo"])
 		c.state.growth[&"guardiano"] = case[0]
-		for i in 7:
-			_dummy(c, 2.0 + 0.5 * i)
+		for i in 9:
+			_dummy(c, 2.0 + 0.4 * i)
 		eq(_hits(c, TICK).size(), case[1], "crescita %s" % case[0])
 
 
 func test_stoppino() -> void:
-	for case: Array in [[3.0, 0.8], [6.0, 0.4], [9.0, 0.0]]:
+	for case: Array in [[3.0, 0.8], [6.5, 0.4], [10.0, 0.0]]:
 		var c := _with_dummy(&"guardiano", [&"stoppino_corto"], 2.0)
 		c.state.light = case[0]
-		near(_hits(c, TICK)[0].amount, 16.0 * (1.0 + case[1]), 0.001, "luce %s" % case[0])
+		near(_hits(c, TICK)[0].amount, 15.0 * (1.0 + case[1]), 0.001, "luce %s" % case[0])
 
 
 func test_epitaffio() -> void:
@@ -207,10 +207,10 @@ func test_epitaffio() -> void:
 	var crab := _dummy(c, 3.0, 0.0, &"granchio")
 	inside.marked = true
 	_kill(c, first)
-	near(HUGE_HP - inside.hp, 10.0, 0.001, "nessun bonus")
+	near(HUGE_HP - inside.hp, 20.0, 0.001, "nessun bonus")
 	near(HUGE_HP - outside.hp, 0.0)
 	near(HUGE_HP - aside.hp, 0.0, 0.001, "di lato")
-	near(HUGE_HP - crab.hp, 7.0, 0.001, "la corazza vale")
+	near(HUGE_HP - crab.hp, 17.0, 0.001, "la corazza vale")
 	eq(_events(c, &"explosion").size(), 1)
 	_kill(c, _dummy(c, 4.0))
 	eq(_events(c, &"explosion").size(), 1, "senza Marchio")
@@ -221,11 +221,11 @@ func test_epitaffio_chain() -> void:
 	var line: Array[Enemy] = []
 	for i in 3:
 		line.append(_marked(c, 2.0 + 1.5 * i))
-		line[i].hp = 10.0
+		line[i].hp = 20.0
 	var last := _dummy(c, 6.5)
 	_kill(c, line[0])
 	eq(c.enemies.size(), 1)
-	near(HUGE_HP - last.hp, 10.0)
+	near(HUGE_HP - last.hp, 20.0)
 	eq(_events(c, &"explosion").size(), 3)
 	eq(c.state.stats.kill_times[1].size(), 3)
 
@@ -242,7 +242,7 @@ func test_epitaffio_before_split() -> void:
 
 func test_epitaffio_with_veggente() -> void:
 	for cards: Array in [[&"epitaffio"], [&"epitaffio", &"faro_puntato"]]:
-		for case: Array in [[1.0, 0], [19.0, 1]]:
+		for case: Array in [[1.0, 0], [23.0, 1]]:
 			var c := _combat(&"veggente", cards)
 			# Il Marchio non vale mentre la Veggente è attiva.
 			var e := _marked(c, 4.0)
@@ -256,7 +256,7 @@ func test_epitaffio_with_veggente() -> void:
 
 func test_nome_sulla_lapide() -> void:
 	for id: StringName in [&"becchino", &"veggente"]:
-		for case: Array in [[3.0, true, 0.03], [3.1, true, 0.0], [3.0, false, 0.0]]:
+		for case: Array in [[7.0, true, 0.05], [7.1, true, 0.0], [7.0, false, 0.0]]:
 			var c := _combat(id, [&"nome_sulla_lapide"])
 			# Così le Anime non si confondono con la carta.
 			Db.override("personaggi.becchino.crescita.per_morte", 0.0)
@@ -278,26 +278,26 @@ func test_nome_sulla_lapide() -> void:
 
 func test_fossa_luminosa() -> void:
 	var c := _combat(&"guardiano", [&"fossa_luminosa"])
-	near(c.attacks.vulnerability(_dummy(c, 5.0)), 0.2, 0.001, "bloccato")
+	near(c.attacks.vulnerability(_dummy(c, 5.0)), 0.15, 0.001, "bloccato")
 	var slowed := _walker(c, 2.5)
-	var free := _walker(c, 4.5)
+	var free := _walker(c, 5.5)
 	c.step()
-	near(c.attacks.vulnerability(slowed), 0.2, 0.001, "rallentato")
+	near(c.attacks.vulnerability(slowed), 0.15, 0.001, "rallentato")
 	near(c.attacks.vulnerability(free), 0.0, 0.001, "libero")
 	c.state.upgrades[&"sale"] = 1
 	c.step()
-	near(c.attacks.vulnerability(free), 0.2, 0.001, "anche dal Sale")
+	near(c.attacks.vulnerability(free), 0.15, 0.001, "anche dal Sale")
 	slowed.marked = true
-	near(c.attacks.vulnerability(slowed), 0.4, 0.001, "si somma al Marchio")
+	near(c.attacks.vulnerability(slowed), 0.35, 0.001, "si somma al Marchio")
 	c = _with_dummy(&"becchino", [&"fossa_luminosa"])
-	near(_hits(c, TICK)[0].amount, 21.0 * 1.2)
+	near(_hits(c, TICK)[0].amount, 30.0 * 1.15)
 	near(_with_dummy(&"veggente", [&"fossa_luminosa"]).attacks.vulnerability(c.enemies[0]), 0.0)
 
 
 func test_ultimo_metro() -> void:
 	for case: Array in [
-		[&"guardiano", 5.0, 2.9, 0.5], [&"guardiano", 5.1, 2.9, 0.2], [&"guardiano", 5.0, 3.5, 0.0],
-		[&"becchino", 5.0, 2.9, 0.3], [&"veggente", 5.0, 2.9, 0.2],
+		[&"guardiano", 5.0, 3.9, 0.5], [&"guardiano", 5.1, 3.9, 0.2], [&"guardiano", 5.0, 4.5, 0.2],
+		[&"becchino", 5.0, 3.9, 0.3], [&"becchino", 5.0, 4.5, 0.0], [&"veggente", 5.0, 3.9, 0.2],
 	]:
 		var c := _combat(case[0], [&"ultimo_metro"])
 		c.state.light = case[1]
@@ -310,17 +310,17 @@ func test_faro_puntato() -> void:
 	var c := _with_dummy(&"veggente", [&"faro_puntato"])
 	var e := c.enemies[0]
 	var amounts := _amounts(_hits(c, 1.2))
-	near(amounts[0], 18.0)
-	near(amounts[1], 23.4)
-	near(amounts[2], 25.2)
+	near(amounts[0], 22.0)
+	near(amounts[1], 28.6)
+	near(amounts[2], 30.8)
 	eq(e.hits_in_row, 3, "i colpi veri restano tre")
 	# Esce e rientra: la serie ricomincia, il primo colpo è già stato dato.
 	e.r = 9.0
 	c.step()
 	e.r = 5.0
 	amounts = _amounts(_hits(c, 1.0))
-	near(amounts[0], 18.0)
-	near(amounts[1], 19.8, 0.001, "una volta sola per nemico")
+	near(amounts[0], 22.0)
+	near(amounts[1], 24.2, 0.001, "una volta sola per nemico")
 	c = _combat(&"guardiano", [&"faro_puntato"], 5)
 	c.state.light = 4.0
 	_dummy(c, 2.0)
@@ -328,7 +328,7 @@ func test_faro_puntato() -> void:
 	amounts = _amounts(_hits(c, 1.05))
 	eq(amounts.size(), 4)
 	for i in 4:
-		near(amounts[i], 16.0 * (2.76 if i < 2 else 1.76), 0.001, "colpo %d" % i)
+		near(amounts[i], 15.0 * (2.68 if i < 2 else 1.68), 0.001, "colpo %d" % i)
 
 
 func test_occhio_nel_buio() -> void:
@@ -360,27 +360,27 @@ func test_every_synergy_works_both_ways() -> void:
 
 
 func test_olio_nero() -> void:
-	near(_hits(_with_dummy(&"becchino", [&"olio_nero"]), TICK)[0].amount, 21.0 * 1.5)
+	near(_hits(_with_dummy(&"becchino", [&"olio_nero"]), TICK)[0].amount, 30.0 * 1.5)
 	var c := _combat(&"becchino", [&"olio_nero"], 5)
 	c.state.growth[&"becchino"] = 1.0
 	_dummy(c, 4.0)
-	near(_hits(c, TICK)[0].amount, 21.0 * 2.06, 0.001, "si somma agli altri")
+	near(_hits(c, TICK)[0].amount, 30.0 * 2.08, 0.001, "si somma agli altri")
 
 
 func test_notte_corta() -> void:
 	var c := _combat(&"becchino", [&"notte_corta"])
-	near(c.spawn(&"naufrago", 0.0, 9.0).max_hp, 15.0)
-	near(c.spawn(&"larva", 0.0, 9.0).hp, 6.0)
-	near(c.spawn(&"palombaro", 0.0, 9.0).hp, 225.0)
+	near(c.spawn(&"naufrago", 0.0, 9.0).max_hp, 20.8)
+	near(c.spawn(&"larva", 0.0, 9.0).hp, 8.0)
+	near(c.spawn(&"palombaro", 0.0, 9.0).hp, 464.0)
 	c.step()
 	for i in 3:
 		var e := c.enemies[i]
-		near((e.prev_r - e.r) / TICK, [1.25, 1.5, 0.4375][i], 0.001, e.kind)
+		near((e.prev_r - e.r) / TICK, [1.25, 1.5, 1.0][i], 0.001, e.kind)
 
 
 func test_voci_nella_nebbia() -> void:
 	var c := _with_dummy(&"becchino", [&"voci_nella_nebbia"])
-	near(_hits(c, TICK)[0].amount, 21.0 * 0.8)
+	near(_hits(c, TICK)[0].amount, 30.0 * 0.85)
 	var marked := _marked(c, 5.0)
 	near(c.attacks.vulnerability(marked), 0.4)
 	c.state.growth[&"veggente"] = 1.0
@@ -388,7 +388,7 @@ func test_voci_nella_nebbia() -> void:
 	c = _combat(&"guardiano", [&"voci_nella_nebbia", &"olio_nero"])
 	c.state.light = 4.0
 	near(_speed(c, _walker(c, 2.9)), 0.6, 0.001, "Terra smossa")
-	near(_events(c, &"hit")[0].amount, 16.0 * 1.9, 0.001, "la penalità si somma")
+	near(_events(c, &"hit")[0].amount, 15.0 * 1.95, 0.001, "la penalità si somma")
 
 
 func test_occhi_chiusi() -> void:
@@ -397,10 +397,10 @@ func test_occhi_chiusi() -> void:
 	for i in 7:
 		_kill(c, _dummy(c, 5.0))
 		near(c.state.hp, 50.0 + floorf((i + 1) / 3.0), 0.001, "%d uccisi" % (i + 1))
-	c.state.hp = 99.5
+	c.state.hp = 79.5
 	for i in 2:
 		_kill(c, _dummy(c, 5.0))
-	near(c.state.hp, 100.0, 0.001, "entro il massimo")
+	near(c.state.hp, 80.0, 0.001, "entro il massimo")
 
 
 func test_occhi_chiusi_counts_from_when_taken() -> void:
@@ -458,6 +458,8 @@ func _state(id: StringName, number: int) -> RunState:
 	order.insert((number - 1) / 5, id)
 	s.char_order = order
 	s.round = number
+	# Le distanze di questi test sono pensate per una luce a 6 m.
+	s.light = 6.0
 	return s
 
 

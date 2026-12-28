@@ -4,19 +4,20 @@ extends TestCase
 ## Ricavate dal codice del commit 8786bba, prima degli ordini: per ogni combattimento, quanti eventi, il
 ## passo finale e l'impronta di tutti gli eventi con lo stato alla fine. Dipendono dai valori dei dati:
 ## prima di cambiarli questo test deve passare, poi si ricopia ciò che dice di aver ottenuto.
+## Ricopiate l'ultima volta con il bilanciamento, che ha cambiato quasi tutti i valori: prima passava.
 const EXPECTED := {
-	"becchino ": [114, 787, "05e70c2ddaf19a5b"],
-	"becchino palombaro": [104, 920, "f215e59f88e91640"],
-	"becchino soffio": [112, 967, "58d56d3628638020"],
-	"becchino banco": [235, 1064, "83a798f2b575acb1"],
-	"veggente ": [112, 733, "32918aecb6c76922"],
-	"veggente palombaro": [108, 770, "8099ed8379ce3adc"],
-	"veggente soffio": [108, 770, "9f0f3dc3b001f645"],
-	"veggente banco": [250, 815, "c84408133f8246fd"],
-	"guardiano ": [100, 777, "15d39fa3816c3ed8"],
-	"guardiano palombaro": [96, 918, "8e3f3b530d319b84"],
-	"guardiano soffio": [108, 981, "9211db05ddea6817"],
-	"guardiano banco": [178, 1018, "0987b144a4376629"],
+	"becchino ": [109, 709, "b264e06fbc02438f"],
+	"becchino palombaro": [96, 828, "f42a97ad8462e00e"],
+	"becchino soffio": [110, 828, "d504c13df88a583f"],
+	"becchino banco": [169, 828, "c80a5d5e140b75ae"],
+	"veggente ": [111, 655, "0abc2d012bb35849"],
+	"veggente palombaro": [103, 771, "410b6e60b48a1aa5"],
+	"veggente soffio": [117, 771, "3c2a8e7f49f01f7a"],
+	"veggente banco": [151, 772, "5fb2e7ae85f58e4e"],
+	"guardiano ": [130, 745, "b996af018439d9ff"],
+	"guardiano palombaro": [127, 888, "7e07033c45fc9c32"],
+	"guardiano soffio": [127, 878, "047c37c0e5aa6a69"],
+	"guardiano banco": [165, 888, "665163f105f06a2e"],
 }
 
 

@@ -5,9 +5,9 @@ extends TestCase
 
 func test_values() -> void:
 	eq(Db.validate(), PackedStringArray())
-	eq(Db.character(&"veggente").danno, 18)
+	eq(Db.character(&"veggente").danno, 22)
 	near(Db.character(&"becchino").colpi_s, 1.25)
-	eq(Db.enemy(&"granchio").salute, 60)
+	eq(Db.enemy(&"granchio").salute, 85)
 	eq(Db.enemy(&"larva").danno, 3)
 	eq(Db.upgrade(&"riserva").costi, [15, 25, 35, 45, 55])
 	eq(Db.ids(&"carte").size(), 21)
@@ -30,16 +30,16 @@ func test_ids() -> void:
 func test_rules() -> void:
 	eq(Db.rules(), {
 		partita = {round_totali = 15, round_per_blocco = 5},
-		faro = {salute = 100, recupero = 5},
-		olio = {iniziale = 20, fine_round = 20},
-		luce = {comparsa_m = 14.0, bordo_m = 0.5, regolabile_min_m = 4.0, regolabile_max_m = 6.0,
+		faro = {salute = 80, recupero = 2},
+		olio = {iniziale = 20, fine_round = 15},
+		luce = {comparsa_m = 14.0, bordo_m = 0.5, regolabile_min_m = 4.0, regolabile_max_m = 7.0,
 				effettiva_min_m = 3.0},
-		crescita = {bonus_per_round = 0.04, passiva_piena = 1.5},
+		crescita = {bonus_per_round = 0.02, passiva_piena = 1.5},
 		limiti = {moltiplicatore_colpo = 3.0, danno_subito = 0.5, rallentamento = 0.6},
-		nemici = {crescita_salute = 0.05, contatto_m = 0.5},
-		boss = {moltiplicatori_salute = [1.0, 1.8, 3.0]},
-		composizione = {base = 8.0, per_round = 1.6, quota_con_boss = 0.5, gruppi = 3, pausa_gruppi_s = 12.0,
-				durata_gruppo_s = 2.0, ventaglio_gradi = 12.0, tipi_max = 3, nuovi_max = 3, quota_limitati = 0.34},
+		nemici = {crescita_salute = 0.06, contatto_m = 0.5},
+		boss = {moltiplicatori_salute = [1.0, 1.25, 1.7]},
+		composizione = {base = 9.0, per_round = 1.4, quota_con_boss = 0.5, gruppi = 3, pausa_gruppi_s = 12.0,
+				durata_gruppo_s = 2.0, ventaglio_gradi = 12.0, tipi_max = 3, nuovi_max = 3, quota_limitati = 0.25},
 		marea = {inizio_s = 90.0, danno_s = 2.0, aumento = 1.0, aumento_ogni_s = 5.0},
 		bestiario = {uccisioni = 15, uccisioni_boss = 2},
 	})
@@ -47,21 +47,21 @@ func test_rules() -> void:
 
 func test_characters() -> void:
 	eq(Db.character(&"becchino"), {
-		danno = 21, colpi_s = 1.25, bersaglio = &"vicino",
-		abilita = {id = &"fossa", attesa_s = 12.0, durata_s = 2.0, durata_boss_s = 0.5, nemici = 3},
-		crescita = {id = &"anime", per_morte = 0.02, raggio_m = 5.0, bonus_danno = 0.4, attesa_s = 6.0},
-		passiva = {id = &"terra_smossa", raggio_m = 3.0, rallentamento = 0.2},
+		danno = 30, colpi_s = 1.25, bersaglio = &"vicino",
+		abilita = {id = &"fossa", attesa_s = 12.0, durata_s = 3.0, durata_boss_s = 2.0, nemici = 3},
+		crescita = {id = &"anime", per_morte = 0.02, raggio_m = 5.0, bonus_danno = 0.5, attesa_s = 6.0},
+		passiva = {id = &"terra_smossa", raggio_m = 5.0, rallentamento = 0.2},
 	})
 	eq(Db.character(&"veggente"), {
-		danno = 18, colpi_s = 2.0, bersaglio = &"piu_salute",
+		danno = 22, colpi_s = 2.0, bersaglio = &"piu_salute",
 		abilita = {id = &"fissare", per_colpo = 0.1, bonus_max = 1.0},
 		crescita = {id = &"visioni", per_colpo = 0.015, dal_colpo = 2, bonus_velocita = 0.1},
 		passiva = {id = &"marchio", danno_subito = 0.2},
 	})
 	eq(Db.character(&"guardiano"), {
-		danno = 16, colpi_s = 1.0, bersaglio = &"vicino", mezza_larghezza_m = 0.5, nemici = 2,
-		abilita = {id = &"fuoco_stretto", bonus_danno = 0.6, luce_larga_m = 9.0, luce_stretta_m = 4.0},
-		crescita = {id = &"disciplina", per_round = 0.25, luce_max_m = 5.0, bonus_danno = 0.3, nemici_extra = 2},
+		danno = 15, colpi_s = 1.0, bersaglio = &"vicino", mezza_larghezza_m = 0.5, nemici = 3,
+		abilita = {id = &"fuoco_stretto", bonus_danno = 0.6, luce_larga_m = 10.0, luce_stretta_m = 4.0},
+		crescita = {id = &"disciplina", per_round = 0.15, luce_max_m = 5.0, bonus_danno = 0.5, nemici_extra = 2},
 		passiva = {id = &"luce_ferma", rallentamento = 0.3, durata_s = 1.5},
 	})
 
@@ -69,21 +69,21 @@ func test_characters() -> void:
 func test_enemies() -> void:
 	# salute, velocità, danno, intervallo tra i colpi, olio
 	var expected := {
-		naufrago = [20, 1.0, 6, 1.5, 1], levriero = [14, 2.0, 5, 1.5, 1], grappolo = [30, 0.8, 8, 1.5, 1],
-		larva = [8, 1.2, 3, 1.5, 0], polena = [35, 1.4, 5, 3.0, 1], granchio = [60, 0.6, 12, 1.5, 1],
-		falena = [18, 1.2, 3, 1.5, 1],
+		naufrago = [26, 1.0, 10, 1.5, 1], levriero = [18, 2.0, 12, 1.5, 1], grappolo = [40, 0.8, 12, 1.5, 1],
+		larva = [10, 1.2, 3, 1.5, 0], polena = [45, 1.4, 3, 3.0, 1], granchio = [85, 0.6, 16, 1.5, 1],
+		falena = [24, 1.2, 3, 1.5, 1],
 	}
 	for id: StringName in Db.ids(&"nemici"):
 		var enemy := Db.enemy(id)
 		eq([enemy.salute, enemy.velocita, enemy.danno, enemy.intervallo_s, enemy.olio], expected[id], id)
-	# primo round, peso nella composizione, limite di un terzo
+	# primo round, peso nella composizione, limite di un quarto, presente in ogni round da lì in poi
 	var rounds := {
-		naufrago = [1, 1, false], levriero = [2, 1, false], grappolo = [4, 2, true],
-		polena = [6, 1, true], granchio = [8, 1, false], falena = [11, 1, false],
+		naufrago = [1, 1, false, false], levriero = [2, 1, false, false], grappolo = [4, 2, true, false],
+		polena = [6, 1, true, false], granchio = [8, 1, false, false], falena = [14, 1, false, true],
 	}
 	for id: String in rounds:
 		var enemy := Db.enemy(id)
-		eq([enemy.dal_round, enemy.peso, enemy.limitato], rounds[id], id)
+		eq([enemy.dal_round, enemy.peso, enemy.limitato, enemy.garantito], rounds[id], id)
 	ok(not Db.enemy(&"larva").has("dal_round"), "la larva nasce solo dal Grappolo e dal Banco")
 	eq(Db.enemy(&"grappolo").figlio, &"larva")
 	eq(Db.enemy(&"grappolo").figli, 3)
@@ -96,38 +96,38 @@ func test_enemies() -> void:
 
 func test_bosses() -> void:
 	var expected := {
-		palombaro = [300, 0.35, 12, 2.0, 30], soffio = [300, 0.35, 8, 2.0, 30], banco = [300, 0.35, 8, 2.0, 30],
+		palombaro = [580, 0.8, 26, 2.0, 30], soffio = [540, 0.8, 26, 2.0, 30], banco = [400, 0.8, 16, 2.0, 30],
 	}
 	for id: StringName in Db.ids(&"boss"):
 		var boss := Db.boss(id)
 		eq([boss.salute, boss.velocita, boss.danno, boss.intervallo_s, boss.olio], expected[id], id)
-	eq(Db.boss(&"soffio").accorcia_m, 1.5)
+	eq(Db.boss(&"soffio").accorcia_m, 2.0)
 	eq(Db.boss(&"soffio").accorcia_ogni_s, 8.0)
 	eq(Db.boss(&"soffio").accorcia_durata_s, 4.0)
 	eq(Db.boss(&"banco").figlio, &"larva")
-	eq(Db.boss(&"banco").figli, 4)
+	eq(Db.boss(&"banco").figli, 3)
 	eq(Db.boss(&"banco").ogni_salute_persa, 0.2)
 
 
 func test_upgrades() -> void:
 	const COSTS := [20, 35, 50, 70, 90]
-	eq(Db.upgrade(&"mura"), {costi = COSTS, salute = 20})
-	eq(Db.upgrade(&"riparazione"), {costi = COSTS, salute = 4})
+	eq(Db.upgrade(&"mura"), {costi = COSTS, salute = 30})
+	eq(Db.upgrade(&"riparazione"), {costi = COSTS, salute = 7})
 	eq(Db.upgrade(&"lente"), {costi = COSTS, raggio_m = 0.6})
-	eq(Db.upgrade(&"sale"), {costi = COSTS, rallentamento = 0.08, fascia_m = 2.0})
+	eq(Db.upgrade(&"sale"), {costi = COSTS, rallentamento = 0.1, fascia_m = 2.0})
 	eq(Db.upgrade(&"riserva"), {costi = [15, 25, 35, 45, 55], olio = 6})
 
 
 func test_hero_upgrades() -> void:
-	const COSTS := [15, 30, 50]
+	const COSTS := [35, 65, 100]
 	var expected := {
-		&"pala_affilata": {eroe = &"becchino", bonus_danno = 0.1},
+		&"pala_affilata": {eroe = &"becchino", bonus_danno = 0.25},
 		&"fossa_profonda": {eroe = &"becchino", durata_s = 0.5, nemici = 1},
 		&"anime_inquiete": {eroe = &"becchino", per_morte = 0.01},
-		&"sguardo_ardente": {eroe = &"veggente", bonus_danno = 0.1},
+		&"sguardo_ardente": {eroe = &"veggente", bonus_danno = 0.2},
 		&"pupilla_fissa": {eroe = &"veggente", per_colpo = 0.03},
 		&"memoria": {eroe = &"veggente", quota_mantenuta = 0.15, quota_max = 0.75},
-		&"lampada_rovente": {eroe = &"guardiano", bonus_danno = 0.1},
+		&"lampada_rovente": {eroe = &"guardiano", bonus_danno = 0.15},
 		&"raggio_lungo": {eroe = &"guardiano", nemici_extra = 1},
 		&"fuoco_vivo": {eroe = &"guardiano", bonus_max = 0.1},
 	}
@@ -138,26 +138,26 @@ func test_hero_upgrades() -> void:
 
 func test_cards() -> void:
 	var expected := {
-		doppia_pala = {nemici_extra = 1, quota_danno = 0.3},
+		doppia_pala = {nemici_extra = 1, quota_danno = 0.45},
 		fame_di_terra = {raggio_m = 7.0},
 		fossa_comune = {nemici = 6, durata_extra_s = 1.0},
 		terzo_occhio = {quota_mantenuta = 0.5},
 		sguardo_lungo = {per_colpo = 0.2},
 		presagio = {bonus_velocita = 0.3, soglia_salute = 0.5},
-		cristallo = {nemici_extra = 2},
+		cristallo = {nemici_extra = 3},
 		stoppino_corto = {luce_min_m = 3.0, bonus_danno = 0.8},
-		turno_di_notte = {per_round = 0.5},
-		epitaffio = {colpi_di_seguito = 2, danno = 10, raggio_m = 2.0},
-		nome_sulla_lapide = {colpi_di_seguito = 2, raggio_m = 3.0, barra = 0.03},
-		fossa_luminosa = {danno_subito = 0.2},
-		ultimo_metro = {luce_max_m = 5.0, raggio_m = 3.0, rallentamento = 0.3},
+		turno_di_notte = {per_round = 1.0},
+		epitaffio = {colpi_di_seguito = 2, danno = 20, raggio_m = 2.0},
+		nome_sulla_lapide = {colpi_di_seguito = 2, raggio_m = 7.0, barra = 0.05},
+		fossa_luminosa = {danno_subito = 0.15},
+		ultimo_metro = {luce_max_m = 5.0, raggio_m = 4.0, rallentamento = 0.3},
 		faro_puntato = {colpi_fissare = 3, bonus_danno = 1.0},
 		occhio_nel_buio = {oltre_luce_m = 1.5},
 		olio_nero = {bonus_danno = 0.5},
-		debito = {olio = 80, round_senza_olio = 5},
-		notte_corta = {meno_salute = 0.25, piu_velocita = 0.25},
-		voci_nella_nebbia = {moltiplicatore_passive = 2.0, meno_danno = 0.2},
-		vetro_incrinato = {bonus_velocita = 0.2, meno_salute_max = 0.4},
+		debito = {olio = 200, round_senza_olio = 2},
+		notte_corta = {meno_salute = 0.2, piu_velocita = 0.25},
+		voci_nella_nebbia = {moltiplicatore_passive = 2.0, meno_danno = 0.15},
+		vetro_incrinato = {bonus_velocita = 0.15, meno_salute_max = 0.3},
 		occhi_chiusi = {salute = 1, ogni_uccisi = 3},
 	}
 	for id: StringName in Db.ids(&"carte"):
@@ -228,7 +228,7 @@ func test_text() -> void:
 
 func test_text_numbers_come_from_data() -> void:
 	Db.reset()
-	ok(Db.text("carte.epitaffio.effetto").ends_with("esplodono: 10 danni entro 2 m."), Db.text("carte.epitaffio.effetto"))
+	ok(Db.text("carte.epitaffio.effetto").ends_with("esplodono: 20 danni entro 2 m."), Db.text("carte.epitaffio.effetto"))
 	ok(Db.text("personaggi.becchino.crescita").begins_with("Anime: +2% per ogni nemico morto entro 5 m dal faro."),
 			Db.text("personaggi.becchino.crescita"))
 	eq(Db.text("potenziamenti_eroe.fuoco_vivo.effetto"),
@@ -238,11 +238,11 @@ func test_text_numbers_come_from_data() -> void:
 	Db.override("carte.epitaffio.raggio_m", 2.25)
 	Db.override("personaggi.veggente.crescita.per_colpo", 0.025)
 	Db.override("personaggi.becchino.abilita.durata_boss_s", 1.5)
-	Db.override("potenziamenti.sale.rallentamento", 0.1)
+	Db.override("potenziamenti.sale.rallentamento", 0.12)
 	ok(Db.text("carte.epitaffio.effetto").ends_with("esplodono: 14 danni entro 2,25 m."), Db.text("carte.epitaffio.effetto"))
 	ok("+2,5% per ogni colpo" in Db.text("personaggi.veggente.crescita"), Db.text("personaggi.veggente.crescita"))
 	ok("(i boss per 1,5 s)" in Db.text("personaggi.becchino.abilita"), Db.text("personaggi.becchino.abilita"))
-	ok(Db.text("potenziamenti.sale.effetto").begins_with("-10% velocità"), Db.text("potenziamenti.sale.effetto"))
+	ok(Db.text("potenziamenti.sale.effetto").begins_with("-12% velocità"), Db.text("potenziamenti.sale.effetto"))
 	# Una carta che cita il valore di un altro.
 	Db.override("personaggi.becchino.crescita.raggio_m", 3.5)
 	ok("invece di 3,5" in Db.text("carte.fame_di_terra.effetto"), Db.text("carte.fame_di_terra.effetto"))
@@ -287,7 +287,7 @@ func test_pacts_have_a_price() -> void:
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/testi.json"))
 	for id in Db.ids(&"carte"):
 		eq("carte.%s.prezzo" % id in raw, Db.card(id).tipo == &"patto", id)
-	eq(Db.card_effect(&"notte_corta"), "Nemici con il 25% di salute in meno. Nemici il 25% più veloci.")
+	eq(Db.card_effect(&"notte_corta"), "Nemici con il 20% di salute in meno. Nemici il 25% più veloci.")
 	eq(Db.card_effect(&"cristallo"), Db.text("carte.cristallo.effetto"))
 
 
@@ -300,23 +300,23 @@ func test_override_and_reset() -> void:
 	Db.reset()
 	var before := Db.character(&"becchino")
 	# Un numero intero resta int nei campi interi e diventa float negli altri.
-	Db.override("personaggi.becchino.danno", 30.0)
+	Db.override("personaggi.becchino.danno", 33.0)
 	Db.override("personaggi.becchino.colpi_s", 2)
 	Db.override("personaggi.becchino.abilita.attesa_s", 9)
 	Db.override("regole.boss.moltiplicatori_salute", [1, 2, 3.5])
 	Db.override("carte.epitaffio.di", ["guardiano", "veggente"])
 	var after := Db.character(&"becchino")
-	ok(is_same(after.danno, 30))
+	ok(is_same(after.danno, 33))
 	ok(is_same(after.colpi_s, 2.0))
 	ok(is_same(after.abilita.attesa_s, 9.0))
 	eq(Db.rules().boss.moltiplicatori_salute, [1.0, 2.0, 3.5])
 	eq(typeof(Db.rules().boss.moltiplicatori_salute[0]), TYPE_FLOAT)
 	eq(Db.card(&"epitaffio").di.get_typed_builtin(), TYPE_STRING_NAME)
 	ok(after.abilita.is_read_only())
-	eq(before.danno, 21, "chi aveva già letto i dati non li vede cambiare")
+	eq(before.danno, 30, "chi aveva già letto i dati non li vede cambiare")
 	Db.reset()
-	eq(Db.character(&"becchino").danno, 21)
-	eq(Db.rules().boss.moltiplicatori_salute, [1.0, 1.8, 3.0])
+	eq(Db.character(&"becchino").danno, 30)
+	eq(Db.rules().boss.moltiplicatori_salute, [1.0, 1.25, 1.7])
 
 
 func test_override_rejects_mistakes() -> void:
@@ -329,7 +329,7 @@ func test_override_rejects_mistakes() -> void:
 	Db.override("personaggi.becchino.danno", "30")
 	ok(not Db.character(&"becchino").has("dano"))
 	eq(Db.ids(&"carte").size(), 21)
-	eq(Db.character(&"becchino").danno, 21)
+	eq(Db.character(&"becchino").danno, 30)
 	Db.reset()
 
 

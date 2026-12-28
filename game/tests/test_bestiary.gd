@@ -99,7 +99,7 @@ func test_larvae_from_grappolo_and_banco() -> void:
 		c.step()
 		c.damage(e, e.max_hp * 0.25 if kind == &"banco" else 1e6, &"becchino")
 		var born := c.enemies.size() - int(kind == &"banco")
-		eq(born, 4 if kind == &"banco" else 3)
+		eq(born, 3)
 		eq(&"larva" in c.tally, false, "appena nate")
 		c.step()
 		eq(c.tally[&"larva"], _tally(born, 0), kind)

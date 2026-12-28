@@ -54,6 +54,9 @@ func advance(delta: float) -> void:
 func _show_fossa(attacks: Attacks, by_hand: bool) -> void:
 	var ready := attacks.fossa_ready()
 	var waiting := by_hand and ready
+	# Il motivo si legge solo finché è vero.
+	if not by_hand or (ready and _refusal == &"recharge"):
+		_refusal = &""
 	%Charge.value = 1.0 if ready else attacks.fossa_charge()
 	%Charge.theme_type_variation = &"ChargeReady" if waiting else &"Charge"
 	%Fossa.theme_type_variation = &"ActiveCell" if waiting else &""

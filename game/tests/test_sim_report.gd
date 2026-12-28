@@ -1,0 +1,229 @@
+extends TestCase
+## Il rapporto di tools/sim_report.py, su partite scritte a mano con un risultato noto.
+
+const Simulate := preload("res://sim/simulate.gd")
+const COMMON: Array[StringName] = [
+	&"naufrago", &"levriero", &"grappolo", &"larva", &"polena", &"granchio", &"falena",
+]
+## Il round in cui ognuna compare la prima volta in una partita scritta a mano.
+const FIRST_ROUNDS := [1, 2, 4, 5, 6, 8, 14]
+
+
+func test_all_lost_and_empty_lists() -> void:
+	var output := _report(_rows("reasoned") + _rows("random"))
+	_has(output, "FUORI  ragionato: 0.0% ± 4.8")
+	_has(output, "OK     comuni viste tutte prima del round 14: 0 partite su 72")
+	_has(output, "N.D.   attesa più lunga senza novità: nessuna partita completa")
+	_has(output, "N.D.   comuni nuove in ogni blocco: nessun blocco completo")
+	_has(output, "N.D.   round diversi della comune più rara: nessuna partita completa")
+	_has(output, "falena       mai comparsa")
+
+
+func test_creatures() -> void:
+	var full := func(_number: int) -> Dictionary: return _full_game(FIRST_ROUNDS)
+	var output := _report(_rows("reasoned", 1, full) + _rows("random"))
+	_has(output, "falena       dal round 14 (14: 100%); la scopre: ragionato 100.0%, a caso 0.0%; in 2.0 round")
+	_has(output, "naufrago     dal round 1 (1: 100%)")
+	_has(output, "palombaro    dal round 5 (5: 33%, 10: 33%, 15: 33%); la scopre: ragionato 100.0%, a caso 0.0%; in 1.0 round")
+	_has(output, "OK     attesa più lunga senza novità: 3 round, dal 11 al 13")
+	_has(output, "OK     comuni nuove in ogni blocco: blocco 1 4, blocco 2 2, blocco 3 1")
+	_has(output, "OK     round diversi della comune più rara: falena 2.0")
+	_has(_report(_rows("reasoned", 1, full)), "N.D.   comuni viste tutte prima del round 14: nessuna partita finita prima")
+
+
+func test_creature_distribution_out_of_bounds() -> void:
+	# Tutto all'inizio: poi solo boss, e nell'ultimo blocco niente di nuovo.
+	var early := func(_number: int) -> Dictionary: return _full_game([1, 1, 1, 1, 2, 2, 6])
+	var output := _report(_rows("reasoned", 1, early))
+	_has(output, "FUORI  attesa più lunga senza novità: 4 round, dal 11 al 14")
+	_has(output, "FUORI  comuni nuove in ogni blocco: blocco 1 6, blocco 2 1, blocco 3 0")
+	# Una compare in un round solo in metà delle partite e in due nelle altre: 1,5 in media.
+	var rare := func(number: int) -> Dictionary:
+		var game := _full_game(FIRST_ROUNDS)
+		game.appeared[&"polena"] = [6] if number % 2 == 0 else [6, 7]
+		return game
+	_has(_report(_rows("reasoned", 1, rare)), "FUORI  round diversi della comune più rara: polena 1.5")
+
+
+## Contano le comuni: il terzo boss arriva solo al round 15. E contano solo le partite finite prima del 14.
+func test_all_seen_before_the_end() -> void:
+	for case: Array in [
+		# [ultimo round, quante comuni viste, atteso]
+		[13, 7, "FUORI  comuni viste tutte prima del round 14: 1 partite su 36"],
+		[13, 6, "OK     comuni viste tutte prima del round 14: 0 partite su 36"],
+		[14, 7, "OK     comuni viste tutte prima del round 14: 0 partite su 35"],
+	]:
+		var make := func(number: int) -> Dictionary:
+			if number > 0:
+				return {}
+			var seen := {}
+			for id: StringName in COMMON.slice(0, case[1]):
+				seen[id] = [1]
+			return {round = case[0], seen = seen, appeared = seen}
+		_has(_report(_rows("random", 1, make)), case[2])
+
+
+## Un ordine sceglie il migliore e il peggiore su metà dei semi e si misura sull'altra: il caso non pesa.
+func test_order_weight() -> void:
+	var orders := Simulate.permutations(Db.ids(&"personaggi"))
+	var always := func(number: int) -> Dictionary: return {won = Simulate._cell(number).order == orders[2]}
+	_has(_report(_rows("reasoned", 2, always), 2), "ordine: +100.0%")
+	var lucky := func(number: int) -> Dictionary:
+		return {won = Simulate._cell(number).order == orders[2] and number < 36}
+	_has(_report(_rows("reasoned", 2, lucky), 2), "ordine: +0.0%")
+	ok("ordine: +" not in _report(_rows("reasoned", 1, always)), "con un seme solo non si può misurare")
+
+
+func test_choices_against_order() -> void:
+	var orders := Simulate.permutations(Db.ids(&"personaggi"))
+	var reasoned := func(number: int) -> Dictionary: return {won = Simulate._cell(number).order != orders[5]}
+	# Cinque ordini vincono sempre e uno mai: l'ordine vale 100 punti. Il caso perde sempre (83,3 punti in
+	# meno del ragionato) o vince con uno di quei cinque (66,7 in meno).
+	var all_lost := _report(_rows("reasoned", 2, reasoned) + _rows("random", 2), 2)
+	_has(all_lost, "OK     scelte in partita rispetto all'ordine: 83% (scelte +83.3% ± 8.7, ordine +100.0%")
+	var one_left := func(number: int) -> Dictionary: return {won = Simulate._cell(number).order == orders[0]}
+	var output := _report(_rows("reasoned", 2, reasoned) + _rows("random", 2, one_left), 2)
+	_has(output, "FUORI  scelte in partita rispetto all'ordine: 67% (scelte +66.7%")
+
+
+## Senza peso dell'ordine il rapporto non si divide per zero.
+func test_choices_without_order_weight() -> void:
+	var won := func(_number: int) -> Dictionary: return {won = true}
+	var output := _report(_rows("reasoned", 2, won) + _rows("random", 2), 2)
+	_has(output, "OK     scelte in partita rispetto all'ordine: l'ordine non pesa (scelte +100.0% ± 0.0, ordine +0.0%")
+
+
+## Margine per dati appaiati: 3 differenze su 36 danno 8,3 ± 9,2 punti.
+func test_weight_of_every_choice() -> void:
+	var won := func(_number: int) -> Dictionary: return {won = true}
+	var rows := _rows("reasoned", 1, won)
+	var losses := {tower = 3, hero = 1, light = 0, cards = 2}
+	for part: String in losses:
+		rows += _rows("random:" + part, 1, func(number: int) -> Dictionary: return {won = number >= losses[part]})
+	var output := _report(rows)
+	_has(output, "OK     acquisti del faro a caso: +8.3% ± 9.2")
+	_has(output, "FUORI  acquisti dell'eroe a caso: +2.8% ± 5.4")
+	_has(output, "FUORI  luce a caso: +0.0% ± 0.0")
+	_has(output, "OK     carte a caso: +5.6% ± 7.6")
+
+
+func test_hero_upgrades() -> void:
+	for case: Array in [
+		# [vittorie del ragionato, senza, per primo, non obbligatorio, non ignorabile] su 36
+		[20, 15, 20, "OK   ", "OK   "], [20, 14, 20, "FUORI", "OK   "],
+		[20, 20, 15, "OK   ", "OK   "], [20, 20, 14, "OK   ", "FUORI"],
+		# Una partita in più senza comprarlo sta nel margine, otto no.
+		[20, 21, 20, "OK   ", "OK   "], [20, 28, 20, "OK   ", "FUORI"],
+	]:
+		var rows: Array = []
+		for i in 3:
+			rows += _rows(["reasoned", "never:memoria", "hero_first:memoria"][i], 1,
+					func(number: int) -> Dictionary: return {won = number < case[i]})
+		var output := _report(rows)
+		_has(output, "%s  memoria, rinunciandoci: %s" % [case[3], _points(case[1] - case[0])], str(case))
+		_has(output, "%s  memoria, sempre come primo acquisto: %s" % [case[4], _points(case[2] - case[0])], str(case))
+
+
+func test_hits_at_the_cap() -> void:
+	var make := func(number: int) -> Dictionary:
+		if number < 18:
+			return {hits = [[10, 1], [10, 5]], last_level = [0.0, 0.0]}
+		return {hits = [[30, 1], [10, 5], [20, 19]], last_level = [22.0, 20.0] if number == 35 else [0.0, 0.0]}
+	var output := _report(_rows("reasoned", 1, make))
+	_has(output, "colpi al tetto: blocco 1 5.0%, blocco 2 50.0%, blocco 3 95.0%")
+	_has(output, "%s +10.0%% (1 partite su" % Simulate._cell(35).order[2])
+	ok("tetto" not in _report(_rows("reasoned")), "senza colpi la parte non c'è")
+
+
+## Ogni parte c'è solo se ci sono i modi che confronta.
+func test_only_the_parts_it_has() -> void:
+	# [titolo o criterio, modi che servono, ne basta uno]
+	var parts := [
+		["Vittorie\n", ["reasoned", "random"], true], ["Creature", ["reasoned", "random"], true],
+		["ragionato: 0.0%", ["reasoned"], false], ["a caso: 0.0%", ["random"], false],
+		["Tabella", ["reasoned"], false], ["Danno al faro", ["reasoned"], false], ["Carte", ["cards"], false],
+		["Ordini all'eroe", ["reasoned", "attentive"], false], ["conservare meno", ["reasoned", "saving"], false],
+		["Acquisti", ["reasoned", "first:mura"], false],
+		["Potenziamenti dell'eroe", ["reasoned", "never:memoria"], false],
+		["scelte in partita", ["reasoned", "random"], false], ["carte a caso", ["reasoned", "random:cards"], false],
+	]
+	for modes: Array in [["reasoned"], ["random"], ["attentive"], ["cards"], ["first:mura", "never:memoria"],
+			["reasoned", "random"], ["reasoned", "attentive"], ["reasoned", "saving"], ["reasoned", "first:mura"],
+			["reasoned", "never:memoria"], ["reasoned", "random:cards"]]:
+		var rows: Array = []
+		for mode: String in modes:
+			rows += _rows(mode, 2)
+		var output := _report(rows, 2)
+		for part: Array in parts:
+			var has := func(mode: String) -> bool: return mode in modes
+			eq(part[0] in output, part[1].any(has) if part[2] else part[1].all(has), "%s: %s" % [modes, part[0]])
+
+
+func test_wrong_rows() -> void:
+	ok(_run_report(_rows("reasoned").slice(1), 1).code != 0, "manca una partita")
+	var moved := _rows("random")
+	moved[3].bosses = moved[4].bosses
+	var result := _run_report(_rows("reasoned") + moved, 1)
+	ok(result.code != 0, "le partite confrontate non sono le stesse")
+	ok("random: la partita 3" in result.output, result.output)
+
+
+## 36 partite per seme, perse al primo round salvo ciò che dice `make`.
+func _rows(mode: String, seeds := 1, make := Callable()) -> Array:
+	var rows: Array = []
+	for number in 36 * seeds:
+		var row := {
+			mode = mode, number = number, won = false, round = 1, offers = [], taken = [], damage = {},
+			most_kills = 0, durations = [], growth = [], eyes = [], hits = [[0, 0]], last_level = [0.0, 0.0],
+			appeared = {}, seen = {},
+		}
+		row.merge(Simulate._cell(number))
+		if make.is_valid():
+			row.merge(make.call(number), true)
+		if row.won:
+			row.round = 15
+		for id in Bestiary.ids():
+			for field: String in ["appeared", "seen"]:
+				row[field] = row[field].merged({id: []})
+		rows.append(row)
+	return rows
+
+
+## Una partita vinta in cui ogni comune compare dal suo round in poi, e ogni boss al suo posto.
+func _full_game(first_rounds: Array) -> Dictionary:
+	var appeared := {}
+	for i in COMMON.size():
+		appeared[COMMON[i]] = range(first_rounds[i], 16)
+	return {won = true, appeared = appeared, seen = appeared, bosses_appear = true}
+
+
+func _points(games: int) -> String:
+	return "%+.1f%%" % (100.0 * games / 36.0)
+
+
+func _has(output: String, text: String, msg := "") -> void:
+	ok(text in output, "%s: manca «%s» in\n%s" % [msg, text, output])
+
+
+func _report(rows: Array, seeds := 1) -> String:
+	var result := _run_report(rows, seeds)
+	eq(result.code, 0, result.output)
+	return result.output
+
+
+func _run_report(rows: Array, seeds: int) -> Dictionary:
+	var path := ProjectSettings.globalize_path(temp_dir()).path_join("rows")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	for row: Dictionary in rows:
+		if row.get("bosses_appear", false):
+			for i in 3:
+				row.appeared[row.bosses[i]] = [5 * (i + 1)]
+				row.seen[row.bosses[i]] = [5 * (i + 1)]
+		file.store_line(JSON.stringify(row))
+	file.close()
+	# OS.execute passa da una shell, che leggerebbe i $: il comando sta in un file.
+	FileAccess.open(path + ".sh", FileAccess.WRITE).store_string('timeout 30 python3 "$1" --seeds "$2" < "$3"')
+	var output := []
+	var code := OS.execute("bash", [path + ".sh",
+			ProjectSettings.globalize_path("res://").path_join("../tools/sim_report.py"), str(seeds), path], output, true)
+	return {code = code, output = output[0]}

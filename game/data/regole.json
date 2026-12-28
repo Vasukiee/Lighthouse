@@ -1,19 +1,19 @@
 {
 	"partita": {"round_totali": 15, "round_per_blocco": 5},
-	"faro": {"salute": 100, "recupero": 5},
-	"olio": {"iniziale": 20, "fine_round": 20},
+	"faro": {"salute": 80, "recupero": 2},
+	"olio": {"iniziale": 20, "fine_round": 15},
 	"luce": {
 		"comparsa_m": 14, "bordo_m": 0.5,
-		"regolabile_min_m": 4, "regolabile_max_m": 6, "effettiva_min_m": 3
+		"regolabile_min_m": 4, "regolabile_max_m": 7, "effettiva_min_m": 3
 	},
-	"crescita": {"bonus_per_round": 0.04, "passiva_piena": 1.5},
+	"crescita": {"bonus_per_round": 0.02, "passiva_piena": 1.5},
 	"limiti": {"moltiplicatore_colpo": 3, "danno_subito": 0.5, "rallentamento": 0.6},
-	"nemici": {"crescita_salute": 0.05, "contatto_m": 0.5},
-	"boss": {"moltiplicatori_salute": [1, 1.8, 3]},
+	"nemici": {"crescita_salute": 0.06, "contatto_m": 0.5},
+	"boss": {"moltiplicatori_salute": [1, 1.25, 1.7]},
 	"composizione": {
-		"base": 8, "per_round": 1.6, "quota_con_boss": 0.5,
+		"base": 9, "per_round": 1.4, "quota_con_boss": 0.5,
 		"gruppi": 3, "pausa_gruppi_s": 12, "durata_gruppo_s": 2, "ventaglio_gradi": 12,
-		"tipi_max": 3, "nuovi_max": 3, "quota_limitati": 0.34
+		"tipi_max": 3, "nuovi_max": 3, "quota_limitati": 0.25
 	},
 	"marea": {"inizio_s": 90, "danno_s": 2, "aumento": 1, "aumento_ogni_s": 5},
 	"bestiario": {"uccisioni": 15, "uccisioni_boss": 2}

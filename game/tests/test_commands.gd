@@ -80,6 +80,37 @@ func test_fossa_button() -> void:
 	_free()
 
 
+## Il motivo del rifiuto sparisce appena la Fossa è pronta.
+func test_refusal_leaves_when_the_fossa_is_ready() -> void:
+	var play := await _fighting(&"becchino")
+	var button: Button = _row(play).get_node("%Fossa")
+	_dummy(play, 3.0)
+	_run(play, 0.1)
+	_tap(_center(button))
+	eq(_texts(button), ["La Fossa si ricarica", "Non è ancora pronta"])
+	_make_ready(play)
+	_run(play, FRAME_S)
+	eq(_texts(button), ["Fossa pronta", "Tocca qui o dove vuoi aprirla"])
+	play.controller.combat.attacks._fossa_t = 5.0
+	_run(play, FRAME_S)
+	eq(_texts(button), ["La Fossa si ricarica", "Quando è pronta aspetta te"], "sparito, non nascosto")
+	_free()
+
+
+## E appena si torna in Auto, qualunque fosse.
+func test_refusal_leaves_with_auto() -> void:
+	for refusal: String in ["Non è ancora pronta", "Non c'è nessuno alla luce"]:
+		var play := await _fighting(&"becchino")
+		var button: Button = _row(play).get_node("%Fossa")
+		_dummy(play, 3.0 if refusal == "Non è ancora pronta" else 9.0)
+		_run(play, 0.1)
+		_tap(_center(button))
+		eq(_texts(button)[1], refusal)
+		_tap(_center(_auto(play)))
+		eq(_texts(button), ["Fossa automatica", "Tocca qui o il campo: la comandi tu"], refusal)
+		_free()
+
+
 func test_fossa_with_nobody_in_the_light() -> void:
 	for dark: bool in [false, true]:
 		var play := await _fighting(&"becchino")

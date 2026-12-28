@@ -29,7 +29,7 @@ func test_random_depends_on_its_seed() -> void:
 
 
 func test_bots_do_not_see_the_round() -> void:
-	for file: String in ["bot_random", "bot_reasoned", "bot_attentive"]:
+	for file: String in ["bot_random", "bot_reasoned", "bot_attentive", "bot_one_random"]:
 		var source := FileAccess.get_file_as_string("res://sim/%s.gd" % file)
 		ok(not source.is_empty(), file)
 		ok("generate" not in source, file)
@@ -57,11 +57,11 @@ func test_reasoned_light() -> void:
 	s.char_order = ORDER
 	s.upgrades[&"lente"] = 2
 	var bot := BotReasoned.new()
-	near(bot.light(s), 7.2)
+	near(bot.light(s), 8.2)
 	s.round = 11
 	near(bot.light(s), 5.0)
 	bot.light_by_character = {&"guardiano": 20.0}
-	near(bot.light(s), 7.2, 0.001, "mai oltre il massimo")
+	near(bot.light(s), 8.2, 0.001, "mai oltre il massimo")
 
 
 func test_random_light_within_limits() -> void:
@@ -76,7 +76,7 @@ func test_random_light_within_limits() -> void:
 		lowest = minf(lowest, m)
 		highest = maxf(highest, m)
 	ok(lowest >= 3.0 and lowest < 3.3, "minimo %s" % lowest)
-	ok(highest <= 6.0 and highest > 5.7, "massimo %s" % highest)
+	ok(highest <= 7.0 and highest > 6.7, "massimo %s" % highest)
 
 
 func test_reasoned_plan() -> void:
@@ -170,27 +170,27 @@ func test_reasoned_buys_for_the_hero() -> void:
 	}
 	for number: int in expected:
 		var c := _in_prep(number)
-		c.state.eyes = 285
+		c.state.eyes = 600
 		eq(_bought(c, 0), expected[number], "round %d" % number)
 		eq(c.state.eyes, 0)
 		c = _in_prep(number)
-		c.state.eyes = 44
+		c.state.eyes = 99
 		eq(_bought(c, 0), expected[number].slice(0, 2), "non aspetta di avere più Occhi")
-		eq(c.state.eyes, 14)
+		eq(c.state.eyes, 29)
 	# Con Terzo occhio al terzo livello Memoria non aggiunge nulla.
 	var c := _in_prep(6)
 	c.state.char_card = &"terzo_occhio"
-	c.state.eyes = 285
+	c.state.eyes = 600
 	eq(_bought(c, 0).count(&"memoria"), 2)
-	eq(c.state.eyes, 50)
+	eq(c.state.eyes, 100)
 
 
 func test_saving_mode_waits_for_the_last_hero() -> void:
 	for number: int in [1, 10, 11, 15]:
 		var c := _in_prep(number)
-		c.state.eyes = 15
+		c.state.eyes = 35
 		Simulate._make_bot("saving", 1).shop(c)
-		eq(c.state.eyes, 15 if number < 11 else 0, "round %d" % number)
+		eq(c.state.eyes, 35 if number < 11 else 0, "round %d" % number)
 
 
 ## Gli acquisti per l'eroe hanno un caso tutto loro: quelli del faro restano com'erano.

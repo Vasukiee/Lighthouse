@@ -1,0 +1,169 @@
+extends TestCase
+## tools/sim.sh e tools/sim_try.sh, con un finto `godot` che scrive partite pronte.
+
+## Una partita persa al primo round.
+const ROW := '{"mode":"$mode","number":$n,"won":false,"round":1,"offers":[],"taken":[],"damage":{},"most_kills":0,' \
+		+ '"durations":[],"growth":[],"eyes":[],"hits":[[0,0]],"last_level":[0,0],"appeared":{"naufrago":[1],"banco":[]},"seen":{"naufrago":[],"banco":[]},' \
+		+ '"order":["becchino"],"bosses":["banco"]}'
+
+
+func test_only_the_chosen_modes() -> void:
+	var result := _sim(["--modes", "reasoned,random:light", "--seeds", "2"])
+	eq(result.code, 0, result.output)
+	eq(_played(), {"reasoned": 2, "random:light": 2})
+	ok("luce a caso" in result.output, result.output)
+	ok("Potenziamenti dell'eroe" not in result.output, result.output)
+
+
+func test_repeated_mode_is_played_once() -> void:
+	eq(_sim(["--modes", "random,random", "--seeds", "1"]).code, 0)
+	eq(_played(), {"random": 1})
+
+
+func test_wrong_modes() -> void:
+	for modes: String in ["ragionato", "reasoned,", "reasoned,first:memoria", "", "reasoned random", "random,defeats"]:
+		var result := _sim(["--modes", modes])
+		eq(result.code, 2, modes)
+		ok("Uso:" in result.output, result.output)
+		eq(_played(), {}, modes)
+
+
+func test_quick_and_full() -> void:
+	eq(_sim(["--seeds", "1"]).code, 0)
+	eq(_played(), {"reasoned": 1, "attentive": 1, "random": 1, "saving": 1})
+	var result := _sim(["--full", "--seeds", "1"])
+	eq(result.code, 0, result.output)
+	var expected := {"reasoned": 1, "attentive": 1, "random": 1, "saving": 1, "cards": 1, "defeats": 18}
+	for id in Db.ids(&"potenziamenti"):
+		expected["first:" + id] = 1
+	for part: String in ["tower", "hero", "light", "cards"]:
+		expected["random:" + part] = 1
+	for id in Db.ids(&"potenziamenti_eroe"):
+		expected["never:" + id] = 1
+		expected["hero_first:" + id] = 1
+	eq(_played(), expected)
+
+
+func test_usage_tells_every_option() -> void:
+	var usage: String = _sim(["--aiuto"]).output
+	for option: String in ["--quick", "--full", "--modes", "--seeds", "--first-seed", "--set", "minuti"]:
+		ok(option in usage, usage)
+
+
+func test_try_adds_one_line() -> void:
+	var log_path := _dir().path_join("prove.txt")
+	eq(_try([log_path, "base", "--modes", "reasoned,random", "--seeds", "2"]).code, 0)
+	var result := _try([log_path, "mura-30", "--modes", "random", "--seeds", "1", "--first-seed", "7",
+			"--set", "potenziamenti.mura.salute=30", "boss.banco.salute=250"])
+	eq(result.code, 0, result.output)
+	var lines := FileAccess.get_file_as_string(log_path).split("\n")
+	eq(lines.size(), 3)
+	eq(lines[2], "")
+	ok(lines[0].begins_with("base | Semi per casella: 2, dal 1. Valori cambiati: nessuno | "), lines[0])
+	ok("Vittorie, ragionato: 0.0% ± 2.5 FUORI; Vittorie, a caso: 0.0% ± 2.5 OK" in lines[0], lines[0])
+	ok(lines[1].begins_with("mura-30 | Semi per casella: 1, dal 7. Valori cambiati: "
+			+ "potenziamenti.mura.salute=30 boss.banco.salute=250 | Vittorie, a caso: "), lines[1])
+	# Ogni criterio del rapporto è nella riga, e il rapporto intero è accanto.
+	var report := FileAccess.get_file_as_string(_dir().path_join("prove-base.txt"))
+	var criteria := 0
+	for line in report.split("\n"):
+		if line.begins_with("  OK ") or line.begins_with("  FUORI ") or line.begins_with("  N.D. "):
+			criteria += 1
+	ok(criteria > 5, report)
+	eq(lines[0].split(" | ")[2].split("; ").size(), criteria)
+	ok("Durata dei round" in report, report)
+	eq(_files(), ["prove-base.txt", "prove-mura-30.txt", "prove.txt"])
+
+
+## Interrotta a metà non lascia nulla, e le righe di prima restano com'erano. Si può rifare con lo stesso nome.
+func test_interrupted_try() -> void:
+	var log_path := _dir().path_join("prove.txt")
+	eq(_try([log_path, "base", "--modes", "random", "--seeds", "1"]).code, 0)
+	var before := FileAccess.get_file_as_string(log_path)
+	for name: String in ["TERM", "INT"]:
+		var result := _try([log_path, "seconda", "--modes", "random", "--seeds", "1"], "sleep 20", ["-s", name, "2"])
+		ok(result.code != 0, name)
+		eq(FileAccess.get_file_as_string(log_path), before, name)
+		eq(_files(), ["prove-base.txt", "prove.txt"], name)
+	eq(_try([log_path, "seconda", "--modes", "random", "--seeds", "1"]).code, 0)
+	ok(FileAccess.get_file_as_string(log_path).begins_with(before))
+	eq(FileAccess.get_file_as_string(log_path).count("\n"), 2)
+
+
+func test_failed_try() -> void:
+	var log_path := _dir().path_join("prove.txt")
+	ok(_try([log_path, "rotta", "--modes", "random", "--seeds", "1"], 'echo "ERROR: guaio" >&2').code != 0)
+	ok(_try([log_path, "rotta", "--modi", "random"]).code != 0)
+	eq(_files(), [])
+
+
+## Un nome già usato non cancella il rapporto di prima.
+func test_try_names() -> void:
+	var log_path := _dir().path_join("prove.txt")
+	eq(_try([log_path, "base", "--modes", "random", "--seeds", "1"]).code, 0)
+	var before := FileAccess.get_file_as_string(log_path)
+	for name: String in ["base", "", "con spazio", "a/b"]:
+		eq(_try([log_path, name, "--modes", "random", "--seeds", "1"]).code, 2, name)
+	eq(_try([log_path]).code, 2)
+	eq(FileAccess.get_file_as_string(log_path), before)
+	eq(_try([log_path, "bas", "--modes", "random", "--seeds", "1"]).code, 0, "un nome simile va bene")
+
+
+func _dir() -> String:
+	return ProjectSettings.globalize_path(temp_dir())
+
+
+## Ciò che c'è accanto al registro, in ordine alfabetico.
+func _files() -> Array:
+	var files := Array(DirAccess.get_files_at(_dir()))
+	files.erase("godot")
+	files.erase("played")
+	files.sort()
+	return files
+
+
+## Modo → quanti lavori l'hanno giocato dall'ultima volta che lo si è chiesto.
+func _played() -> Dictionary:
+	var path := _dir().path_join("played")
+	var result := {}
+	if not FileAccess.file_exists(path):
+		return result
+	for mode in FileAccess.get_file_as_string(path).split("\n", false):
+		result[mode] = result.get(mode, 0) + 1
+	DirAccess.remove_absolute(path)
+	return result
+
+
+func _sim(args: Array) -> Dictionary:
+	return _run("sim.sh", args)
+
+
+## `before` è ciò che il finto godot fa prima di giocare, `limit` le opzioni di timeout.
+func _try(args: Array, before := "true", limit := ["60"]) -> Dictionary:
+	return _run("sim_try.sh", args, before, limit)
+
+
+func _run(tool: String, args: Array, before := "true", limit := ["60"]) -> Dictionary:
+	var fake := _dir().path_join("godot")
+	FileAccess.open(fake, FileAccess.WRITE).store_string("""#!/usr/bin/env bash
+case "$*" in *--import*) exit;; esac
+for arg in "$@"; do
+	case $arg in
+		--mode=*) mode=${arg#--mode=} ;;
+		--from=*) from=${arg#--from=} ;;
+		--to=*) to=${arg#--to=} ;;
+		--runs=*) runs=${arg#--runs=} ;;
+	esac
+done
+[[ -n ${mode:-} ]] || exit 0
+echo "$mode" >> "%s/played"
+%s
+for n in ${runs//,/ }; do echo "{\\"mode\\":\\"defeats\\",\\"number\\":$n,\\"winner\\":3}"; done
+[[ -z ${runs:-} ]] || exit 0
+for ((n = from; n < to; n++)); do echo "%s"; done
+""" % [_dir(), before, ROW.replace('"', '\\"')])
+	FileAccess.set_unix_permissions(fake, 0b111101101)
+	var output := []
+	var code := OS.execute("env", ["PATH=%s:%s" % [_dir(), OS.get_environment("PATH")], "timeout"] + limit
+			+ [ProjectSettings.globalize_path("res://").path_join("../tools").path_join(tool)] + args, output, true)
+	return {code = code, output = output[0]}

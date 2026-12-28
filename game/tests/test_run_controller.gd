@@ -130,10 +130,10 @@ func test_buy() -> void:
 	eq(c.buy(&"mura", 0), false, "olio insufficiente")
 	eq(c.state.oil, 19)
 	c.state.oil = 20
-	c.state.hp = 95.0
+	c.state.hp = 75.0
 	eq(c.buy(&"mura", 0), true)
 	eq(c.state.oil, 0)
-	near(c.state.hp, 115.0)
+	near(c.state.hp, 105.0)
 	c.state.oil = 500
 	eq(c.buy(&"mura", 2), false, "livello diverso da quello mostrato")
 	for level: int in [-1, 0, 5]:
@@ -142,7 +142,7 @@ func test_buy() -> void:
 	eq(c.buy(&"mura", 5), false, "livello massimo")
 	eq(c.state.oil, 500)
 	eq(c.buy(&"lente", 0), true)
-	near(c.state.max_light(), 6.6)
+	near(c.state.max_light(), 7.6)
 
 
 func test_mura_with_vetro_incrinato() -> void:
@@ -151,7 +151,7 @@ func test_mura_with_vetro_incrinato() -> void:
 	c.state.hp = 60.0
 	c.state.oil = 20
 	eq(c.buy(&"mura", 0), true)
-	near(c.state.hp, 72.0, 0.001, "mai oltre il massimo")
+	near(c.state.hp, 77.0, 0.001, "mai oltre il massimo")
 
 
 func test_light_is_clamped() -> void:
@@ -164,8 +164,8 @@ func test_light_is_clamped() -> void:
 	near(c.state.light, 5.3)
 	c.state.light = 99.0
 	c.ignite()
-	near(c.state.light, 6.0)
-	near(c.combat.light, 6.0)
+	near(c.state.light, 7.0)
+	near(c.combat.light, 7.0)
 
 
 func test_end_of_round() -> void:
@@ -175,30 +175,29 @@ func test_end_of_round() -> void:
 	c.state.hp = 50.0
 	c.state.oil = 3
 	_win_round(c)
-	eq(c.state.oil, 35)
+	eq(c.state.oil, 30)
 	near(c.state.hp, 59.0)
 	eq(c.state.round, 2)
-	c.state.hp = 97.0
+	c.state.hp = 77.0
 	_win_round(c)
-	near(c.state.hp, 100.0, 0.001, "mai oltre il massimo")
+	near(c.state.hp, 80.0, 0.001, "mai oltre il massimo")
 
 
-func test_debito_lasts_five_rounds() -> void:
+func test_debito_lasts_two_rounds() -> void:
 	var c := RunController.new()
 	c.start(4)
 	c.choose_order(ORDER)
 	c.state.offered[2] = &"debito"
 	c.choose_card(&"debito")
-	eq(c.state.oil, 100)
+	eq(c.state.oil, 220)
 	c.state.upgrades[&"riserva"] = 1
-	for number in range(1, 6):
+	for number: int in [1, 2]:
 		_win_round(c)
-		eq(c.state.oil, 100, "round %d" % number)
-		eq(c.state.debt_rounds, 5 - number)
-	c.choose_card(c.state.offered[0])
+		eq(c.state.oil, 220, "round %d" % number)
+		eq(c.state.debt_rounds, 2 - number)
 	var oil := c.state.oil
 	_win_round(c)
-	eq(c.state.oil, oil + 26)
+	eq(c.state.oil, oil + 21)
 	eq(c.state.debt_rounds, 0)
 
 
@@ -209,9 +208,9 @@ func test_olio_nero_end_of_round() -> void:
 	c.state.hp = 50.0
 	_win_round(c)
 	near(c.state.hp, 50.0)
-	eq(c.state.oil, 40, "l'olio arriva lo stesso")
+	eq(c.state.oil, 35, "l'olio arriva lo stesso")
 	eq(c.buy(&"mura", 0), true)
-	near(c.state.hp, 70.0)
+	near(c.state.hp, 80.0)
 
 
 func test_light_after_stoppino() -> void:
@@ -229,7 +228,7 @@ func test_light_after_stoppino() -> void:
 
 func test_disciplina() -> void:
 	# [luce, carta, crescita attesa]
-	for case: Array in [[5.0, &"", 0.25], [5.1, &"", 0.0], [5.0, &"turno_di_notte", 0.5], [5.1, &"turno_di_notte", 0.0]]:
+	for case: Array in [[5.0, &"", 0.15], [5.1, &"", 0.0], [5.0, &"turno_di_notte", 1.0], [5.1, &"turno_di_notte", 0.0]]:
 		var c := _in_prep(GUARDIANO_FIRST)
 		c.state.char_card = case[1]
 		c.set_light(case[0])
@@ -254,7 +253,7 @@ func test_disciplina_on_last_round_of_block() -> void:
 	c.state.round = 5
 	c.set_light(4.0)
 	_win_round(c)
-	near(c.state.growth[&"guardiano"], 0.5)
+	near(c.state.growth[&"guardiano"], 1.0)
 
 
 func test_resume_everywhere() -> void:

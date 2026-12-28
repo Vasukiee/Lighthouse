@@ -14,20 +14,20 @@ func test_becchino_hits_nearest() -> void:
 	near(hits[0].t, 0.0)
 	for hit in hits:
 		eq(hit.uid, near_one.uid)
-		near(hit.amount, 21.0)
+		near(hit.amount, 30.0)
 	near(far.hp, HUGE_HP)
-	near(c.state.stats.damage_by_char[&"becchino"], 21.0 * 11)
+	near(c.state.stats.damage_by_char[&"becchino"], 30.0 * 11)
 
 
 func test_becchino_growth_and_level() -> void:
 	var c := _combat(&"becchino")
 	_dummy(c, 4.0)
 	c.state.growth[&"becchino"] = 0.5
-	near(_hits(c, TICK)[0].amount, 21.0 * 1.2)
+	near(_hits(c, TICK)[0].amount, 30.0 * 1.25)
 	c = _combat(&"becchino", 5)
 	c.state.growth[&"becchino"] = 1.0
 	_dummy(c, 4.0)
-	near(_hits(c, TICK)[0].amount, 21.0 * 1.56, 0.001, "crescita e round si sommano")
+	near(_hits(c, TICK)[0].amount, 30.0 * 1.58, 0.001, "crescita e round si sommano")
 
 
 func test_anime() -> void:
@@ -51,16 +51,16 @@ func test_fossa() -> void:
 	var second := _walker(c, 4.5)
 	var first := _walker(c, 4.0)
 	c.step()
-	near(first.stun_t, 2.0)
-	near(second.stun_t, 2.0)
-	near(boss.stun_t, 0.5)
+	near(first.stun_t, 3.0)
+	near(second.stun_t, 3.0)
+	near(boss.stun_t, 2.0)
 	eq(fourth.stun_t, 0.0, "solo i 3 più vicini")
 	var fossa := _events(c, &"fossa")
 	eq(fossa.size(), 1)
 	eq(fossa[0].uids, [first.uid, second.uid, boss.uid])
 	var start := first.r
-	_advance(c, 2.0)
-	near(first.r, start, 0.001, "bloccato per 2 s")
+	_advance(c, 3.0)
+	near(first.r, start, 0.001, "bloccato per 3 s")
 	c.step()
 	ok(first.r < start, "poi riparte")
 	for growth: float in [0.0, 1.0]:
@@ -101,12 +101,12 @@ func test_veggente_focus() -> void:
 	var c := _combat(&"veggente")
 	var first := _dummy(c, 5.0)
 	var amounts := _amounts(_hits(c, 6.0))
-	near(amounts[0], 18.0)
-	near(amounts[1], 19.8)
-	near(amounts[2], 21.6)
-	near(amounts[9], 34.2)
-	near(amounts[10], 36.0)
-	near(amounts[11], 36.0, 0.001, "tetto")
+	near(amounts[0], 22.0)
+	near(amounts[1], 24.2)
+	near(amounts[2], 26.4)
+	near(amounts[9], 41.8)
+	near(amounts[10], 44.0)
+	near(amounts[11], 44.0, 0.001, "tetto")
 	eq(first.hits_in_row, amounts.size())
 	eq(c.attacks.focus_stacks, amounts.size())
 	var second := _dummy(c, 4.0)
@@ -114,8 +114,8 @@ func test_veggente_focus() -> void:
 	c.events.clear()
 	var hits := _hits(c, 0.9)
 	eq(hits[0].uid, second.uid)
-	near(hits[0].amount, 18.0, 0.001, "bersaglio nuovo")
-	near(hits[1].amount, 19.8)
+	near(hits[0].amount, 22.0, 0.001, "bersaglio nuovo")
+	near(hits[1].amount, 24.2)
 	eq(second.hits_in_row, 2)
 
 
@@ -141,7 +141,7 @@ func test_veggente_loses_target_in_dark() -> void:
 	eq(c.attacks.focus_stacks, 0)
 	eq(e.hits_in_row, 0)
 	e.r = 5.0
-	near(_hits(c, 0.5)[0].amount, 18.0)
+	near(_hits(c, 0.5)[0].amount, 22.0)
 
 
 func test_visioni() -> void:
@@ -160,12 +160,12 @@ func test_visioni() -> void:
 
 
 func test_guardiano_pierces_line() -> void:
-	for case: Array in [[0.0, 2], [0.49, 2], [0.5, 3], [1.0, 4]]:
+	for case: Array in [[0.0, 3], [0.49, 3], [0.5, 4], [1.0, 5]]:
 		var c := _combat(&"guardiano")
 		c.state.growth[&"guardiano"] = case[0]
 		var line: Array[Enemy] = []
 		# Creati dal più lontano: conta la distanza, non l'ordine di arrivo.
-		for r: float in [5.0, 4.5, 4.0, 3.5, 3.0]:
+		for r: float in [5.5, 5.0, 4.5, 4.0, 3.5, 3.0]:
 			line.push_front(_dummy(c, r))
 		var hits := _hits(c, TICK)
 		eq(hits.map(func(h: Dictionary) -> int: return h.uid),
@@ -183,19 +183,19 @@ func test_guardiano_beam_width() -> void:
 
 
 func test_guardiano_narrow_light() -> void:
-	for case: Array in [[4.0, 25.6], [6.5, 20.8], [9.0, 16.0]]:
+	for case: Array in [[4.0, 24.0], [7.0, 19.5], [10.0, 15.0]]:
 		var c := _combat(&"guardiano")
 		c.state.light = case[0]
 		_dummy(c, 2.0)
 		near(_hits(c, TICK)[0].amount, case[1], 0.001, "luce %s" % case[0])
 	var c := _combat(&"guardiano")
-	c.state.light = 9.0
+	c.state.light = 10.0
 	_dummy(c, 2.0)
 	_dummy(c, 5.0, PI, &"falena")
 	_advance(c, 0.5)
-	near(c.light, 8.5)
+	near(c.light, 9.5)
 	c.events.clear()
-	near(_hits(c, 1.0)[0].amount, 16.0, 0.001, "conta la luce regolata")
+	near(_hits(c, 1.0)[0].amount, 15.0, 0.001, "conta la luce regolata")
 
 
 func test_guardiano_growth() -> void:
@@ -203,7 +203,7 @@ func test_guardiano_growth() -> void:
 	c.state.light = 4.0
 	c.state.growth[&"guardiano"] = 1.0
 	_dummy(c, 2.0)
-	near(_hits(c, TICK)[0].amount, 16.0 * 1.9)
+	near(_hits(c, TICK)[0].amount, 15.0 * 2.1)
 
 
 func test_attack_speed_not_rounded() -> void:
@@ -276,7 +276,7 @@ func test_cap() -> void:
 	Db.override("personaggi.becchino.crescita.bonus_danno", 9.0)
 	c.state.growth[&"becchino"] = 1.0
 	_dummy(c, 4.0).marked = true
-	near(_hits(c, TICK)[0].amount, 21.0 * 3.0 * 1.5, 0.001, "entrambi i limiti")
+	near(_hits(c, TICK)[0].amount, 30.0 * 3.0 * 1.5, 0.001, "entrambi i limiti")
 	Db.reset()
 
 
@@ -299,25 +299,25 @@ func test_passives_only_in_support() -> void:
 		var marked := _dummy(c, 4.0)
 		marked.marked = true
 		near(c.attacks.vulnerability(marked), case[1])
-		near(_hits(c, TICK)[0].amount, 21.0 * (1.0 + case[1]))
+		near(_hits(c, TICK)[0].amount, 30.0 * (1.0 + case[1]))
 		near(c.attacks.vulnerability(_dummy(c, 5.0)), 0.0, 0.001, "senza Marchio")
 	var active := _combat(&"veggente")
 	var target := _dummy(active, 4.0)
 	target.marked = true
 	near(active.attacks.vulnerability(target), 0.0)
-	near(_hits(active, TICK)[0].amount, 18.0, 0.001, "veggente attiva")
+	near(_hits(active, TICK)[0].amount, 22.0, 0.001, "veggente attiva")
 	# Terra smossa
 	for case: Array in [[&"veggente", 0.0, 0.8], [&"veggente", 1.0, 0.7], [&"becchino", 1.0, 1.0]]:
 		var c := _combat(case[0])
 		c.state.growth[&"becchino"] = case[1]
-		var inside := _walker(c, 2.9)
-		var outside := _walker(c, 3.5)
+		var inside := _walker(c, 4.9)
+		var outside := _walker(c, 5.5)
 		inside.entered = true
 		outside.entered = true
 		# La Fossa bloccherebbe solo dal passo dopo.
 		c.step()
 		near((inside.prev_r - inside.r) / TICK, case[2], 0.001, "%s attivo" % case[0])
-		near((outside.prev_r - outside.r) / TICK, 1.0, 0.001, "oltre 3 m")
+		near((outside.prev_r - outside.r) / TICK, 1.0, 0.001, "oltre 5 m")
 
 
 func test_luce_ferma_once() -> void:
@@ -344,7 +344,7 @@ func test_luce_ferma_once() -> void:
 		eq(e.slow_entry_t, 0.0, "solo al primo ingresso")
 		Db.reset()
 	var c := _combat(&"guardiano")
-	var e := _walker(c, 5.0)
+	var e := _walker(c, 5.5)
 	c.step()
 	near(e.prev_r - e.r, TICK, 0.001, "guardiano attivo")
 
@@ -392,6 +392,8 @@ func _state(id: StringName, number: int) -> RunState:
 	order.insert((number - 1) / 5, id)
 	s.char_order = order
 	s.round = number
+	# Le distanze di questi test sono pensate per una luce a 6 m.
+	s.light = 6.0
 	return s
 
 

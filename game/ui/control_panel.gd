@@ -1,8 +1,8 @@
 class_name ControlPanel
 extends VBoxContainer
-## I comandi in basso, su due pagine: Faro ed Eroe. In tutte e due, sopra c'è la luce, in preparazione,
-## o la riga degli ordini, in combattimento; in fondo ci sono le linguette e "Accendi" o, in combattimento, velocità e pausa (in Slot). La pagina
-## Faro ha anche le carte possedute.
+## I comandi in basso, su due pagine: Faro, che ha anche le carte possedute, ed Eroe.
+## In tutte e due sopra c'è la luce, in preparazione, o la riga degli ordini, in combattimento. In fondo ci
+## sono le linguette e "Accendi" o, in combattimento, velocità e pausa (in Slot).
 ## Dice cosa vuole il giocatore, non cambia la partita.
 
 ## Il cursore si muove: il valore, in metri, è solo da mostrare.

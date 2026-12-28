@@ -79,7 +79,7 @@ func test_lente_widens_the_circle() -> void:
 	for fighting: bool in [false, true]:
 		var play := await _play(1)
 		play.controller.state.oil = 500
-		play.controller.set_light(6.0)
+		play.controller.set_light(7.0)
 		if fighting:
 			_ignite(play)
 			_run(play, Play.START_S + 0.1)
@@ -88,8 +88,8 @@ func test_lente_widens_the_circle() -> void:
 		_tap_on(play.get_node("%Panel").buttons[&"lente"])
 		if fighting:
 			_run(play, FRAME_S)
-		near(_circle(play), 6.6 * Arena.PX_PER_M, 0.01, "in combattimento: %s" % fighting)
-		near(play.get_node("%Panel").light_m(), 6.6)
+		near(_circle(play), 7.6 * Arena.PX_PER_M, 0.01, "in combattimento: %s" % fighting)
+		near(play.get_node("%Panel").light_m(), 7.6)
 		_free()
 
 
@@ -98,14 +98,14 @@ func test_lente_widens_the_circle() -> void:
 func test_pause_at_the_end_keeps_the_light() -> void:
 	var play := await _play(1)
 	play.controller.state.oil = 500
-	play.controller.set_light(6.0)
+	play.controller.set_light(7.0)
 	_ignite(play)
 	_run(play, Play.START_S + 0.1)
 	_tap_on(play.get_node("%Panel").buttons[&"lente"])
 	play.get_node("%Panel").slider.value = 43
 	_win(play)
 	play.pause()
-	near(play.controller.state.light, 6.6)
+	near(play.controller.state.light, 7.6)
 	_free()
 
 

@@ -6,13 +6,13 @@ const ORDER: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 
 func test_becchino() -> void:
 	var s := _state(1)
-	eq(_pit(s), [12.0, 3, 2.0, 0.5])
+	eq(_pit(s), [12.0, 3, 3.0, 2.0])
 	near(Abilities.anime_radius_m(s), 5.0)
 	near(Abilities.growth_damage(s, &"becchino"), 0.0)
 	s.growth[&"becchino"] = 0.5
 	s.char_card = &"fossa_comune"
-	eq(_pit(s), [9.0, 6, 3.0, 0.5])
-	near(Abilities.growth_damage(s, &"becchino"), 0.2)
+	eq(_pit(s), [9.0, 6, 4.0, 2.0])
+	near(Abilities.growth_damage(s, &"becchino"), 0.25)
 	s.char_card = &"fame_di_terra"
 	near(Abilities.anime_radius_m(s), 7.0)
 
@@ -32,21 +32,21 @@ func test_veggente() -> void:
 
 func test_guardiano() -> void:
 	var s := _state(11)
-	for light: Array in [[9.0, 0.0], [6.5, 0.3], [4.0, 0.6]]:
+	for light: Array in [[10.0, 0.0], [7.0, 0.3], [4.0, 0.6]]:
 		s.light = light[0]
 		near(Abilities.narrow_light_damage(s), light[1], 0.001, "%s m" % light[0])
 	s.char_card = &"stoppino_corto"
-	s.light = 6.0
+	s.light = 6.5
 	near(Abilities.narrow_light_damage(s), 0.4)
 	s.char_card = &""
-	for growth: Array in [[0.0, 2], [0.49, 2], [0.5, 3], [1.0, 4]]:
+	for growth: Array in [[0.0, 3], [0.49, 3], [0.5, 4], [1.0, 5]]:
 		s.growth[&"guardiano"] = growth[0]
 		eq(Abilities.beam_targets(s), growth[1], "barra %s" % growth[0])
 	s.char_card = &"cristallo"
-	eq(Abilities.beam_targets(s), 6)
-	near(Abilities.disciplina_per_round(s), 0.25)
+	eq(Abilities.beam_targets(s), 8)
+	near(Abilities.disciplina_per_round(s), 0.15)
 	s.char_card = &"turno_di_notte"
-	near(Abilities.disciplina_per_round(s), 0.5)
+	near(Abilities.disciplina_per_round(s), 1.0)
 
 
 ## La barra rafforza la passiva di ciascuno, e i limiti del gioco valgono anche per ciò che si legge.

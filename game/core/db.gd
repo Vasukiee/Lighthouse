@@ -38,7 +38,7 @@ const REQUIRED := {
 }
 const EYE_FIELDS: Array[String] = ["colore", "forma", "numero", "dimensione", "movimento", "disposizione"]
 ## Servono solo ai nemici estratti nei round, non a quelli generati da altri.
-const DRAWN_FIELDS: Array[String] = ["dal_round", "peso", "limitato"]
+const DRAWN_FIELDS: Array[String] = ["dal_round", "peso", "limitato", "garantito"]
 const RULE_FIELDS := {
 	"partita": ["round_totali", "round_per_blocco"],
 	"faro": ["salute", "recupero"],

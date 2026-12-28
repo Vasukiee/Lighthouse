@@ -1,7 +1,7 @@
 {
-	"mura": {"costi": [20, 35, 50, 70, 90], "salute": 20},
-	"riparazione": {"costi": [20, 35, 50, 70, 90], "salute": 4},
+	"mura": {"costi": [20, 35, 50, 70, 90], "salute": 30},
+	"riparazione": {"costi": [20, 35, 50, 70, 90], "salute": 7},
 	"lente": {"costi": [20, 35, 50, 70, 90], "raggio_m": 0.6},
-	"sale": {"costi": [20, 35, 50, 70, 90], "rallentamento": 0.08, "fascia_m": 2},
+	"sale": {"costi": [20, 35, 50, 70, 90], "rallentamento": 0.1, "fascia_m": 2},
 	"riserva": {"costi": [15, 25, 35, 45, 55], "olio": 6}
 }

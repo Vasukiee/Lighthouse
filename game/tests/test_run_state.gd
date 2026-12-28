@@ -27,10 +27,10 @@ func test_start() -> void:
 	eq(s.seed, 7)
 	eq(s.round, 1)
 	eq(s.phase, &"order")
-	near(s.hp, 100.0)
+	near(s.hp, 80.0)
 	eq(s.oil, 20)
-	near(s.light, 6.0)
-	near(s.max_light(), 6.0)
+	near(s.light, 7.0)
+	near(s.max_light(), 7.0)
 	near(s.min_light(), 4.0)
 	eq(s.upgrades, {&"mura": 0, &"riparazione": 0, &"lente": 0, &"sale": 0, &"riserva": 0})
 	eq(s.growth, {&"becchino": 0.0, &"veggente": 0.0, &"guardiano": 0.0})
@@ -44,13 +44,13 @@ func test_max_hp() -> void:
 	s.upgrades[&"mura"] = 2
 	near(s.max_hp(), 140.0)
 	s.cards.append(&"vetro_incrinato")
-	near(s.max_hp(), 84.0)
+	near(s.max_hp(), 98.0)
 
 
 func test_light() -> void:
 	var s := _state(11)
 	s.upgrades[&"lente"] = 5
-	near(s.max_light(), 9.0)
+	near(s.max_light(), 10.0)
 	near(s.min_light(), 4.0)
 	s.char_card = &"stoppino_corto"
 	near(s.min_light(), 3.0)
@@ -60,7 +60,7 @@ func test_clamp_light() -> void:
 	var s := _state(1)
 	s.light = 99.0
 	s.clamp_light()
-	near(s.light, 6.0)
+	near(s.light, 7.0)
 	s.light = 2.0
 	s.clamp_light()
 	near(s.light, 4.0)
@@ -81,7 +81,7 @@ func test_upgrade_cost() -> void:
 
 func test_level_bonus() -> void:
 	near(_state(1).level_bonus(), 0.0)
-	near(_state(15).level_bonus(), 0.56)
+	near(_state(15).level_bonus(), 0.28)
 
 
 func test_passive_power() -> void:

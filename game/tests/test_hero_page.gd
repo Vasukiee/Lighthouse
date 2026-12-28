@@ -3,17 +3,17 @@ extends PlayCase
 
 ## Una riga di ogni potenziamento a livello 0, 1 e 3.
 const EFFECTS := {
-	&"pala_affilata": ["danno +0%, poi +10%", "danno +10%, poi +20%", "danno +30%"],
+	&"pala_affilata": ["danno +0%, poi +25%", "danno +25%, poi +50%", "danno +75%"],
 	&"fossa_profonda": ["Fossa +0 s (boss esclusi), nemici +0; poi +0,5 s, +1",
 			"Fossa +0,5 s (boss esclusi), nemici +1; poi +1 s, +2", "Fossa +1,5 s (boss esclusi), nemici +3"],
 	&"anime_inquiete": ["ogni morte utile: +0% in più, poi +1%", "ogni morte utile: +1% in più, poi +2%",
 			"ogni morte utile: +3% in più"],
-	&"sguardo_ardente": ["danno +0%, poi +10%", "danno +10%, poi +20%", "danno +30%"],
+	&"sguardo_ardente": ["danno +0%, poi +20%", "danno +20%, poi +40%", "danno +60%"],
 	&"pupilla_fissa": ["Fissare, ogni colpo: +0% in più, poi +3%", "Fissare, ogni colpo: +3% in più, poi +6%",
 			"Fissare, ogni colpo: +9% in più"],
 	&"memoria": ["cambiando bersaglio resta il 0%, poi il 15%", "cambiando bersaglio resta il 15%, poi il 30%",
 			"cambiando bersaglio resta il 45%"],
-	&"lampada_rovente": ["danno +0%, poi +10%", "danno +10%, poi +20%", "danno +30%"],
+	&"lampada_rovente": ["danno +0%, poi +15%", "danno +15%, poi +30%", "danno +45%"],
 	&"raggio_lungo": ["nemici trapassati: +0, poi +1", "nemici trapassati: +1, poi +2", "nemici trapassati: +3"],
 	&"fuoco_vivo": ["massimo di Fuoco stretto: +0%, poi +10%", "massimo di Fuoco stretto: +10%, poi +20%",
 			"massimo di Fuoco stretto: +30%"],
@@ -73,19 +73,19 @@ func test_taps_buy() -> void:
 	for fighting: bool in [false, true]:
 		var play := await _hero_play(7, fighting)
 		var s := play.controller.state
-		s.eyes = 14
+		s.eyes = 34
 		s.oil = 0
 		play.controller.changed.emit()
 		var button := _button(play, &"sguardo_ardente")
 		eq(button.disabled, true)
 		_tap_on(button)
 		eq(s.hero_upgrades[&"sguardo_ardente"], 0)
-		s.eyes = 100
+		s.eyes = 200
 		play.controller.changed.emit()
 		_tap_on(button)
 		_tap_on(button)
-		eq([s.hero_upgrades[&"sguardo_ardente"], s.eyes, s.oil], [1, 85, 0])
-		eq(play.get_node("%Hud/%Eyes").text, "Occhi 85")
+		eq([s.hero_upgrades[&"sguardo_ardente"], s.eyes, s.oil], [1, 165, 0])
+		eq(play.get_node("%Hud/%Eyes").text, "Occhi 165")
 		eq(button.get_node("%Level").text, "Livello 1/3")
 		var tick := play.controller.combat.tick if fighting else 0
 		_run(play, 0.5)
@@ -103,14 +103,14 @@ func test_buttons_tell_everything() -> void:
 		var play := await _hero_play(number, false)
 		var s := play.controller.state
 		s.char_card = &""
-		s.eyes = 30
+		s.eyes = 65
 		for id in Db.hero_upgrades_of(s.active()):
 			for i in 3:
 				s.hero_upgrades[id] = [0, 1, 3][i]
 				play.controller.changed.emit()
 				var button := _button(play, id)
 				eq(_texts(button), [Db.text("potenziamenti_eroe.%s.nome" % id), "Livello %d/3" % s.hero_upgrades[id],
-						["15 occhi", "30 occhi", "massimo"][i], EFFECTS[id][i]], id)
+						["35 occhi", "65 occhi", "massimo"][i], EFFECTS[id][i]], id)
 				eq(button.disabled, i == 2)
 				eq(button.get_node("%Icon").texture.resource_path, "res://art/icona_%s.png" % id)
 		_free()
@@ -137,8 +137,8 @@ func test_mark_on_the_other_tab() -> void:
 		await _settle()
 		var s := play.controller.state
 		# Olio, Occhi, pagina Eroe aperta → segno sul Faro, segno sull'Eroe.
-		for case: Array in [[0, 0, false, false, false], [0, 15, false, false, true], [999, 15, false, false, true],
-				[999, 0, false, false, false], [999, 15, true, true, false], [0, 15, true, false, false]]:
+		for case: Array in [[0, 0, false, false, false], [0, 35, false, false, true], [999, 35, false, false, true],
+				[999, 0, false, false, false], [999, 35, true, true, false], [0, 35, true, false, false]]:
 			s.oil = case[0]
 			s.eyes = case[1]
 			play.controller.changed.emit()
@@ -149,7 +149,7 @@ func test_mark_on_the_other_tab() -> void:
 				s.oil = case[0]
 				play.advance(FRAME_S / 4.0)
 		if fighting:
-			s.eyes = 15
+			s.eyes = 35
 			_run(play, FRAME_S)
 			_win(play)
 			_tap_on(_panel(play).get_node("%TowerTab"))
@@ -195,7 +195,7 @@ func test_next_hero_has_his_own() -> void:
 	play.left.connect(func(_phase: StringName) -> void:
 		play.controller.choose_card(play.controller.state.offered[0])
 		play.show_phase())
-	play.controller.state.eyes = 30
+	play.controller.state.eyes = 50
 	_run(play, FRAME_S)
 	_tap_on(_button(play, &"sguardo_ardente"))
 	_win(play)

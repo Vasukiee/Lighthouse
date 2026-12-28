@@ -23,7 +23,15 @@ func pick_card(_s: RunState, offered: Array[StringName]) -> StringName:
 
 ## Compra a caso per il faro e per l'eroe.
 func shop(c: RunController) -> void:
+	shop_for_tower(c)
+	shop_for_hero(c)
+
+
+func shop_for_tower(c: RunController) -> void:
 	_shop_among(c, Db.ids(&"potenziamenti"), _rng)
+
+
+func shop_for_hero(c: RunController) -> void:
 	_shop_among(c, Db.hero_upgrades_of(c.state.active()), _hero_rng)
 
 

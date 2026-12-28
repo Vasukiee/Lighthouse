@@ -112,7 +112,7 @@ func test_end_of_the_run() -> void:
 ## A ogni fotogramma di un combattimento vero parte ciò che è successo, e nient'altro.
 func test_every_event_of_a_fight() -> void:
 	Db.override("regole.marea.inizio_s", 14)
-	_set_enemy_health(90)
+	_set_enemy_health(120)
 	await _open()
 	await _tap_on(_main.screen.get_node("%New"))
 	for id: StringName in [&"becchino", &"veggente", &"guardiano"]:

@@ -33,9 +33,9 @@ func test_menu_during_combat_keeps_it() -> void:
 	await _to_first_preparation()
 	_ignite()
 	for i in 200:
-		if _main.controller.state.hp == 100.0:
+		if _main.controller.state.hp == 80.0:
 			_run_play(Ticker.MAX_DELTA_S)
-	ok(_main.controller.state.hp < 100.0, "il faro è stato colpito")
+	ok(_main.controller.state.hp < 80.0, "il faro è stato colpito")
 	var left := [_main.controller.state.hp, _main.controller.combat.tick]
 	await _tap_on(_main.screen.get_node("%PauseButton"))
 	await _tap_on(_main.screen.get_node("%Menu"))

@@ -3,25 +3,27 @@ extends TestCase
 
 const TICK := Combat.TICK
 const HUGE_HP := 1e6
-const HEALTH := {5: 300.0, 10: 540.0, 15: 900.0}
+const ROUNDS: Array[int] = [5, 10, 15]
+const HEALTH := {palombaro = [580.0, 725.0, 986.0], soffio = [540.0, 675.0, 918.0], banco = [400.0, 500.0, 680.0]}
 
 
 func test_boss_values() -> void:
 	for id: StringName in [&"palombaro", &"soffio", &"banco"]:
-		for number: int in HEALTH:
+		for number in ROUNDS:
 			var where := "%s, round %d" % [id, number]
+			var health: float = HEALTH[id][ROUNDS.find(number)]
 			var c := _combat(id, number)
 			c.step()
 			var boss := c.enemies[0]
 			eq(boss.kind, id, "comparsa a t=0, " + where)
-			near(boss.hp, HEALTH[number], 0.001, where)
-			near(boss.max_hp, HEALTH[number], 0.001, where)
+			near(boss.hp, health, 0.001, where)
+			near(boss.max_hp, health, 0.001, where)
 			_advance(c, 10.0)
-			near(boss.r, 14.0 - 0.35 * 10.05, 0.001, where)
+			near(boss.r, 14.0 - 0.8 * 10.05, 0.001, where)
 
 
 func test_boss_damage() -> void:
-	var expected := {palombaro = 12.0, soffio = 8.0, banco = 8.0}
+	var expected := {palombaro = 26.0, soffio = 26.0, banco = 16.0}
 	for id: StringName in expected:
 		var c := _combat(id)
 		c.step()
@@ -45,7 +47,7 @@ func test_soffio_shortens_light() -> void:
 	for i in 560:
 		c.step()
 		var short := i >= 160 and i % 160 < 80
-		near(c.light, 4.5 if short else 6.0, 0.001, "a %.2f s" % (i * TICK))
+		near(c.light, 4.0 if short else 6.0, 0.001, "a %.2f s" % (i * TICK))
 		eq(near_edge.lit, not short, "nemico a 5 m, a %.2f s" % (i * TICK))
 	near(c.state.light, 6.0, 0.001, "la luce regolata non cambia")
 
@@ -68,14 +70,14 @@ func test_soffio_adds_to_falene() -> void:
 	_advance(c, 8.0)
 	near(c.light, 7.0, 0.001, "solo falene")
 	_advance(c, 1.0)
-	near(c.light, 5.5, 0.001, "falene e soffio")
+	near(c.light, 5.0, 0.001, "falene e soffio")
 
 
 func test_soffio_death_restores_light() -> void:
 	var c := _combat(&"soffio")
 	_dummy(c, 14.0)
 	_advance(c, 9.0)
-	near(c.light, 4.5)
+	near(c.light, 4.0)
 	c.damage(_boss(c), 1000.0, &"becchino")
 	c.step()
 	near(c.light, 6.0)
@@ -84,7 +86,7 @@ func test_soffio_death_restores_light() -> void:
 
 
 func test_banco_releases_larvae() -> void:
-	for number: int in HEALTH:
+	for number in ROUNDS:
 		var c := _combat(&"banco", number)
 		c.step()
 		var boss := _boss(c)
@@ -94,23 +96,23 @@ func test_banco_releases_larvae() -> void:
 		for percent in range(99, 0, -1):
 			c.damage(boss, one_percent, &"becchino")
 			if percent in [80, 60, 40, 20]:
-				released += 4
+				released += 3
 			eq(_larvae(c).size(), released, "round %d, salute %d%%" % [number, percent])
 		c.damage(boss, 1000.0, &"becchino")
-		eq(_larvae(c).size(), 16, "morendo non ne libera altre")
+		eq(_larvae(c).size(), 12, "morendo non ne libera altre")
 		for larva in _larvae(c):
-			near(larva.max_hp, 8.0 * (1.0 + 0.05 * (number - 1)))
+			near(larva.max_hp, 10.0 * (1.0 + 0.06 * (number - 1)))
 			near(larva.r, 8.0, 0.4)
 			near(larva.angle, boss.angle, 0.2)
 
 
 func test_banco_one_hit_many_thresholds() -> void:
 	# Percentuale tolta con un colpo solo → larve dovute.
-	var expected := {19: 0, 20: 4, 45: 8, 79: 12, 80: 16, 100: 16, 300: 16}
+	var expected := {19: 0, 20: 3, 45: 6, 79: 9, 80: 12, 100: 12, 300: 12}
 	for percent: int in expected:
 		var c := _combat(&"banco")
 		c.step()
-		c.damage(_boss(c), 3.0 * percent, &"becchino")
+		c.damage(_boss(c), 4.0 * percent, &"becchino")
 		eq(_larvae(c).size(), expected[percent], "colpo da %d%%" % percent)
 
 
@@ -142,11 +144,12 @@ func test_same_result_with_bosses() -> void:
 		ok(results[0] == results[1], "%s: esiti diversi" % id)
 
 
-## Un combattimento con il solo boss, che compare al primo passo. Personaggi spenti.
+## Un combattimento con il solo boss, che compare al primo passo. Personaggi spenti, e il faro non può cadere.
 func _combat(boss: StringName, number := 5) -> Combat:
 	var nobody: Array[StringName] = []
 	var c := Combat.new(_state(number), {boss = boss, groups = [{side = 1.0, enemies = nobody}]})
 	c.attackers_enabled = false
+	c.state.hp = HUGE_HP
 	return c
 
 
@@ -154,6 +157,8 @@ func _state(number: int) -> RunState:
 	var s := RunState.new_run(5)
 	s.char_order.assign([&"becchino", &"veggente", &"guardiano"])
 	s.round = number
+	# Le distanze di questi test sono pensate per una luce a 6 m.
+	s.light = 6.0
 	return s
 
 

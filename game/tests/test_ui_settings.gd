@@ -104,6 +104,20 @@ func test_settings_from_pause() -> void:
 	await _close()
 
 
+## Un gesto cominciato sul logo può finire quando il menu è appena comparso.
+func test_back_does_not_quit_a_menu_just_opened() -> void:
+	await _open()
+	var quits := [0]
+	_main.quit = func() -> void: quits[0] += 1
+	_main.show_menu()
+	_main._go_back()
+	eq(quits[0], 0)
+	await _ready_to_tap()
+	await _back()
+	eq(quits[0], 1)
+	await _close()
+
+
 func test_back_gesture() -> void:
 	await _open()
 	var quits := [0]

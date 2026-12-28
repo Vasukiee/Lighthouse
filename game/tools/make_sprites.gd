@@ -3,11 +3,13 @@ extends SceneTree
 ## Uso: godot --headless --path game -s tools/make_sprites.gd, poi un import del progetto.
 ##
 ## Ogni disegno è una griglia di caratteri: "." è trasparente, gli altri stanno in PALETTE.
-## app_normale.png, app_primo_piano.png e app_sfondo.png sono l'icona dell'app.
+## app_normale.png, app_primo_piano.png e app_sfondo.png sono l'icona dell'app; i pezzi del logo di
+## avvio, logo_NOME.png, stanno in logo_art.gd.
 ## NOME_corpo.png ha due fotogrammi di camminata affiancati; NOME_occhi.png ha fotogrammi della
 ## stessa misura, il primo con tutti gli occhi aperti. Corpo e occhi si sovrappongono così come sono.
 
 const ART_DIR := "res://art"
+const Logo := preload("res://tools/logo_art.gd")
 
 const PALETTE := {
 	# Grigi freddi, dal contorno al sale.
@@ -1562,6 +1564,11 @@ static func build() -> Dictionary[String, Image]:
 		images[id] = _draw(CHARACTERS[id])
 	for id: StringName in ICONS:
 		images["icona_%s" % id] = _draw(ICONS[id])
+	for layer: StringName in Logo.LAYERS:
+		var drawing := _draw(Logo.LAYERS[layer].rows, Logo.PALETTE)
+		var image := Image.create_empty(Logo.SIZE.x, Logo.SIZE.y, false, Image.FORMAT_RGBA8)
+		image.blit_rect(drawing, Rect2i(Vector2i.ZERO, drawing.get_size()), Logo.LAYERS[layer].at)
+		images["logo_%s" % layer] = image
 	var back := _app_background()
 	var front := _app_foreground()
 	images["app_sfondo"] = _enlarge(back, APP_LAYER_SCALE)
@@ -1610,7 +1617,7 @@ static func _enlarge(image: Image, factor: int) -> Image:
 	return result
 
 
-static func _draw(rows: Array) -> Image:
+static func _draw(rows: Array, palette := PALETTE) -> Image:
 	var image := Image.create_empty(rows[0].length(), rows.size(), false, Image.FORMAT_RGBA8)
 	for y in rows.size():
 		var row: String = rows[y]
@@ -1618,8 +1625,8 @@ static func _draw(rows: Array) -> Image:
 			push_error("riga %d lunga %d invece di %d: %s" % [y, row.length(), image.get_width(), row])
 			continue
 		for x in row.length():
-			if row[x] in PALETTE:
-				image.set_pixel(x, y, PALETTE[row[x]])
+			if row[x] in palette:
+				image.set_pixel(x, y, palette[row[x]])
 			elif row[x] != ".":
 				push_error("carattere sconosciuto: " + row[x])
 	return image

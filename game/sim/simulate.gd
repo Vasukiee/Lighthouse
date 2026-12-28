@@ -1,11 +1,15 @@
 extends SceneTree
 ## Gioca partite senza schermo e scrive una riga JSON per ognuna. Lo lancia tools/sim.sh.
 ## Uso: godot --headless --path game -s sim/simulate.gd -- --mode=MODO [opzioni]
-##   --mode=reasoned|attentive|random|saving|cards|defeats o --mode=first:POTENZIAMENTO
-##   --from=A --to=B      partite da A a B-1: ogni 36 si percorre tutta la tabella 6×6
-##   --first-seed=K       il seme della partita numero n è K + n
-##   --runs=n,n,...       solo per defeats: i numeri delle partite perse dal ragionato
-##   --set=PERCORSO=VALORE  cambia un valore dei dati, scritto in JSON
+##   --mode=reasoned|attentive|random|saving|cards|defeats
+##   --mode=first:ID           il ragionato che compra sempre per primo quel potenziamento del faro
+##   --mode=random:PARTE       il ragionato che sceglie a caso solo tower, hero, light o cards
+##   --mode=never:ID           il ragionato che non compra mai quel potenziamento dell'eroe
+##   --mode=hero_first:ID      il ragionato che compra sempre per primo quel potenziamento dell'eroe
+##   --from=A --to=B           partite da A a B-1: ogni 36 si percorre tutta la tabella 6×6
+##   --first-seed=K            il seme della partita numero n è K + n
+##   --runs=n,n,...            solo per defeats: i numeri delle partite perse dal ragionato
+##   --set=PERCORSO=VALORE     cambia un valore dei dati, scritto in JSON
 
 ## Con --mode=saving il ragionato conserva gli Occhi fino a questo round: li spende tutti l'ultimo eroe.
 const SAVE_EYES_UNTIL := 11
@@ -34,13 +38,16 @@ func _initialize() -> void:
 	if not problems.is_empty():
 		push_error("dati non validi: " + "; ".join(problems))
 		return
+	if not is_mode(options.mode):
+		push_error("modo sconosciuto: " + options.mode)
+		return
 	var first_seed: int = options["first-seed"].to_int()
 	if options.mode == "defeats":
 		for number: String in options.runs.split(",", false):
 			_print_defeat(number.to_int(), first_seed)
 		return
 	for number in range(options.from.to_int(), options.to.to_int()):
-		_print_run(options.mode, number, first_seed)
+		print(JSON.stringify(run_record(options.mode, number, first_seed)))
 
 
 ## Chiude il programma al primo fotogramma, anche se _initialize() si è interrotto per un errore.
@@ -60,6 +67,7 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 	var growth: Array = []
 	var eyes: Array[int] = []
 	var spent := 0
+	var measures := SimMeasures.new()
 	var gives_orders := bot.has_method("order")
 	while c.state.phase not in [&"won", &"lost"]:
 		if c.state.phase == &"card":
@@ -69,6 +77,7 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		c.set_light(bot.light(c.state))
 		c.ignite()
 		c.combat.record_events = false
+		measures.begin(c.combat)
 		while not c.combat.finished:
 			c.combat.step()
 			if c.combat.tick % SHOP_TICKS == 0 and not c.combat.finished:
@@ -76,6 +85,7 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 			if gives_orders and not c.combat.finished:
 				# Se intanto il nemico è morto l'ordine non fa nulla, come un tocco in ritardo.
 				c.give_order(bot.order(seen(c)))
+		measures.end(c.combat)
 		var duration := c.combat.t
 		var number := c.state.round
 		var active := c.state.active()
@@ -97,6 +107,10 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		durations = durations,
 		growth = growth,
 		eyes = eyes,
+		appeared = measures.appeared,
+		seen = measures.seen,
+		hits = measures.hits,
+		last_level = measures.last_level,
 	}
 
 
@@ -176,12 +190,29 @@ static func _cell(number: int) -> Dictionary:
 	}
 
 
+## Vero se il simulatore sa giocare così, vedi l'inizio del file.
+static func is_mode(mode: String) -> bool:
+	if ":" not in mode:
+		return mode in ["reasoned", "attentive", "random", "saving", "cards", "defeats"]
+	var id := StringName(mode.get_slice(":", 1))
+	match mode.get_slice(":", 0):
+		"first":
+			return id in Db.ids(&"potenziamenti")
+		"random":
+			return id in BotOneRandom.PARTS
+		"never", "hero_first":
+			return id in Db.ids(&"potenziamenti_eroe")
+	return false
+
+
 @warning_ignore("shadowed_global_identifier")
 static func _make_bot(mode: String, seed: int) -> RefCounted:
 	if mode == "random":
 		return BotRandom.new(seed)
 	if mode == "attentive":
 		return BotAttentive.new()
+	if mode.begins_with("random:"):
+		return BotOneRandom.new(mode.trim_prefix("random:"), seed)
 	var bot := BotReasoned.new()
 	if mode == "cards":
 		# Con una graduatoria a caso ogni proposta ha la stessa probabilità di essere scelta.
@@ -190,18 +221,23 @@ static func _make_bot(mode: String, seed: int) -> RefCounted:
 		bot.ranking = RunState.shuffled(bot.ranking, rng)
 	elif mode.begins_with("first:"):
 		bot.always_first(mode.trim_prefix("first:"))
+	elif mode.begins_with("never:"):
+		bot.never_for_hero(mode.trim_prefix("never:"))
+	elif mode.begins_with("hero_first:"):
+		bot.hero_first = mode.trim_prefix("hero_first:")
 	elif mode == "saving":
 		bot.spend_eyes_from = SAVE_EYES_UNTIL
 	return bot
 
 
-static func _print_run(mode: String, number: int, first_seed: int) -> void:
+## La partita numero `number`: stesso seme, stesso ordine e stessi boss in ogni modo.
+static func run_record(mode: String, number: int, first_seed: int) -> Dictionary:
 	var cell := _cell(number)
 	@warning_ignore("shadowed_global_identifier")
 	var seed := first_seed + number
 	var record := play(RunController.new(), seed, cell.order, cell.bosses, _make_bot(mode, seed))
 	record.merge({mode = mode, number = number, order = cell.order, bosses = cell.bosses})
-	print(JSON.stringify(record))
+	return record
 
 
 ## Rigioca una partita persa finché una variante vince. `winner` è -1 se non vince nessuna.

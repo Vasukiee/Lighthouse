@@ -1,11 +1,11 @@
 {
-	"pala_affilata": {"eroe": "becchino", "costi": [15, 30, 50], "bonus_danno": 0.1},
-	"fossa_profonda": {"eroe": "becchino", "costi": [15, 30, 50], "durata_s": 0.5, "nemici": 1},
-	"anime_inquiete": {"eroe": "becchino", "costi": [15, 30, 50], "per_morte": 0.01},
-	"sguardo_ardente": {"eroe": "veggente", "costi": [15, 30, 50], "bonus_danno": 0.1},
-	"pupilla_fissa": {"eroe": "veggente", "costi": [15, 30, 50], "per_colpo": 0.03},
-	"memoria": {"eroe": "veggente", "costi": [15, 30, 50], "quota_mantenuta": 0.15, "quota_max": 0.75},
-	"lampada_rovente": {"eroe": "guardiano", "costi": [15, 30, 50], "bonus_danno": 0.1},
-	"raggio_lungo": {"eroe": "guardiano", "costi": [15, 30, 50], "nemici_extra": 1},
-	"fuoco_vivo": {"eroe": "guardiano", "costi": [15, 30, 50], "bonus_max": 0.1}
+	"pala_affilata": {"eroe": "becchino", "costi": [35, 65, 100], "bonus_danno": 0.25},
+	"fossa_profonda": {"eroe": "becchino", "costi": [35, 65, 100], "durata_s": 0.5, "nemici": 1},
+	"anime_inquiete": {"eroe": "becchino", "costi": [35, 65, 100], "per_morte": 0.01},
+	"sguardo_ardente": {"eroe": "veggente", "costi": [35, 65, 100], "bonus_danno": 0.2},
+	"pupilla_fissa": {"eroe": "veggente", "costi": [35, 65, 100], "per_colpo": 0.03},
+	"memoria": {"eroe": "veggente", "costi": [35, 65, 100], "quota_mantenuta": 0.15, "quota_max": 0.75},
+	"lampada_rovente": {"eroe": "guardiano", "costi": [35, 65, 100], "bonus_danno": 0.15},
+	"raggio_lungo": {"eroe": "guardiano", "costi": [35, 65, 100], "nemici_extra": 1},
+	"fuoco_vivo": {"eroe": "guardiano", "costi": [35, 65, 100], "bonus_max": 0.1}
 }

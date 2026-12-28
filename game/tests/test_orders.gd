@@ -51,7 +51,7 @@ func test_fossa_chooses_whom() -> void:
 		var trapped: Array = _fosse(c)[0].uids
 		eq(trapped, case[1].map(func(i: int) -> int: return all[i].uid), str(case[0]))
 		for i: int in case[1]:
-			near(all[i].stun_t, 2.0)
+			near(all[i].stun_t, 3.0)
 
 
 func test_fossa_without_anyone_lit_is_not_wasted() -> void:
@@ -366,6 +366,10 @@ func test_bestiary_counts_once() -> void:
 
 
 func test_old_saves_have_no_orders() -> void:
+	# Con i valori di allora: con quelli di adesso gli acquisti di "occhi" non si potrebbero pagare.
+	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/salvataggi/valori_di_prima.json"))
+	for path: String in old:
+		Db.override(path, old[path])
 	for name: String in ["ordine", "carta", "preparazione", "combattimento", "acquisti", "occhi"]:
 		var store := SaveStore.new(temp_dir())
 		var bytes := FileAccess.get_file_as_bytes("res://tests/salvataggi/versione_1_%s.dat" % name)
@@ -375,6 +379,7 @@ func test_old_saves_have_no_orders() -> void:
 		if name == "occhi":
 			# Scritto dal codice di 8786bba: round 7, passo 400, acquisti per il faro e per l'eroe.
 			eq([c.state.round, c.combat.tick, c.state.eyes, c.state.oil, c.state.hp], [7, 400, 13, 25, 118.0])
+	Db.reset()
 
 
 func test_impossible_saves() -> void:

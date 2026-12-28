@@ -9,15 +9,15 @@ func test_naufrago_reaches_tower() -> void:
 	var c := _combat()
 	c.spawn(&"naufrago", 0.0, 14.0)
 	_advance(c, 13.3)
-	near(c.state.hp, 100.0, 0.001, "prima del contatto")
+	near(c.state.hp, 80.0, 0.001, "prima del contatto")
 	var hits := _hit_times(c, 5.0)
 	eq(hits.size(), 4)
 	near(hits[0], 13.5, 0.1)
 	for i in range(1, hits.size()):
 		near(hits[i] - hits[i - 1], 1.5, 0.001, "colpo %d" % i)
-	near(c.state.hp, 76.0)
+	near(c.state.hp, 40.0)
 	near(c.enemies[0].r, 0.5)
-	near(c.state.stats.damage_to_tower_by_enemy[&"naufrago"], 24.0)
+	near(c.state.stats.damage_to_tower_by_enemy[&"naufrago"], 40.0)
 
 
 func test_attack_timer_keeps_remainder() -> void:
@@ -37,13 +37,13 @@ func test_polena_stops_inside_light() -> void:
 	var c := _combat()
 	var e := c.spawn(&"polena", 0.0, 7.0)
 	_advance(c, 1.35)
-	near(c.state.hp, 100.0, 0.001, "in marcia non attacca")
+	near(c.state.hp, 80.0, 0.001, "in marcia non attacca")
 	var hits := _hit_times(c, 7.0)
 	near(e.r, 5.0)
 	eq(hits.size(), 3)
 	near(hits[1] - hits[0], 3.0)
 	near(hits[2] - hits[1], 3.0)
-	near(c.state.hp, 85.0)
+	near(c.state.hp, 71.0)
 	c.state.light = 4.0
 	_advance(c, 3.0)
 	near(e.r, 3.0)
@@ -99,7 +99,7 @@ func test_grappolo_splits() -> void:
 	eq(c.enemies.size(), 3)
 	for larva in c.enemies:
 		eq(larva.kind, &"larva")
-		near(larva.max_hp, 8.0)
+		near(larva.max_hp, 10.0)
 		near(larva.r, 5.0, 0.4)
 		near(larva.angle, 1.0, 0.2)
 	eq(_events(c, &"split").size(), 1)
@@ -124,12 +124,12 @@ func test_granchio_armor() -> void:
 	var c := _combat()
 	var e := c.spawn(&"granchio", 0.0, 10.0)
 	c.damage(e, 21.0, &"becchino")
-	near(e.hp, 42.0)
+	near(e.hp, 67.0)
 	c.damage(e, 2.0, &"becchino")
-	near(e.hp, 41.0)
+	near(e.hp, 66.0)
 	var bare := c.spawn(&"naufrago", 0.0, 10.0)
 	c.damage(bare, 2.0, &"becchino")
-	near(bare.hp, 18.0)
+	near(bare.hp, 24.0)
 
 
 func test_damage_records() -> void:
@@ -141,7 +141,7 @@ func test_damage_records() -> void:
 	# Un nemico già morto non muore due volte.
 	c.damage(e, 15.0, &"veggente")
 	near(c.state.stats.damage_by_char[&"becchino"], 15.0)
-	near(c.state.stats.damage_by_char[&"veggente"], 5.0, 0.001, "solo la salute tolta davvero")
+	near(c.state.stats.damage_by_char[&"veggente"], 11.0, 0.001, "solo la salute tolta davvero")
 	eq(c.state.stats.kill_times[1].size(), 1)
 	near(c.state.stats.kill_times[1][0], 1.0)
 	eq(c.state.oil, 21)
@@ -152,7 +152,7 @@ func test_slow_cap() -> void:
 	var c := _combat()
 	c.state.upgrades[&"sale"] = 5
 	var e := c.spawn(&"naufrago", 0.0, 5.5)
-	near(_speed(c, e), 0.6, 0.001, "solo sale")
+	near(_speed(c, e), 0.5, 0.001, "solo sale")
 	e.slow_entry_t = 1.5
 	near(_speed(c, e), 0.4, 0.001, "sale e ingresso")
 	near(e.slow, 0.6)
@@ -175,14 +175,14 @@ func test_stunned_does_not_attack() -> void:
 	var c := _combat()
 	var e := c.spawn(&"naufrago", 0.0, 0.5)
 	c.step()
-	near(c.state.hp, 94.0)
+	near(c.state.hp, 70.0)
 	var timer := e.attack_t
 	e.stun_t = 2.0
 	_advance(c, 2.0)
-	near(c.state.hp, 94.0)
+	near(c.state.hp, 70.0)
 	near(e.attack_t, timer, 0.001, "tempo d'attacco fermo")
 	_advance(c, 1.5)
-	near(c.state.hp, 88.0, 0.001, "finito il blocco riprende")
+	near(c.state.hp, 60.0, 0.001, "finito il blocco riprende")
 	var walker := c.spawn(&"naufrago", 0.0, 10.0)
 	walker.stun_t = 1.0
 	_advance(c, 1.0)
@@ -206,11 +206,11 @@ func test_oil() -> void:
 func test_tide() -> void:
 	var c := _combat()
 	_advance(c, 90.0, true)
-	near(c.state.hp, 100.0, 0.001, "prima della marea")
+	near(c.state.hp, 80.0, 0.001, "prima della marea")
 	_advance(c, 5.0, true)
-	near(c.state.hp, 90.0, 0.5)
+	near(c.state.hp, 70.0, 0.5)
 	_advance(c, 5.0, true)
-	near(c.state.hp, 75.0, 0.5, "aumenta di 1 ogni 5 s")
+	near(c.state.hp, 55.0, 0.5, "aumenta di 1 ogni 5 s")
 	eq(_events(c, &"tide").size(), 1)
 
 
@@ -221,7 +221,7 @@ func test_tide_ends_round() -> void:
 	c.spawn(&"naufrago", 0.0, 14.0).stun_t = 1000.0
 	_step_until(c, func() -> bool: return c.finished)
 	ok(c.finished and not c.won)
-	ok(c.t > 90.0 and c.t < 130.0, "finito a %s s" % c.t)
+	ok(c.t > 90.0 and c.t < 135.0, "finito a %s s" % c.t)
 	eq(c.state.hp, 0.0)
 
 
@@ -255,12 +255,12 @@ func test_spawn_schedule() -> void:
 func test_health() -> void:
 	for number: int in [1, 5, 10, 15]:
 		var c := _combat(number)
-		var growth := 1.0 + 0.05 * (number - 1)
-		near(c.spawn(&"naufrago", 0.0, 14.0).hp, 20.0 * growth, 0.001, "naufrago, round %d" % number)
-		near(c.spawn(&"larva", 0.0, 14.0).hp, 8.0 * growth, 0.001, "larva, round %d" % number)
-	near(_combat(5).spawn(&"palombaro", 0.0, 14.0).hp, 300.0)
-	near(_combat(10).spawn(&"palombaro", 0.0, 14.0).hp, 540.0)
-	near(_combat(15).spawn(&"palombaro", 0.0, 14.0).hp, 900.0)
+		var growth := 1.0 + 0.06 * (number - 1)
+		near(c.spawn(&"naufrago", 0.0, 14.0).hp, 26.0 * growth, 0.001, "naufrago, round %d" % number)
+		near(c.spawn(&"larva", 0.0, 14.0).hp, 10.0 * growth, 0.001, "larva, round %d" % number)
+	near(_combat(5).spawn(&"palombaro", 0.0, 14.0).hp, 580.0)
+	near(_combat(10).spawn(&"palombaro", 0.0, 14.0).hp, 725.0)
+	near(_combat(15).spawn(&"palombaro", 0.0, 14.0).hp, 986.0)
 
 
 func test_mark_needs_support() -> void:
@@ -328,6 +328,8 @@ func _state(number_seed: int, number: int) -> RunState:
 	var s := RunState.new_run(number_seed)
 	s.char_order.assign([&"becchino", &"veggente", &"guardiano"])
 	s.round = number
+	# Le distanze di questi test sono pensate per una luce a 6 m.
+	s.light = 6.0
 	return s
 
 

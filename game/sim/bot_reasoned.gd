@@ -21,6 +21,8 @@ var hero_order := {
 	&"veggente": [&"sguardo_ardente", &"memoria", &"pupilla_fissa"],
 	&"guardiano": [&"lampada_rovente", &"fuoco_vivo", &"raggio_lungo"],
 }
+## Il potenziamento dell'eroe da portare al massimo prima degli altri, &"" se nessuno.
+var hero_first := &""
 ## Prima di questo round gli Occhi si conservano.
 var spend_eyes_from := 1
 ## Dopo questo round la Riserva non ripaga più il suo costo.
@@ -64,6 +66,12 @@ func _shop_for_tower(c: RunController) -> void:
 func _shop_for_hero(c: RunController) -> void:
 	if c.state.round < spend_eyes_from:
 		return
+	if hero_first in hero_order[c.state.active()]:
+		while _is_useful(c.state, hero_first):
+			# Se gli Occhi non bastano si risparmia per la prossima volta.
+			if not c.state.can_buy(hero_first):
+				return
+			c.buy(hero_first, c.state.hero_upgrades[hero_first])
 	for wanted in range(1, Db.HERO_COST_COUNT + 1):
 		for id: StringName in hero_order[c.state.active()]:
 			if c.state.hero_upgrades[id] < wanted and _is_useful(c.state, id) and c.state.can_buy(id):
@@ -83,6 +91,12 @@ func always_first(id: StringName) -> void:
 	reads_preview = false
 	if id == &"riserva":
 		last_reserve_round = Db.rules().partita.round_totali
+
+
+## Non compra mai un potenziamento dell'eroe.
+func never_for_hero(id: StringName) -> void:
+	for owned: Array in hero_order.values():
+		owned.erase(id)
 
 
 ## La Lente contro chi resta al bordo o accorcia la luce, il Sale contro chi corre.

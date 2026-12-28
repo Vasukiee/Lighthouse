@@ -1,14 +1,15 @@
 extends TestCase
 ## I valori attesi sono quelli decisi per il gioco. Ogni regola è provata su molti semi e tutti i round.
 
+const Simulate := preload("res://sim/simulate.gd")
 const SEEDS := 300
 const ROUNDS := 15
 ## Peso totale dei nemici comuni, dal round 1 al 15.
-const WEIGHTS: Array[int] = [10, 11, 13, 14, 8, 18, 19, 21, 22, 12, 26, 27, 29, 30, 16]
+const WEIGHTS: Array[int] = [10, 12, 13, 15, 8, 17, 19, 20, 22, 12, 24, 26, 27, 29, 15]
 ## Peso massimo di Grappoli e Polene insieme, dal round 1 al 15.
-const LIMITED_WEIGHTS: Array[int] = [3, 3, 4, 4, 2, 6, 6, 7, 7, 4, 8, 9, 9, 10, 5]
+const LIMITED_WEIGHTS: Array[int] = [2, 3, 3, 3, 2, 4, 4, 5, 5, 3, 6, 6, 6, 7, 3]
 const FIRST_ROUND := {
-	&"naufrago": 1, &"levriero": 2, &"grappolo": 4, &"polena": 6, &"granchio": 8, &"falena": 11,
+	&"naufrago": 1, &"levriero": 2, &"grappolo": 4, &"polena": 6, &"granchio": 8, &"falena": 14,
 }
 
 
@@ -43,10 +44,69 @@ func test_new_kind() -> void:
 		ok(count >= 1 and count <= 3, "%s: %d %s" % [where, count, id]))
 
 
+## La Falena si vede solo arrivando in fondo: mai prima del round 14, sempre al 14 e al 15.
+func test_falena_only_at_the_end() -> void:
+	_each(func(s: RunState, where: String) -> void:
+		eq(&"falena" in _counts(RoundGen.generate(s)), s.round >= 14, where))
+	for bosses: Array[StringName] in Simulate.permutations(Db.ids(&"boss")):
+		for number_seed in 50:
+			for number: int in [14, 15]:
+				var s := _state(number_seed, number)
+				s.boss_order = bosses
+				ok(&"falena" in _counts(RoundGen.generate(s)), "seme %d, round %d, %s" % [number_seed, number, bosses])
+
+
+## Al primo round della Falena i suoi occhi si vedono già in preparazione, senza che esca sempre per prima.
+func test_falena_eyes_in_the_preview() -> void:
+	var first := 0
+	for number_seed in SEEDS:
+		var s := _state(number_seed, 14)
+		ok(&"falena" in RoundGen.preview(s).kinds, "seme %d" % number_seed)
+		first += int(RoundGen.generate(s).groups[0].enemies[0] == &"falena")
+	ok(first > 0 and first < SEEDS / 2.0, "esce per prima in %d partite" % first)
+
+
+## Su tutta la partita: al massimo 3 round di fila senza una creatura comune nuova o un boss, una comune
+## nuova in ogni blocco, e ogni comune in almeno 2 round diversi in media.
+func test_news_until_the_end() -> void:
+	var rounds := {}
+	for number_seed in SEEDS:
+		var known := {}
+		var blocks := {}
+		var wait := 0
+		for number in range(1, ROUNDS + 1):
+			var result := RoundGen.generate(_state(number_seed, number))
+			var found := _counts(result).keys()
+			var fresh := found.filter(func(id: StringName) -> bool: return id not in known)
+			for id: StringName in found:
+				known[id] = true
+				rounds[id] = rounds.get(id, 0) + 1
+			if not fresh.is_empty():
+				blocks[(number - 1) / 5] = true
+			wait = 0 if not fresh.is_empty() or result.boss != &"" else wait + 1
+			ok(wait <= 3, "seme %d: %d round senza novità al round %d" % [number_seed, wait, number])
+		eq(blocks.size(), 3, "seme %d: blocchi con una comune nuova" % number_seed)
+	for id: StringName in FIRST_ROUND:
+		ok(rounds.get(id, 0) >= 2 * SEEDS, "%s: %.2f round in media" % [id, rounds.get(id, 0) / float(SEEDS)])
+
+
+## Una comparsa garantita non rompe gli altri limiti, nemmeno se è di una creatura limitata.
+func test_guaranteed_within_limits() -> void:
+	Db.override("nemici.polena.garantito", true)
+	_each(func(s: RunState, where: String) -> void:
+		var counts := _counts(RoundGen.generate(s))
+		eq(&"polena" in counts, s.round >= 6, where)
+		ok(counts.size() <= 3, "%s: %d tipi" % [where, counts.size()])
+		var limited: int = 2 * counts.get(&"grappolo", 0) + counts.get(&"polena", 0)
+		ok(limited <= LIMITED_WEIGHTS[s.round - 1], "%s: peso limitato %d" % [where, limited])
+		eq(_weight(counts), WEIGHTS[s.round - 1], where))
+	Db.reset()
+
+
 func test_old_unlimited_kind() -> void:
-	# Ai round 8 e 11 i due vecchi estratti possono essere proprio Grappolo e Polena.
+	# Ai round 8 e 14 i due vecchi estratti possono essere proprio Grappolo e Polena.
 	var kept := {}
-	for number: int in [8, 11]:
+	for number: int in [8, 14]:
 		for number_seed in SEEDS:
 			var counts := _counts(RoundGen.generate(_state(number_seed, number)))
 			var old := counts.keys().filter(func(id: StringName) -> bool:
@@ -69,10 +129,10 @@ func test_groups() -> void:
 			ok(group.side >= 0.0 and group.side <= TAU, "%s: lato %s" % [where, group.side])
 			sides[group.side] = true
 		# Senza mescolare, il primo a uscire sarebbe sempre il tipo nuovo.
-		if s.round == 11:
+		if s.round == 14:
 			first_enemies[groups[0].enemies[0]] = true)
 	ok(sides.size() > SEEDS * ROUNDS, "i lati si ripetono")
-	eq(first_enemies.size(), FIRST_ROUND.size(), "tipi usciti per primi al round 11")
+	eq(first_enemies.size(), FIRST_ROUND.size(), "tipi usciti per primi al round 14")
 
 
 func test_boss() -> void:

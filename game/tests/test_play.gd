@@ -160,7 +160,7 @@ func test_light_values_are_exact() -> void:
 		play.controller.changed.emit()
 		slider.value = slider.max_value
 		slider.drag_ended.emit(true)
-		near(play.controller.state.light, 6.0 + 0.6 * level, Combat.EPSILON, "Lente %d" % level)
+		near(play.controller.state.light, 7.0 + 0.6 * level, Combat.EPSILON, "Lente %d" % level)
 	_free()
 
 
@@ -171,10 +171,10 @@ func test_upgrade_buttons_tell_everything() -> void:
 	s.upgrades = {&"mura": 1, &"riparazione": 0, &"lente": 1, &"sale": 2, &"riserva": 5}
 	play.controller.changed.emit()
 	var expected := {
-		&"mura": ["Mura", "Livello 1/5", "+20, poi +40 salute", "35 olio", false],
-		&"riparazione": ["Riparazione", "Livello 0/5", "fine round +0, poi +4 salute", "20 olio", false],
-		&"lente": ["Lente", "Livello 1/5", "6,6 m, poi 7,2 m", "35 olio", false],
-		&"sale": ["Sale", "Livello 2/5", "frena 16%, poi 24%", "50 olio", true],
+		&"mura": ["Mura", "Livello 1/5", "+30, poi +60 salute", "35 olio", false],
+		&"riparazione": ["Riparazione", "Livello 0/5", "fine round +0, poi +7 salute", "20 olio", false],
+		&"lente": ["Lente", "Livello 1/5", "7,6 m, poi 8,2 m", "35 olio", false],
+		&"sale": ["Sale", "Livello 2/5", "frena 20%, poi 30%", "50 olio", true],
 		&"riserva": ["Riserva", "Livello 5/5", "a fine round +30 olio", "massimo", true],
 	}
 	for id: StringName in expected:
@@ -243,7 +243,7 @@ func test_round_start_and_end() -> void:
 	_win(play)
 	eq(play.controller.state.phase, &"prep", "la fine del round è già salvata")
 	eq(banner.text, "Round 7 superato")
-	eq(play.get_node("%Detail").text, "+26 olio, +9 salute")
+	eq(play.get_node("%Detail").text, "+21 olio, +9 salute")
 	eq(_is_preparing(play), false)
 	_run(play, Play.END_S + 0.1)
 	eq(banner.text, "")
@@ -349,7 +349,7 @@ func test_tide_is_announced() -> void:
 func test_health_and_oil_round_up() -> void:
 	var play := await _play(1)
 	var s := play.controller.state
-	for shown: Array in [[72.3, "Salute 73/100"], [72.0 + 1e-9, "Salute 72/100"], [0.2, "Salute 1/100"]]:
+	for shown: Array in [[72.3, "Salute 73/80"], [72.0 + 1e-9, "Salute 72/80"], [0.2, "Salute 1/80"]]:
 		s.hp = shown[0]
 		play.controller.changed.emit()
 		eq(play.get_node("%Hud/%Health").text, shown[1])
