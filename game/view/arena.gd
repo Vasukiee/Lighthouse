@@ -163,6 +163,7 @@ func sync(alpha: float) -> void:
 		view.walk(e.uid - floori(r * STEPS_PER_M))
 		if e.stun_t > Combat.EPSILON and e.r <= _combat.light:
 			effects.pits.append(_feet(view))
+	show_orders()
 	for uid: int in gone:
 		var view := views[uid]
 		views.erase(uid)
@@ -170,6 +171,17 @@ func sync(alpha: float) -> void:
 		# Nel buio si spengono solo gli occhi.
 		if view.position.length() <= _combat.light * PX_PER_M:
 			effects.add(&"dust", _feet(view))
+
+
+## Segna sul campo gli ordini in corso: chi è fissato e dove resta puntato il raggio.
+func show_orders() -> void:
+	effects.hide_orders()
+	var target := _combat.attacks.ordered_target()
+	if target != null and target.uid in views:
+		effects.target_at = views[target.uid].position
+	var standing := _combat.state.standing_order
+	if standing.get("kind") == &"direction":
+		effects.direction = standing.angle
 
 
 ## Fa scorrere nebbia, occhi e lampeggi. Lo chiama _process(): qui il tempo si può anche dare a mano.

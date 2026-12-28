@@ -6,7 +6,7 @@ extends RefCounted
 const FIELDS: Array[StringName] = [
 	&"seed", &"phase", &"boss_order", &"char_order", &"round", &"hp", &"oil", &"eyes", &"upgrades",
 	&"hero_upgrades", &"growth",
-	&"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"closed_eyes_kills",
+	&"standing_order", &"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"closed_eyes_kills",
 	&"light", &"stats",
 ]
 
@@ -30,6 +30,8 @@ var upgrades := {}
 var hero_upgrades := {}
 ## Id del personaggio → barra di crescita, da 0.0 a 1.0.
 var growth := {}
+## L'ordine del giocatore che resta da un round all'altro, vedi Orders. {} se l'eroe fa da solo.
+var standing_order := {}
 ## Sincronie e patti: valgono fino a fine partita.
 var cards: Array[StringName] = []
 ## La carta di chi è attivo, &"" se non c'è.

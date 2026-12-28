@@ -16,7 +16,7 @@ func test_new_run_asks_before_deleting() -> void:
 	await _tap_on(menu.get_node("%Yes"))
 	ok(_main.screen is OrderScreen)
 	eq(_main.store.load_run().phase, &"order")
-	_close()
+	await _close()
 
 
 func test_unreadable_save_is_announced() -> void:
@@ -30,7 +30,7 @@ func test_unreadable_save_is_announced() -> void:
 	ok(_main.screen is OrderScreen, "senza chiedere conferma")
 	await _back()
 	ok(not "La partita salvata non era leggibile. Puoi iniziarne una nuova." in _texts(_main))
-	_close()
+	await _close()
 
 
 ## Lo stesso dito, un attimo dopo, trova un'altra schermata.
@@ -46,7 +46,7 @@ func test_second_tap_does_not_reach_the_next_screen() -> void:
 	_main._process(Main.GUARD_S)
 	_tap(close)
 	ok(_main.screen is MenuScreen)
-	_close()
+	await _close()
 
 
 func test_speed_survives_the_card_screen() -> void:
@@ -64,4 +64,4 @@ func test_speed_survives_the_card_screen() -> void:
 	ok(_main.screen != first)
 	eq(_main.screen.ticker.speed, 2)
 	eq(_main.screen.get_node("%Speed2").button_pressed, true)
-	_close()
+	await _close()

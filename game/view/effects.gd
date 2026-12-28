@@ -1,6 +1,7 @@
 class_name Effects
 extends Node2D
-## I segni brevi del combattimento: attacchi, schegge, esplosioni, fosse. Solo grafica, disegnata qui.
+## I segni brevi del combattimento: attacchi, schegge, esplosioni, fosse, e quelli degli
+## ordini, che restano finché l'ordine vale. Solo grafica, disegnata qui.
 ## L'origine è il centro del faro, le misure sono in pixel della base.
 
 ## La lanterna, da cui partono gli sguardi e i raggi.
@@ -10,15 +11,20 @@ const MAX_MARKS := 48
 ## Segno → durata in secondi.
 const DURATIONS := {
 	&"shovel": 0.28, &"gaze": 0.4, &"beam": 0.4, &"burst": 0.4, &"splinter": 0.18, &"impact": 0.2,
-	&"clods": 0.45, &"dust": 0.45,
+	&"clods": 0.45, &"dust": 0.45, &"order": 0.5, &"refused": 0.5,
 }
 const BONE := Color("d9e2e4")
 const EARTH := Color("8b8f8c")
 const WARM := Color("f2b45c")
+## Si distingue anche sopra la luce, che è calda.
+const PALE := Color("fff0c8")
 ## Quanto si vedono al massimo i bagliori con meno lampi.
 const GENTLE_GLOW := 0.5
 ## Metà della larghezza di una fossa.
 const PIT_HALF_PX := 9.0
+## Da dove parte la linea della direzione, e metà del riquadro di chi è fissato.
+const ORDER_FROM_PX := 14.0
+const TARGET_HALF_PX := 15.0
 ## Direzioni delle zolle che saltano, sempre le stesse.
 const CLODS: Array[Vector2] = [
 	Vector2(-7, -9), Vector2(-3, -14), Vector2(2, -12), Vector2(6, -15), Vector2(9, -8),
@@ -31,6 +37,11 @@ var _light_px := INF
 
 ## Dove sono i nemici bloccati dalla Fossa: i loro piedi.
 var pits := PackedVector2Array()
+
+## Dov'è il nemico scelto dal giocatore, null se non c'è.
+var target_at: Variant = null
+## Dove il giocatore tiene puntato il raggio, in radianti. Null se non l'ha scelto.
+var direction: Variant = null
 
 ## I bagliori si accendono piano e restano deboli.
 var gentle := false
@@ -68,7 +79,13 @@ func set_light(radius: float) -> void:
 	_light_px = radius
 
 
+func hide_orders() -> void:
+	target_at = null
+	direction = null
+
+
 func clear() -> void:
+	hide_orders()
 	_marks.clear()
 	pits.clear()
 	queue_redraw()
@@ -84,9 +101,13 @@ func advance(delta: float) -> void:
 func _draw() -> void:
 	for at in pits:
 		_draw_pit(at)
+	if direction != null:
+		_draw_direction(direction)
+	if target_at != null:
+		_draw_target(target_at)
 	for mark in _marks:
 		var progress: float = mark.age / DURATIONS[mark.kind]
-		_glow = GENTLE_GLOW * sin(progress * PI) if gentle else 1.0
+		_glow = _glow_at(mark.kind, progress) if gentle else 1.0
 		match mark.kind:
 			&"shovel":
 				_draw_shovel(mark.at, progress)
@@ -100,11 +121,46 @@ func _draw() -> void:
 				_draw_splinter(mark.at, progress)
 			&"impact":
 				_draw_impact(mark.at, progress)
+			&"order":
+				_draw_order(mark.at, progress)
+			&"refused":
+				_draw_refused(mark.at, progress)
 			&"clods", &"dust":
 				_draw_clods(mark.at, progress, EARTH if mark.kind == &"clods" else BONE)
 
 
-## Il colore di un segno: con meno lampi si accende piano e resta debole.
+## Una linea debole dal faro al bordo della luce.
+func _draw_direction(angle: float) -> void:
+	var way := Vector2.from_angle(angle)
+	if _light_px > ORDER_FROM_PX and is_finite(_light_px):
+		draw_dashed_line(way * ORDER_FROM_PX, way * _light_px, Color(PALE, 0.6), 2.0, 6.0)
+
+
+## Quattro angoli intorno a chi è fissato, che non coprono il disegno.
+func _draw_target(at: Vector2) -> void:
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var tip := at + corner * TARGET_HALF_PX
+		draw_line(tip, tip - Vector2(corner.x * 6.0, 0), WARM, 2.0)
+		draw_line(tip, tip - Vector2(0, corner.y * 6.0), WARM, 2.0)
+
+
+## Il cerchio dove si è dato un ordine.
+func _draw_order(at: Vector2, progress: float) -> void:
+	draw_arc(at, lerpf(24.0, 18.0, progress), 0.0, TAU, 24, _tint(WARM, 1.0 - progress * progress), 2.0)
+
+
+## Una croce: qui l'ordine non si può eseguire.
+func _draw_refused(at: Vector2, progress: float) -> void:
+	for side: float in [-1.0, 1.0]:
+		draw_line(at - Vector2(6, 6 * side), at + Vector2(6, 6 * side), _tint(BONE, 0.8 * (1.0 - progress)), 2.0)
+
+
+## Con meno lampi: i bagliori si accendono piano, la risposta a un ordine invece si deve vedere subito.
+func _glow_at(kind: StringName, progress: float) -> float:
+	return GENTLE_GLOW if kind in [&"order", &"refused"] else GENTLE_GLOW * sin(progress * PI)
+
+
+## Il colore di un segno: con meno lampi resta debole.
 func _tint(color: Color, alpha: float) -> Color:
 	return Color(color, alpha * _glow)
 

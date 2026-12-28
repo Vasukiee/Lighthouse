@@ -11,6 +11,7 @@ extends Node
 ##   carta_aperta  il combattimento con l'effetto di una carta aperto
 ##   scheda, scheda_supporto  il combattimento con la scheda di chi combatte e di chi aiuta
 ##   eroe, eroe_combattimento  la pagina Eroe in preparazione, e in combattimento all'ultimo round
+##   ordine_becchino, ordine_veggente, ordine_guardiano  il combattimento appena dato un ordine
 ##   scheda_eroe  la scheda di chi combatte con dei potenziamenti comprati
 ##   prima_preparazione  la stessa al round 1
 ##   menu, conferma, ordine, carte, fine, impostazioni  le altre schermate, senza salvataggi
@@ -20,7 +21,8 @@ extends Node
 const PLAY: PackedScene = preload("res://ui/play.tscn")
 const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "carta_aperta", "pausa",
 		"prima_preparazione", "scheda", "scheda_supporto",
-		"eroe", "eroe_combattimento", "scheda_eroe"]
+		"eroe", "eroe_combattimento", "scheda_eroe",
+		"ordine_becchino", "ordine_veggente", "ordine_guardiano"]
 const SCREENS := {
 	"menu": preload("res://ui/menu.tscn"), "conferma": preload("res://ui/menu.tscn"),
 	"ordine": preload("res://ui/order.tscn"), "carte": preload("res://ui/cards.tscn"),
@@ -37,11 +39,12 @@ const BESTIARY := {
 const SHEETS := {"voce_studiata": &"naufrago", "voce_avvistata": &"polena", "voce_boss": &"palombaro"}
 const LAST_ROUND := 15
 ## Il round delle altre immagini: gli altri casi sono all'ultimo.
-const ROUNDS := {"prima_preparazione": 1, "eroe": 12}
+const ROUNDS := {"prima_preparazione": 1, "eroe": 12, "ordine_becchino": 4, "ordine_veggente": 9, "ordine_guardiano": 13}
 const HERO_LEVELS := {&"lampada_rovente": 2, &"raggio_lungo": 1, &"fuoco_vivo": 3}
 const FRAME_S := 1.0 / 60.0
 ## Quando ci sono in campo due gruppi e il boss.
 const FIGHT_S := 16.0
+const ORDER_WAIT_S := 30.0
 const ARENA: PackedScene = preload("res://view/arena.tscn")
 const DEFAULT_SIZE := "360x808"
 ## Tempo della scena, sempre lo stesso: due catture sono confrontabili.
@@ -154,7 +157,9 @@ func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
 	var seconds: float = {"preparazione": TIME_S, "prima_preparazione": FIRST_ROUND_S, "eroe": TIME_S}.get(case_name, FIGHT_S)
 	for i in roundi(seconds / FRAME_S):
 		play.advance(FRAME_S)
-	if case_name == "pausa":
+	if case_name.begins_with("ordine_"):
+		_give_order(play)
+	elif case_name == "pausa":
 		play.pause()
 	elif case_name == "carta_aperta":
 		play.get_node("%Panel").get_node("%Cards").shown_buttons()[1].button_pressed = true
@@ -171,6 +176,24 @@ func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
 	var image := await _capture(viewport)
 	viewport.free()
 	return image
+
+
+## Tocca il nemico colpibile più lontano appena ce ne sono tre. La Fossa la prende in mano prima, e poi
+## aspetta che sia pronta.
+func _give_order(play: Play) -> void:
+	var attacks := play.controller.combat.attacks
+	if play.controller.state.active() == &"becchino":
+		play._ask_fossa(Vector2.ZERO)
+	for i in roundi(ORDER_WAIT_S / FRAME_S):
+		play.advance(FRAME_S)
+		var lit := play.controller.combat.enemies.filter(attacks.can_hit)
+		if lit.size() >= 3 and attacks.fossa_ready():
+			lit.sort_custom(func(a: Enemy, b: Enemy) -> bool: return a.r > b.r)
+			var at := play.arena.views[lit[0].uid].position
+			# Di lato, dove la linea non è coperta da chi arriva.
+			play._tap_field(at.orthogonal() if play.controller.state.active() == &"guardiano" else at)
+			return
+	_fail("nessun momento adatto a un ordine")
 
 
 ## Una delle altre schermate, con una partita inventata.

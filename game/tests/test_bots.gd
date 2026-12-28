@@ -29,7 +29,7 @@ func test_random_depends_on_its_seed() -> void:
 
 
 func test_bots_do_not_see_the_round() -> void:
-	for file: String in ["bot_random", "bot_reasoned"]:
+	for file: String in ["bot_random", "bot_reasoned", "bot_attentive"]:
 		var source := FileAccess.get_file_as_string("res://sim/%s.gd" % file)
 		ok(not source.is_empty(), file)
 		ok("generate" not in source, file)
@@ -212,6 +212,67 @@ func test_random_buys_for_the_hero() -> void:
 	eq(bought.size(), 3, "tutti quelli della Veggente, e solo quelli")
 
 
+## L'attento risponde a ciò che ha visto mezzo secondo prima, e tra due ordini passa almeno un secondo e mezzo.
+func test_attentive_is_as_slow_as_a_person() -> void:
+	var bot := BotAttentive.new()
+	var ordered: Array[int] = []
+	for tick in range(1, 200):
+		# Al passo 40 compare qualcuno, e da allora il bersaglio cambia di continuo.
+		var enemies := [] if tick < 40 else [_seen(tick, 3.0)]
+		if not bot.order(_view(&"veggente", enemies, tick)).is_empty():
+			ordered.append(tick)
+	eq(ordered, [50, 80, 110, 140, 170])
+	# Un round nuovo non risponde a ciò che si vedeva in quello prima.
+	eq(bot.order(_view(&"veggente", [], 1)), {})
+
+
+func test_attentive_fossa() -> void:
+	var near_boss := _seen(4, 3.5, 1.0, &"palombaro")
+	var three := [_seen(1, 3.0), _seen(2, 4.0), _seen(3, 5.0)]
+	var by_hand := {kind = &"fossa"}
+	for case: Array in [
+		# [ordine in corso, pronta, chi si vede, ordine atteso]
+		[{}, false, [], _button()], [by_hand, true, [], {}], [by_hand, true, three.slice(0, 2), {}],
+		[by_hand, true, three, _button()], [by_hand, false, three, {}],
+		[by_hand, true, [_seen(4, 6.0, 1.0, &"palombaro")], {}],
+	]:
+		eq(_answer(&"becchino", case[2], case[0], case[1]), case[3], str(case))
+	var at := Vector2.from_angle(1.0) * 3.5
+	eq(_answer(&"becchino", [near_boss], by_hand, true), {kind = &"fossa", x = at.x, y = at.y})
+
+
+func test_attentive_target() -> void:
+	var enemies := [_seen(1, 6.0), _seen(2, 2.0), _seen(3, 4.0)]
+	eq(_answer(&"veggente", enemies), {kind = &"target", uid = 2}, "a pari creatura, chi arriva prima")
+	eq(_answer(&"veggente", enemies, {kind = &"target", uid = 1}), {}, "non cambia finché quello è vivo e alla luce")
+	eq(_answer(&"veggente", []), {})
+
+
+func test_attentive_direction() -> void:
+	var line := [_seen(1, 2.0), _seen(2, 4.0, 2.0), _seen(3, 5.0, 2.02)]
+	eq(_answer(&"guardiano", line), {kind = &"direction", angle = 2.0}, "dove ce ne sono di più")
+	eq(_answer(&"guardiano", line, {kind = &"direction", angle = 2.0}), {}, "già puntata")
+	eq(_answer(&"guardiano", line.slice(0, 2)), {}, "nessuna fila: fa da solo")
+	eq(_answer(&"guardiano", line.slice(0, 2), {kind = &"direction", angle = 2.0}), {kind = &"auto"})
+
+
+## Riceve solo chi si può colpire: di chi è al buio non sa nulla.
+func test_attentive_does_not_see_in_the_dark() -> void:
+	var c := _in_prep(6)
+	c.ignite()
+	c.combat.spawn(&"naufrago", 0.0, 9.0)
+	var lit := c.combat.spawn(&"naufrago", 1.0, 3.0)
+	c.combat.step()
+	eq(Simulate.seen(c).enemies.map(func(e: Dictionary) -> int: return e.uid), [lit.uid])
+
+
+## Gli stessi acquisti, carte e luce del ragionato: cambiano solo gli ordini.
+func test_attentive_mode() -> void:
+	var bot: RefCounted = Simulate._make_bot("attentive", 1)
+	ok(bot is BotAttentive and bot is BotReasoned)
+	ok(not BotReasoned.new().has_method("order"), "il ragionato non dà ordini")
+
+
 func test_play_record() -> void:
 	var bosses: Array[StringName] = [&"soffio", &"banco", &"palombaro"]
 	var c := RunController.new()
@@ -277,6 +338,26 @@ func test_variants() -> void:
 		lights[v.bot.light_by_character] = true
 	eq(orders.size(), 6)
 	ok(rankings.size() == 55 and plans.size() > 50 and lights.size() == 55)
+
+
+func _button() -> Dictionary:
+	return {kind = &"fossa", x = 0.0, y = 0.0}
+
+
+func _seen(uid: int, r: float, angle := 0.0, kind := &"naufrago") -> Dictionary:
+	return {uid = uid, kind = kind, r = r, angle = angle}
+
+
+func _view(hero: StringName, enemies: Array, tick := 100, order := {}, ready := true) -> Dictionary:
+	return {hero = hero, enemies = enemies, tick = tick, order = order, fossa_ready = ready}
+
+
+## Cosa fa l'attento quando vede a lungo la stessa scena.
+func _answer(hero: StringName, enemies: Array, order := {}, ready := true) -> Dictionary:
+	var bot := BotAttentive.new()
+	for tick in BotAttentive.REACTION_TICKS:
+		bot.order(_view(hero, enemies, tick + 1, order, ready))
+	return bot.order(_view(hero, enemies, BotAttentive.REACTION_TICKS + 1, order, ready))
 
 
 @warning_ignore("shadowed_global_identifier")

@@ -184,7 +184,7 @@ func test_values_of_now() -> void:
 	s.round = 6
 	s.char_card = &""
 	eq(_values(play, &"veggente"), ["+10% danno a ogni colpo di seguito, fino a +100%. Cambiando nemico riparte da zero.",
-			"+1,5% a ogni colpo di seguito, dal 2° in poi. Adesso attacca il 5% più in fretta.",
+			"+1,5% a ogni colpo di seguito dal 2°. Adesso dà +5% velocità d'attacco.",
 			"I nemici segnati subiscono +25% danni. La sua barra la rafforza: forza ×1,25."])
 	s.char_card = &"sguardo_lungo"
 	ok("+20% danno a ogni colpo" in _values(play, &"veggente")[0])
@@ -252,6 +252,9 @@ func test_cards_in_play() -> void:
 	s.round = 6
 	s.char_card = &""
 	eq(_cards(play, &"veggente"), [[&"epitaffio"], [], []])
+	s.cards = [&"vetro_incrinato"] as Array[StringName]
+	eq(_cards(play, &"veggente"), [[], [&"vetro_incrinato"], []], "anche lui la fa attaccare più in fretta")
+	s.cards = [&"epitaffio"] as Array[StringName]
 	eq(_cards(play, &"becchino"), [[], [], []], "dormono: combatte chi non c'entra")
 	s.cards = [&"occhio_nel_buio"] as Array[StringName]
 	eq(_cards(play, &"veggente"), [[&"occhio_nel_buio"], [], []])
@@ -285,8 +288,16 @@ func test_focus_hits_of_now() -> void:
 		_run(play, FRAME_S)
 	await _settle()
 	await _open(play, &"veggente")
-	eq(hits.text, "Colpi di seguito adesso: 4, quindi +40% danno.")
+	eq(hits.text, "Colpi di seguito adesso: 4. Bonus: +40%.")
 	near(attacks.focus_bonus(), 0.4)
+	# Con Terzo occhio il bonus rimasto non viene dai colpi: "0 colpi, quindi +20%" sembrerebbe un errore.
+	_sheet(play).close()
+	play.controller.state.char_card = &"terzo_occhio"
+	play.controller.combat.enemies.erase(target)
+	target.hp = 0.0
+	_run(play, Play.GUARD_S + 0.1)
+	await _open(play, &"veggente")
+	eq(hits.text, "Colpi di seguito adesso: 0. Bonus: +20%.")
 	_sheet(play).open(play.controller.state, &"becchino", play.controller.combat)
 	eq(hits.visible, false)
 	_free()
@@ -338,7 +349,7 @@ func _check_every_hand(number: int) -> void:
 			s.hero_upgrades[id] = 3
 		var own := Db.ids(&"carte").filter(func(c: StringName) -> bool: return Db.card(c).di == [s.active()])
 		var shared := Db.ids(&"carte").filter(func(c: StringName) -> bool:
-			return Db.card(c).tipo == &"sincronia" or c == &"voci_nella_nebbia")
+			return Db.card(c).tipo == &"sincronia" or c in [&"voci_nella_nebbia", &"vetro_incrinato"])
 		var safe := Rect2(Vector2.ZERO, canvas).grow_individual(0, -PHONE_MARGINS.y, 0, -PHONE_MARGINS.w)
 		for i in shared.size():
 			for j in range(i + 1, shared.size()):

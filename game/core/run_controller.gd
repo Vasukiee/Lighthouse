@@ -11,10 +11,10 @@ var state: RunState
 ## C'è solo in fase combat. Lo fa avanzare chi lo usa, fino a `finished`.
 var combat: Combat
 
-## Lo stato ad "Accendi" e gli acquisti fatti da allora, {tick, id}: bastano a rifare il
-## combattimento in corso.
+## Lo stato ad "Accendi" e ciò che il giocatore ha fatto da allora: acquisti {tick, id} e ordini
+## {tick, kind, ...}, vedi Orders. Bastano a rifare il combattimento in corso.
 var _at_ignite := {}
-var _purchases: Array[Dictionary] = []
+var _actions: Array[Dictionary] = []
 
 var _store: SaveStore
 
@@ -49,8 +49,8 @@ func resume() -> bool:
 
 
 ## Ricrea la partita da un salvataggio, senza salvare né avvisare. Un combattimento si rifà da
-## "Accendi", con gli stessi acquisti negli stessi passi, fino a quello raggiunto.
-## Falso se uno degli acquisti non si poteva fare.
+## "Accendi", con gli stessi acquisti e ordini negli stessi passi, fino a quello raggiunto.
+## Falso se uno di questi non si poteva fare.
 func restore(saved: Dictionary) -> bool:
 	state = RunState.from_dict(saved)
 	combat = null
@@ -60,11 +60,11 @@ func restore(saved: Dictionary) -> bool:
 	# I salvataggi delle prime versioni non hanno questa voce.
 	var fight: Dictionary = saved.get("fight", {tick = 0, purchases = []})
 	combat.record_events = false
-	for purchase: Dictionary in fight.purchases:
-		_advance_to(purchase.tick)
-		if combat.finished or not _purchase(purchase.id):
+	for action: Dictionary in fight.purchases:
+		_advance_to(action.tick)
+		if combat.finished or not (_order_again(action) if "kind" in action else _purchase(action.id)):
 			return false
-		_purchases.append(purchase)
+		_actions.append(action)
 	# Se con valori cambiati il round finisce prima, si riprende dalla sua fine.
 	_advance_to(fight.tick)
 	combat.record_events = true
@@ -115,9 +115,25 @@ func buy(id: StringName, from_level: int) -> bool:
 			or state.upgrade_level(id) != from_level or not _purchase(id):
 		return false
 	if fighting:
-		_purchases.append({tick = combat.tick, id = id})
+		_actions.append({tick = combat.tick, id = id})
 	_commit()
 	return true
+
+
+## Dà un ordine all'eroe attivo, vedi Orders: vale dal prossimo passo. Non si scrive subito su disco: ci
+## arriva con il prossimo acquisto, la pausa o l'uscita. `changed` non parte.
+func give_order(order: Dictionary) -> bool:
+	if not _in_phase(&"combat") or combat.finished or not Orders.is_possible(order, state.active()) \
+			or not combat.attacks.can_obey(order):
+		return false
+	combat.attacks.obey(order)
+	_actions.append({tick = combat.tick}.merged(order))
+	return true
+
+
+## Vero se in combattimento l'eroe segue un ordine, e non fa tutto da solo.
+func has_order() -> bool:
+	return _in_phase(&"combat") and combat.attacks.has_order()
 
 
 ## Regola la luce, in metri, entro i limiti attuali.
@@ -170,7 +186,7 @@ func _adopt(other: RunController) -> void:
 	state = other.state
 	combat = other.combat
 	_at_ignite = other._at_ignite
-	_purchases = other._purchases
+	_actions = other._actions
 
 
 func _in_phase(phase: StringName) -> bool:
@@ -179,7 +195,7 @@ func _in_phase(phase: StringName) -> bool:
 
 func _begin_combat() -> void:
 	_at_ignite = state.to_dict()
-	_purchases = []
+	_actions = []
 	combat = Combat.new(state, RoundGen.generate(state))
 
 
@@ -213,6 +229,18 @@ func _purchase(id: StringName) -> bool:
 	return true
 
 
+## Ridà un ordine salvato. Se con valori cambiati il nemico indicato è già morto l'ordine non fa nulla,
+## ma un nemico mai comparso non lo può aver scelto nessuno.
+func _order_again(action: Dictionary) -> bool:
+	var order := action.duplicate()
+	order.erase(&"tick")
+	if not Orders.is_possible(order, state.active()) \
+			or (order.kind == &"target" and not combat.has_appeared(order.uid)):
+		return false
+	combat.attacks.obey(order)
+	return true
+
+
 func _commit() -> void:
 	if _store != null:
 		_store.save_run(_saved())
@@ -223,14 +251,15 @@ func _commit() -> void:
 func _saved() -> Dictionary:
 	if combat == null:
 		return state.to_dict()
-	return _at_ignite.merged({fight = {tick = combat.tick, purchases = _purchases}})
+	return _at_ignite.merged({fight = {tick = combat.tick, purchases = _actions}})
 
 
-## Entra un personaggio: carta e potenziamenti di chi esce decadono, e con la carta il suo limite della
+## Entra un personaggio: carta, potenziamenti e ordini di chi esce decadono, e con la carta il suo limite della
 ## luce. Gli Occhi non spesi restano.
 func _enter_character() -> void:
 	state.lose_hero_upgrades()
 	state.char_card = &""
+	state.standing_order = {}
 	state.clamp_light()
 	Deck.offer(state)
 	state.phase = &"card"

@@ -16,7 +16,7 @@ func test_from_menu_to_a_lost_run() -> void:
 	await _tap_on(_main.screen.get_node("%Menu"))
 	ok(_main.screen is MenuScreen)
 	eq(_main.screen.get_node("%Continue").visible, false)
-	_close()
+	await _close()
 
 
 func test_from_menu_to_a_won_run() -> void:
@@ -36,4 +36,4 @@ func test_from_menu_to_a_won_run() -> void:
 	await _tap_on(_main.screen.get_node("%Retry"))
 	ok(_main.screen is OrderScreen, "Riprova")
 	eq(_main.controller.state.round, 1)
-	_close()
+	await _close()

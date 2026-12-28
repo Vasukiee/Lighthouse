@@ -139,6 +139,27 @@ func test_card_icons() -> void:
 	_free()
 
 
+## I patti cambiano danno, salute e olio: si devono poter leggere anche mentre si compra.
+func test_cards_are_readable_in_preparation() -> void:
+	var play := await _play(11)
+	var s := play.controller.state
+	s.char_card = &"cristallo"
+	s.cards = [&"olio_nero", &"debito"] as Array[StringName]
+	play.controller.changed.emit()
+	_run(play, Play.GUARD_S + 0.1)
+	await _settle()
+	var strip: CardStrip = play.get_node("%Panel").get_node("%Cards")
+	eq(strip.shown_buttons().size(), 3)
+	_tap_on(strip.shown_buttons()[1])
+	eq(_texts(play.get_node("%CardInfo")), ["Olio nero", Db.card_effect(&"olio_nero")])
+	var places := strip.shown_buttons().map(func(b: Button) -> Rect2: return b.get_global_rect())
+	_ignite(play)
+	await _settle()
+	eq(play.get_node("%CardInfo").visible, false)
+	eq(strip.shown_buttons().map(func(b: Button) -> Rect2: return b.get_global_rect()), places, "restano dove sono")
+	_free()
+
+
 ## Con ogni carta aperta, al primo round, niente è tagliato o coperto.
 func test_card_info_layout() -> void:
 	for canvas in CANVASES:

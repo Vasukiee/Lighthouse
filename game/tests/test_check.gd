@@ -31,6 +31,19 @@ func test_crash_is_a_failure() -> void:
 	ok(", 1 falliti" in result.output, result.output)
 
 
+## Gli errori di un file che passa si vedono lo stesso, con il suo nome davanti; il resto no.
+func test_errors_of_passing_files_are_shown() -> void:
+	var noisy := 'if [ $name = test_db ]; then echo "SCRIPT ERROR: guaio"; echo "   at: riga"; echo "WARNING: perdita"; fi; '
+	var result := _run_check(noisy + GOOD)
+	eq(result.code, 0, result.output)
+	ok("test_db.gd: SCRIPT ERROR: guaio\n" in result.output, result.output)
+	ok("test_db.gd: WARNING: perdita\n" in result.output, result.output)
+	ok("at: riga" not in result.output, result.output)
+	# Di un file che fallisce si vede già tutto: non due volte.
+	result = _run_check('if [ $name = test_db ]; then echo "ERROR: guaio"; exit 3; fi; ' + GOOD)
+	eq(result.output.count("ERROR: guaio"), 1, result.output)
+
+
 func test_filter() -> void:
 	var only_db := 'case "$*" in *" -- "*mio_filtro*) ;; *) exit 9;; esac; if [ $name = test_db ]; then %s; else %s; fi'
 	var result := _run_check(only_db % [GOOD, NOTHING], "mio_filtro")

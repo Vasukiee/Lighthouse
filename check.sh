@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Importa il progetto ed esegue i test. Uso: ./check.sh [filtro]
-# Ogni file di test gira in un processo suo. Dei file falliti si vede tutto ciò che hanno scritto.
+# Ogni file di test gira in un processo suo. Dei file falliti si vede tutto ciò che hanno scritto,
+# degli altri solo le righe ERROR e WARNING: alcune le provocano apposta i test (test_db, test_save).
 set -euo pipefail
 cd "$(dirname "$0")"
 MAX_PROCESSES=8
@@ -51,6 +52,8 @@ for log in "$logs"/*.log; do
 	if [[ $file_failed -gt 0 ]]; then
 		failed=$((failed + file_failed))
 		failed_files+=("$log")
+	else
+		grep -E '^[A-Z ]*(ERROR|WARNING):' "$log" | sed "s/^/$file: /" || true
 	fi
 done
 for log in "${failed_files[@]}"; do

@@ -1,0 +1,69 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/command_row.gd" id="1"]
+
+[node name="CommandRow" type="HBoxContainer"]
+theme_override_constants/separation = 6
+script = ExtResource("1")
+
+[node name="Fossa" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+action_mode = 0
+
+[node name="Charge" type="ProgressBar" parent="Fossa"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 3.0
+offset_top = 3.0
+offset_right = -3.0
+offset_bottom = -4.0
+mouse_filter = 2
+theme_type_variation = &"Charge"
+max_value = 1.0
+step = 0.0
+show_percentage = false
+
+[node name="Texts" type="VBoxContainer" parent="Fossa"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_right = -4.0
+mouse_filter = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="FossaTitle" type="Label" parent="Fossa/Texts"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="FossaNote" type="Label" parent="Fossa/Texts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Small"
+
+[node name="Hint" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Slot" type="MarginContainer" parent="."]
+custom_minimum_size = Vector2(64, 48)
+layout_mode = 2
+
+[node name="Auto" type="Button" parent="Slot"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(64, 48)
+layout_mode = 2

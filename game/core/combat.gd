@@ -20,7 +20,8 @@ var finished := false
 var won := false
 ## Ciò che è successo, per grafica e suoni: {type, uid, ...}. Lo svuota chi legge.
 ## `spawn` porta anche il nemico: quando si legge può essere già morto.
-## Tipi: spawn, enter, leave, hit, die, split, tower_hit, fossa, explosion, tide.
+## Tipi: spawn, enter, leave, hit, die, split, tower_hit, fossa, explosion, tide, e
+## fossa_refused {why: recharge o nobody}, quando il giocatore la chiede e non si può aprire.
 var events: Array[Dictionary] = []
 ## Da spento: niente attacchi, abilità e passive dei personaggi.
 var attackers_enabled := true
@@ -70,6 +71,11 @@ func step() -> void:
 ## Da chiamare se la luce regolata cambia tra un passo e l'altro.
 func refresh_light() -> void:
 	light = _effective_light()
+
+
+## Vero se un nemico con questo uid è comparso, anche se adesso è morto.
+func has_appeared(uid: int) -> bool:
+	return uid >= 1 and uid <= _last_uid
 
 
 func spawn(kind: StringName, angle: float, r: float) -> Enemy:

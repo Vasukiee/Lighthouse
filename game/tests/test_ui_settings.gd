@@ -32,7 +32,7 @@ func test_settings_are_saved() -> void:
 	eq(AudioServer.is_bus_mute(0), true)
 	_main.screen.get_node("%Volume").value = 80.0
 	eq(AudioServer.is_bus_mute(0), false)
-	_close()
+	await _close()
 
 
 ## Trascinando il volume si sente subito, ma il profilo si scrive una volta sola, alla fine.
@@ -67,7 +67,7 @@ func test_volume_is_saved_when_released() -> void:
 	await _tap_on(_main.screen.get_node("%Settings"))
 	await _tap_on(_main.screen.get_node("%Close"))
 	eq(store.writes, 3)
-	_close()
+	await _close()
 
 
 func test_strange_settings_are_ignored() -> void:
@@ -101,7 +101,7 @@ func test_settings_from_pause() -> void:
 	await _tap_on(play.get_node("%Menu"))
 	await _tap_on(_main.screen.get_node("%Continue"))
 	eq(_main.screen.arena.gentle, true, "anche nella partita dopo")
-	_close()
+	await _close()
 
 
 func test_back_gesture() -> void:
@@ -131,4 +131,4 @@ func test_back_gesture() -> void:
 	await _back()
 	ok(_main.screen is Play, "in partita mette in pausa")
 	eq(_main.screen.ticker.paused, true)
-	_close()
+	await _close()

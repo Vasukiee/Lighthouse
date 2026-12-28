@@ -7,6 +7,7 @@ signal closed
 ## Dalla griglia a una scheda, o il contrario: sotto il dito c'è altro.
 signal page_changed
 
+const FREES_LARVAE: Array[StringName] = [&"grappolo", &"banco"]
 const TILE: PackedScene = preload("res://ui/bestiary_tile.tscn")
 
 ## Le voci del profilo, vedi Bestiary.
@@ -59,15 +60,23 @@ func _open_sheet(id: StringName) -> void:
 	%Lit.kind = %Dark.kind
 	_write(%Name, Db.text(path + ".nome") if known else Db.text("bestiario.ignoto"))
 	_write(%Look, Db.text(path + ".aspetto") if known else Db.text("bestiario.ignoto.nota"))
-	_write(%Behaviour, Db.text(path + ".comportamento") if faced else "")
+	_write(%Behaviour, _behaviour(id) if faced else "")
 	%Values.visible = studied
-	_write(%Health, Db.text("bestiario.salute") % Db.number(data.salute) if studied else "")
+	_write(%Health, Db.text("bestiario.salute.boss" if id in Db.ids(&"boss") else "bestiario.salute") % Db.number(data.salute) if studied else "")
 	_write(%Speed, Db.text("bestiario.velocita") % Db.number(data.velocita) if studied else "")
 	_write(%Damage, Db.text("bestiario.danno") % [Db.number(data.danno), Db.number(data.intervallo_s)] if studied else "")
 	_write(%Story, Db.text(path + ".storia") if studied else "")
 	_write(%Kills, _kills(bestiary[id].kills) if known else "")
 	_write(%Missing, _missing(id, level))
 	_show_page(true)
+
+
+## Chi libera larve non ne fa il nome a chi non ne ha ancora vista una.
+func _behaviour(id: StringName) -> String:
+	var path := Db.creature_path(id) + ".comportamento"
+	if id in FREES_LARVAE and Bestiary.level(bestiary, &"larva") == Bestiary.UNKNOWN:
+		path += ".senza_larva"
+	return Db.text(path)
 
 
 func _write(label: Label, text: String) -> void:

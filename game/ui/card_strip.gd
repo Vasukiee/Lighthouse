@@ -1,6 +1,6 @@
 class_name CardStrip
 extends HBoxContainer
-## Le icone delle carte possedute, durante il combattimento. Toccandone una si apre, ritoccandola si chiude.
+## Le icone delle carte possedute. Toccandone una si apre, ritoccandola si chiude.
 
 ## La carta aperta è cambiata: &"" se nessuna lo è.
 signal opened(id: StringName)

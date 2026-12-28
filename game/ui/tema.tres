@@ -9,6 +9,15 @@ content_margin_top = 8.0
 content_margin_right = 8.0
 content_margin_bottom = 8.0
 
+[sub_resource type="StyleBoxFlat" id="bottom"]
+bg_color = Color(0.039, 0.055, 0.078, 0.94)
+border_width_top = 1
+border_color = Color(0.165, 0.216, 0.259, 1)
+content_margin_left = 8.0
+content_margin_top = 6.0
+content_margin_right = 8.0
+content_margin_bottom = 6.0
+
 [sub_resource type="StyleBoxFlat" id="cell"]
 bg_color = Color(0.067, 0.094, 0.125, 1)
 border_width_left = 1
@@ -80,6 +89,12 @@ border_color = Color(0.267, 0.345, 0.408, 1)
 [sub_resource type="StyleBoxFlat" id="bar_fill"]
 bg_color = Color(0.31, 0.388, 0.443, 1)
 
+[sub_resource type="StyleBoxFlat" id="charge_fill"]
+bg_color = Color(0.18, 0.231, 0.278, 1)
+
+[sub_resource type="StyleBoxFlat" id="ready_fill"]
+bg_color = Color(0.31, 0.216, 0.106, 1)
+
 [sub_resource type="StyleBoxFlat" id="hp_fill"]
 bg_color = Color(0.639, 0.42, 0.169, 1)
 
@@ -139,6 +154,8 @@ content_margin_left = 10.0
 default_font_size = 14
 Active/base_type = &"PanelContainer"
 Active/styles/panel = SubResource("active")
+Bottom/base_type = &"PanelContainer"
+Bottom/styles/panel = SubResource("bottom")
 Button/colors/font_color = Color(0.796, 0.835, 0.855, 1)
 Button/colors/font_disabled_color = Color(0.353, 0.416, 0.463, 1)
 Button/colors/font_focus_color = Color(0.796, 0.835, 0.855, 1)
@@ -154,6 +171,12 @@ Button/styles/normal = SubResource("button")
 Button/styles/pressed = SubResource("button_pressed")
 Cell/base_type = &"PanelContainer"
 Cell/styles/panel = SubResource("cell")
+Charge/base_type = &"ProgressBar"
+Charge/styles/background = SubResource("empty")
+Charge/styles/fill = SubResource("charge_fill")
+ChargeReady/base_type = &"ProgressBar"
+ChargeReady/styles/background = SubResource("empty")
+ChargeReady/styles/fill = SubResource("ready_fill")
 Health/base_type = &"ProgressBar"
 Health/styles/background = SubResource("empty")
 Health/styles/fill = SubResource("hp_fill")

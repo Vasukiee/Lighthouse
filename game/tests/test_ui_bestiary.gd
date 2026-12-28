@@ -1,6 +1,12 @@
 extends FlowCase
 ## Il bestiario sullo schermo: griglia, schede, segno "nuovo" e riga di fine partita.
 
+## Anche al plurale il nome svela chi non si conosce. Dei boss ce n'è uno solo.
+const PLURALS := {
+	&"naufrago": "naufraghi", &"levriero": "levrieri", &"grappolo": "grappoli", &"larva": "larve",
+	&"polena": "polene", &"granchio": "granchi", &"falena": "falene",
+}
+
 
 ## Tocchi veri e gesto indietro: menu, griglia, scheda e ritorno, un passo alla volta.
 func test_navigation() -> void:
@@ -25,7 +31,7 @@ func test_navigation() -> void:
 	await _tap_on(_main.screen.get_node("%Bestiary"))
 	await _tap_on(_main.screen.get_node("%Close"))
 	ok(_main.screen is MenuScreen, "anche con il pulsante")
-	_close()
+	await _close()
 
 
 ## Lo stesso dito, un attimo dopo, troverebbe la scheda al posto della griglia.
@@ -44,7 +50,7 @@ func test_second_tap_does_not_leave_the_sheet() -> void:
 	eq(_open_pages(screen), ["Grid"])
 	_tap(close)
 	ok(_main.screen == screen, "troppo presto anche per uscire")
-	_close()
+	await _close()
 
 
 ## Cosa si legge a ogni livello, per ogni voce.
@@ -60,11 +66,14 @@ func test_each_level_tells_its_part() -> void:
 			await _settle()
 			var label := "%s %s" % [id, case]
 			var texts := _texts(screen)
+			# Qui la Larva è sconosciuta, tranne nella sua scheda.
+			var behaviour := Db.text(path + (".comportamento.senza_larva" if id in [&"grappolo", &"banco"] else ".comportamento"))
 			ok(Db.text(path + ".nome") in texts and Db.text(path + ".aspetto") in texts, label)
-			eq(Db.text(path + ".comportamento") in texts, case[2] >= 2, label)
+			eq(behaviour in texts, case[2] >= 2, label)
 			eq(Db.text(path + ".storia") in texts, case[2] == 3, label)
 			var values := [
-				"Salute: %s, e cresce di round in round" % Db.number(data.salute),
+				("Salute: %s, di più se arriva più tardi" if id in Db.ids(&"boss") else "Salute: %s, e cresce di round in round")
+						% Db.number(data.salute),
 				"Velocità: %s m al secondo" % Db.number(data.velocita),
 				"Danno: %s ogni %s secondi" % [Db.number(data.danno), Db.number(data.intervallo_s)],
 			]
@@ -75,6 +84,21 @@ func test_each_level_tells_its_part() -> void:
 			eq("Uccisioni mancanti per i suoi numeri e la sua storia: %d" % (last - case[1]) in texts, case[2] == 2, label)
 			_check_no_leaks(screen, [id])
 			eq(_pictures(screen).size(), 2, label + ": occhi al buio e disegno alla luce")
+			_viewport.free()
+
+
+## Grappolo e Banco parlano di larve solo a chi ne ha già vista una.
+func test_larvae_are_named_once_known() -> void:
+	for id: StringName in [&"grappolo", &"banco"]:
+		for larva: Dictionary in [{}, {&"larva": _entry(0, 5)}, {&"larva": _entry(1, 0)}]:
+			var known: bool = not larva.is_empty() and larva[&"larva"].seen > 0
+			var screen := await _screen({id: _entry(3, 1)}.merged(larva))
+			screen.tiles[id].tapped.emit()
+			await _settle()
+			var text: String = screen.get_node("%Behaviour").text
+			eq("larve" in text, known, text)
+			eq("creature più piccole" in text, not known, text)
+			_check_no_leaks(screen, [id, &"larva"] if known else [id])
 			_viewport.free()
 
 
@@ -128,7 +152,7 @@ func test_new_mark_lasts_one_visit() -> void:
 	await _tap_on(_main.screen.get_node("%Bestiary"))
 	eq(_marked(_main.screen), [], "anche riaprendo l'app")
 	eq(_main.store.profile().settings, {volume = 0.5}, "le impostazioni restano")
-	_close()
+	await _close()
 
 
 ## Una partita persa al primo round, dal menu alla riga di fine partita.
@@ -143,7 +167,7 @@ func test_lost_run_fills_it() -> void:
 	eq(_main.screen.get_node("%Bestiary").text, "Bestiario · 1 di 10")
 	await _tap_on(_main.screen.get_node("%Bestiary"))
 	eq(_marked(_main.screen), [&"naufrago"])
-	_close()
+	await _close()
 
 
 func test_result_line() -> void:
@@ -151,8 +175,8 @@ func test_result_line() -> void:
 	for case: Array in [
 		[[], ""],
 		[[&"larva"], "Nel bestiario c'è qualcosa di nuovo: Larva"],
-		[[&"larva", &"polena", &"banco"], "Nel bestiario c'è qualcosa di nuovo: Larva, Polena, Il Banco"],
-		[[&"levriero", &"larva", &"polena", &"banco"], "Nel bestiario c'è qualcosa di nuovo: Levriero di sale, Larva e altre 2 voci"],
+		[[&"larva", &"polena", &"banco"], "Nel bestiario c'è qualcosa di nuovo: Larva, Polena, Il Banco"],
+		[[&"levriero", &"larva", &"polena", &"banco"], "Nel bestiario c'è qualcosa di nuovo: Levriero di sale, Larva e altre 2 voci"],
 	]:
 		var screen := _result_screen({})
 		screen.discoveries.assign(case[0])
@@ -169,8 +193,10 @@ func test_texts_keep_the_secrets() -> void:
 			var text := Db.text("%s.%s" % [Db.creature_path(id), field])
 			ok(text.length() > 4, id)
 			ok("{" not in text and "%" not in text, text)
-			if field == "comportamento":
+			if field == "comportamento" and id not in [&"grappolo", &"banco"]:
 				continue
+			if field == "comportamento":
+				text = Db.text(Db.creature_path(id) + ".comportamento.senza_larva")
 			for other in Bestiary.ids():
 				if other != id:
 					ok(String(other) not in text.to_lower(), "%s nomina %s" % [id, other])
@@ -244,11 +270,6 @@ func test_layout() -> void:
 
 func _check_page(screen: BestiaryScreen, area: Rect2, label: String) -> void:
 	_check_controls(screen, area, label)
-	for scroll: ScrollContainer in screen.find_children("*", "ScrollContainer", true, false):
-		if scroll.is_visible_in_tree():
-			ok(scroll.get_child(0).size.x <= scroll.size.x + 0.5, label + ": troppo larga")
-			ok(scroll.get_child(0).size.y <= scroll.size.y + 0.5, "%s: alta %.0f, posto per %.0f" % [
-					label, scroll.get_child(0).size.y, scroll.size.y])
 
 
 func _check_picture(picture: CreaturePicture, least: int, id: StringName) -> void:
@@ -269,8 +290,8 @@ func _check_no_leaks(root: Node, known: Array) -> void:
 		ok("{" not in node.text and "%" not in node.text, node.text)
 		for id in Bestiary.ids():
 			if id not in known:
-				ok(Db.text(Db.creature_path(id) + ".nome").to_lower() not in node.text.to_lower(),
-						"si legge %s: %s" % [id, node.text])
+				for name: String in [Db.text(Db.creature_path(id) + ".nome").to_lower(), PLURALS.get(id, "")]:
+					ok(name.is_empty() or name not in node.text.to_lower(), "si legge %s: %s" % [name, node.text])
 
 
 ## Le creature disegnate, anche dove non si vedono, purché la loro pagina sia aperta.

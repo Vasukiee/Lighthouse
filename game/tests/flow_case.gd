@@ -35,7 +35,7 @@ func _make_sfx() -> Sfx:
 
 
 func _close() -> void:
-	_viewport.free()
+	await _free_app()
 	Db.reset()
 	AudioServer.set_bus_volume_db(0, 0.0)
 	AudioServer.set_bus_mute(0, false)
@@ -43,8 +43,22 @@ func _close() -> void:
 
 ## Chiude l'app senza preavviso e la riapre.
 func _reopen() -> void:
-	_viewport.free()
+	await _free_app()
 	await _open()
+
+
+## Il motore lascia le voci fermate solo ai giri audio dopo: chi uscisse prima le perderebbe, con i loro suoni.
+func _free_app() -> void:
+	var sounds: Array[WeakRef] = []
+	for player: AudioStreamPlayer in _viewport.find_children("*", "AudioStreamPlayer", true, false):
+		if player.stream != null:
+			sounds.append(weakref(player.stream))
+	_viewport.free()
+	var is_held := func(sound: WeakRef) -> bool: return sound.get_ref() != null
+	var until := Time.get_ticks_msec() + 5000
+	while sounds.any(is_held) and Time.get_ticks_msec() < until:
+		await (Engine.get_main_loop() as SceneTree).process_frame
+	ok(not sounds.any(is_held), "chiusa l'app, nessun suono resta in uso")
 
 
 func _reopen_and_continue() -> void:

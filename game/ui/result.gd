@@ -59,7 +59,9 @@ static func percentages(amounts: Array[float]) -> Array[int]:
 func _discoveries_line() -> String:
 	if discoveries.is_empty():
 		return ""
-	var names := discoveries.map(func(id: StringName) -> String: return Db.text(Db.creature_path(id) + ".nome"))
+	# Un nome di più parole non si spezza tra una riga e l'altra.
+	var names := discoveries.map(func(id: StringName) -> String:
+		return Db.text(Db.creature_path(id) + ".nome").replace(" ", "\u00a0"))
 	var list := ", ".join(names)
 	if names.size() > MAX_NAMES:
 		list = Db.text("fine.bestiario.altre") % [names[0], names[1], names.size() - 2]

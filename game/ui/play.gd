@@ -22,6 +22,10 @@ const LAMP_S := 0.8
 const BANNER_FADE_S := 0.3
 ## Cambiato pannello o chiusa una scheda, per un attimo non si tocca nulla: sotto il dito c'è un altro pulsante.
 const GUARD_S := 0.35
+## Un dito non è preciso: un tocco vale per il nemico colpibile più vicino, se è entro queste unità.
+const FINGER_PX := 32.0
+## Così vicino al centro del faro un tocco non indica una direzione.
+const TOWER_PX := 10.0
 
 var controller: RunController
 var ticker := Ticker.new()
@@ -35,6 +39,8 @@ var _moment_t := 0.0
 var _combat: Combat
 var _banner_left := 0.0
 var _guard_left := 0.0
+## Vero se si vede già che la Fossa appena chiesta non si aprirà: il passo dopo lo conferma e basta.
+var _refusal_shown := false
 
 @onready var arena: Arena = $Arena
 @onready var _hud: Hud = %Hud
@@ -67,6 +73,9 @@ func _ready() -> void:
 	_panel.buy_requested.connect(_buy)
 	_panel.ignite_requested.connect(_ignite)
 	_panel.card_opened.connect(_show_card)
+	_panel.fossa_requested.connect(_ask_fossa.bind(Vector2.ZERO))
+	_panel.auto_requested.connect(_give_order.bind({kind = &"auto"}))
+	%Space.gui_input.connect(_on_field_input)
 	_crew.opened.connect(_open_sheet)
 	_sheet.closed.connect(_guard)
 	controller.changed.connect(_refresh)
@@ -88,6 +97,10 @@ func _notification(what: int) -> void:
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			if is_node_ready():
 				_go_back()
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			# Chiusa la finestra non si torna: gli ordini dati dall'ultimo salvataggio andrebbero persi.
+			if is_node_ready() and controller.state != null:
+				controller.save_fight()
 
 
 ## Mostra la fase in cui è la partita, prep o combat. Va chiamato dopo averla cambiata da fuori.
@@ -107,6 +120,8 @@ func show_phase() -> void:
 		# Un combattimento ripreso ha già i suoi nemici in campo.
 		arena.sync(1.0)
 		arena.set_light(0.0)
+		_panel.refuse_fossa(&"")
+		_panel.show_orders(_combat, false)
 		_play_sound(&"campana")
 		_say(Db.text("gioco.inizio") % controller.state.round, "", START_S)
 	else:
@@ -216,14 +231,94 @@ func _fight(delta: float) -> void:
 	if sfx != null:
 		sfx.react(events, _combat)
 	for event in events:
-		if event.type == &"tide":
-			_say(Db.text("gioco.marea"), "", TIDE_S)
+		match event.type:
+			&"tide":
+				_say(Db.text("gioco.marea"), "", TIDE_S)
+			&"fossa":
+				_panel.refuse_fossa(&"")
+				_refusal_shown = false
+			&"fossa_refused":
+				if not _refusal_shown:
+					_panel.refuse_fossa(event.why)
+				_refusal_shown = false
 	arena.sync(alpha)
 	_hud.show_state(_combat.state)
 	_crew.show_state(_combat.state)
 	_panel.show_upgrades(_combat.state)
+	_panel.show_orders(_combat, true)
 	if _combat.finished:
 		_end_round()
+
+
+## Il mouse basta: sul telefono lo simula il dito.
+func _on_field_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_tap_field(%Space.global_position + event.position - arena.global_position)
+
+
+## Un tocco sul campo, in unità dal centro del faro, dà un ordine a chi combatte.
+func _tap_field(at: Vector2) -> void:
+	if not _can_order():
+		return
+	var near := _enemy_near(at)
+	var order := {}
+	match Orders.kind_for(_combat.state.active()):
+		&"fossa":
+			_ask_fossa(at)
+			return
+		&"target" when near != null:
+			order = {kind = &"target", uid = near.uid}
+			at = arena.views[near.uid].position
+		&"direction" when near != null:
+			order = {kind = &"direction", angle = near.angle}
+		&"direction" when at.length() >= TOWER_PX:
+			order = {kind = &"direction", angle = at.angle()}
+	# Al buio la risposta è la stessa, che ci sia qualcuno o no.
+	arena.effects.add(&"order" if _give_order(order) else &"refused", at)
+
+
+## Chiede la Fossa vicino a un punto, in unità dal centro del faro. Se si sa già che non può aprirsi lo si
+## vede subito, senza aspettare il passo.
+func _ask_fossa(at: Vector2) -> void:
+	if not _can_order():
+		return
+	var attacks := _combat.attacks
+	var why := &""
+	if not attacks.fossa_ready():
+		why = &"recharge"
+	elif not _combat.enemies.any(attacks.can_hit):
+		why = &"nobody"
+	_refusal_shown = why != &""
+	_panel.refuse_fossa(why)
+	arena.effects.add(&"order" if why == &"" else &"refused", at)
+	_give_order({kind = &"fossa", x = at.x / Arena.PX_PER_M, y = at.y / Arena.PX_PER_M})
+
+
+## Dà un ordine e ne mostra subito i segni. Falso se non si può.
+func _give_order(order: Dictionary) -> bool:
+	if not _can_order() or not controller.give_order(order):
+		return false
+	arena.show_orders()
+	_panel.show_orders(_combat, true)
+	return true
+
+
+func _can_order() -> bool:
+	return _moment == Moment.FIGHT and not ticker.paused and not _sheet.visible
+
+
+## Il nemico colpibile più vicino a un punto, dove lo si vede. Null se è più lontano di un dito.
+func _enemy_near(at: Vector2) -> Enemy:
+	var result: Enemy = null
+	var best := FINGER_PX
+	for e in _combat.enemies:
+		if e.uid not in arena.views or not _combat.attacks.can_hit(e):
+			continue
+		var distance := arena.views[e.uid].position.distance_to(at)
+		if distance <= best:
+			best = distance
+			result = e
+	return result
 
 
 ## Chiude subito il round, così è già salvato, e poi lascia il tempo di leggere com'è andata.
@@ -236,6 +331,8 @@ func _end_round() -> void:
 	_moment_t = 0.0
 	# La partita è già alla preparazione dopo, ma finché non se ne vede il pannello non si compra.
 	_panel.lock_upgrades()
+	_panel.lock_orders()
+	arena.effects.hide_orders()
 	controller.finish_combat()
 	if not _combat.won:
 		_play_sound(&"sconfitta")

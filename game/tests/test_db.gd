@@ -231,6 +231,8 @@ func test_text_numbers_come_from_data() -> void:
 	ok(Db.text("carte.epitaffio.effetto").ends_with("esplodono: 10 danni entro 2 m."), Db.text("carte.epitaffio.effetto"))
 	ok(Db.text("personaggi.becchino.crescita").begins_with("Anime: +2% per ogni nemico morto entro 5 m dal faro."),
 			Db.text("personaggi.becchino.crescita"))
+	eq(Db.text("potenziamenti_eroe.fuoco_vivo.effetto"),
+			"Il massimo di Fuoco stretto sale di 10 punti percentuali, anche con Stoppino corto.")
 	eq(Db.text("carte.fame_di_terra.effetto"), "Le Anime contano entro 7 m invece di 5.")
 	Db.override("carte.epitaffio.danno", 14)
 	Db.override("carte.epitaffio.raggio_m", 2.25)
@@ -277,7 +279,7 @@ func test_texts_mention_every_number() -> void:
 		var text: String = raw[expected[path]]
 		# Il prezzo di un patto è scritto a parte.
 		text += raw.get(expected[path].replace(".effetto", ".prezzo"), "")
-		ok("{%s}" % path in text or "{%s%%}" % path in text, "%s non cita %s" % [expected[path], path])
+		ok(["{%s}", "{%s%%}", "{%s#}"].any(func(form: String) -> bool: return form % path in text), "%s non cita %s" % [expected[path], path])
 
 
 ## Ogni patto, e solo lui, ha un prezzo. L'effetto completo li dice tutti e due.

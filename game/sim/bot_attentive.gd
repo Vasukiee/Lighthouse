@@ -1,0 +1,96 @@
+class_name BotAttentive
+extends BotReasoned
+## Il ragionato che dà anche ordini all'eroe, con regole che una persona può seguire guardando il campo.
+## Reagisce a ciò che ha visto mezzo secondo prima e non tocca più di una volta ogni secondo e mezzo.
+
+const REACTION_TICKS := 10
+const ORDER_TICKS := 30
+## La Fossa si apre quando blocca almeno questi nemici, o un boss entro questa distanza, in metri.
+const FOSSA_ENEMIES := 3
+const BOSS_NEAR_M := 4.0
+## Meno nemici di così non fanno una fila: il raggio torna al Guardiano.
+const LINE_ENEMIES := 2
+
+## Ciò che si è visto negli ultimi passi, dal più vecchio.
+var _views: Array[Dictionary] = []
+var _last_order := -ORDER_TICKS
+
+
+## Va chiamato a ogni passo. `view` è ciò che si vede: {tick, hero, enemies, order, fossa_ready}, con i
+## soli nemici che si possono colpire. Restituisce l'ordine da dare, {} se nessuno.
+func order(view: Dictionary) -> Dictionary:
+	if not _views.is_empty() and view.tick <= _views[-1].tick:
+		_views.clear()
+		_last_order = -ORDER_TICKS
+	_views.append(view)
+	if _views.size() <= REACTION_TICKS:
+		return {}
+	var past: Dictionary = _views.pop_front()
+	if view.tick - _last_order < ORDER_TICKS:
+		return {}
+	var result := {}
+	match Orders.kind_for(past.hero):
+		&"fossa":
+			result = _fossa(past)
+		&"target":
+			result = _target(past)
+		&"direction":
+			result = _direction(past)
+	if not result.is_empty():
+		_last_order = view.tick
+	return result
+
+
+## Prima la prende in mano, poi aspetta il momento.
+func _fossa(view: Dictionary) -> Dictionary:
+	var at := Vector2.ZERO
+	if not view.order.is_empty():
+		if not view.fossa_ready:
+			return {}
+		var bosses: Array = view.enemies.filter(func(e: Dictionary) -> bool:
+			return e.kind in Db.ids(&"boss") and e.r <= BOSS_NEAR_M)
+		if not bosses.is_empty():
+			at = Vector2.from_angle(bosses[0].angle) * bosses[0].r
+		elif view.enemies.size() < FOSSA_ENEMIES:
+			return {}
+	return {kind = &"fossa", x = at.x, y = at.y}
+
+
+## Il più pericoloso, e poi quello finché muore o esce dalla luce.
+func _target(view: Dictionary) -> Dictionary:
+	if not view.order.is_empty() or view.enemies.is_empty():
+		return {}
+	var best: Dictionary = view.enemies[0]
+	for e: Dictionary in view.enemies:
+		if _danger(e) > _danger(best):
+			best = e
+	return {kind = &"target", uid = best.uid}
+
+
+## Dove ci sono più nemici in fila.
+func _direction(view: Dictionary) -> Dictionary:
+	var best := 0.0
+	var most := 0
+	for e: Dictionary in view.enemies:
+		var count := _in_line(view.enemies, e.angle)
+		if count > most:
+			best = e.angle
+			most = count
+	if most < LINE_ENEMIES:
+		return {} if view.order.is_empty() else {kind = &"auto"}
+	if not view.order.is_empty() and _in_line(view.enemies, view.order.angle) >= most:
+		return {}
+	return {kind = &"direction", angle = best}
+
+
+## Quanto male fa al secondo, diviso per quanto manca al suo arrivo.
+static func _danger(e: Dictionary) -> float:
+	var data := Db.boss(e.kind) if e.kind in Db.ids(&"boss") else Db.enemy(e.kind)
+	return data.danno / data.intervallo_s / (1.0 + e.r / data.velocita)
+
+
+static func _in_line(enemies: Array, angle: float) -> int:
+	var half: float = Db.character(&"guardiano").mezza_larghezza_m
+	return enemies.filter(func(e: Dictionary) -> bool:
+		var offset: float = e.angle - angle
+		return cos(offset) > 0.0 and absf(e.r * sin(offset)) <= half).size()

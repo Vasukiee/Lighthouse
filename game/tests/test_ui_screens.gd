@@ -17,7 +17,7 @@ func test_order_is_the_order_of_taps() -> void:
 	screen.entries[&"becchino"].tapped.emit()
 	await _tap_on(screen.get_node("%Confirm"))
 	eq(_main.controller.state.char_order, [&"veggente", &"guardiano", &"becchino"] as Array[StringName])
-	_close()
+	await _close()
 
 
 ## I boss si vedono in ordine d'arrivo, solo come occhi.
@@ -70,7 +70,7 @@ func test_card_needs_two_taps() -> void:
 	eq(screen.entries[offered[2]].theme_type_variation, &"Active")
 	await _tap_on(screen.get_node("%Confirm"))
 	eq(_main.controller.state.stats.cards_taken, [offered[2]])
-	_close()
+	await _close()
 
 
 ## Quando entra un nuovo eroe si leggono gli Occhi rimasti; al primo round non ce ne sono ancora.

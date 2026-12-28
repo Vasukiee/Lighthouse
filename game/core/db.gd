@@ -119,7 +119,7 @@ const TEXTS := {
 static var _original: Dictionary = _load_all()
 static var _data: Dictionary = _original
 static var _ids: Dictionary = _collect_ids()
-static var _placeholder := RegEx.create_from_string("\\{([^}%]+)(%?)\\}")
+static var _placeholder := RegEx.create_from_string("\\{([^}%#]+)([%#]?)\\}")
 
 
 static func rules() -> Dictionary:
@@ -166,7 +166,8 @@ static func ids(kind: StringName) -> Array[StringName]:
 
 
 ## Un testo di testi.json. I segnaposto prendono il valore dai dati: {epitaffio.danno} diventa 10,
-## {becchino.crescita.bonus_danno%} diventa 40%.
+## {becchino.crescita.bonus_danno%} diventa 40%. Con # al posto di % il segno non si scrive: serve per i
+## punti percentuali.
 static func text(key: String) -> String:
 	var texts: Dictionary = _data[&"testi"]
 	if key not in texts:
@@ -246,7 +247,7 @@ static func reset() -> void:
 
 
 ## `path` comincia con l'id di una voce, senza il gruppo: gli id sono tutti diversi.
-static func _placeholder_value(path: String, percent: String) -> String:
+static func _placeholder_value(path: String, unit: String) -> String:
 	var keys := path.split(".")
 	var value: Variant = null
 	for kind in KINDS:
@@ -256,7 +257,7 @@ static func _placeholder_value(path: String, percent: String) -> String:
 	if not value is int and not value is float:
 		push_error("segnaposto sconosciuto: " + path)
 		return path
-	return number(value * (1.0 if percent.is_empty() else 100.0)) + percent
+	return number(value * (1.0 if unit.is_empty() else 100.0)) + unit.trim_suffix("#")
 
 
 static func _entry(kind: StringName, id: StringName) -> Dictionary:

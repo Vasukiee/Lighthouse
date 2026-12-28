@@ -4,12 +4,51 @@
 [ext_resource type="PackedScene" path="res://ui/card_strip.tscn" id="2"]
 [ext_resource type="Texture2D" path="res://art/icona_olio.png" id="3"]
 [ext_resource type="Texture2D" path="res://art/icona_occhi.png" id="4"]
+[ext_resource type="PackedScene" path="res://ui/command_row.tscn" id="5"]
 
 [sub_resource type="ButtonGroup" id="pages"]
 
 [node name="ControlPanel" type="VBoxContainer"]
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 script = ExtResource("1")
+
+[node name="Row" type="MarginContainer" parent="."]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+
+[node name="LightRow" type="HBoxContainer" parent="Row"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Light" type="Label" parent="Row/LightRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_type_variation = &"Warm"
+
+[node name="MinLight" type="Label" parent="Row/LightRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Small"
+
+[node name="Slider" type="HSlider" parent="Row/LightRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 1
+scrollable = false
+
+[node name="MaxLight" type="Label" parent="Row/LightRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Small"
+
+[node name="Commands" parent="Row" instance=ExtResource("5")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
 
 [node name="Pages" type="MarginContainer" parent="."]
 layout_mode = 2
@@ -19,60 +58,25 @@ size_flags_vertical = 3
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 6
-theme_override_constants/v_separation = 6
+theme_override_constants/v_separation = 4
 columns = 2
 
-[node name="Corner" type="VBoxContainer" parent="Pages/TowerPage"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 66)
-layout_mode = 2
-size_flags_horizontal = 3
-alignment = 1
-
-[node name="LightRow" type="VBoxContainer" parent="Pages/TowerPage/Corner"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 0
-
-[node name="Labels" type="HBoxContainer" parent="Pages/TowerPage/Corner/LightRow"]
-layout_mode = 2
-
-[node name="MinLight" type="Label" parent="Pages/TowerPage/Corner/LightRow/Labels"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"Small"
-
-[node name="Light" type="Label" parent="Pages/TowerPage/Corner/LightRow/Labels"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"Warm"
-theme_override_font_sizes/font_size = 12
-horizontal_alignment = 1
-
-[node name="MaxLight" type="Label" parent="Pages/TowerPage/Corner/LightRow/Labels"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"Small"
-
-[node name="Slider" type="HSlider" parent="Pages/TowerPage/Corner/LightRow"]
+[node name="Corner" type="CenterContainer" parent="Pages/TowerPage"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-size_flags_vertical = 1
-scrollable = false
+size_flags_horizontal = 3
+size_flags_vertical = 3
 
 [node name="Cards" parent="Pages/TowerPage/Corner" instance=ExtResource("2")]
 unique_name_in_owner = true
-visible = false
 layout_mode = 2
-size_flags_horizontal = 4
 
 [node name="HeroPage" type="VBoxContainer" parent="Pages"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 3
 
 [node name="Note" type="Label" parent="Pages/HeroPage"]
 unique_name_in_owner = true

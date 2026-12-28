@@ -10,6 +10,12 @@ var _combat: WeakRef
 ## Tempo che manca al prossimo attacco e alla prossima Fossa.
 var _attack_t := 0.0
 var _fossa_t := 0.0
+## Quanto dura la ricarica in corso, da quando la Fossa si è aperta l'ultima volta.
+var _fossa_wait := 0.0
+## Dove il giocatore vuole la prossima Fossa, in metri dal faro. Vale per un passo solo: null se non l'ha chiesta.
+var _fossa_at: Variant = null
+## Il nemico che il giocatore ha detto di fissare, null se la Veggente sceglie da sola.
+var _ordered: Enemy
 ## Il bersaglio di Fissare, null se non c'è.
 var _focus: Enemy
 ## Bonus di Fissare conservato dai bersagli precedenti (Terzo occhio, Memoria).
@@ -24,8 +30,10 @@ func _init(c: Combat) -> void:
 
 ## Avanza di un passo: prima l'abilità, poi l'attacco.
 func step() -> void:
-	if _focus != null and not _can_hit(_focus):
+	if _focus != null and not can_hit(_focus):
 		_set_focus(null)
+	if _ordered != null and not can_hit(_ordered):
+		_ordered = null
 	if _active_data().abilita.id == &"fossa":
 		_step_fossa()
 	# Un tempo già a zero vuol dire che si aspettava un bersaglio.
@@ -41,6 +49,53 @@ func step() -> void:
 	_attack(hit[0])
 	for e: Enemy in hit.slice(1):
 		_attack(e, Db.card(&"doppia_pala").quota_danno if _has_card(&"doppia_pala") else 1.0)
+
+
+## Esegue un ordine già controllato, vedi Orders: vale dal prossimo passo. Un nemico che non si può
+## colpire non si può fissare, e l'ordine non fa nulla.
+func obey(order: Dictionary) -> void:
+	match order.kind:
+		&"fossa":
+			_c().state.standing_order = {kind = &"fossa"}
+			_fossa_at = Vector2(order.x, order.y)
+		&"target":
+			_ordered = _hittable(order.uid)
+		&"direction":
+			_c().state.standing_order = {kind = &"direction", angle = order.angle}
+		&"auto":
+			_c().state.standing_order = {}
+			_fossa_at = null
+			_ordered = null
+
+
+## Vero se obbedire a quest'ordine cambierebbe qualcosa.
+func can_obey(order: Dictionary) -> bool:
+	match order.kind:
+		&"target":
+			return _hittable(order.uid) != null
+		&"auto":
+			return has_order()
+	return true
+
+
+## Vero se il giocatore comanda qualcosa, e l'eroe non fa tutto da solo.
+func has_order() -> bool:
+	return _ordered != null or not _c().state.standing_order.is_empty()
+
+
+## Il nemico scelto dal giocatore, null se non c'è o non si può più colpire.
+func ordered_target() -> Enemy:
+	return _ordered if _ordered != null and can_hit(_ordered) else null
+
+
+## Vero se al prossimo passo la Fossa si può aprire.
+func fossa_ready() -> bool:
+	return _fossa_t - Combat.TICK <= Combat.EPSILON
+
+
+## Quanto è carica la Fossa: da 0, appena aperta, a 1.
+func fossa_charge() -> float:
+	return 1.0 if _fossa_wait <= 0.0 else clampf(1.0 - _fossa_t / _fossa_wait, 0.0, 1.0)
 
 
 ## Moltiplicatore del danno per la somma di tutti i bonus, entro il limite.
@@ -77,9 +132,11 @@ func targets() -> Array[Enemy]:
 	if main == null:
 		return result
 	if "mezza_larghezza_m" in data:
-		return _in_line(main)
+		var order := _c().state.standing_order
+		var line := _in_line(order.angle) if order.get("kind") == &"direction" else result
+		return line if not line.is_empty() else _in_line(main.angle)
 	if _has_card(&"doppia_pala"):
-		return _by_distance(_c().enemies.filter(_can_hit)).slice(0, 1 + Db.card(&"doppia_pala").nemici_extra)
+		return _by_distance(_c().enemies.filter(can_hit)).slice(0, 1 + Db.card(&"doppia_pala").nemici_extra)
 	result.append(main)
 	return result
 
@@ -122,14 +179,25 @@ func _explode(source: Enemy) -> void:
 func _step_fossa() -> void:
 	var was_waiting := _fossa_t <= Combat.EPSILON
 	_fossa_t -= Combat.TICK
-	if _fossa_t > Combat.EPSILON:
-		return
 	var state := _c().state
-	var trapped := _by_distance(_c().enemies.filter(_can_hit)).slice(0, Abilities.fossa_targets(state))
+	var by_hand: bool = state.standing_order.get("kind") == &"fossa"
+	var at: Variant = _fossa_at
+	_fossa_at = null
+	if _fossa_t > Combat.EPSILON:
+		if at != null:
+			_c().emit_event({type = &"fossa_refused", uid = 0, why = &"recharge"})
+		return
+	var trapped: Array[Enemy] = []
+	if not by_hand or at != null:
+		trapped = _by_distance(_c().enemies.filter(can_hit), at if at != null else Vector2.ZERO) \
+				.slice(0, Abilities.fossa_targets(state))
 	if trapped.is_empty():
 		_fossa_t = 0.0
+		if at != null:
+			_c().emit_event({type = &"fossa_refused", uid = 0, why = &"nobody"})
 		return
-	_fossa_t = Combat.next_wait(_fossa_t, Abilities.fossa_wait_s(state), was_waiting)
+	_fossa_wait = Abilities.fossa_wait_s(state)
+	_fossa_t = Combat.next_wait(_fossa_t, _fossa_wait, was_waiting)
 	var uids: Array[int] = []
 	for e: Enemy in trapped:
 		e.stun_t = maxf(e.stun_t, Abilities.fossa_duration_s(state, e.is_boss))
@@ -189,13 +257,22 @@ func _set_focus(e: Enemy) -> void:
 	focus_stacks = 0
 
 
-## Quello già fissato, altrimenti quello con più salute. A parità, il primo comparso.
+## Il nemico con questo uid, null se non c'è o non si può colpire.
+func _hittable(uid: int) -> Enemy:
+	for e in _c().enemies:
+		if e.uid == uid and can_hit(e):
+			return e
+	return null
+
+
+## Quello scelto dal giocatore o già fissato, altrimenti quello con più salute. A parità, il primo comparso.
 func _most_healthy() -> Enemy:
-	if _focus != null and _can_hit(_focus):
-		return _focus
+	for held: Enemy in [_ordered, _focus]:
+		if held != null and can_hit(held):
+			return held
 	var best: Enemy = null
 	for e in _c().enemies:
-		if _can_hit(e) and (best == null or e.hp > best.hp):
+		if can_hit(e) and (best == null or e.hp > best.hp):
 			best = e
 	return best
 
@@ -204,28 +281,34 @@ func _most_healthy() -> Enemy:
 func _nearest() -> Enemy:
 	var best: Enemy = null
 	for e in _c().enemies:
-		if _can_hit(e) and (best == null or e.r < best.r):
+		if can_hit(e) and (best == null or e.r < best.r):
 			best = e
 	return best
 
 
-## I nemici attraversati dal raggio puntato su `main`, dal più vicino, entro il numero massimo.
-func _in_line(main: Enemy) -> Array[Enemy]:
+## I nemici attraversati dal raggio puntato a `angle`, dal più vicino, entro il numero massimo.
+func _in_line(angle: float) -> Array[Enemy]:
 	var data := _active_data()
 	var crossed := _c().enemies.filter(func(e: Enemy) -> bool:
-		var offset := e.angle - main.angle
-		return _can_hit(e) and cos(offset) > 0.0 and absf(e.r * sin(offset)) <= data.mezza_larghezza_m)
+		var offset := e.angle - angle
+		return can_hit(e) and cos(offset) > 0.0 and absf(e.r * sin(offset)) <= data.mezza_larghezza_m)
 	return _by_distance(crossed).slice(0, Abilities.beam_targets(_c().state))
 
 
-## Ordina dal più vicino. L'uid decide i pari: sort_custom da solo non mantiene l'ordine.
-func _by_distance(list: Array[Enemy]) -> Array[Enemy]:
+## Ordina dal più vicino a `from`, in metri dal faro. L'uid decide i pari: sort_custom da solo non
+## mantiene l'ordine.
+func _by_distance(list: Array[Enemy], from := Vector2.ZERO) -> Array[Enemy]:
+	var distance := func(e: Enemy) -> float:
+		return e.r if from == Vector2.ZERO else from.distance_to(Vector2.from_angle(e.angle) * e.r)
 	list.sort_custom(func(a: Enemy, b: Enemy) -> bool:
-		return a.r < b.r if a.r != b.r else a.uid < b.uid)
+		var to_a: float = distance.call(a)
+		var to_b: float = distance.call(b)
+		return to_a < to_b if to_a != to_b else a.uid < b.uid)
 	return list
 
 
-func _can_hit(e: Enemy) -> bool:
+## Vero se l'eroe può colpire questo nemico: è alla luce, o entro la distanza di Occhio nel buio.
+func can_hit(e: Enemy) -> bool:
 	if e.hp <= 0.0:
 		return false
 	return e.lit or (_synergy_on(&"occhio_nel_buio") and e.r <= _c().light + Db.card(&"occhio_nel_buio").oltre_luce_m)

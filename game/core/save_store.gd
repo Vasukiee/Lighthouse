@@ -28,7 +28,7 @@ func _init(dir := "user://") -> void:
 
 
 ## `d` è il risultato di RunState.to_dict(). In combattimento è quello ad "Accendi", con in più
-## fight = {tick: passo raggiunto, purchases: [{tick, id}] acquisti fatti fin lì}.
+## fight = {tick: passo raggiunto, purchases: acquisti {tick, id} e ordini {tick, kind, ...} fatti fin lì}.
 func save_run(d: Dictionary) -> void:
 	_write(RUN_FILE, d)
 
@@ -149,8 +149,10 @@ func _read(file: String) -> Variant:
 
 
 ## Le prime versioni non avevano né Occhi né potenziamenti dell'eroe: quelle partite ne hanno zero.
-## Se manca solo uno dei due, il file è rovinato.
+## Se manca solo uno dei due, il file è rovinato. Quelle dopo non avevano ancora gli ordini.
 static func _add_missing(data: Variant) -> void:
+	if data is Dictionary and &"standing_order" not in data:
+		data[&"standing_order"] = {}
 	if data is Dictionary and &"eyes" not in data and &"hero_upgrades" not in data:
 		var model := RunState.new_run(0)
 		data[&"eyes"] = model.eyes
@@ -205,6 +207,7 @@ static func _value_problem(data: Dictionary) -> String:
 		oil = data.oil >= 0,
 		eyes = data.eyes >= 0,
 		hero_upgrades = _are_hero_upgrades_possible(data),
+		standing_order = Orders.is_standing_possible(data.standing_order, _active_in(data)),
 		stats = _are_stats_possible(data.stats),
 		light = data.light >= min_light - Combat.EPSILON and data.light <= max_light + Combat.EPSILON,
 	}
@@ -214,15 +217,21 @@ static func _value_problem(data: Dictionary) -> String:
 	return ""
 
 
-## Vero se ci sono solo i potenziamenti dell'eroe esistenti, con livelli possibili, e comprati solo per chi è
-## attivo: finché si scelgono l'ordine o la carta non se ne può avere nessuno.
-static func _are_hero_upgrades_possible(data: Dictionary) -> bool:
-	var active := &""
+## Chi combatte in questa partita, &"" finché si scelgono l'ordine o la carta.
+static func _active_in(data: Dictionary) -> StringName:
 	@warning_ignore("integer_division")
 	var block: int = (data.round - 1) / Db.rules().partita.round_per_blocco
 	# Con un round o un ordine impossibile qui non c'è nessuno: a rifiutarli ci pensano le loro righe.
-	if data.phase not in [&"order", &"card"] and block >= 0 and block < data.char_order.size():
-		active = data.char_order[block]
+	if data.phase in [&"order", &"card"] or block < 0 or block >= data.char_order.size() \
+			or data.char_order[block] not in Db.ids(&"personaggi"):
+		return &""
+	return data.char_order[block]
+
+
+## Vero se ci sono solo i potenziamenti dell'eroe esistenti, con livelli possibili, e comprati solo per chi è
+## attivo: finché si scelgono l'ordine o la carta non se ne può avere nessuno.
+static func _are_hero_upgrades_possible(data: Dictionary) -> bool:
+	var active := _active_in(data)
 	return data.hero_upgrades.keys().all(func(id: Variant) -> bool:
 		if not id is StringName or id not in Db.ids(&"potenziamenti_eroe"):
 			return false
@@ -260,20 +269,19 @@ static func _is_amount(value: Variant) -> bool:
 	return (value is float or value is int) and value >= 0
 
 
-## La partita con il combattimento rifatto, null se è impossibile. Se gli acquisti si potevano pagare
-## lo dice solo rifacendolo.
+## La partita con il combattimento rifatto, null se è impossibile. Se gli acquisti si potevano pagare, e se
+## gli ordini erano adatti, lo dice solo rifacendolo.
 static func _rebuild_fight(data: Dictionary) -> RunController:
 	var fight: Variant = data.fight
 	if data.phase != &"combat" or not fight is Dictionary or not fight.get("tick") is int \
 			or not fight.get("purchases") is Array:
 		return null
 	var earliest := 0
-	for purchase: Variant in fight.purchases:
-		if not purchase is Dictionary or not purchase.get("tick") is int \
-				or not purchase.get("id") is StringName or purchase.id not in _purchasable() \
-				or purchase.tick < earliest:
+	for action: Variant in fight.purchases:
+		if not action is Dictionary or not action.get("tick") is int or action.tick < earliest \
+				or ("kind" not in action and (not action.get("id") is StringName or action.id not in _purchasable())):
 			return null
-		earliest = purchase.tick
+		earliest = action.tick
 	var rebuilt := RunController.new()
 	return rebuilt if fight.tick >= earliest and rebuilt.restore(data) else null
 

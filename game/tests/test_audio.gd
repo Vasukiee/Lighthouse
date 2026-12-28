@@ -24,6 +24,9 @@ const MAX_LOUDNESS := -14.5
 const MAX_ROUGHNESS := 0.45
 ## Quota dell'energia pesata A tra 2 e 5 kHz, dove l'orecchio è più sensibile: appena sopra carta.
 const MAX_HARSHNESS := 0.5
+## Di quanto sale il volume efficace da un centesimo di secondo a quello dopo, in qualunque punto:
+## appena sopra il salto più rapido approvato, carta (0,177). Il più rapido tra quelli di spavento è faro_colpito (0,165).
+const MAX_JUMP := 0.18
 const RIGHT := 0.0
 const LEFT := PI
 
@@ -89,6 +92,25 @@ func test_the_attack_is_measured_on_the_whole_sound() -> void:
 		samples[i] *= clampf(t / 0.2, 0.0, 1.0) if t < 0.4 else (0.0 if t < 0.6 else 1.0)
 	ok(_attack_ms(samples.slice(0, roundi(0.4 * RATE))) >= 10.0, "la prima parte va bene")
 	ok(_attack_ms(samples) < 10.0, "lo scatto dopo no: %.1f ms" % _attack_ms(samples))
+
+
+## L'attacco si misura dal silenzio: chi è già partito può scattare lo stesso, e di questo si guarda il livello.
+func test_no_sound_jumps_along_the_way() -> void:
+	for id in _all_ids():
+		var jump := _jump(_samples(id))
+		ok(jump <= MAX_JUMP, "%s: salto di %.3f in 10 ms" % [id, jump])
+
+
+func test_the_jump_catches_a_step_without_silence() -> void:
+	var smooth := _tone(220.0, 0.45)
+	var step := smooth.duplicate()
+	for i in RATE:
+		var t := float(i) / RATE
+		smooth[i] *= clampf(t / 0.2, 0.0, 1.0)
+		step[i] *= clampf(t / 0.2, 0.0, 1.0) * 0.33 if t < 0.5 else 1.0
+	ok(_attack_ms(step) >= 10.0, "l'attacco da solo non se ne accorge: %.1f ms" % _attack_ms(step))
+	ok(_jump(step) > MAX_JUMP, "salto di %.3f" % _jump(step))
+	ok(_jump(smooth) <= MAX_JUMP, "chi sale piano va bene: %.3f" % _jump(smooth))
 
 
 func test_no_sound_hurts_the_ears() -> void:
@@ -693,6 +715,21 @@ func _rise_ms(levels: Array[float]) -> float:
 	var from := levels.find_custom(func(level: float) -> bool: return level >= highest * 0.1)
 	var to := levels.find_custom(func(level: float) -> bool: return level >= highest * 0.9)
 	return (to - from) * 5.0
+
+
+## Il salto più grande del volume efficace tra due centesimi di secondo in fila, provando ogni 2,5 ms.
+func _jump(samples: PackedFloat32Array) -> float:
+	@warning_ignore("integer_division")
+	var part := RATE / 100
+	@warning_ignore("integer_division")
+	var hop := part / 4
+	var levels: Array[float] = []
+	for start in range(0, samples.size() - part + 1, hop):
+		levels.append(_rms(samples.slice(start, start + part)))
+	var highest := 0.0
+	for i in range(4, levels.size()):
+		highest = maxf(highest, levels[i] - levels[i - 4])
+	return highest
 
 
 ## Quanto vibra il volume tra 20 e 90 Hz, rispetto alla sua media. Conta tutta la banda e non solo

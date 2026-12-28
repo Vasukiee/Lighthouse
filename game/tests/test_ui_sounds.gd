@@ -85,7 +85,7 @@ func test_each_moment_sounds_once() -> void:
 	await _tap_on(panel.get_node("%Ignite"))
 	eq(_spy.take(), [&"campana"])
 	ok(_spy.has_sea())
-	_close()
+	await _close()
 
 
 func test_end_of_the_run() -> void:
@@ -106,7 +106,7 @@ func test_end_of_the_run() -> void:
 		await _ready_to_tap()
 		await _tap_on(_main.screen.get_node("%Menu"))
 		ok(_spy.has_sea())
-		_close()
+		await _close()
 
 
 ## A ogni fotogramma di un combattimento vero parte ciò che è successo, e nient'altro.
@@ -150,7 +150,7 @@ func test_every_event_of_a_fight() -> void:
 		ok(totals.get(id, 0) > 0, "%s: %s" % [id, totals])
 	eq(totals[&"marea"], 1)
 	eq(_spy.vibrations, hits, "una vibrazione per ogni volta che il faro è colpito")
-	_close()
+	await _close()
 
 
 ## Alla riapertura il tratto già giocato si rifà di nascosto: non si sente e non si vibra.
@@ -178,7 +178,7 @@ func test_resuming_is_silent() -> void:
 	eq(_spy.vibrations, 0, "i colpi già presi non si sentono di nuovo")
 	var expected := _expected_sounds(_spy.heard)
 	eq(_spy.take(), expected)
-	_close()
+	await _close()
 
 
 func test_pause_and_leaving() -> void:
@@ -197,7 +197,7 @@ func test_pause_and_leaving() -> void:
 	await _tap_on(_main.screen.get_node("%Menu"))
 	eq([_spy.paused, _spy.has_sea()], [false, true], "nel menu si sente il mare")
 	eq(_spy.voices_of(&"sconfitta").size(), 0, "della partita lasciata non resta nulla")
-	_close()
+	await _close()
 
 
 ## Dalla pausa le Impostazioni fanno sentire il mare, così il volume ha un riscontro.
@@ -226,7 +226,7 @@ func test_settings_from_pause_play_the_sea() -> void:
 	eq([_spy.paused, _spy.has_sea()], [true, false])
 	await _tap_on(_main.screen.get_node("%Resume"))
 	eq(_spy.has_sea(), true)
-	_close()
+	await _close()
 
 
 ## Tornando all'app la partita resta in pausa e zitta; il menu invece si sente di nuovo.
@@ -245,7 +245,7 @@ func test_background() -> void:
 	await _ready_to_tap()
 	await _tap_on(_main.screen.get_node("%Resume"))
 	eq(_spy.has_sea(), true)
-	_close()
+	await _close()
 
 
 ## L'interruttore vale subito, e anche dopo aver riaperto l'app.
@@ -264,7 +264,7 @@ func test_vibration_setting() -> void:
 	await _reopen()
 	_spy.react(hit, combat.combat)
 	eq(_spy.vibrations, 0, "spenta anche dopo")
-	_close()
+	await _close()
 
 
 ## A volume zero non esce nulla, nemmeno in partita.
@@ -279,7 +279,7 @@ func test_volume_zero() -> void:
 	_main._change_settings(FULL)
 	var loud := await _highest_peak()
 	ok(loud > -60.0, "a volume pieno %.1f dB" % loud)
-	_close()
+	await _close()
 
 
 ## La schermata di gioco si può avviare anche da sola, senza suoni.

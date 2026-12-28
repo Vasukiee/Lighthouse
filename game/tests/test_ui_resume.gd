@@ -23,7 +23,7 @@ func test_continue_from_every_phase() -> void:
 	await _reopen_and_continue()
 	eq(_main.controller.state.phase, &"combat")
 	eq(_main.screen.get_node("%Panel").get_node("%Ignite").visible, false)
-	_close()
+	await _close()
 
 
 ## Tornare al menu a metà combattimento non serve a riprovare: si riprende dallo stesso passo.
@@ -43,7 +43,7 @@ func test_menu_during_combat_keeps_it() -> void:
 	await _tap_on(_main.screen.get_node("%Continue"))
 	eq(_main.controller.state.phase, &"combat")
 	eq([_main.controller.state.hp, _main.controller.combat.tick], left)
-	_close()
+	await _close()
 
 
 ## Chi esce mentre si legge l'esito dell'ultimo round vede comunque com'è andata.
@@ -59,7 +59,7 @@ func test_leaving_after_the_last_round_shows_the_result() -> void:
 	await _tap_on(_main.screen.get_node("%PauseButton"))
 	await _tap_on(_main.screen.get_node("%Menu"))
 	ok(_main.screen is ResultScreen)
-	_close()
+	await _close()
 
 
 ## Un salvataggio con un acquisto che non si poteva pagare: il menu avvisa e non propone "Continua".
@@ -73,4 +73,4 @@ func test_impossible_purchase_is_reported_in_the_menu() -> void:
 	await _reopen()
 	eq(_main.screen.get_node("%Continue").visible, false)
 	eq(_main.screen.get_node("%Notice").visible, true)
-	_close()
+	await _close()

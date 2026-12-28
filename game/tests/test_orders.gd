@@ -1,0 +1,541 @@
+extends TestCase
+## Gli ordini dati con un tocco. Che senza ordini non cambi nulla lo dice test_no_orders.
+
+const TICK := Combat.TICK
+const HUGE_HP := 1e6
+const HEROES: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
+
+
+## La prima Fossa scatta da sola; dopo un ordine le altre aspettano il giocatore.
+func test_fossa_waits_for_the_player() -> void:
+	var c := _fighting(&"becchino")
+	_dummy(c, 4.0)
+	_step(c, 1)
+	eq(_fosse(c).size(), 1, "da sola")
+	eq(c.give_order(_fossa()), true)
+	_step(c, 1)
+	eq(_fosse(c).size(), 0, "non è pronta: il tocco non la fa scattare")
+	eq(_refusals(c), [&"recharge"])
+	_step(c, 600)
+	eq(_fosse(c).size(), 0, "pronta da tempo, aspetta")
+	eq(c.combat.attacks.fossa_ready(), true)
+	eq(c.give_order(_fossa()), true)
+	_step(c, 1)
+	eq(_fosse(c).size(), 1, "al passo dopo")
+	eq(_refusals(c), [])
+	_step(c, 238)
+	eq(c.combat.attacks.fossa_ready(), false)
+	eq(c.give_order(_fossa()), true)
+	_step(c, 2)
+	eq(_fosse(c).size(), 0, "troppo presto: dopo 12 s, non prima")
+	eq(c.give_order(_fossa()), true)
+	_step(c, 1)
+	eq(_fosse(c).size(), 1)
+
+
+## Il pulsante blocca chi è vicino al faro, un tocco sul campo chi è vicino al punto. Numero e durata sono i soliti.
+func test_fossa_chooses_whom() -> void:
+	for case: Array in [
+		[Vector2.ZERO, [0, 1, 2]], [Vector2(-5.0, 0.0), [4, 3, 0]], [Vector2(0.0, 40.0), [2, 1, 0]],
+	]:
+		var c := _fighting(&"becchino")
+		c.combat.attacks._fossa_t = 1.0
+		c.combat.attacks._attack_t = 1e6
+		var all := [_dummy(c, 2.0), _dummy(c, 3.0, 0.2), _dummy(c, 4.0, 0.8), _dummy(c, 4.5, PI),
+				_dummy(c, 5.0, PI), _dummy(c, 9.0, PI)]
+		eq(c.give_order(_fossa()), true)
+		_step(c, 40)
+		eq(_fosse(c).size(), 0)
+		eq(c.give_order(_fossa(case[0])), true)
+		_step(c, 1)
+		var trapped: Array = _fosse(c)[0].uids
+		eq(trapped, case[1].map(func(i: int) -> int: return all[i].uid), str(case[0]))
+		for i: int in case[1]:
+			near(all[i].stun_t, 2.0)
+
+
+func test_fossa_without_anyone_lit_is_not_wasted() -> void:
+	var c := _fighting(&"becchino")
+	var dark := _dummy(c, 9.0)
+	c.give_order(_fossa(Vector2(9.0, 0.0)))
+	_step(c, 1)
+	eq(_fosse(c).size(), 0)
+	eq(_refusals(c), [&"nobody"])
+	eq(dark.stun_t, 0.0)
+	eq(c.combat.attacks.fossa_ready(), true, "resta pronta")
+	_step(c, 1)
+	eq(_refusals(c), [], "il tocco è finito lì")
+	var lit := _dummy(c, 4.0)
+	_step(c, 40)
+	eq(lit.stun_t, 0.0, "non scatta in ritardo")
+	c.give_order(_fossa())
+	_step(c, 1)
+	eq(_fosse(c)[0].uids, [lit.uid])
+
+
+func test_auto_gives_the_fossa_back() -> void:
+	var c := _fighting(&"becchino")
+	eq(c.give_order({kind = &"auto"}), false, "non c'è nulla da restituire")
+	_dummy(c, 4.0)
+	c.give_order({kind = &"fossa", x = 0.0, y = 0.0})
+	_step(c, 1)
+	eq(_fosse(c).size(), 1, "la prima era pronta")
+	_step(c, 300)
+	eq(_fosse(c).size(), 0)
+	eq(c.state.standing_order, {kind = &"fossa"})
+	eq(c.give_order({kind = &"auto"}), true)
+	eq(c.state.standing_order, {})
+	_step(c, 1)
+	eq(_fosse(c).size(), 1)
+
+
+## Più tocchi nello stesso passo valgono come l'ultimo.
+func test_last_fossa_tap_wins() -> void:
+	var c := _fighting(&"becchino")
+	Db.override("personaggi.becchino.abilita.nemici", 1)
+	_dummy(c, 3.0)
+	var far := _dummy(c, 5.0, PI)
+	c.combat.attacks._fossa_t = 1.0
+	c.give_order(_fossa())
+	_step(c, 40)
+	c.give_order(_fossa())
+	c.give_order(_fossa(Vector2(-5.0, 0.0)))
+	_step(c, 1)
+	eq(_fosse(c).map(func(e: Dictionary) -> Array: return e.uids), [[far.uid]])
+	Db.reset()
+
+
+func test_fossa_charge() -> void:
+	var c := _fighting(&"becchino")
+	_dummy(c, 4.0)
+	near(c.combat.attacks.fossa_charge(), 1.0)
+	_step(c, 1)
+	near(c.combat.attacks.fossa_charge(), 0.0)
+	_step(c, 120)
+	near(c.combat.attacks.fossa_charge(), 0.5)
+	c.state.growth[&"becchino"] = 1.0
+	near(c.combat.attacks.fossa_charge(), 0.5, 0.001, "le Anime contano dalla prossima")
+
+
+## Fissa chi si tocca finché muore o esce dalla luce, poi sceglie da sola.
+func test_target_is_held() -> void:
+	for way: String in ["muore", "esce"]:
+		var c := _fighting(&"veggente")
+		var strong := _dummy(c, 4.0)
+		var weak := _dummy(c, 5.0, PI)
+		weak.hp = 1000.0
+		_step(c, 40)
+		var attacks := c.combat.attacks
+		ok(attacks.focus_stacks >= 3)
+		eq(c.give_order({kind = &"target", uid = weak.uid}), true)
+		ok(attacks.focus_stacks >= 3, "la serie si azzera al colpo, non al tocco")
+		eq(attacks.ordered_target(), weak)
+		c.combat.events.clear()
+		_step(c, 40)
+		var hits := _hits(c)
+		ok(hits.size() >= 3)
+		ok(hits.all(func(e: Dictionary) -> bool: return e.uid == weak.uid), way)
+		eq(attacks.focus_stacks, hits.size(), "colpi di seguito da capo")
+		eq(strong.hits_in_row, 0)
+		if way == "muore":
+			c.combat.damage(weak, 1e9, &"veggente")
+		else:
+			weak.r = 9.0
+			weak.prev_r = 9.0
+		c.combat.events.clear()
+		_step(c, 40)
+		eq(attacks.ordered_target(), null, way)
+		ok(_hits(c).all(func(e: Dictionary) -> bool: return e.uid == strong.uid), way)
+		if way == "esce":
+			weak.r = 5.0
+			c.combat.events.clear()
+			_step(c, 40)
+			ok(_hits(c).all(func(e: Dictionary) -> bool: return e.uid == strong.uid), "l'ordine non torna")
+
+
+## Due tocchi in fretta prima del colpo non dimezzano due volte ciò che Memoria conserva.
+func test_quick_changes_of_target_cost_nothing() -> void:
+	var kept := []
+	for taps: int in [1, 5]:
+		var c := _fighting(&"veggente")
+		c.state.char_card = &"terzo_occhio"
+		_dummy(c, 4.0)
+		var others := [_dummy(c, 5.0, PI), _dummy(c, 5.0, 1.0)]
+		others.map(func(e: Enemy) -> void: e.hp = 1000.0)
+		_step(c, 60)
+		for i in taps:
+			c.give_order({kind = &"target", uid = others[i % 2].uid})
+		_step(c, 20)
+		kept.append(c.combat.attacks.focus_bonus())
+	eq(kept[0], kept[1])
+	ok(kept[0] > 0.1)
+
+
+func test_target_must_be_in_the_light() -> void:
+	var c := _fighting(&"veggente")
+	var dark := _dummy(c, 7.0)
+	_step(c, 1)
+	eq(c.give_order({kind = &"target", uid = dark.uid}), false, "al buio non si bersaglia")
+	var dead := _dummy(c, 4.0)
+	_step(c, 1)
+	c.combat.damage(dead, 1e9, &"veggente")
+	eq(c.give_order({kind = &"target", uid = dead.uid}), false, "già morto")
+	c.state.cards.append(&"occhio_nel_buio")
+	eq(c.give_order({kind = &"target", uid = dark.uid}), true, "con Occhio nel buio, a 1 m dalla luce")
+	c.combat.events.clear()
+	_step(c, 20)
+	ok(_hits(c).size() > 0 and _hits(c).all(func(e: Dictionary) -> bool: return e.uid == dark.uid))
+	var farther := _dummy(c, 7.6)
+	_step(c, 1)
+	eq(c.give_order({kind = &"target", uid = farther.uid}), false, "oltre la sua distanza no")
+
+
+func test_auto_forgets_the_target() -> void:
+	var c := _fighting(&"veggente")
+	var strong := _dummy(c, 4.0)
+	var weak := _dummy(c, 5.0, PI)
+	weak.hp = 1000.0
+	_step(c, 1)
+	c.give_order({kind = &"target", uid = weak.uid})
+	eq(c.has_order(), true)
+	eq(c.give_order({kind = &"auto"}), true)
+	eq([c.has_order(), c.combat.attacks.ordered_target()], [false, null])
+	c.combat.events.clear()
+	_step(c, 40)
+	ok(_hits(c).all(func(e: Dictionary) -> bool: return e.uid == strong.uid), "prima di colpirlo non cambia nulla")
+
+
+## Il raggio colpisce chi sta sulla linea scelta; se non c'è nessuno fa da solo, e poi si ricorda.
+func test_direction_is_held() -> void:
+	var c := _fighting(&"guardiano")
+	var nearest := _dummy(c, 3.0)
+	var chosen := _dummy(c, 5.0, 2.0)
+	var behind := _dummy(c, 5.5, 2.02)
+	eq(c.give_order({kind = &"direction", angle = 2.0}), true)
+	_step(c, 1)
+	eq(_uids(c), [chosen.uid, behind.uid])
+	for e: Enemy in [chosen, behind]:
+		e.r = 9.0
+	c.combat.events.clear()
+	_step(c, 25)
+	eq(_uids(c), [nearest.uid], "sulla linea non c'è nessuno alla luce")
+	eq(c.state.standing_order, {kind = &"direction", angle = 2.0})
+	chosen.r = 5.0
+	c.combat.events.clear()
+	_step(c, 20)
+	eq(_uids(c), [chosen.uid], "la direzione resta")
+	c.give_order({kind = &"auto"})
+	c.combat.events.clear()
+	_step(c, 20)
+	eq(_uids(c), [nearest.uid])
+
+
+func test_direction_with_occhio_nel_buio() -> void:
+	var c := _fighting(&"guardiano")
+	_dummy(c, 3.0)
+	var dark := _dummy(c, 7.0, 2.0)
+	c.give_order({kind = &"direction", angle = 2.0 - TAU})
+	c.state.cards.append(&"occhio_nel_buio")
+	_step(c, 1)
+	eq(_uids(c), [dark.uid])
+
+
+func test_refused_orders() -> void:
+	var good := {
+		&"becchino": _fossa(Vector2(1.0, 2.0)), &"veggente": {kind = &"target", uid = 1},
+		&"guardiano": {kind = &"direction", angle = 1.0},
+	}
+	for hero in HEROES:
+		var c := _fighting(hero)
+		_dummy(c, 4.0)
+		_step(c, 1)
+		for other in HEROES:
+			if other != hero:
+				eq(c.give_order(good[other]), false, "%s: %s" % [hero, good[other]])
+		for bad: Dictionary in _malformed():
+			eq(c.give_order(bad), false, "%s: %s" % [hero, bad])
+		eq([c.has_order(), c.state.standing_order], [false, {}])
+		eq(c.give_order(good[hero]), true, hero)
+		c.combat.finished = true
+		eq(c.give_order(good[hero]), false, "a combattimento finito")
+		eq(c.give_order({kind = &"auto"}), false)
+	var prep := _in_prep(&"becchino")
+	eq(prep.give_order(good[&"becchino"]), false, "in preparazione")
+	eq(RunController.new().give_order(good[&"becchino"]), false, "senza partita")
+
+
+## Fossa in mano e direzione restano tra un round e l'altro; il bersaglio no. Un eroe nuovo fa da solo.
+func test_what_lasts() -> void:
+	var orders := {
+		&"becchino": _fossa(), &"veggente": {kind = &"target", uid = 1}, &"guardiano": {kind = &"direction", angle = 1.0},
+	}
+	for hero in HEROES:
+		var c := _fighting(hero, null, 4)
+		_dummy(c, 4.0)
+		_step(c, 1)
+		c.give_order(orders[hero])
+		_win(c)
+		eq(c.state.round, 5)
+		var kept: Dictionary = {} if hero == &"veggente" else ({kind = &"fossa"} if hero == &"becchino" else orders[hero])
+		eq(c.state.standing_order, kept, hero)
+		c.ignite()
+		eq(c.has_order(), not kept.is_empty(), hero)
+		if hero == &"becchino":
+			_dummy(c, 4.0)
+			_step(c, 10)
+			eq(_fosse(c).size(), 0, "aspetta anche nel round nuovo")
+		_win(c)
+		eq([c.state.round, c.state.phase], [6, &"card"])
+		eq(c.state.standing_order, {}, "con un eroe nuovo si riparte da soli")
+		c.start(9)
+		eq(c.state.standing_order, {})
+
+
+## Ordini e acquisti mescolati, con chiusura brusca, pausa e seconda ripresa: stesso stato e stesso seguito.
+func test_resume_is_exact() -> void:
+	for hero in HEROES:
+		var store := SaveStore.new(temp_dir())
+		var c := _fighting(hero, store, 4)
+		for i in 700:
+			_step(c, 1)
+			if c.combat.finished:
+				break
+			if i % 60 == 20:
+				_order_something(c, i)
+			if i in [100, 300]:
+				eq(c.buy(&"mura", c.state.upgrades[&"mura"]), true)
+				eq(_differences(_picture(_resumed(store)), _picture(c)), [], "%s %d: dopo l'acquisto" % [hero, i])
+			if i % 150 == 149:
+				c.save_fight()
+				eq(_differences(_picture(_resumed(store)), _picture(c)), [], "%s %d: dopo la pausa" % [hero, i])
+		var kinds := {}
+		for action: Dictionary in store.load_run().fight.purchases:
+			kinds[action.get("kind", &"acquisto")] = true
+		eq(kinds.size(), 3, "%s: %s" % [hero, kinds.keys()])
+		c.save_fight()
+		if c.combat.finished:
+			continue
+		var other := _resumed(store)
+		for game: RunController in [c, other]:
+			while not game.combat.finished:
+				_step(game, 1)
+			eq(game.finish_combat(), true)
+		eq(other.state.to_dict(), c.state.to_dict(), "%s: fine del round" % hero)
+
+
+## Un ordine non si scrive subito: arriva sul disco con la prossima pausa o il prossimo acquisto.
+func test_orders_do_not_write_at_once() -> void:
+	var store := SaveStore.new(temp_dir())
+	var c := _fighting(&"becchino", store)
+	var changes := [0]
+	c.changed.connect(func() -> void: changes[0] += 1)
+	_step(c, 10)
+	c.give_order(_fossa(Vector2(1.5, -2.0)))
+	eq(store.load_run().fight, {tick = 0, purchases = []})
+	eq(changes[0], 0)
+	c.state.oil = 100
+	c.save_fight()
+	eq(store.load_run().fight, {tick = 10, purchases = [{tick = 10, kind = &"fossa", x = 1.5, y = -2.0}]})
+
+
+## Rifare un combattimento con ordini, lasciato a metà o abbandonato, conta le creature una volta sola.
+func test_bestiary_counts_once() -> void:
+	for hero in HEROES:
+		var expected := {}
+		for way: String in ["mai interrotto", "ripreso", "abbandonato da disco"]:
+			var store := SaveStore.new(temp_dir())
+			store.save_profile({})
+			var c := _fighting(hero, store, 4)
+			for i in 400:
+				_step(c, 1)
+				if i % 60 == 20:
+					_order_something(c, i)
+			c.save_fight()
+			if way == "ripreso":
+				c = _resumed(store)
+				c.save_fight()
+				c = _resumed(store)
+			elif way == "abbandonato da disco":
+				c = RunController.new(store)
+			c.abandon()
+			var counted: Dictionary = store.profile().bestiary
+			if expected.is_empty():
+				expected = counted
+				ok(expected.values().any(func(e: Dictionary) -> bool: return e.kills > 0), hero)
+			eq(counted, expected, "%s %s" % [hero, way])
+
+
+func test_old_saves_have_no_orders() -> void:
+	for name: String in ["ordine", "carta", "preparazione", "combattimento", "acquisti", "occhi"]:
+		var store := SaveStore.new(temp_dir())
+		var bytes := FileAccess.get_file_as_bytes("res://tests/salvataggi/versione_1_%s.dat" % name)
+		FileAccess.open(temp_dir().path_join(SaveStore.RUN_FILE), FileAccess.WRITE).store_buffer(bytes)
+		var c := _resumed(store)
+		eq([c.state.standing_order, c.has_order()], [{}, false], name)
+		if name == "occhi":
+			# Scritto dal codice di 8786bba: round 7, passo 400, acquisti per il faro e per l'eroe.
+			eq([c.state.round, c.combat.tick, c.state.eyes, c.state.oil, c.state.hp], [7, 400, 13, 25, 118.0])
+
+
+func test_impossible_saves() -> void:
+	var rejected: Array = _malformed().map(func(order: Dictionary) -> Array: return [&"becchino", order])
+	rejected += [
+		[&"becchino", {kind = &"target", uid = 1}], [&"veggente", _fossa()],
+		[&"guardiano", _fossa()], [&"becchino", {kind = &"direction", angle = 1.0}],
+		[&"veggente", {kind = &"target", uid = 1000}], [&"veggente", {kind = &"target", uid = 0}],
+		[&"becchino", _fossa().merged({id = &"mura"})],
+	]
+	var store := SaveStore.new(temp_dir())
+	for case: Array in rejected:
+		var c := _fighting(case[0], store)
+		var data := store.load_run()
+		data.fight = {tick = 90, purchases = [case[1].merged({tick = 60})]}
+		store.save_run(data)
+		eq(store.load_run(), {}, str(case))
+		ok(not store.last_error.is_empty(), str(case))
+		eq(c.state.standing_order, {})
+	# Un nemico che c'è stato ma non si può più colpire non rovina la partita: l'ordine non fa nulla.
+	_fighting(&"veggente", store)
+	var late := store.load_run()
+	late.fight = {tick = 90, purchases = [{tick = 60, kind = &"target", uid = 1}]}
+	store.save_run(late)
+	eq(_resumed(store).has_order(), false)
+
+
+func test_impossible_standing_orders() -> void:
+	var store := SaveStore.new(temp_dir())
+	for case: Array in [
+		[&"becchino", {kind = &"direction", angle = 1.0}], [&"guardiano", {kind = &"fossa"}],
+		[&"veggente", {kind = &"target", uid = 1}], [&"guardiano", {kind = &"direction"}],
+		[&"guardiano", {kind = &"direction", angle = NAN}], [&"guardiano", {kind = &"direction", angle = 1}],
+		[&"becchino", {kind = &"fossa", x = 1.0}], [&"becchino", {kind = "fossa"}], [&"becchino", {kind = &"auto"}],
+		[&"becchino", {altro = 1}], [&"becchino", 4], [&"becchino", null],
+	]:
+		_in_prep(case[0], store)
+		var data := store.load_run()
+		data.standing_order = case[1]
+		store.save_run(data)
+		eq(store.load_run(), {}, str(case))
+	for case: Array in [[&"becchino", {kind = &"fossa"}], [&"guardiano", {kind = &"direction", angle = -2.5}]]:
+		for phase: StringName in [&"prep", &"card"]:
+			_in_prep(case[0], store)
+			var data := store.load_run()
+			data.standing_order = case[1]
+			data.phase = phase
+			data.offered.assign([&"debito"])
+			store.save_run(data)
+			eq(store.load_run().is_empty(), phase == &"card", "%s in %s" % [case, phase])
+
+
+func _malformed() -> Array[Dictionary]:
+	return [
+		{}, {kind = &"altro"}, {kind = "fossa", x = 0.0, y = 0.0}, {kind = 3},
+		{kind = &"fossa"}, {kind = &"fossa", x = NAN, y = 0.0}, {kind = &"fossa", x = 0.0, y = INF},
+		{kind = &"fossa", x = 0, y = 0}, {kind = &"fossa", x = 0.0, y = 0.0, z = 0.0},
+		{kind = &"target"}, {kind = &"target", uid = 1.0}, {kind = &"target", uid = -1},
+		{kind = &"direction"}, {kind = &"direction", angle = NAN}, {kind = &"direction", angle = -INF},
+		{kind = &"direction", angle = "1"}, {kind = &"auto", uid = 1},
+	]
+
+
+## Un ordine adatto a chi combatte, ogni tanto Auto. Dipende solo da ciò che c'è in campo.
+func _order_something(c: RunController, i: int) -> void:
+	match c.state.active():
+		&"becchino":
+			eq(c.give_order(_fossa(Vector2(i % 5 - 2.0, 1.5))), true)
+		&"guardiano":
+			eq(c.give_order({kind = &"direction", angle = i * 0.7}), true)
+		&"veggente":
+			var lit := c.combat.enemies.filter(c.combat.attacks.can_hit)
+			if not lit.is_empty():
+				eq(c.give_order({kind = &"target", uid = lit[-1].uid}), true)
+	if i % 180 == 80 and c.has_order():
+		eq(c.give_order({kind = &"auto"}), true)
+
+
+func _fossa(at := Vector2.ZERO) -> Dictionary:
+	return {kind = &"fossa", x = at.x, y = at.y}
+
+
+func _in_prep(hero: StringName, store: SaveStore = null, number := 1) -> RunController:
+	var c := RunController.new(store)
+	c.start(4)
+	var order: Array[StringName] = [hero]
+	order.append_array(HEROES.filter(func(id: StringName) -> bool: return id != hero))
+	c.choose_order(order)
+	c.choose_card(c.state.offered[0])
+	c.state.char_card = &""
+	c.state.round = number
+	c.state.oil = 200
+	c.set_light(6.0)
+	return c
+
+
+func _fighting(hero: StringName, store: SaveStore = null, number := 1) -> RunController:
+	var c := _in_prep(hero, store, number)
+	c.ignite()
+	return c
+
+
+## Fermo e quasi immortale, alla distanza e dal lato dati. Le creature del round non arrivano più.
+func _dummy(c: RunController, r: float, angle := 0.0) -> Enemy:
+	c.combat._queue.clear()
+	var e := c.combat.spawn(&"naufrago", angle, r)
+	e.data = e.data.merged({velocita = 0.0, danno = 0}, true)
+	e.hp = HUGE_HP
+	e.max_hp = HUGE_HP
+	return e
+
+
+func _step(c: RunController, count: int) -> void:
+	for i in count:
+		c.combat.step()
+
+
+func _win(c: RunController) -> void:
+	c.combat.finished = true
+	c.combat.won = true
+	eq(c.finish_combat(), true)
+
+
+func _resumed(store: SaveStore) -> RunController:
+	var c := RunController.new(store)
+	eq(c.resume(), true, store.last_error)
+	return c
+
+
+## Le Fosse aperte dall'ultima volta.
+func _fosse(c: RunController) -> Array:
+	return _take(c, &"fossa")
+
+
+## Perché le Fosse chieste dall'ultima volta non si sono aperte.
+func _refusals(c: RunController) -> Array:
+	return _take(c, &"fossa_refused").map(func(e: Dictionary) -> StringName: return e.why)
+
+
+func _take(c: RunController, type: StringName) -> Array:
+	var is_that := func(e: Dictionary) -> bool: return e.type == type
+	var result := c.combat.events.filter(is_that)
+	c.combat.events = c.combat.events.filter(func(e: Dictionary) -> bool: return not is_that.call(e))
+	return result
+
+
+func _hits(c: RunController) -> Array:
+	return c.combat.events.filter(func(e: Dictionary) -> bool: return e.type == &"hit")
+
+
+func _uids(c: RunController) -> Array:
+	return _hits(c).map(func(e: Dictionary) -> int: return e.uid)
+
+
+## Tutto ciò da cui dipende il seguito, come in test_fight_shopping.
+func _picture(c: RunController) -> Dictionary:
+	return TestFightShopping.new()._picture(c)
+
+
+func _differences(a: Variant, b: Variant) -> Array[String]:
+	return TestFightShopping.new()._differences(a, b)
+
+
+const TestFightShopping := preload("res://tests/test_fight_shopping.gd")

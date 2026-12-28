@@ -1,7 +1,7 @@
 extends SceneTree
 ## Gioca partite senza schermo e scrive una riga JSON per ognuna. Lo lancia tools/sim.sh.
 ## Uso: godot --headless --path game -s sim/simulate.gd -- --mode=MODO [opzioni]
-##   --mode=reasoned|random|saving|cards|defeats o --mode=first:POTENZIAMENTO
+##   --mode=reasoned|attentive|random|saving|cards|defeats o --mode=first:POTENZIAMENTO
 ##   --from=A --to=B      partite da A a B-1: ogni 36 si percorre tutta la tabella 6×6
 ##   --first-seed=K       il seme della partita numero n è K + n
 ##   --runs=n,n,...       solo per defeats: i numeri delle partite perse dal ragionato
@@ -60,6 +60,7 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 	var growth: Array = []
 	var eyes: Array[int] = []
 	var spent := 0
+	var gives_orders := bot.has_method("order")
 	while c.state.phase not in [&"won", &"lost"]:
 		if c.state.phase == &"card":
 			offers.append(c.state.offered.duplicate())
@@ -72,6 +73,9 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 			c.combat.step()
 			if c.combat.tick % SHOP_TICKS == 0 and not c.combat.finished:
 				spent += _shop(c, bot)
+			if gives_orders and not c.combat.finished:
+				# Se intanto il nemico è morto l'ordine non fa nulla, come un tocco in ritardo.
+				c.give_order(bot.order(seen(c)))
 		var duration := c.combat.t
 		var number := c.state.round
 		var active := c.state.active()
@@ -93,6 +97,20 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		durations = durations,
 		growth = growth,
 		eyes = eyes,
+	}
+
+
+## Ciò che del combattimento vede chi gioca, per chi dà ordini: dei nemici al buio non c'è traccia.
+static func seen(c: RunController) -> Dictionary:
+	var attacks := c.combat.attacks
+	var target := attacks.ordered_target()
+	return {
+		tick = c.combat.tick,
+		hero = c.state.active(),
+		enemies = c.combat.enemies.filter(attacks.can_hit).map(func(e: Enemy) -> Dictionary:
+			return {uid = e.uid, kind = e.kind, r = e.r, angle = e.angle}),
+		order = {kind = &"target", uid = target.uid} if target != null else c.state.standing_order,
+		fossa_ready = attacks.fossa_ready(),
 	}
 
 
@@ -162,6 +180,8 @@ static func _cell(number: int) -> Dictionary:
 static func _make_bot(mode: String, seed: int) -> RefCounted:
 	if mode == "random":
 		return BotRandom.new(seed)
+	if mode == "attentive":
+		return BotAttentive.new()
 	var bot := BotReasoned.new()
 	if mode == "cards":
 		# Con una graduatoria a caso ogni proposta ha la stessa probabilità di essere scelta.

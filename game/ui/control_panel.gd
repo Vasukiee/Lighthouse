@@ -1,8 +1,8 @@
 class_name ControlPanel
 extends VBoxContainer
-## I comandi in basso, su due pagine: Faro ed Eroe. In fondo, in tutte e due, ci sono le linguette e
-## "Accendi" o, in combattimento, velocità e pausa (in Slot). La pagina Faro ha anche la luce, in
-## preparazione, o le carte possedute, in combattimento.
+## I comandi in basso, su due pagine: Faro ed Eroe. In tutte e due, sopra c'è la luce, in preparazione,
+## o la riga degli ordini, in combattimento; in fondo ci sono le linguette e "Accendi" o, in combattimento, velocità e pausa (in Slot). La pagina
+## Faro ha anche le carte possedute.
 ## Dice cosa vuole il giocatore, non cambia la partita.
 
 ## Il cursore si muove: il valore, in metri, è solo da mostrare.
@@ -13,6 +13,8 @@ signal buy_requested(id: StringName, from_level: int)
 signal ignite_requested
 ## La carta di cui si legge l'effetto, &"" quando si chiude.
 signal card_opened(id: StringName)
+signal fossa_requested
+signal auto_requested
 
 const UPGRADE_SCENE: PackedScene = preload("res://ui/upgrade_button.tscn")
 const HERO_SCENE: PackedScene = preload("res://ui/hero_button.tscn")
@@ -42,7 +44,7 @@ func _ready() -> void:
 		button.setup(id)
 		button.pressed.connect(_buy.bind(button))
 		buttons[id] = button
-	# L'ultimo posto della griglia è della luce o, in combattimento, delle carte.
+	# L'ultimo posto della griglia è delle carte.
 	%TowerPage.move_child(%Corner, -1)
 	for i in Db.hero_upgrades_of(Db.ids(&"personaggi")[0]).size():
 		var button: UpgradeButton = HERO_SCENE.instantiate()
@@ -58,13 +60,15 @@ func _ready() -> void:
 	slider.value_changed.connect(_on_slider_moved)
 	slider.drag_ended.connect(func(_changed: bool) -> void: light_chosen.emit())
 	%Cards.opened.connect(card_opened.emit)
+	%Commands.fossa_requested.connect(fossa_requested.emit)
+	%Commands.auto_requested.connect(auto_requested.emit)
 
 
 ## Passa dai comandi della preparazione a quelli del combattimento, o viceversa.
 func show_fight(fighting: bool) -> void:
 	%LightRow.visible = not fighting
+	%Commands.visible = fighting
 	%Ignite.visible = not fighting
-	%Cards.visible = fighting
 	%Slot.visible = fighting
 	%Cards.close()
 
@@ -90,6 +94,20 @@ func show_upgrades(s: RunState) -> void:
 	_show_marks()
 
 
+## La riga degli ordini: si può chiamare a ogni fotogramma. Con `on` falso si legge soltanto.
+func show_orders(c: Combat, on: bool) -> void:
+	%Commands.show_state(c, on)
+
+
+func lock_orders() -> void:
+	%Commands.lock()
+
+
+## Dice perché la Fossa non si è aperta, vedi CommandRow.refuse().
+func refuse_fossa(why: StringName) -> void:
+	%Commands.refuse(why)
+
+
 ## Spegne i potenziamenti fino al prossimo show_state().
 func lock_upgrades() -> void:
 	for button in _all_buttons():
@@ -103,6 +121,7 @@ func light_m() -> float:
 
 
 func advance(delta: float) -> void:
+	%Commands.advance(delta)
 	for id: StringName in _resting.keys():
 		_resting[id] -= delta
 		if _resting[id] <= 0.0:

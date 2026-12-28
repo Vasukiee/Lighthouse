@@ -2,9 +2,9 @@ extends TestCase
 ## Disegni, occhi e arena. I pixel dello schermo li controlla tools/shot.gd.
 
 const MakeSprites := preload("res://tools/make_sprites.gd")
-## Icona dell'app → lato in pixel richiesto da Android.
 ## Le icone di Olio e Occhi.
 const CURRENCIES: Array[StringName] = [&"olio", &"occhi"]
+## Icona dell'app → lato in pixel richiesto da Android.
 const APP_ICONS := {"app_normale": 192, "app_primo_piano": 432, "app_sfondo": 432}
 ## La maschera più stretta: un cerchio di 66 dp sui 108 dell'icona adattiva.
 const SAFE_ZONE := 66.0 / 108.0
@@ -41,6 +41,9 @@ func test_drawings_are_well_formed() -> void:
 			+ Db.ids(&"potenziamenti_eroe").size() + CURRENCIES.size())
 	for name: String in images:
 		ok(FileAccess.file_exists("res://art/%s.png" % name), name)
+	# Il conto torna anche se manca un'icona e ce n'è una di troppo: si cercano una per una.
+	for id: String in Db.ids(&"carte") + Db.ids(&"potenziamenti") + Db.ids(&"potenziamenti_eroe") + CURRENCIES:
+		ok("icona_" + id in images, "manca l'icona di " + id)
 
 
 ## Le immagini su disco sono quelle che lo script disegna adesso, pixel per pixel.
@@ -391,6 +394,30 @@ func test_gentle_marks_are_dim() -> void:
 				ok(most > 0.1 and most <= 0.5, "%s: arriva a %.2f" % [label, most])
 			else:
 				ok(most > 0.85, "%s: arriva a %.2f" % [label, most])
+			effects.free()
+
+
+## La risposta a un ordine si vede dal primo fotogramma anche con meno lampi: è più debole e sfuma soltanto.
+func test_order_marks_show_at_once() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	for kind: StringName in [&"order", &"refused"]:
+		for gentle: bool in [false, true]:
+			var effects := WatchedEffects.new()
+			effects.gentle = gentle
+			tree.root.add_child(effects)
+			effects.add(kind, Vector2(40, 0))
+			await tree.process_frame
+			var label := "%s, meno lampi %s" % [kind, gentle]
+			ok(not effects.used.is_empty(), label + ": non disegna nulla")
+			var last: float = effects.used.max()
+			ok(last > 0.35 and (last <= 0.5 or not gentle), "%s: comincia a %.2f" % [label, last])
+			while not effects.kinds().is_empty():
+				effects.used.clear()
+				effects.advance(FRAME_S)
+				await tree.process_frame
+				for alpha in effects.used:
+					ok(alpha <= last, label + ": non si riaccende")
+				last = effects.used.max() if not effects.used.is_empty() else last
 			effects.free()
 
 

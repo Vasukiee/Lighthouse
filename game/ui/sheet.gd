@@ -11,7 +11,7 @@ const CARDS := {
 	&"anime": [&"fame_di_terra", &"nome_sulla_lapide"],
 	&"terra_smossa": [&"fossa_luminosa", &"ultimo_metro", &"voci_nella_nebbia"],
 	&"fissare": [&"terzo_occhio", &"sguardo_lungo", &"presagio", &"epitaffio", &"faro_puntato", &"occhio_nel_buio"],
-	&"visioni": [&"nome_sulla_lapide"],
+	&"visioni": [&"nome_sulla_lapide", &"vetro_incrinato"],
 	&"marchio": [&"epitaffio", &"voci_nella_nebbia"],
 	&"fuoco_stretto": [&"stoppino_corto", &"faro_puntato", &"occhio_nel_buio"],
 	&"disciplina": [&"turno_di_notte", &"cristallo"],

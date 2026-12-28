@@ -159,6 +159,13 @@ def report_purchases(modes):
                   change <= 0, "non più del ragionato")
 
 
+def report_orders(reasoned, attentive):
+    title("Ordini all'eroe: nessuno (ragionato) o dati con criterio (attento), stessi semi")
+    print(f"  ragionato {rows_percent(reasoned)}, attento {rows_percent(attentive)}")
+    change, error = paired(attentive, reasoned)
+    criterion("attento meno ragionato", percent(change, error, sign=True), 0.05 <= change <= 0.2, "da +5 a +20 punti")
+
+
 def report_eyes(reasoned, saving):
     title("Occhi: spesi subito (ragionato) o conservati per l'ultimo eroe, stessi semi")
     print(f"  spesi subito {rows_percent(reasoned)}, conservati {rows_percent(saving)}")
@@ -232,6 +239,7 @@ def main():
             sys.exit(f"ERRORE: {mode}: {len(rows)} partite, attese {CELLS * args.seeds}")
     report_difficulty(modes["reasoned"], modes["random"])
     report_table(modes["reasoned"], args.seeds)
+    report_orders(modes["reasoned"], modes["attentive"])
     report_eyes(modes["reasoned"], modes["saving"])
     if "cards" in modes:
         report_cards(modes["cards"])
