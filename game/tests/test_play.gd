@@ -1,4 +1,4 @@
-extends UiCase
+extends PlayCase
 ## La schermata di gioco: pausa, comandi, momenti del round e disposizione. Le immagini le fa tools/shot.gd.
 
 func test_losing_focus_or_going_back_pauses() -> void:
@@ -24,7 +24,7 @@ func test_losing_focus_or_going_back_pauses() -> void:
 			eq(play.get_node("%Pause").visible, false)
 			_run(play, 1.0)
 			ok(c.t > before[0], "Riprendi")
-			_free(play)
+			_free()
 
 
 func test_pause_in_preparation_and_between_rounds() -> void:
@@ -41,11 +41,11 @@ func test_pause_in_preparation_and_between_rounds() -> void:
 	_win(play)
 	play.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	_run(play, 5.0)
-	eq(play.get_node("%PrepPanel").visible, false, "anche quello di fine round")
+	eq(_is_preparing(play), false, "anche quello di fine round")
 	play.get_node("%Resume").pressed.emit()
 	_run(play, Play.END_S + 0.1)
-	eq(play.get_node("%PrepPanel").visible, true)
-	_free(play)
+	eq(_is_preparing(play), true)
+	_free()
 
 
 func test_pause_menu_keeps_the_run() -> void:
@@ -67,7 +67,7 @@ func test_pause_menu_keeps_the_run() -> void:
 	eq(asked, ["impostazioni", "menu"])
 	eq(play.ticker.paused, true)
 	eq(store.load_run().phase, &"combat", "la partita resta salvata")
-	_free(play)
+	_free()
 
 
 func test_speed_buttons() -> void:
@@ -81,7 +81,19 @@ func test_speed_buttons() -> void:
 		var before := c.t
 		_run(play, 2.0)
 		near(c.t - before, 2.0 * speed, 0.1, "x%d" % speed)
-	_free(play)
+	_free()
+
+
+## I testi stanno tutti in testi.json: nelle scene non ce n'è nessuno.
+func test_scenes_have_no_text() -> void:
+	for file in DirAccess.get_files_at("res://ui"):
+		if file.ends_with(".tscn"):
+			ok(not "\ntext = " in FileAccess.get_file_as_string("res://ui".path_join(file)), file)
+	var play := await _play(1)
+	for speed: int in [1, 2]:
+		eq(play.get_node("%%Speed%d" % speed).text, Db.text("gioco.velocita") % speed)
+		eq(play.get_node("%%Speed%d" % speed).text, "×%d" % speed)
+	_free()
 
 
 ## Una partita ripresa può essere già in combattimento.
@@ -89,12 +101,12 @@ func test_starts_from_a_running_combat() -> void:
 	var controller := Play.debug_controller(7)
 	controller.ignite()
 	var play := await _play_with(controller)
-	eq(play.get_node("%PrepPanel").visible, false)
+	eq(_is_preparing(play), false)
 	_run(play, Play.START_S + 1.0)
 	ok(controller.combat.t > 0.5)
 	eq(play.arena.views.size(), controller.combat.enemies.size())
 	eq(controller.combat.events.size(), 0, "gli eventi si svuotano")
-	_free(play)
+	_free()
 
 
 ## Trascinando si muove solo il cerchio; si salva quando il dito si alza.
@@ -102,7 +114,7 @@ func test_light_slider() -> void:
 	var play := await _play(1)
 	var changes := [0]
 	play.controller.changed.connect(func() -> void: changes[0] += 1)
-	var slider: Slider = play.get_node("%PrepPanel").slider
+	var slider: Slider = play.get_node("%Panel").slider
 	_run(play, 1.0)
 	var rect := slider.get_global_rect()
 	_touch(rect.position + Vector2(rect.size.x - 4.0, rect.size.y / 2.0), true)
@@ -114,13 +126,13 @@ func test_light_slider() -> void:
 	_touch(rect.position + rect.size * Vector2(0.0, 0.5), false)
 	eq(changes[0], 1, "un solo salvataggio")
 	eq(play.controller.state.light, 4.0)
-	_free(play)
+	_free()
 
 
 ## Se arriva una telefonata con il dito sul cursore, resta il valore che si vede.
 func test_interrupted_drag_is_kept() -> void:
 	var play := await _play(1)
-	var slider: Slider = play.get_node("%PrepPanel").slider
+	var slider: Slider = play.get_node("%Panel").slider
 	slider.value = 43
 	eq(play.controller.state.light, 5.0)
 	play.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
@@ -132,16 +144,16 @@ func test_interrupted_drag_is_kept() -> void:
 	slider.value = 47
 	_ignite(play)
 	eq(play.controller.state.light, 4.7)
-	_free(play)
+	_free()
 
 
 ## Disciplina e Ultimo metro guardano 5 m esatti: ciò che si legge è ciò che vale.
 func test_light_values_are_exact() -> void:
 	var play := await _play(1)
-	var slider: Slider = play.get_node("%PrepPanel").slider
+	var slider: Slider = play.get_node("%Panel").slider
 	slider.value = 50
 	slider.drag_ended.emit(true)
-	eq(play.get_node("%PrepPanel").get_node("%Light").text, "Luce 5,0 m")
+	eq(play.get_node("%Panel").get_node("%Light").text, "Luce 5,0 m")
 	ok(play.controller.state.light <= Db.character(&"guardiano").crescita.luce_max_m)
 	for level in 6:
 		play.controller.state.upgrades[&"lente"] = level
@@ -149,7 +161,7 @@ func test_light_values_are_exact() -> void:
 		slider.value = slider.max_value
 		slider.drag_ended.emit(true)
 		near(play.controller.state.light, 6.0 + 0.6 * level, Combat.EPSILON, "Lente %d" % level)
-	_free(play)
+	_free()
 
 
 func test_upgrade_buttons_tell_everything() -> void:
@@ -160,18 +172,18 @@ func test_upgrade_buttons_tell_everything() -> void:
 	play.controller.changed.emit()
 	var expected := {
 		&"mura": ["Mura", "Livello 1/5", "+20, poi +40 salute", "35 olio", false],
-		&"riparazione": ["Riparazione", "Livello 0/5", "cura +0, poi +4", "20 olio", false],
+		&"riparazione": ["Riparazione", "Livello 0/5", "fine round +0, poi +4", "20 olio", false],
 		&"lente": ["Lente", "Livello 1/5", "6,6 m, poi 7,2 m", "35 olio", false],
 		&"sale": ["Sale", "Livello 2/5", "frena 16%, poi 24%", "50 olio", true],
-		&"riserva": ["Riserva", "Livello 5/5", "olio +30", "massimo", true],
+		&"riserva": ["Riserva", "Livello 5/5", "a fine round +30", "massimo", true],
 	}
 	for id: StringName in expected:
-		var button: Button = play.get_node("%PrepPanel").buttons[id]
+		var button: Button = play.get_node("%Panel").buttons[id]
 		var texts := button.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
 		for text: String in expected[id].slice(0, 4):
 			ok(text in texts, "%s: %s in %s" % [id, text, texts])
 		eq(button.disabled, expected[id][4], "%s: spento" % id)
-	_free(play)
+	_free()
 
 
 ## Il pulsante mostra subito il livello nuovo: il secondo tocco non deve comprarlo.
@@ -189,14 +201,14 @@ func test_double_tap_buys_once() -> void:
 	eq(s.upgrades[&"mura"], 2)
 	eq(s.oil, 500 - 20 - 20 - 35)
 	eq(play.get_node("%Hud/%Oil").text, "Olio 425")
-	_free(play)
+	_free()
 
 
 ## Cambiando pannello un secondo tocco cade su un pulsante che prima non c'era.
 func test_second_tap_does_not_reach_the_next_panel() -> void:
 	var play := await _play(1)
 	_run(play, 1.0)
-	var spot: Vector2 = play.get_node("%PrepPanel").get_node("%Ignite").get_global_rect().get_center()
+	var spot: Vector2 = play.get_node("%Panel").get_node("%Ignite").get_global_rect().get_center()
 	_tap(spot)
 	eq(play.controller.state.phase, &"combat")
 	await play.get_tree().process_frame
@@ -207,12 +219,12 @@ func test_second_tap_does_not_reach_the_next_panel() -> void:
 	_tap(play.get_node("%Speed2").get_global_rect().get_center())
 	eq(play.ticker.speed, 2, "poco dopo i pulsanti rispondono")
 	_win(play)
-	while not play.get_node("%PrepPanel").visible:
+	while not _is_preparing(play):
 		_run(play, FRAME_S)
 	await play.get_tree().process_frame
 	_tap(spot)
 	eq(play.controller.state.phase, &"prep", "chi toccava la velocità non accende per sbaglio")
-	_free(play)
+	_free()
 
 
 func test_round_start_and_end() -> void:
@@ -232,13 +244,13 @@ func test_round_start_and_end() -> void:
 	eq(play.controller.state.phase, &"prep", "la fine del round è già salvata")
 	eq(banner.text, "Round 7 superato")
 	eq(play.get_node("%Detail").text, "+26 olio, +9 salute")
-	eq(play.get_node("%PrepPanel").visible, false)
+	eq(_is_preparing(play), false)
 	_run(play, Play.END_S + 0.1)
 	eq(banner.text, "")
-	eq(play.get_node("%PrepPanel").visible, true)
+	eq(_is_preparing(play), true)
 	eq(play.arena.preview_views.size() > 0, true)
 	near(_circle(play), play.controller.state.light * Arena.PX_PER_M)
-	_free(play)
+	_free()
 
 
 ## Finché si legge com'è andato un round, il resto dello schermo parla ancora di quello.
@@ -251,17 +263,18 @@ func test_end_banner_keeps_the_old_round() -> void:
 		_ignite(play)
 		_run(play, Play.START_S + 0.1)
 		var active := play.controller.state.active()
-		var card := Db.text("carte.%s.nome" % play.controller.state.char_card)
+		var card := "res://art/icona_%s.png" % play.controller.state.char_card
 		play.controller.state.oil = 0
 		_win(play)
 		eq(play.get_node("%Hud/%Round").text, "Round %d/15" % round_number)
 		eq(play.get_node("%Hud/%Oil").text, "Olio %d" % play.controller.state.oil, "i guadagni si vedono subito")
 		eq(play.get_node("%Crew").cells[active].theme_type_variation, &"Active")
-		ok(card in _texts(play), "la carta di chi esce")
+		eq(play.get_node("%Panel").get_node("%Cards").shown_buttons()[0].get_node("Icon").texture.resource_path, card,
+				"la carta di chi esce")
 		_run(play, Play.END_S + 0.1)
 		eq(play.get_node("%Hud/%Round").text, "Round %d/15" % (round_number + 1))
 		eq(play.get_node("%Crew").cells[play.controller.state.active()].theme_type_variation, &"Active")
-		_free(play)
+		_free()
 
 
 func test_leaves_for_other_screens() -> void:
@@ -283,7 +296,44 @@ func test_leaves_for_other_screens() -> void:
 		eq(left, [expected])
 		_run(play, 1.0)
 		eq(left.size(), 1, "una volta sola")
-		_free(play)
+		_free()
+
+
+## Persa la partita la luce si spegne: ciò che sta per terra non resta acceso nel buio.
+func test_ground_goes_dark_with_the_light() -> void:
+	var play := await _play(1)
+	_ignite(play)
+	_run(play, Play.START_S + 0.1)
+	var c := play.controller.combat
+	for angle: float in [0.0, PI / 2.0, PI, -PI / 2.0]:
+		var e := c.spawn(&"naufrago", angle, 3.0)
+		e.stun_t = 100.0
+		e.hp = 1e6
+	_run(play, 0.1)
+	eq(play.arena.effects.pits.size(), 4)
+	c.state.hp = 0.0
+	_run(play, 0.1)
+	eq(play.controller.state.phase, &"lost")
+	ok(not play.arena.effects.pits.is_empty(), "finché c'è luce si vedono")
+	# Segni appena nati a ogni distanza, con quanto sporgono dal loro centro.
+	var reach := {&"clods": 17.0, &"dust": 17.0, &"burst": 24.0}
+	for kind: StringName in reach:
+		for px: float in [10.0, 25.0, 40.0]:
+			play.arena.effects.add(kind, Vector2(px, 0.0))
+	var last := {}
+	while _circle(play) > 0.0:
+		_run(play, FRAME_S)
+		for mark in play.arena.effects._marks:
+			if mark.kind not in reach:
+				continue
+			last[mark.kind] = _circle(play)
+			ok(mark.at.length() + reach[mark.kind] <= _circle(play),
+					"%s a %.0f px, luce a %.0f" % [mark.kind, mark.at.length(), _circle(play)])
+		for at in play.arena.effects.pits:
+			ok(at.length() + 9.0 <= _circle(play), "fossa a %.0f px, luce a %.0f" % [at.length(), _circle(play)])
+	eq(play.arena.effects.pits.size(), 0)
+	eq(last.size(), 3, "finché stanno nella luce restano")
+	_free()
 
 
 func test_tide_is_announced() -> void:
@@ -293,7 +343,7 @@ func test_tide_is_announced() -> void:
 	play.controller.combat.t = Db.rules().marea.inizio_s
 	_run(play, 0.1)
 	eq(play.get_node("%Banner").text, "La marea sale")
-	_free(play)
+	_free()
 
 
 func test_health_and_oil_round_up() -> void:
@@ -303,22 +353,20 @@ func test_health_and_oil_round_up() -> void:
 		s.hp = shown[0]
 		play.controller.changed.emit()
 		eq(play.get_node("%Hud/%Health").text, shown[1])
-	_free(play)
+	_free()
 
 
-func test_crew_and_cards() -> void:
+func test_crew() -> void:
 	var play := await _play(11)
 	var s := play.controller.state
-	s.char_card = &"cristallo"
-	s.cards = [&"epitaffio", &"debito"] as Array[StringName]
 	s.growth[&"guardiano"] = 0.5
 	_ignite(play)
 	var texts := _texts(play)
-	for text: String in ["Il Becchino", "La Veggente", "Il Guardiano", "Disciplina 50%", "Cristallo", "Epitaffio", "Debito"]:
+	for text: String in ["Il Becchino", "La Veggente", "Il Guardiano", "Disciplina 50%"]:
 		ok(text in texts, text)
 	for id: StringName in [&"becchino", &"veggente", &"guardiano"]:
 		eq(play.get_node("%Crew").cells[id].theme_type_variation == &"Active", id == &"guardiano", id)
-	_free(play)
+	_free()
 
 
 ## In ogni fase, con i testi più lunghi, tutto è dentro lo schermo, intero e senza sovrapposizioni.
@@ -352,7 +400,7 @@ func test_layout() -> void:
 		play.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 		await _settle()
 		_check_controls(play.get_node("%Pause"), Rect2(Vector2.ZERO, canvas), "%s pausa" % canvas)
-		_free(play)
+		_free()
 
 
 func test_safe_margins() -> void:
@@ -374,45 +422,3 @@ func _check_layout(play: Play, label: String) -> void:
 	var space: Rect2 = play.get_node("%Space").get_global_rect()
 	var reach := 13.2 * Arena.PX_PER_M + 8.0
 	ok(space.size.y >= 2.0 * reach, "%s: campo alto %.0f, ne servono %.0f" % [label, space.size.y, 2.0 * reach])
-
-
-func _circle(play: Play) -> float:
-	return play.arena.fog.material.get_shader_parameter("light_px")
-
-
-func _ignite(play: Play) -> void:
-	play.get_node("%PrepPanel").get_node("%Ignite").pressed.emit()
-
-
-func _buy(play: Play, id: StringName) -> void:
-	play.get_node("%PrepPanel").buttons[id].pressed.emit()
-
-
-## Chiude il combattimento con una vittoria, senza giocarlo.
-func _win(play: Play) -> void:
-	play.controller.combat.finished = true
-	play.controller.combat.won = true
-	_run(play, FRAME_S)
-
-
-func _run(play: Play, seconds: float) -> void:
-	for i in ceili(seconds / FRAME_S):
-		play.advance(FRAME_S)
-
-
-func _play(round_number: int, canvas := CANVASES[1]) -> Play:
-	return await _play_with(Play.debug_controller(round_number), canvas)
-
-
-func _play_with(controller: RunController, canvas := CANVASES[1]) -> Play:
-	_open_viewport(canvas)
-	var play: Play = load("res://ui/play.tscn").instantiate()
-	play.controller = controller
-	_viewport.add_child(play)
-	await _settle()
-	play.set_process(false)
-	return play
-
-
-func _free(_play_node: Play) -> void:
-	_viewport.free()

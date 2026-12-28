@@ -1,0 +1,325 @@
+extends TestCase
+## Acquisti durante il combattimento, e ripresa dal punto in cui si era arrivati.
+
+const ORDER: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
+## Salvataggi scritti dal codice del commit d108c13, installato sul telefono prima di questa regola.
+const OLD_SAVES := "res://tests/salvataggi/versione_1_%s.dat"
+
+
+func test_buy_needs_oil_and_level() -> void:
+	var c := _fighting(1)
+	_step(c, 100)
+	c.state.oil = 19
+	eq(c.buy(&"sale", 0), false, "olio insufficiente")
+	c.state.oil = 20
+	eq(c.buy(&"sale", 1), false, "livello diverso da quello mostrato")
+	eq(c.buy(&"torre", 0), false, "id sconosciuto")
+	eq(c.state.oil, 20)
+	eq(c.state.stats.upgrades_bought, [])
+	eq(c.buy(&"sale", 0), true, "olio esatto")
+	eq(c.buy(&"sale", 0), false, "un doppio tocco vale una volta")
+	eq([c.state.oil, c.state.upgrades[&"sale"]], [0, 1])
+	eq(c.state.stats.upgrades_bought, [&"sale"])
+	c.state.oil = 500
+	c.state.upgrades[&"sale"] = 5
+	eq(c.buy(&"sale", 5), false, "livello massimo")
+
+
+func test_oil_earned_in_the_round_is_spent_in_it() -> void:
+	var c := _fighting(1)
+	c.state.oil = 19
+	while c.state.oil < 20 and not c.combat.finished:
+		eq(c.buy(&"mura", 0), false)
+		_step(c, 1)
+	ok(not c.combat.finished, "la prima uccisione arriva a metà round")
+	eq(c.buy(&"mura", 0), true)
+	eq(c.state.oil, 0)
+
+
+func test_mura_and_sale_work_at_once() -> void:
+	var c := _fighting(1)
+	c.state.oil = 40
+	c.state.hp = 50.0
+	c.buy(&"mura", 0)
+	eq([c.state.hp, c.state.max_hp()], [70.0, 120.0])
+	c.combat.attackers_enabled = false
+	var e := c.combat.spawn(&"naufrago", 0.0, 5.5)
+	_step(c, 1)
+	near(e.slow, 0.0)
+	c.buy(&"sale", 0)
+	_step(c, 1)
+	near(e.slow, 0.08)
+
+
+func test_riparazione_and_riserva_work_at_the_end_of_this_round() -> void:
+	var c := _fighting(1)
+	c.state.hp = 50.0
+	c.state.oil = 35
+	c.buy(&"riparazione", 0)
+	c.buy(&"riserva", 0)
+	eq([c.state.hp, c.state.oil], [50.0, 0])
+	c.combat.finished = true
+	c.combat.won = true
+	c.finish_combat()
+	eq([c.state.hp, c.state.oil], [59.0, 26])
+
+
+## La Lente allarga la luce solo se era già al massimo.
+func test_lente() -> void:
+	for fighting: bool in [false, true]:
+		for start: float in [6.0, 5.9, 4.0]:
+			var c := _in_prep(1)
+			c.set_light(start)
+			if fighting:
+				c.ignite()
+				_step(c, 10)
+			c.state.oil = 55
+			eq(c.buy(&"lente", 0), true)
+			var expected := 6.6 if start == 6.0 else start
+			near(c.state.light, expected, 0.001, "da %s, in combattimento: %s" % [start, fighting])
+			if fighting:
+				near(c.combat.light, expected, 0.001, "subito")
+				_step(c, 1)
+				near(c.combat.light, expected)
+			c.buy(&"lente", 1)
+			near(c.state.light, 7.2 if start == 6.0 else start, 0.001, "ancora al massimo")
+
+
+func test_nothing_after_the_end() -> void:
+	var c := _fighting(1)
+	c.state.oil = 500
+	while not c.combat.finished:
+		_step(c, 1)
+	eq(c.buy(&"mura", 0), false)
+	eq(c.state.upgrades[&"mura"], 0)
+
+
+## Con acquisti, Lente e pausa, a round normali e con ogni boss: stesso stato e stesso seguito.
+func test_resume_is_exact() -> void:
+	for boss: StringName in [&"", &"palombaro", &"soffio", &"banco"]:
+		var label := "boss '%s'" % boss
+		var store := SaveStore.new(temp_dir())
+		var c := _fighting(7 if boss == &"" else 10, store, boss)
+		_step(c, 90)
+		eq(c.buy(&"lente", 1), true, label)
+		_step(c, 133)
+		eq(c.buy(&"mura", 1), true, label)
+		eq(c.buy(&"sale", 1), true, label + ": due nello stesso passo")
+		var bought := _picture(c)
+		_step(c, 77)
+		# Chiusura brusca: si torna all'ultimo acquisto.
+		var sudden := _resumed(store)
+		eq(_differences(_picture(sudden), bought), [], label + ": dopo l'acquisto")
+		c.save_fight()
+		var paused := _picture(c)
+		var first := _resumed(store)
+		eq(_differences(_picture(first), paused), [], label + ": dopo la pausa")
+		eq(first.combat.events, [], "ciò che è già successo non si rivede")
+		eq(first.combat.record_events, true)
+		# La seconda ripresa parte da ciò che ha salvato la prima, dopo un altro acquisto.
+		for game: RunController in [first, c]:
+			_step(game, 41)
+			eq(game.buy(&"riserva", 1), true, label)
+			_step(game, 20)
+		first.save_fight()
+		var second := _resumed(store)
+		eq(_differences(_picture(second), _picture(c)), [], label + ": seconda ripresa")
+		for game: RunController in [second, c]:
+			while not game.combat.finished:
+				_step(game, 1)
+			eq(game.finish_combat(), true)
+		eq(second.state.to_dict(), c.state.to_dict(), label + ": fine del round")
+
+
+## Una partita con seme e scelte uguali, mai interrotta, fa da confronto per ogni passo di pausa.
+func test_resume_at_any_step() -> void:
+	var store := SaveStore.new(temp_dir())
+	var c := _fighting(10, store, &"banco")
+	c.save_fight()
+	eq(_differences(_picture(_resumed(store)), _picture(c)), [], "appena acceso")
+	while not c.combat.finished:
+		_step(c, 97)
+		if not c.combat.finished:
+			c.save_fight()
+			eq(_differences(_picture(_resumed(store)), _picture(c)), [], "passo %d" % c.combat.tick)
+	var saved := store.load_run()
+	c.save_fight()
+	eq(store.load_run(), saved, "a combattimento finito non si salva")
+
+
+func test_what_is_saved() -> void:
+	var store := SaveStore.new(temp_dir())
+	var c := _in_prep(7, store)
+	eq("fight" in store.load_run(), false, "fuori dal combattimento non c'è")
+	c.save_fight()
+	c.ignite()
+	var at_ignite := c.state.to_dict()
+	eq(store.load_run(), _with_fight(at_ignite, 0, []))
+	_step(c, 60)
+	eq(store.load_run(), _with_fight(at_ignite, 0, []), "niente scritture periodiche")
+	c.buy(&"mura", 1)
+	eq(store.load_run(), _with_fight(at_ignite, 60, [{tick = 60, id = &"mura"}]))
+	_step(c, 5)
+	c.save_fight()
+	eq(store.load_run(), _with_fight(at_ignite, 65, [{tick = 60, id = &"mura"}]))
+
+
+func test_old_saves_load() -> void:
+	var phases := {ordine = &"order", carta = &"card", preparazione = &"prep", combattimento = &"combat"}
+	for name: String in phases:
+		var store := SaveStore.new(temp_dir())
+		var bytes := FileAccess.get_file_as_bytes(OLD_SAVES % name)
+		FileAccess.open(temp_dir().path_join(SaveStore.RUN_FILE), FileAccess.WRITE).store_buffer(bytes)
+		var saved := store.load_run()
+		eq(store.last_error, "", name)
+		var c := _resumed(store)
+		eq(c.state.phase, phases[name], name)
+		eq(c.state.to_dict(), saved, name)
+		eq(c.combat != null, name == "combattimento", name)
+		if c.combat == null:
+			continue
+		eq([c.combat.tick, c.state.round], [0, 10])
+		_step(c, 50)
+		c.save_fight()
+		eq(_differences(_picture(_resumed(store)), _picture(c)), [], "poi si salva come le altre")
+		while not c.combat.finished:
+			_step(c, 1)
+		eq(c.finish_combat(), true)
+
+
+func test_impossible_fights() -> void:
+	var store := SaveStore.new(temp_dir())
+	var c := _in_prep(7, store)
+	c.ignite()
+	c.state.upgrades[&"mura"] = 5
+	var good := c.state.to_dict()
+	good.oil = 60
+	var buy := func(tick: Variant, id: Variant) -> Dictionary: return {tick = tick, id = id}
+	var rejected := {
+		"id sconosciuto": [90, [buy.call(3, &"torre")]],
+		"id di un altro tipo": [90, [buy.call(3, 7)]],
+		"senza id": [90, [{tick = 3}]],
+		"passo negativo": [90, [buy.call(-1, &"sale")]],
+		"passo di un altro tipo": [90, [buy.call(3.0, &"sale")]],
+		"non in ordine": [90, [buy.call(9, &"sale"), buy.call(8, &"lente")]],
+		"oltre quello raggiunto": [90, [buy.call(91, &"sale")]],
+		"raggiunto negativo": [-1, []],
+		"raggiunto di un altro tipo": ["90", []],
+		"non un acquisto": [90, [&"sale"]],
+		"non un elenco": [90, 4],
+		"troppo caro": [90, [buy.call(3, &"sale"), buy.call(3, &"lente")]],
+		"già al massimo": [90, [buy.call(3, &"mura")]],
+		"a combattimento finito": [1 << 40, [buy.call(1 << 40, &"riserva")]],
+	}
+	for label: String in rejected:
+		store.save_run(_with_fight(good, rejected[label][0], rejected[label][1]))
+		eq(store.load_run(), {}, label)
+		eq(store.last_error, "fight: valore impossibile", label)
+		eq(RunController.new(store).resume(), false, label)
+	for fight: Variant in [3, {}, null]:
+		var data := good.duplicate()
+		data.fight = fight
+		store.save_run(data)
+		eq(store.load_run(), {}, str(fight))
+	var preparing := _with_fight(good, 0, [])
+	preparing.phase = &"prep"
+	store.save_run(preparing)
+	eq(store.load_run(), {}, "in preparazione non c'è un combattimento")
+	store.save_run(_with_fight(good, 90, [buy.call(3, &"sale")]))
+	ok(not store.load_run().is_empty(), "olio sufficiente")
+
+
+## Se con valori nuovi il round finisce prima del passo salvato, la partita non si perde.
+func test_fight_shorter_than_saved() -> void:
+	var store := SaveStore.new(temp_dir())
+	var c := _in_prep(1, store)
+	c.ignite()
+	store.save_run(_with_fight(c.state.to_dict(), 100000, []))
+	var resumed := _resumed(store)
+	eq(resumed.combat.finished, true)
+	eq(resumed.finish_combat(), true)
+
+
+## In preparazione al round dato, con un livello di tutto e olio in abbondanza dal secondo round.
+func _in_prep(number: int, store: SaveStore = null, boss := &"") -> RunController:
+	var c := RunController.new(store)
+	c.start(4)
+	c.choose_order(ORDER)
+	c.choose_card(c.state.offered[0])
+	c.state.char_card = &""
+	c.state.round = number
+	if boss != &"":
+		c.state.boss_order.erase(boss)
+		c.state.boss_order.insert(1, boss)
+	if number > 1:
+		for id: StringName in c.state.upgrades:
+			c.state.upgrades[id] = 1
+		c.state.cards.assign([&"epitaffio", &"occhi_chiusi", &"faro_puntato"])
+		c.state.oil = 200
+	c.set_light(99.0)
+	return c
+
+
+func _fighting(number: int, store: SaveStore = null, boss := &"") -> RunController:
+	var c := _in_prep(number, store, boss)
+	c.ignite()
+	return c
+
+
+func _step(c: RunController, count: int) -> void:
+	for i in count:
+		c.combat.step()
+
+
+func _resumed(store: SaveStore) -> RunController:
+	var c := RunController.new(store)
+	eq(c.resume(), true, store.last_error)
+	return c
+
+
+func _with_fight(state: Dictionary, tick: Variant, purchases: Variant) -> Dictionary:
+	var data := state.duplicate(true)
+	data.fight = {tick = tick, purchases = purchases}
+	return data
+
+
+## Tutto ciò da cui dipende il seguito: partita, nemici, attesa, tempi degli attacchi, caso.
+func _picture(c: RunController) -> Dictionary:
+	return _values(c.combat)
+
+
+func _values(object: Object) -> Dictionary:
+	var result := {}
+	for property in object.get_property_list():
+		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and property.name not in ["events", "record_events"]:
+			result[property.name] = _plain(object.get(property.name))
+	return result
+
+
+func _plain(value: Variant) -> Variant:
+	if value is RunState:
+		return value.to_dict()
+	if value is RandomNumberGenerator:
+		return [value.seed, value.state]
+	if value is WeakRef:
+		return null
+	if value is Object:
+		return _values(value)
+	if value is Array:
+		return value.map(_plain)
+	# Una copia: l'originale cambia mentre il combattimento va avanti.
+	return value.duplicate(true) if value is Dictionary else value
+
+
+## Dove due immagini sono diverse, con i due valori.
+func _differences(a: Variant, b: Variant, path := "") -> Array[String]:
+	var result: Array[String] = []
+	if a is Dictionary and b is Dictionary and a.keys() == b.keys():
+		for key: Variant in a:
+			result.append_array(_differences(a[key], b[key], "%s/%s" % [path, key]))
+	elif a is Array and b is Array and a.size() == b.size():
+		for i in a.size():
+			result.append_array(_differences(a[i], b[i], "%s/%d" % [path, i]))
+	elif not is_same(a, b) and var_to_str(a) != var_to_str(b):
+		result.append("%s: %s, %s" % [path, a, b])
+	return result

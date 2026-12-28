@@ -84,6 +84,13 @@ func targets() -> Array[Enemy]:
 	return result
 
 
+## Bonus al danno di Fissare in questo momento: 0.3 = +30%. Zero se la Veggente non ha ancora colpito.
+func focus_bonus() -> float:
+	var ability: Dictionary = Db.character(&"veggente").abilita
+	var per_hit: float = Db.card(&"sguardo_lungo").per_colpo if _has_card(&"sguardo_lungo") else ability.per_colpo
+	return minf(ability.bonus_max, _kept_bonus + per_hit * focus_stacks)
+
+
 ## Da chiamare quando un nemico muore, chiunque l'abbia ucciso.
 func on_death(e: Enemy) -> void:
 	var growth: Dictionary = _active_data().crescita
@@ -165,8 +172,7 @@ func _ability_bonus() -> float:
 	var ability: Dictionary = _active_data().abilita
 	match ability.id:
 		&"fissare":
-			var per_hit: float = Db.card(&"sguardo_lungo").per_colpo if _has_card(&"sguardo_lungo") else ability.per_colpo
-			return minf(ability.bonus_max, _kept_bonus + per_hit * focus_stacks)
+			return focus_bonus()
 		&"fuoco_stretto":
 			if _has_card(&"stoppino_corto"):
 				var card := Db.card(&"stoppino_corto")

@@ -9,6 +9,8 @@ extends SceneTree
 
 const VARIANTS := 60
 const KILL_WINDOW_S := 10.0
+## Ogni quanti passi di combattimento si prova a comprare: 2 secondi di gioco.
+const SHOP_TICKS := 40
 ## Luce delle varianti, in metri: poi vale il massimo del momento.
 const VARIANT_LIGHT_MIN := 3.0
 const VARIANT_LIGHT_MAX := 9.0
@@ -64,6 +66,8 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		c.combat.record_events = false
 		while not c.combat.finished:
 			c.combat.step()
+			if c.combat.tick % SHOP_TICKS == 0 and not c.combat.finished:
+				bot.shop(c)
 		var duration := c.combat.t
 		var number := c.state.round
 		var active := c.state.active()

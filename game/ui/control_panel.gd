@@ -1,6 +1,8 @@
-class_name PrepPanel
+class_name ControlPanel
 extends VBoxContainer
-## La preparazione: luce, potenziamenti e "Accendi". Dice cosa vuole il giocatore, non cambia la partita.
+## I comandi in basso. I potenziamenti ci sono sempre; in preparazione anche la luce e "Accendi", in
+## combattimento le carte possedute e, in Slot, velocità e pausa.
+## Dice cosa vuole il giocatore, non cambia la partita.
 
 ## Il cursore si muove: il valore, in metri, è solo da mostrare.
 signal light_moved(m: float)
@@ -8,6 +10,8 @@ signal light_moved(m: float)
 signal light_chosen
 signal buy_requested(id: StringName, from_level: int)
 signal ignite_requested
+## La carta di cui si legge l'effetto, &"" quando si chiude.
+signal card_opened(id: StringName)
 
 const UPGRADE_SCENE: PackedScene = preload("res://ui/upgrade_button.tscn")
 ## Il cursore conta in decimi di metro: così 5,0 m sono 5 esatti.
@@ -32,12 +36,23 @@ func _ready() -> void:
 		button.setup(id)
 		button.pressed.connect(_buy.bind(button))
 		buttons[id] = button
-	# "Accendi" prende l'ultimo posto della griglia.
+	# L'ultimo posto della griglia è di "Accendi" o, in combattimento, di velocità e pausa.
 	%Upgrades.move_child(%Ignite, -1)
+	%Upgrades.move_child(%Slot, -1)
 	%Ignite.text = Db.text("gioco.accendi")
 	%Ignite.pressed.connect(ignite_requested.emit)
 	slider.value_changed.connect(_on_slider_moved)
 	slider.drag_ended.connect(func(_changed: bool) -> void: light_chosen.emit())
+	%Cards.opened.connect(card_opened.emit)
+
+
+## Passa dai comandi della preparazione a quelli del combattimento, o viceversa.
+func show_fight(fighting: bool) -> void:
+	%LightRow.visible = not fighting
+	%Ignite.visible = not fighting
+	%Cards.visible = fighting
+	%Slot.visible = fighting
+	%Cards.close()
 
 
 func show_state(s: RunState) -> void:
@@ -49,8 +64,20 @@ func show_state(s: RunState) -> void:
 	%MinLight.text = Db.text("gioco.metri") % Db.number(s.min_light())
 	%MaxLight.text = Db.text("gioco.metri") % Db.number(s.max_light())
 	_show_light()
+	%Cards.show_state(s)
+	show_upgrades(s)
+
+
+## Solo i potenziamenti: si può chiamare a ogni fotogramma.
+func show_upgrades(s: RunState) -> void:
 	for button: UpgradeButton in buttons.values():
 		button.show_state(s)
+
+
+## Spegne i potenziamenti fino al prossimo show_state().
+func lock_upgrades() -> void:
+	for button: UpgradeButton in buttons.values():
+		button.enable(false)
 
 
 ## La luce scelta, in metri.

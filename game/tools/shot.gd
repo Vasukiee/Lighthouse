@@ -8,11 +8,12 @@ extends Node
 ##   creature_luce  le stesse alla luce
 ##   boss_bordo     un boss a metà sul bordo; il bordo cade nello stesso punto a ogni misura
 ##   preparazione, combattimento, pausa  la schermata di gioco al round 15
+##   carta_aperta  il combattimento con l'effetto di una carta aperto
 ##   prima_preparazione  la stessa al round 1, con le istruzioni
 ##   menu, conferma, ordine, carte, fine, diario, impostazioni  le altre schermate, senza salvataggi
 
 const PLAY: PackedScene = preload("res://ui/play.tscn")
-const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "pausa", "prima_preparazione"]
+const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "carta_aperta", "pausa", "prima_preparazione"]
 const SCREENS := {
 	"menu": preload("res://ui/menu.tscn"), "conferma": preload("res://ui/menu.tscn"),
 	"ordine": preload("res://ui/order.tscn"), "carte": preload("res://ui/cards.tscn"),
@@ -125,7 +126,7 @@ func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
 	play.controller = Play.debug_controller(1 if case_name == "prima_preparazione" else LAST_ROUND)
 	viewport.add_child(play)
 	play.set_process(false)
-	if case_name in ["combattimento", "pausa"]:
+	if case_name in ["combattimento", "carta_aperta", "pausa"]:
 		play.controller.ignite()
 		play.show_phase()
 	play.ticker.paused = false
@@ -134,6 +135,8 @@ func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
 		play.advance(FRAME_S)
 	if case_name == "pausa":
 		play.pause()
+	elif case_name == "carta_aperta":
+		play.get_node("%Panel").get_node("%Cards").shown_buttons()[1].button_pressed = true
 	# La disposizione si sistema in più fotogrammi.
 	for i in 3:
 		await get_tree().process_frame

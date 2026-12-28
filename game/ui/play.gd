@@ -39,8 +39,7 @@ var _guard_left := 0.0
 @onready var arena: Arena = $Arena
 @onready var _hud: Hud = %Hud
 @onready var _crew: Crew = %Crew
-@onready var _prep: PrepPanel = %PrepPanel
-@onready var _combat_panel: CombatPanel = %CombatPanel
+@onready var _panel: ControlPanel = %Panel
 
 
 func _ready() -> void:
@@ -53,6 +52,8 @@ func _ready() -> void:
 	%Resume.text = Db.text("gioco.riprendi")
 	%Settings.text = Db.text("gioco.impostazioni")
 	%Menu.text = Db.text("gioco.menu")
+	%Speed1.text = Db.text("gioco.velocita") % 1
+	%Speed2.text = Db.text("gioco.velocita") % 2
 	%PauseButton.pressed.connect(pause)
 	%Speed2.button_pressed = ticker.speed == 2
 	%Speed1.pressed.connect(func() -> void: ticker.speed = 1)
@@ -60,10 +61,11 @@ func _ready() -> void:
 	%Resume.pressed.connect(_resume)
 	%Settings.pressed.connect(settings_requested.emit)
 	%Menu.pressed.connect(menu_requested.emit)
-	_prep.light_moved.connect(arena.set_light)
-	_prep.light_chosen.connect(_commit_light)
-	_prep.buy_requested.connect(_buy)
-	_prep.ignite_requested.connect(_ignite)
+	_panel.light_moved.connect(arena.set_light)
+	_panel.light_chosen.connect(_commit_light)
+	_panel.buy_requested.connect(_buy)
+	_panel.ignite_requested.connect(_ignite)
+	_panel.card_opened.connect(_show_card)
 	controller.changed.connect(_refresh)
 	%Space.item_rect_changed.connect(_place_arena)
 	get_viewport().size_changed.connect(_update_safe_margins)
@@ -91,14 +93,15 @@ func show_phase() -> void:
 	_prepare_hint()
 	_guard_left = GUARD_S
 	%Guard.visible = true
-	_prep.visible = not fighting
-	_combat_panel.visible = fighting
+	_panel.show_fight(fighting)
 	var top_slot: Control = _hud.get_node("%Slot")
 	top_slot.visible = not fighting
-	%Controls.reparent(_combat_panel.get_node("%Slot") if fighting else top_slot, false)
+	%Controls.reparent(_panel.get_node("%Slot") if fighting else top_slot, false)
 	if fighting:
 		_combat = controller.combat
 		arena.bind(_combat)
+		# Un combattimento ripreso ha già i suoi nemici in campo.
+		arena.sync(1.0)
 		arena.set_light(0.0)
 		_say(Db.text("gioco.inizio") % controller.state.round, "", START_S)
 	else:
@@ -126,7 +129,7 @@ func advance(delta: float) -> void:
 				_leave_round()
 	arena.advance(delta)
 	_hud.advance(delta)
-	_prep.advance(delta)
+	_panel.advance(delta)
 	_banner_left = maxf(0.0, _banner_left - delta)
 	%BannerBox.modulate.a = minf(1.0, _banner_left / BANNER_FADE_S)
 	if _banner_left == 0.0:
@@ -135,9 +138,11 @@ func advance(delta: float) -> void:
 	%Guard.visible = _guard_left > 0.0
 
 
-## Ferma tutto e apre il menu di pausa. Chiamarla più volte è come chiamarla una.
+## Ferma tutto, salva e apre il menu di pausa. Chiamarla più volte è come chiamarla una.
 func pause() -> void:
 	_commit_light()
+	if not ticker.paused:
+		controller.save_fight()
 	ticker.paused = true
 	%Pause.visible = true
 
@@ -205,6 +210,7 @@ func _fight(delta: float) -> void:
 	arena.sync(alpha)
 	_hud.show_state(_combat.state)
 	_crew.show_state(_combat.state)
+	_panel.show_upgrades(_combat.state)
 	if _combat.finished:
 		_end_round()
 
@@ -217,6 +223,8 @@ func _end_round() -> void:
 	var oil := s.oil
 	_moment = Moment.END
 	_moment_t = 0.0
+	# La partita è già alla preparazione dopo, ma finché non se ne vede il pannello non si compra.
+	_panel.lock_upgrades()
 	controller.finish_combat()
 	if not _combat.won:
 		_say(Db.text("gioco.persa"), Db.text("gioco.inizio") % number, END_S)
@@ -247,8 +255,7 @@ func _refresh() -> void:
 		return
 	_hud.show_state(controller.state)
 	_crew.show_state(controller.state)
-	_prep.show_state(controller.state)
-	_combat_panel.show_state(controller.state)
+	_panel.show_state(controller.state)
 
 
 func _resume() -> void:
@@ -256,21 +263,35 @@ func _resume() -> void:
 	%Pause.visible = false
 
 
-## Salva la luce mostrata dal cursore, se non è già quella della partita.
+## Salva la luce scelta con il cursore, se non è già quella della partita.
 func _commit_light() -> void:
-	if controller.state != null and not is_equal_approx(_prep.light_m(), controller.state.light):
-		controller.set_light(_prep.light_m())
+	# Fuori dalla preparazione il cursore è nascosto, ma un secondo dito può averlo ancora in mano.
+	if _moment == Moment.PREP and controller.state != null \
+			and not is_equal_approx(_panel.light_m(), controller.state.light):
+		controller.set_light(_panel.light_m())
 
 
 func _buy(id: StringName, from_level: int) -> void:
+	if _moment == Moment.END:
+		return
 	_commit_light()
-	controller.buy(id, from_level)
+	if controller.buy(id, from_level) and _moment == Moment.PREP:
+		arena.set_light(controller.state.light)
 
 
 func _ignite() -> void:
 	_commit_light()
 	if controller.ignite():
 		show_phase()
+
+
+## Mostra l'effetto di una carta sopra il pannello, o lo chiude con &"".
+func _show_card(id: StringName) -> void:
+	%CardInfo.visible = id != &""
+	if id != &"":
+		%CardName.text = Db.text("carte.%s.nome" % id)
+		%CardEffect.text = Db.card_effect(id)
+	_update_hint()
 
 
 func _say(title: String, detail: String, seconds: float) -> void:
@@ -280,18 +301,22 @@ func _say(title: String, detail: String, seconds: float) -> void:
 	%BannerBox.modulate.a = 1.0
 
 
-## Al primo round, in poche parole, cosa fare. La scritta sta dal lato opposto agli occhi.
+## Al primo round, in poche parole, cosa fare. La scritta sta dal lato opposto a chi arriva.
+## In preparazione, con Occhi chiusi, il lato non si deve capire: resta sempre in basso.
 func _prepare_hint() -> void:
 	var s := controller.state
 	var hint: Label = %Hint
-	var preview := RoundGen.preview(s)
+	var side := 0.0
 	if s.phase == &"combat":
 		hint.text = Db.text("gioco.guida.combattimento") % Db.text("personaggi.%s.nome" % s.active())
+		side = RoundGen.generate(s).groups[0].side
 	else:
+		var preview := RoundGen.preview(s)
 		hint.text = Db.text("gioco.guida.preparazione")
 		if not preview.is_empty():
 			hint.text = Db.text("gioco.guida.occhi") + " " + hint.text
-	var on_top: bool = sin(preview.get("side", 0.0)) > 0.0
+			side = preview.side
+	var on_top: bool = sin(side) > 0.0
 	hint.anchor_top = 0.0 if on_top else 1.0
 	hint.anchor_bottom = hint.anchor_top
 	hint.offset_top = 0.0
@@ -301,7 +326,7 @@ func _prepare_hint() -> void:
 
 
 func _update_hint() -> void:
-	%Hint.visible = controller.state.round == 1 and (_moment == Moment.PREP
+	%Hint.visible = controller.state.round == 1 and not %CardInfo.visible and (_moment == Moment.PREP
 			or _moment == Moment.FIGHT and _moment_t < HINT_S)
 
 

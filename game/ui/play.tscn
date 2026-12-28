@@ -5,8 +5,7 @@
 [ext_resource type="PackedScene" path="res://view/arena.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://ui/hud.tscn" id="4"]
 [ext_resource type="PackedScene" path="res://ui/crew.tscn" id="5"]
-[ext_resource type="PackedScene" path="res://ui/prep_panel.tscn" id="6"]
-[ext_resource type="PackedScene" path="res://ui/combat_panel.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://ui/control_panel.tscn" id="6"]
 
 [sub_resource type="ButtonGroup" id="speed"]
 
@@ -59,7 +58,6 @@ size_flags_horizontal = 3
 toggle_mode = true
 button_pressed = true
 button_group = SubResource("speed")
-text = "×1"
 
 [node name="Speed2" type="Button" parent="Safe/Column/Top/Controls"]
 unique_name_in_owner = true
@@ -68,7 +66,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
 button_group = SubResource("speed")
-text = "×2"
 
 [node name="PauseButton" type="Button" parent="Safe/Column/Top/Controls"]
 unique_name_in_owner = true
@@ -154,6 +151,32 @@ theme_override_constants/outline_size = 6
 horizontal_alignment = 1
 autowrap_mode = 3
 
+[node name="CardInfo" type="PanelContainer" parent="Safe/Column/Space"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="Texts" type="VBoxContainer" parent="Safe/Column/Space/CardInfo"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="CardName" type="Label" parent="Safe/Column/Space/CardInfo/Texts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Warm"
+
+[node name="CardEffect" type="Label" parent="Safe/Column/Space/CardInfo/Texts"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
 [node name="Bottom" type="PanelContainer" parent="Safe/Column"]
 custom_minimum_size = Vector2(0, 334)
 layout_mode = 2
@@ -166,14 +189,8 @@ theme_override_constants/separation = 6
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="PrepPanel" parent="Safe/Column/Bottom/Rows" instance=ExtResource("6")]
+[node name="Panel" parent="Safe/Column/Bottom/Rows" instance=ExtResource("6")]
 unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="CombatPanel" parent="Safe/Column/Bottom/Rows" instance=ExtResource("7")]
-unique_name_in_owner = true
-visible = false
 layout_mode = 2
 size_flags_vertical = 3
 

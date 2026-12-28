@@ -1,6 +1,6 @@
 {
 	"doppia_pala": {"tipo": "personaggio", "di": ["becchino"], "nemici_extra": 1, "quota_danno": 0.3},
-	"fame_di_terra": {"tipo": "personaggio", "di": ["becchino"], "raggio_m": 4.5},
+	"fame_di_terra": {"tipo": "personaggio", "di": ["becchino"], "raggio_m": 7},
 	"fossa_comune": {"tipo": "personaggio", "di": ["becchino"], "nemici": 6, "durata_extra_s": 1},
 	"terzo_occhio": {"tipo": "personaggio", "di": ["veggente"], "quota_mantenuta": 0.5},
 	"sguardo_lungo": {"tipo": "personaggio", "di": ["veggente"], "per_colpo": 0.2},

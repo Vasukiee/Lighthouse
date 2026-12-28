@@ -3,6 +3,7 @@ extends SceneTree
 ## Uso: godot --headless --path game -s tools/make_sprites.gd, poi un import del progetto.
 ##
 ## Ogni disegno è una griglia di caratteri: "." è trasparente, gli altri stanno in PALETTE.
+## app_normale.png, app_primo_piano.png e app_sfondo.png sono l'icona dell'app.
 ## NOME_corpo.png ha due fotogrammi di camminata affiancati; NOME_occhi.png ha fotogrammi della
 ## stessa misura, il primo con tutti gli occhi aperti. Corpo e occhi si sovrappongono così come sono.
 
@@ -1317,6 +1318,24 @@ const ICONS := {
 	],
 }
 
+## Icona dell'app: una griglia di quadretti grande come l'icona adattiva di Android (108 dp).
+## Tutto ciò che conta sta nella zona sicura, un cerchio di 33 quadretti attorno al centro.
+const APP_CELLS := 54
+const APP_LAYER_SCALE := 8
+## L'icona normale è la parte attorno al faro.
+const APP_CROP := Rect2i(11, 9, 32, 32)
+const APP_CROP_SCALE := 6
+const APP_TOWER_AT := Vector2i(15, 15)
+const APP_LANTERN := Vector2(22.5, 19.5)
+const APP_EYES := [[35, 22, &"tondo_piccolo"], [39, 22, &"tondo_piccolo"]]
+const APP_EYES_COLOUR := Color("dfe9ee")
+## Raggio della luce, in quadretti.
+const APP_LIGHT := 11.0
+## Dal buio alla nebbia, e dal bordo della luce alla lanterna.
+const APP_NIGHT: Array[Color] = [Color("0a0f17"), Color("131c27"), Color("22303d"), Color("3a4d5c"), Color("566c7b")]
+const APP_GLOW: Array[Color] = [Color("5a3a1b"), Color("94602a"), Color("cf8a38"), Color("f2b45c")]
+
+
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(ART_DIR)
 	var images := build()
@@ -1344,7 +1363,52 @@ static func build() -> Dictionary[String, Image]:
 		images[id] = _draw(CHARACTERS[id])
 	for id: StringName in ICONS:
 		images["icona_%s" % id] = _draw(ICONS[id])
+	var back := _app_background()
+	var front := _app_foreground()
+	images["app_sfondo"] = _enlarge(back, APP_LAYER_SCALE)
+	images["app_primo_piano"] = _enlarge(front, APP_LAYER_SCALE)
+	back.blend_rect(front, Rect2i(Vector2i.ZERO, front.get_size()), Vector2i.ZERO)
+	images["app_normale"] = _enlarge(back.get_region(APP_CROP), APP_CROP_SCALE)
 	return images
+
+
+## La nebbia di notte e il chiarore della lanterna, a gradini sfumati con un retino.
+static func _app_background() -> Image:
+	var image := Image.create_empty(APP_CELLS, APP_CELLS, false, Image.FORMAT_RGBA8)
+	var fog := FastNoiseLite.new()
+	fog.seed = 3
+	fog.frequency = 0.035
+	for y in APP_CELLS:
+		for x in APP_CELLS:
+			var distance := Vector2(x + 0.5, y + 0.5).distance_to(APP_LANTERN)
+			if distance < APP_LIGHT:
+				image.set_pixel(x, y, _dithered(APP_GLOW, 1.15 * (1.0 - distance / APP_LIGHT), x, y))
+			else:
+				# Banchi larghi e bassi, più fitti in basso.
+				var mist := 0.3 + 0.7 * fog.get_noise_2d(x, y * 3.0) + 1.1 * (float(y) / APP_CELLS - 0.5)
+				image.set_pixel(x, y, _dithered(APP_NIGHT, mist, x, y))
+	return image
+
+
+## Il faro e un paio di occhi appena fuori dalla luce.
+static func _app_foreground() -> Image:
+	var image := _draw_eye_frame(APP_EYES, Vector2i.ONE * APP_CELLS, APP_EYES_COLOUR)
+	var tower := _draw(TOWER)
+	image.blit_rect(tower, Rect2i(Vector2i.ZERO, tower.get_size()), APP_TOWER_AT)
+	return image
+
+
+## Il colore di `ramp` per `level` da 0 a 1: tra due gradini i quadretti si alternano.
+static func _dithered(ramp: Array[Color], level: float, x: int, y: int) -> Color:
+	const PATTERN: Array[int] = [0, 2, 3, 1]
+	var step := clampf(level, 0.0, 1.0) * (ramp.size() - 1)
+	return ramp[mini(ramp.size() - 1, floori(step + (PATTERN[y % 2 * 2 + x % 2] + 0.5) / 4.0))]
+
+
+static func _enlarge(image: Image, factor: int) -> Image:
+	var result := image.duplicate() as Image
+	result.resize(image.get_width() * factor, image.get_height() * factor, Image.INTERPOLATE_NEAREST)
+	return result
 
 
 static func _draw(rows: Array) -> Image:

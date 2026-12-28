@@ -10,8 +10,8 @@ const FIELDS := {
 const DISABLED_ALPHA := 0.45
 
 var id: StringName
-## Il livello scritto sul pulsante.
-var level := 0
+## Il livello scritto sul pulsante, -1 finché non c'è scritto nulla.
+var level := -1
 
 
 func setup(new_id: StringName) -> void:
@@ -20,9 +20,23 @@ func setup(new_id: StringName) -> void:
 	%Title.text = Db.text("potenziamenti.%s.nome" % id)
 
 
+## I testi dipendono solo dal livello: si riscrivono quando cambia.
 func show_state(s: RunState) -> void:
-	level = s.upgrades[id]
 	var cost := s.upgrade_cost(id)
+	if level != s.upgrades[id]:
+		level = s.upgrades[id]
+		_write_texts(cost)
+	enable(cost >= 0 and cost <= s.oil)
+
+
+func enable(on: bool) -> void:
+	if disabled != on:
+		return
+	disabled = not on
+	%Content.modulate.a = 1.0 if on else DISABLED_ALPHA
+
+
+func _write_texts(cost: int) -> void:
 	%Level.text = Db.text("gioco.livello") % [level, Db.COST_COUNT]
 	if cost < 0:
 		%Cost.text = Db.text("gioco.massimo")
@@ -30,8 +44,6 @@ func show_state(s: RunState) -> void:
 	else:
 		%Cost.text = Db.text("gioco.costo") % cost
 		%Effect.text = Db.text("gioco.%s" % id) % [_amount(level), _amount(level + 1)]
-	disabled = cost < 0 or cost > s.oil
-	%Content.modulate.a = DISABLED_ALPHA if disabled else 1.0
 
 
 ## Cosa dà il potenziamento a un certo livello.

@@ -11,6 +11,11 @@ var state: RunState
 ## C'è solo in fase combat. Lo fa avanzare chi lo usa, fino a `finished`.
 var combat: Combat
 
+## Lo stato ad "Accendi" e gli acquisti fatti da allora, {tick, id}: bastano a rifare il
+## combattimento in corso.
+var _at_ignite := {}
+var _purchases: Array[Dictionary] = []
+
 var _store: SaveStore
 
 
@@ -26,15 +31,42 @@ func start(seed: int) -> void:
 	_commit()
 
 
-## Riprende la partita salvata. Un combattimento interrotto ricomincia da "Accendi".
+## Riprende la partita salvata. Un combattimento interrotto riprende dal passo salvato.
 func resume() -> bool:
 	var saved := _store.load_run() if _store != null else {}
-	if saved.is_empty():
+	if saved.is_empty() or not restore(saved):
 		return false
-	state = RunState.from_dict(saved)
-	combat = _new_combat() if state.phase == &"combat" else null
 	changed.emit()
 	return true
+
+
+## Ricrea la partita da un salvataggio, senza salvare né avvisare. Un combattimento si rifà da
+## "Accendi", con gli stessi acquisti negli stessi passi, fino a quello raggiunto.
+## Falso se uno degli acquisti non si poteva fare.
+func restore(saved: Dictionary) -> bool:
+	state = RunState.from_dict(saved)
+	combat = null
+	if state.phase != &"combat":
+		return true
+	_begin_combat()
+	# I salvataggi delle prime versioni non hanno questa voce.
+	var fight: Dictionary = saved.get("fight", {tick = 0, purchases = []})
+	combat.record_events = false
+	for purchase: Dictionary in fight.purchases:
+		_advance_to(purchase.tick)
+		if combat.finished or not _purchase(purchase.id):
+			return false
+		_purchases.append(purchase)
+	# Se con valori cambiati il round finisce prima, si riprende dalla sua fine.
+	_advance_to(fight.tick)
+	combat.record_events = true
+	return true
+
+
+## Salva il passo raggiunto in combattimento. Le altre fasi si salvano già a ogni azione.
+func save_fight() -> void:
+	if _store != null and _in_phase(&"combat") and not combat.finished:
+		_store.save_run(_saved())
 
 
 ## Cancella la partita in corso, anche solo salvata. Non finisce nello storico.
@@ -66,18 +98,14 @@ func choose_card(id: StringName) -> bool:
 	return true
 
 
-## `from_level` è il livello che il giocatore vede quando compra.
+## Si compra in preparazione e finché si combatte. `from_level` è il livello che il giocatore vede.
 func buy(id: StringName, from_level: int) -> bool:
-	if not _in_phase(&"prep") or id not in state.upgrades or state.upgrades[id] != from_level:
+	var fighting := _in_phase(&"combat") and not combat.finished
+	if not (_in_phase(&"prep") or fighting) or id not in state.upgrades \
+			or state.upgrades[id] != from_level or not _purchase(id):
 		return false
-	var cost := state.upgrade_cost(id)
-	if cost < 0 or cost > state.oil:
-		return false
-	state.oil -= cost
-	state.upgrades[id] += 1
-	state.stats.upgrades_bought.append(id)
-	if id == &"mura":
-		_heal(Db.upgrade(id).salute)
+	if fighting:
+		_purchases.append({tick = combat.tick, id = id})
 	_commit()
 	return true
 
@@ -98,7 +126,7 @@ func ignite() -> bool:
 		return false
 	state.clamp_light()
 	state.phase = &"combat"
-	combat = _new_combat()
+	_begin_combat()
 	_commit()
 	return true
 
@@ -132,14 +160,47 @@ func _in_phase(phase: StringName) -> bool:
 	return state != null and state.phase == phase
 
 
-func _new_combat() -> Combat:
-	return Combat.new(state, RoundGen.generate(state))
+func _begin_combat() -> void:
+	_at_ignite = state.to_dict()
+	_purchases = []
+	combat = Combat.new(state, RoundGen.generate(state))
+
+
+func _advance_to(tick: int) -> void:
+	while combat.tick < tick and not combat.finished:
+		combat.step()
+
+
+## Paga un livello e ne applica gli effetti immediati. Falso se è già al massimo o l'olio non basta.
+func _purchase(id: StringName) -> bool:
+	var cost := state.upgrade_cost(id)
+	if cost < 0 or cost > state.oil:
+		return false
+	var widest := state.light >= state.max_light() - Combat.EPSILON
+	state.oil -= cost
+	state.upgrades[id] += 1
+	state.stats.upgrades_bought.append(id)
+	match id:
+		&"mura":
+			_heal(Db.upgrade(id).salute)
+		&"lente" when widest:
+			state.light = state.max_light()
+			if combat != null:
+				combat.refresh_light()
+	return true
 
 
 func _commit() -> void:
 	if _store != null:
-		_store.save_run(state.to_dict())
+		_store.save_run(_saved())
 	changed.emit()
+
+
+## Ciò che va nel file: in combattimento lo stato ad "Accendi" e la voce `fight`.
+func _saved() -> Dictionary:
+	if combat == null:
+		return state.to_dict()
+	return _at_ignite.merged({fight = {tick = combat.tick, purchases = _purchases}})
 
 
 ## Entra un personaggio: la carta di chi esce decade, e con lei il suo limite della luce.

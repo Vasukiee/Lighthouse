@@ -99,10 +99,11 @@ func show_preview(p: Dictionary) -> void:
 		_add_preview(p.boss, p.side, PREVIEW_BOSS_PLACE)
 
 
-## Raggio della luce, in metri.
+## Raggio della luce, in metri. Nel buio i segni a terra non restano, anche se il combattimento è fermo.
 func set_light(m: float) -> void:
 	for shader_material: ShaderMaterial in [_fog_material, EnemyView.BODY_MATERIAL]:
 		shader_material.set_shader_parameter("light_px", m * PX_PER_M)
+	effects.set_light(m * PX_PER_M)
 
 
 ## Mostra ciò che è successo: `events` viene da Combat.events. Va chiamato prima di sync(), che
@@ -218,8 +219,7 @@ func _show_attack(source: StringName, at: Vector2) -> void:
 	if source == &"becchino":
 		effects.add(&"shovel", at)
 	elif source == &"veggente":
-		var ability: Dictionary = Db.character(source).abilita
-		effects.add(&"gaze", at, minf(1.0, _combat.attacks.focus_stacks * ability.per_colpo / ability.bonus_max))
+		effects.add(&"gaze", at, _combat.attacks.focus_bonus() / Db.character(source).abilita.bonus_max)
 
 
 static func _feet(view: EnemyView) -> Vector2:

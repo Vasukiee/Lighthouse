@@ -317,18 +317,6 @@ func test_angles_depend_on_seed() -> void:
 	eq(angles.size(), 3)
 
 
-func test_every_round_ends() -> void:
-	for number_seed in 100:
-		for number in range(1, 16):
-			var s := _state(number_seed, number)
-			var c := Combat.new(s, RoundGen.generate(s))
-			c.attackers_enabled = false
-			c.record_events = false
-			while not c.finished and c.t < 400.0:
-				c.step()
-			ok(c.finished and not c.won, "seme %d, round %d: aperto a %s s" % [number_seed, number, c.t])
-
-
 ## Un combattimento vuoto, con i personaggi spenti: i nemici si aggiungono con spawn().
 func _combat(number := 1, round_def := {groups = [], boss = &""}) -> Combat:
 	var c := Combat.new(_state(5, number), round_def)

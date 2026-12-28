@@ -31,7 +31,9 @@ func pick_card(_s: RunState, offered: Array[StringName]) -> StringName:
 
 
 func shop(c: RunController) -> void:
-	var answer := _answer_to_preview(c.state) if reads_preview else &""
+	# Anche in combattimento si segue l'elenco, ma agli occhi si è già risposto in preparazione.
+	var answers := reads_preview and c.state.phase == &"prep"
+	var answer := _answer_to_preview(c.state) if answers else &""
 	if answer != &"" and _can_buy(c.state, answer):
 		c.buy(answer, c.state.upgrades[answer])
 	var wanted := {}

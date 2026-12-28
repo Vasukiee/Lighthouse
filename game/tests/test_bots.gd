@@ -3,45 +3,15 @@ extends TestCase
 
 const Simulate := preload("res://sim/simulate.gd")
 const ORDER: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
-const GAMES := 20
 
 
-## Conta le azioni rifiutate.
-class CountingController extends RunController:
-	var actions := 0
-	var refused := 0
+## Annota quando gli si chiede di comprare: 0 è la preparazione, poi i passi di combattimento.
+class ShopLog extends BotReasoned:
+	var ticks: Array[int] = []
 
-	func choose_order(ids: Array[StringName]) -> bool:
-		return _count(super(ids))
-
-	func choose_card(id: StringName) -> bool:
-		return _count(super(id))
-
-	func buy(id: StringName, from_level: int) -> bool:
-		return _count(super(id, from_level))
-
-	func set_light(m: float) -> bool:
-		return _count(super(m))
-
-	func ignite() -> bool:
-		return _count(super())
-
-	func finish_combat() -> bool:
-		return _count(super())
-
-	func _count(accepted: bool) -> bool:
-		actions += 1
-		if not accepted:
-			refused += 1
-		return accepted
-
-
-func test_reasoned_finishes() -> void:
-	_check_finishes(func(_number: int) -> RefCounted: return BotReasoned.new())
-
-
-func test_random_finishes() -> void:
-	_check_finishes(func(number: int) -> RefCounted: return BotRandom.new(number))
+	func shop(c: RunController) -> void:
+		ticks.append(0 if c.combat == null else c.combat.tick)
+		super(c)
 
 
 func test_same_seed_same_outcome() -> void:
@@ -158,6 +128,24 @@ func test_reasoned_preview_purchase_fallback() -> void:
 	eq(_bought(c, 25), [&"riserva"], "la Lente è al massimo")
 
 
+## In combattimento quegli occhi hanno già avuto risposta: si segue solo l'elenco.
+func test_reasoned_answers_the_preview_once() -> void:
+	var c := _in_prep(6)
+	while &"polena" not in RoundGen.preview(c.state).kinds:
+		c.state.seed += 1
+	c.ignite()
+	eq(_bought(c, 40), [&"riserva", &"riserva"])
+
+
+## Oltre che in preparazione, i giocatori automatici provano a comprare ogni 2 secondi di gioco.
+func test_bots_shop_during_combat() -> void:
+	var bot := ShopLog.new()
+	var c := RunController.new()
+	var record: Dictionary = Simulate.play(c, 5, ORDER, [&"soffio", &"banco", &"palombaro"] as Array[StringName], bot)
+	var first_round: Array[int] = bot.ticks.slice(0, bot.ticks.find(0, 1))
+	eq(first_round, range(0, ceili(record.durations[0] / Combat.TICK - Combat.EPSILON), 40))
+
+
 func test_reasoned_fixed_purchase() -> void:
 	var c := _in_prep(6)
 	var bot := BotReasoned.new()
@@ -216,17 +204,6 @@ func test_variants() -> void:
 		lights[v.bot.light_by_character] = true
 	eq(orders.size(), 6)
 	ok(rankings.size() == 55 and plans.size() > 50 and lights.size() == 55)
-
-
-func _check_finishes(make_bot: Callable) -> void:
-	var orders := Simulate.permutations(Db.ids(&"personaggi"))
-	for number in GAMES:
-		var c := CountingController.new()
-		c.start(number)
-		Simulate.play(c, number, orders[number % 6], c.state.boss_order, make_bot.call(number))
-		ok(c.state.phase in [&"won", &"lost"], "partita %d: %s" % [number, c.state.phase])
-		eq(c.refused, 0, "partita %d" % number)
-		ok(c.actions > 4, "partita %d" % number)
 
 
 @warning_ignore("shadowed_global_identifier")

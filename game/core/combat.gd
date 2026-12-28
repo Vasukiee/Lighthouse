@@ -11,6 +11,8 @@ const SPLIT_ANGLE := 0.2
 
 var state: RunState
 var t := 0.0
+## Passi già fatti.
+var tick := 0
 var enemies: Array[Enemy] = []
 ## Raggio effettivo della luce, in metri.
 var light: float
@@ -44,6 +46,7 @@ func _init(s: RunState, round_def: Dictionary) -> void:
 func step() -> void:
 	if finished:
 		return
+	tick += 1
 	_spawn_due()
 	_update_light()
 	_apply_tide()
@@ -58,6 +61,11 @@ func step() -> void:
 	if _queue.is_empty() and enemies.is_empty():
 		finished = true
 		won = true
+
+
+## Da chiamare se la luce regolata cambia tra un passo e l'altro.
+func refresh_light() -> void:
+	light = _effective_light()
 
 
 func spawn(kind: StringName, angle: float, r: float) -> Enemy:

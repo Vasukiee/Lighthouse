@@ -1,0 +1,183 @@
+class_name FlowCase
+extends UiCase
+## Base dei test che guidano l'app intera con tocchi veri.
+
+const ORDER: Array[StringName] = [&"guardiano", &"becchino", &"veggente"]
+const PHONE := Vector2i(360, 808)
+
+var _main: Main
+## I nomi delle creature che non si devono ancora leggere si cercano a ogni schermata.
+var _seen_screens: Dictionary[String, bool] = {}
+
+
+func _set_enemy_health(amount: int) -> void:
+	for kind in Db.ids(&"nemici"):
+		Db.override("nemici.%s.salute" % kind, amount)
+	for kind in Db.ids(&"boss"):
+		Db.override("boss.%s.salute" % kind, amount)
+
+
+## L'app appena avviata, con i salvataggi in una cartella di prova.
+func _open() -> void:
+	# Main prende il seme della partita da randi().
+	seed(7)
+	_open_viewport(PHONE)
+	_main = load("res://ui/main.tscn").instantiate()
+	_main.store = SaveStore.new(temp_dir())
+	_viewport.add_child(_main)
+	await _ready_to_tap()
+
+
+func _close() -> void:
+	_viewport.free()
+	Db.reset()
+	AudioServer.set_bus_volume_db(0, 0.0)
+	AudioServer.set_bus_mute(0, false)
+
+
+## Chiude l'app senza preavviso e la riapre.
+func _reopen() -> void:
+	_viewport.free()
+	await _open()
+
+
+func _reopen_and_continue() -> void:
+	await _reopen()
+	await _tap_on(_main.screen.get_node("%Continue"))
+
+
+func _open_alone(screen: Control, canvas := PHONE) -> void:
+	_open_viewport(canvas)
+	_viewport.add_child(screen)
+	await _settle()
+
+
+## Aspetta la disposizione e la fine del riparo dai doppi tocchi, poi controlla i testi.
+func _ready_to_tap() -> void:
+	await _settle()
+	_main._process(Main.GUARD_S)
+	if _main.screen is Play:
+		_main.screen.set_process(false)
+		if not _main.screen.ticker.paused:
+			_main.screen.advance(Play.GUARD_S)
+	_check_texts()
+
+
+func _tap_on(button: Button) -> void:
+	ok(button.is_visible_in_tree() and not button.disabled, "%s si può toccare" % button.name)
+	var scroll := _scroll_of(button)
+	if scroll != null:
+		scroll.ensure_control_visible(button)
+		await _settle()
+	var presses := [0]
+	var count := func() -> void: presses[0] += 1
+	button.pressed.connect(count)
+	_tap(button.get_global_rect().get_center())
+	eq(presses[0], 1, "%s ha sentito il tocco" % button.name)
+	if is_instance_valid(button):
+		button.pressed.disconnect(count)
+	await _ready_to_tap()
+
+
+## Come fa Android: la notifica arriva a tutti i nodi.
+func _back() -> void:
+	_viewport.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _ready_to_tap()
+
+
+func _to_first_preparation() -> void:
+	await _tap_on(_main.screen.get_node("%New"))
+	await _choose_order()
+	await _choose_card()
+
+
+func _choose_order() -> void:
+	for id in ORDER:
+		await _tap_on(_main.screen.entries[id].get_node("%Tap"))
+	await _tap_on(_main.screen.get_node("%Confirm"))
+
+
+func _choose_card() -> void:
+	await _tap_on(_main.screen.entries.values()[0].get_node("%Tap"))
+	await _tap_on(_main.screen.get_node("%Confirm"))
+
+
+func _ignite() -> void:
+	var button: Button = _main.screen.get_node("%Panel").get_node("%Ignite")
+	if button.is_visible_in_tree():
+		button.pressed.emit()
+
+
+func _buy_everything() -> void:
+	for button: Button in _main.screen.get_node("%Panel").buttons.values():
+		if button.is_visible_in_tree() and not button.disabled:
+			button.pressed.emit()
+
+
+func _run_play(seconds: float) -> void:
+	for i in ceili(seconds / Ticker.MAX_DELTA_S):
+		if not _main.screen is Play:
+			return
+		(_main.screen as Play).advance(Ticker.MAX_DELTA_S)
+
+
+## Gioca fino all'ultima schermata, controllando i testi a ogni passo.
+func _play_until_end(shopping := false) -> void:
+	for i in 20000:
+		if _main.screen is ResultScreen:
+			break
+		if _main.screen is CardsScreen:
+			await _ready_to_tap()
+			await _choose_card()
+		if not _main.screen is Play:
+			ok(false, "la partita si ferma su %s" % _main.screen.name)
+			return
+		_main.screen.set_process(false)
+		if shopping:
+			_buy_everything()
+		_ignite()
+		_run_play(Ticker.MAX_DELTA_S)
+		_check_texts()
+	await _ready_to_tap()
+
+
+## In nessun testo, nemmeno nascosto, c'è un numero oltre 999 o il nome di una creatura non ancora
+## svelata. Dopo la sconfitta si legge chi ha colpito il faro: il round è finito.
+func _check_texts() -> void:
+	_seen_screens[String(_main.screen.name)] = true
+	var known: Array = _main.store.profile().diary
+	var hidden: Array[String] = []
+	if not _main.screen is ResultScreen:
+		for kind: StringName in Db.ids(&"nemici") + Db.ids(&"boss"):
+			if kind not in known:
+				hidden.append(Db.text(Db.creature_path(kind) + ".nome").to_lower())
+	var number := RegEx.create_from_string("[0-9]{4,}")
+	for node in _main.find_children("*", "Control", true, false):
+		if not (node is Label or node is Button):
+			continue
+		if number.search(node.text) != null:
+			ok(false, "%s: numero troppo grande: %s" % [_main.screen.name, node.text])
+		for name in hidden:
+			if name in node.text.to_lower():
+				ok(false, "%s: si legge già %s: %s" % [_main.screen.name, name, node.text])
+
+
+func _cards_screen(offered: Array) -> CardsScreen:
+	var state := RunState.new_run(1)
+	state.char_order = ORDER.duplicate()
+	state.offered.assign(offered)
+	var screen: CardsScreen = load("res://ui/cards.tscn").instantiate()
+	screen.state = state
+	return screen
+
+
+func _result_screen(taken: Dictionary) -> ResultScreen:
+	var state := RunState.new_run(1)
+	state.char_order = ORDER.duplicate()
+	state.round = 9
+	state.phase = &"lost"
+	state.stats.damage_by_char = {&"guardiano": 5000.0, &"becchino": 3000.0, &"veggente": 2000.0}
+	state.stats.damage_to_tower_by_enemy = taken
+	var screen: ResultScreen = load("res://ui/result.tscn").instantiate()
+	screen.state = state
+	return screen

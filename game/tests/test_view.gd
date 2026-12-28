@@ -1,9 +1,24 @@
 extends TestCase
 ## Disegni, occhi e arena. I pixel dello schermo li controlla tools/shot.gd.
 
+const MakeSprites := preload("res://tools/make_sprites.gd")
+## Icona dell'app → lato in pixel richiesto da Android.
+const APP_ICONS := {"app_normale": 192, "app_primo_piano": 432, "app_sfondo": 432}
+## La maschera più stretta: un cerchio di 66 dp sui 108 dell'icona adattiva.
+const SAFE_ZONE := 66.0 / 108.0
 const PX_PER_M := 12.0
 const FRAME_S := 1.0 / 60.0
 const PREVIEW := {side = 0.5, kinds = [&"naufrago", &"levriero"] as Array[StringName], boss = &""}
+
+
+## Prende nota dell'opacità di ogni colore che i segni disegnano.
+class WatchedEffects extends Effects:
+	var used: Array[float] = []
+
+	func _tint(color: Color, alpha: float) -> Color:
+		var result := super(color, alpha)
+		used.append(result.a)
+		return result
 
 
 func test_every_creature_has_files() -> void:
@@ -18,12 +33,55 @@ func test_every_creature_has_files() -> void:
 
 ## Le griglie dello script sono regolari e coprono tutti i file: un errore qui fa fallire il test.
 func test_drawings_are_well_formed() -> void:
-	const MakeSprites := preload("res://tools/make_sprites.gd")
 	var images := MakeSprites.build()
-	eq(images.size(), 2 * _creatures().size() + 1 + Db.ids(&"personaggi").size()
+	eq(images.size(), APP_ICONS.size() + 2 * _creatures().size() + 1 + Db.ids(&"personaggi").size()
 			+ Db.ids(&"carte").size() + Db.ids(&"potenziamenti").size())
 	for name: String in images:
 		ok(FileAccess.file_exists("res://art/%s.png" % name), name)
+
+
+## Le immagini su disco sono quelle che lo script disegna adesso, pixel per pixel.
+func test_files_match_the_drawings() -> void:
+	var images := MakeSprites.build()
+	for name: String in images:
+		var saved := _image(name)
+		saved.convert(Image.FORMAT_RGBA8)
+		eq(saved.get_size(), images[name].get_size(), name)
+		ok(saved.get_data() == images[name].get_data(), name + ": da rifare con make_sprites.gd")
+
+
+func test_app_icon() -> void:
+	for name: String in APP_ICONS:
+		if not FileAccess.file_exists("res://art/%s.png" % name):
+			ok(false, "manca " + name)
+			return
+		eq(_image(name).get_size(), Vector2i.ONE * APP_ICONS[name], name)
+	for name: String in ["app_normale", "app_sfondo"]:
+		eq(_image(name).detect_alpha(), Image.ALPHA_NONE, name + ": senza buchi")
+	var front := _image("app_primo_piano")
+	var center := front.get_size() / 2.0
+	var farthest := 0.0
+	for y in front.get_height():
+		for x in front.get_width():
+			if front.get_pixel(x, y).a > 0.0:
+				# L'angolo del pixel più lontano dal centro.
+				farthest = maxf(farthest, (Vector2(x + 0.5, y + 0.5) - center).length() + 0.71)
+	ok(farthest <= SAFE_ZONE * center.x, "soggetto fino a %.0f px, zona sicura %.0f" % [farthest, SAFE_ZONE * center.x])
+	ok(farthest > 0.8 * SAFE_ZONE * center.x, "soggetto troppo piccolo: %.0f px" % farthest)
+
+
+## Il progetto e l'esportazione usano proprio quelle immagini.
+func test_app_icon_is_used() -> void:
+	eq(ProjectSettings.get_setting("application/config/icon"), "res://art/app_normale.png")
+	var preset := ConfigFile.new()
+	eq(preset.load("res://export_presets.cfg"), OK)
+	var expected := {
+		"main_192x192": "app_normale",
+		"adaptive_foreground_432x432": "app_primo_piano",
+		"adaptive_background_432x432": "app_sfondo",
+	}
+	for option: String in expected:
+		eq(preset.get_value("preset.0.options", "launcher_icons/" + option, ""), "res://art/%s.png" % expected[option], option)
 
 
 func test_bodies_size_and_colour() -> void:
@@ -257,7 +315,6 @@ func test_preview_blinks_out_of_phase() -> void:
 	arena.free()
 
 
-## Chi muore non sparisce di colpo: gli occhi si spengono. Un combattimento nuovo toglie anche loro.
 ## Con meno lampi gli occhi in anteprima si accendono e si spengono piano, ma si accendono davvero.
 func test_gentle_preview_fades() -> void:
 	var arena := await _arena()
@@ -306,6 +363,34 @@ func test_gentle_combat_has_no_flash() -> void:
 		arena.free()
 
 
+## Con meno lampi ogni bagliore si accende piano e resta debole. Si guardano i colori disegnati davvero.
+func test_gentle_marks_are_dim() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	for kind: StringName in [&"shovel", &"gaze", &"beam", &"burst", &"splinter", &"impact"]:
+		for gentle: bool in [false, true]:
+			var effects := WatchedEffects.new()
+			effects.gentle = gentle
+			tree.root.add_child(effects)
+			effects.add(kind, Vector2(40, 0))
+			await tree.process_frame
+			var label := "%s, meno lampi %s" % [kind, gentle]
+			ok(not effects.used.is_empty(), label + ": non disegna nulla")
+			var start: float = effects.used.max()
+			eq(start < 0.05, gentle, "%s: comincia a %.2f" % [label, start])
+			var most := start
+			while not effects.kinds().is_empty():
+				effects.used.clear()
+				effects.advance(FRAME_S)
+				await tree.process_frame
+				for alpha in effects.used:
+					most = maxf(most, alpha)
+			if gentle:
+				ok(most > 0.1 and most <= 0.5, "%s: arriva a %.2f" % [label, most])
+			else:
+				ok(most > 0.85, "%s: arriva a %.2f" % [label, most])
+			effects.free()
+
+
 ## La Polena spegne un occhio una volta sola, senza sfarfallio.
 func test_gentle_eyes_do_not_flicker() -> void:
 	var arena := await _arena()
@@ -341,6 +426,7 @@ func _eyes_light(view: EnemyView) -> float:
 	return view.eyes.modulate.a if view.eyes.visible else 0.0
 
 
+## Chi muore non sparisce di colpo: gli occhi si spengono. Un combattimento nuovo toglie anche loro.
 func test_death_fades() -> void:
 	var arena := await _arena()
 	var c := _combat()
@@ -393,6 +479,38 @@ func test_each_character_has_its_attack() -> void:
 			eq(arena.effects.kinds().size(), 1, "un raggio solo, che li attraversa")
 	eq(shown.size(), 3, "tre segni diversi: %s" % [shown.keys()])
 	arena.free()
+
+
+## Lo sguardo è forte quanto il bonus vero di Fissare, con le carte che lo cambiano.
+func test_gaze_shows_the_real_bonus() -> void:
+	# Per ogni carta: la forza a ogni colpo sul primo bersaglio, poi al primo colpo sul secondo.
+	var expected := {&"": [0.1, 0.2, 0.3, 0.1], &"sguardo_lungo": [0.2, 0.4, 0.6, 0.2], &"terzo_occhio": [0.1, 0.2, 0.3, 0.25]}
+	for card: StringName in expected:
+		var arena := await _arena()
+		var c := _combat()
+		c.state.char_order.assign([&"veggente", &"becchino", &"guardiano"])
+		c.state.char_card = card
+		var first := c.spawn(&"palombaro", 0.0, 4.0)
+		var second := c.spawn(&"naufrago", PI, 4.0)
+		for e: Enemy in [first, second]:
+			e.max_hp = 1e6
+			e.hp = 1e6
+			e.stun_t = 1e6
+		arena.bind(c)
+		arena.sync(1.0)
+		var powers: Array[float] = []
+		while powers.size() < 4:
+			c.step()
+			arena.effects.clear()
+			arena.react(c.events)
+			c.events.clear()
+			for mark in arena.effects._marks:
+				powers.append(mark.power)
+			if powers.size() == 3:
+				first.hp = 0.0
+		for i in 4:
+			near(powers[i], expected[card][i], 0.001, "carta '%s', colpo %d" % [card, i])
+		arena.free()
 
 
 ## I danni di un'esplosione portano il nome di chi è attivo, ma non sono un suo attacco.

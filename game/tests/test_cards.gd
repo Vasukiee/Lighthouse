@@ -117,7 +117,7 @@ func test_doppia_pala() -> void:
 
 func test_fame_di_terra() -> void:
 	var c := _combat(&"becchino", [&"fame_di_terra"])
-	for case: Array in [[4.5, 0.05], [4.6, 0.05], [2.0, 0.1]]:
+	for case: Array in [[7.0, 0.02], [7.1, 0.02], [2.0, 0.04]]:
 		_kill(c, _dummy(c, case[0]))
 		near(c.state.growth[&"becchino"], case[1], 0.0001, "a %s m" % case[0])
 

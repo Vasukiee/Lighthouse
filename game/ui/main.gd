@@ -26,6 +26,8 @@ var _covered: Play
 ## La velocità scelta resta anche cambiando schermata.
 var _speed := 1
 var _guard_left := 0.0
+## Vero se le impostazioni in uso non sono ancora nel profilo.
+var _settings_unsaved := false
 
 
 func _ready() -> void:
@@ -48,6 +50,8 @@ func _notification(what: int) -> void:
 	# Mentre la notifica gira tra i nodi non se ne possono aggiungere o togliere.
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
 		_go_back.call_deferred()
+	elif what == NOTIFICATION_APPLICATION_PAUSED and is_node_ready():
+		_save_settings()
 
 
 func show_menu() -> void:
@@ -127,6 +131,7 @@ func _show_settings() -> void:
 	var page: SettingsScreen = SETTINGS.instantiate()
 	page.values = settings.duplicate()
 	page.changed.connect(_change_settings)
+	page.released.connect(_save_settings)
 	page.closed.connect(_close_settings)
 	# La partita in pausa resta com'è, solo nascosta.
 	if screen is Play:
@@ -137,6 +142,7 @@ func _show_settings() -> void:
 
 
 func _close_settings() -> void:
+	_save_settings()
 	if _covered == null:
 		show_menu()
 		return
@@ -149,11 +155,18 @@ func _close_settings() -> void:
 
 func _change_settings(values: Dictionary) -> void:
 	settings = values.duplicate()
+	_settings_unsaved = true
+	_apply_settings()
+
+
+func _save_settings() -> void:
+	if not _settings_unsaved:
+		return
+	_settings_unsaved = false
 	# Si rilegge il profilo: intanto il diario può essere cambiato.
 	var profile := store.profile()
 	profile.settings = settings
 	store.save_profile(profile)
-	_apply_settings()
 
 
 func _apply_settings() -> void:

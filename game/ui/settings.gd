@@ -1,8 +1,11 @@
 class_name SettingsScreen
 extends Control
-## Le impostazioni. Chi la usa imposta `values` prima di aggiungerla e salva a ogni `changed`.
+## Le impostazioni. Chi la usa imposta `values` prima di aggiungerla, applica i valori
+## a ogni `changed` e li scrive nel profilo a ogni `released`.
 
 signal changed(values: Dictionary)
+## Il dito ha lasciato il comando: il valore è quello definitivo.
+signal released
 signal closed
 
 const DEFAULTS := {volume = 0.8, vibration = true, fewer_flashes = false}
@@ -23,8 +26,11 @@ func _ready() -> void:
 	%Flashes.button_pressed = values.fewer_flashes
 	_refresh()
 	%Volume.value_changed.connect(func(value: float) -> void: _change("volume", value / 100.0))
+	%Volume.drag_ended.connect(func(_moved: bool) -> void: released.emit())
 	%Vibration.toggled.connect(func(on: bool) -> void: _change("vibration", on))
 	%Flashes.toggled.connect(func(on: bool) -> void: _change("fewer_flashes", on))
+	for button: Button in [%Vibration, %Flashes]:
+		button.toggled.connect(func(_on: bool) -> void: released.emit())
 	%Close.pressed.connect(closed.emit)
 
 

@@ -23,7 +23,8 @@ func _init(dir := "user://") -> void:
 	_dir = dir
 
 
-## `d` è il risultato di RunState.to_dict().
+## `d` è il risultato di RunState.to_dict(). In combattimento è quello ad "Accendi", con in più
+## fight = {tick: passo raggiunto, purchases: [{tick, id}] acquisti fatti fin lì}.
 func save_run(d: Dictionary) -> void:
 	_write(RUN_FILE, d)
 
@@ -134,7 +135,10 @@ static func _run_problem(data: Variant) -> String:
 				or (expected is Array and not expected.is_same_typed(value)) \
 				or (expected is Dictionary and not _same_entries(value, expected)):
 			return "%s manca o non è valido" % field
-	return _value_problem(data)
+	var problem := _value_problem(data)
+	if problem.is_empty() and "fight" in data and not _is_fight_possible(data):
+		return "fight: valore impossibile"
+	return problem
 
 
 ## Vero se `value` ha tutte le chiavi di `expected`, con valori dello stesso tipo.
@@ -174,6 +178,22 @@ static func _value_problem(data: Dictionary) -> String:
 		if not valid[field]:
 			return "%s: valore impossibile" % field
 	return ""
+
+
+## Vero se il combattimento si può rifare. Se gli acquisti si potevano pagare lo dice solo rifacendolo.
+static func _is_fight_possible(data: Dictionary) -> bool:
+	var fight: Variant = data.fight
+	if data.phase != &"combat" or not fight is Dictionary or not fight.get("tick") is int \
+			or not fight.get("purchases") is Array:
+		return false
+	var earliest := 0
+	for purchase: Variant in fight.purchases:
+		if not purchase is Dictionary or not purchase.get("tick") is int \
+				or not purchase.get("id") is StringName or purchase.id not in Db.ids(&"potenziamenti") \
+				or purchase.tick < earliest:
+			return false
+		earliest = purchase.tick
+	return fight.tick >= earliest and RunController.new().restore(data)
 
 
 static func _is_permutation(ids: Array[StringName], expected: Array[StringName]) -> bool:

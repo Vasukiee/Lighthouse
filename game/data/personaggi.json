@@ -2,7 +2,7 @@
 	"becchino": {
 		"danno": 21, "colpi_s": 1.25, "bersaglio": "vicino",
 		"abilita": {"id": "fossa", "attesa_s": 12, "durata_s": 2, "durata_boss_s": 0.5, "nemici": 3},
-		"crescita": {"id": "anime", "per_morte": 0.05, "raggio_m": 3, "bonus_danno": 0.4, "attesa_s": 6},
+		"crescita": {"id": "anime", "per_morte": 0.02, "raggio_m": 5, "bonus_danno": 0.4, "attesa_s": 6},
 		"passiva": {"id": "terra_smossa", "raggio_m": 3, "rallentamento": 0.2}
 	},
 	"veggente": {

@@ -32,10 +32,10 @@ func test_becchino_growth_and_level() -> void:
 
 func test_anime() -> void:
 	var c := _combat(&"becchino")
-	for case: Array in [[&"naufrago", 3.0, 0.05], [&"larva", 1.0, 0.1], [&"naufrago", 3.1, 0.1]]:
+	for case: Array in [[&"naufrago", 5.0, 0.02], [&"larva", 1.0, 0.04], [&"naufrago", 5.1, 0.04]]:
 		c.damage(c.spawn(case[0], 0.0, case[1]), 1000.0, &"becchino")
 		near(c.state.growth[&"becchino"], case[2], 0.0001, "%s a %s m" % [case[0], case[1]])
-	c.state.growth[&"becchino"] = 0.98
+	c.state.growth[&"becchino"] = 0.99
 	c.damage(c.spawn(&"naufrago", 0.0, 1.0), 1000.0, &"becchino")
 	eq(c.state.growth[&"becchino"], 1.0, "barra piena")
 	for id: StringName in [&"veggente", &"guardiano"]:

@@ -69,8 +69,10 @@ func test_wrong_phase_does_nothing() -> void:
 	c.choose_card(c.state.offered[0])
 	eq(_accepted(c, ["buy", "set_light", "ignite"]), [], "prep")
 	c.ignite()
-	eq(_accepted(c, []), [], "combat non ancora finito")
+	c.state.oil = 100
+	eq(_accepted(c, ["buy"]), [], "combat non ancora finito")
 	c.combat.finished = true
+	eq(_accepted(c, ["finish_combat"]), [], "combat finito")
 	c.finish_combat()
 	eq(c.state.phase, &"lost")
 	eq(_accepted(c, []), [], "lost")
@@ -140,9 +142,7 @@ func test_buy() -> void:
 	c.state.upgrades[&"mura"] = 5
 	eq(c.buy(&"mura", 5), false, "livello massimo")
 	eq(c.state.oil, 500)
-	near(c.state.light, 6.0)
 	eq(c.buy(&"lente", 0), true)
-	near(c.state.light, 6.0, 0.001, "la luce regolata non si sposta")
 	near(c.state.max_light(), 6.6)
 
 
@@ -321,7 +321,8 @@ func test_resume_combat_same_result() -> void:
 	for i in 400:
 		c.combat.step()
 	ok(c.state.to_dict() != at_ignite, "a metà qualcosa è già cambiato")
-	eq(store.load_run(), at_ignite, "il combattimento in corso non si salva")
+	at_ignite.fight = {tick = 0, purchases = []}
+	eq(store.load_run(), at_ignite, "da solo il combattimento in corso non si salva")
 	var resumed := RunController.new(store)
 	eq(resumed.resume(), true)
 	near(resumed.combat.t, 0.0)
@@ -368,6 +369,21 @@ func test_changed_after_every_accepted_action() -> void:
 	c.changed.disconnect(note)
 
 
+## Un round giocato davvero, senza carte: con la luce stretta il Becchino uccide abbastanza vicino.
+func test_anime_grow_from_first_round() -> void:
+	var growth: Array[float] = []
+	for light: float in [5.0, 6.0]:
+		var c := _in_prep(ORDER)
+		c.set_light(light)
+		c.ignite()
+		_play(c)
+		eq(c.combat.won, true, "luce a %s m" % light)
+		c.finish_combat()
+		growth.append(c.state.growth[&"becchino"])
+	ok(growth[0] > 0.1, "luce a 5 m: %s" % growth[0])
+	ok(growth[1] < growth[0], "luce a 6 m: %s, a 5 m: %s" % [growth[1], growth[0]])
+
+
 ## Una partita in preparazione al round 1, senza carte.
 func _in_prep(order: Array[StringName], store: SaveStore = null) -> RunController:
 	var c := RunController.new(store)
@@ -396,7 +412,10 @@ func _play(c: RunController) -> void:
 
 
 func _check_saved(store: SaveStore, c: RunController) -> void:
-	eq(store.load_run(), c.state.to_dict(), "salvataggio in fase %s" % c.state.phase)
+	var expected := c.state.to_dict()
+	if c.state.phase == &"combat":
+		expected.fight = {tick = 0, purchases = []}
+	eq(store.load_run(), expected, "salvataggio in fase %s" % c.state.phase)
 
 
 func _check_resume(store: SaveStore, c: RunController, phase: StringName) -> void:

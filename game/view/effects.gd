@@ -17,10 +17,17 @@ const EARTH := Color("8b8f8c")
 const WARM := Color("f2b45c")
 ## Quanto si vedono al massimo i bagliori con meno lampi.
 const GENTLE_GLOW := 0.5
+## Metà della larghezza di una fossa.
+const PIT_HALF_PX := 9.0
 ## Direzioni delle zolle che saltano, sempre le stesse.
 const CLODS: Array[Vector2] = [
 	Vector2(-7, -9), Vector2(-3, -14), Vector2(2, -12), Vector2(6, -15), Vector2(9, -8),
 ]
+
+## Segno a terra → quanti pixel sporge al massimo dal suo centro.
+var _ground_reach := {&"clods": 17.0, &"dust": 17.0, &"burst": Db.card(&"epitaffio").raggio_m * Arena.PX_PER_M}
+## Raggio della luce, in pixel.
+var _light_px := INF
 
 ## Dove sono i nemici bloccati dalla Fossa: i loro piedi.
 var pits := PackedVector2Array()
@@ -47,6 +54,18 @@ func kinds() -> Array[StringName]:
 	for mark in _marks:
 		result.append(mark.kind)
 	return result
+
+
+## Toglie ciò che sta a terra e non è tutto entro `radius` pixel dal faro: le fosse sempre, i segni
+## brevi quando la luce si ritira.
+func set_light(radius: float) -> void:
+	for i in range(pits.size() - 1, -1, -1):
+		if pits[i].length() + PIT_HALF_PX > radius:
+			pits.remove_at(i)
+	if radius < _light_px:
+		_marks = _marks.filter(func(mark: Dictionary) -> bool:
+			return mark.at.length() + _ground_reach.get(mark.kind, -INF) <= radius)
+	_light_px = radius
 
 
 func clear() -> void:
@@ -85,21 +104,26 @@ func _draw() -> void:
 				_draw_clods(mark.at, progress, EARTH if mark.kind == &"clods" else BONE)
 
 
+## Il colore di un segno: con meno lampi si accende piano e resta debole.
+func _tint(color: Color, alpha: float) -> Color:
+	return Color(color, alpha * _glow)
+
+
 ## Becchino: un colpo di pala ad arco sul nemico, con la terra lanciata dal faro.
 func _draw_shovel(at: Vector2, progress: float) -> void:
 	var fade := 1.0 - progress * progress
 	var out := at.normalized()
 	var turn := lerpf(-1.3, 1.3, minf(1.0, progress * 2.5))
-	draw_arc(at - out * 6.0, 14.0, out.angle() - 1.3, out.angle() + turn + 0.05, 10, Color(BONE, fade), 3.0)
+	draw_arc(at - out * 6.0, 14.0, out.angle() - 1.3, out.angle() + turn + 0.05, 10, _tint(BONE, fade), 3.0)
 	for i in 4:
 		var along := clampf(progress * 2.2 - i * 0.12, 0.0, 1.0)
 		if along < 1.0:
-			_dot(at * along + Vector2(0, -8.0 * sin(along * PI)), 3.0, Color(EARTH.lightened(0.3), 0.9))
+			_dot(at * along + Vector2(0, -8.0 * sin(along * PI)), 3.0, _tint(EARTH.lightened(0.3), 0.9))
 
 
 ## Veggente: uno sguardo sottile che si fa più intenso a ogni colpo di seguito.
 func _draw_gaze(at: Vector2, progress: float, power: float) -> void:
-	var color := Color(BONE, _glow * (1.0 - progress) * lerpf(0.65, 1.0, power))
+	var color := _tint(BONE, (1.0 - progress) * lerpf(0.65, 1.0, power))
 	draw_line(LANTERN, at, color, lerpf(1.5, 3.5, power))
 	draw_arc(at, lerpf(11.0, 7.0, progress), 0.0, TAU, 16, color, 1.0 + power)
 
@@ -108,28 +132,28 @@ func _draw_gaze(at: Vector2, progress: float, power: float) -> void:
 func _draw_beam(at: Vector2, progress: float) -> void:
 	var half: float = Db.character(&"guardiano").mezza_larghezza_m * Arena.PX_PER_M
 	var side := at.normalized().orthogonal() * half
-	var fade := _glow * (1.0 - progress)
+	var fade := 1.0 - progress
 	draw_colored_polygon(PackedVector2Array([
 		LANTERN - side * 0.3, at - side, at + at.normalized() * half, at + side, LANTERN + side * 0.3,
-	]), Color(WARM, 0.5 * fade))
-	draw_line(LANTERN, at, Color(WARM.lightened(0.5), 0.9 * fade), 2.0)
+	]), _tint(WARM, 0.5 * fade))
+	draw_line(LANTERN, at, _tint(WARM.lightened(0.5), 0.9 * fade), 2.0)
 
 
 func _draw_burst(at: Vector2, progress: float) -> void:
 	var radius: float = Db.card(&"epitaffio").raggio_m * Arena.PX_PER_M
-	draw_arc(at, radius * sqrt(progress), 0.0, TAU, 24, Color(BONE, _glow * (1.0 - progress)), 3.0 - 2.0 * progress)
+	draw_arc(at, radius * sqrt(progress), 0.0, TAU, 24, _tint(BONE, 1.0 - progress), 3.0 - 2.0 * progress)
 
 
 func _draw_splinter(at: Vector2, progress: float) -> void:
 	var tip := at.lerp(LANTERN, progress)
-	draw_line(tip, tip + at.normalized() * 8.0, BONE, 2.0)
+	draw_line(tip, tip + at.normalized() * 8.0, _tint(BONE, 1.0), 2.0)
 
 
 func _draw_impact(at: Vector2, progress: float) -> void:
 	for i in 5:
 		var ray := Vector2.from_angle(at.angle() + (i - 2) * 0.5)
 		var from := ray * (8.0 + 8.0 * progress)
-		draw_line(from, from + ray * 5.0, Color(BONE, 1.0 - progress), 2.0)
+		draw_line(from, from + ray * 5.0, _tint(BONE, 1.0 - progress), 2.0)
 
 
 func _draw_clods(at: Vector2, progress: float, color: Color) -> void:
@@ -139,7 +163,7 @@ func _draw_clods(at: Vector2, progress: float, color: Color) -> void:
 
 ## Un orlo di terra davanti ai piedi.
 func _draw_pit(at: Vector2) -> void:
-	draw_rect(Rect2(at.round() + Vector2(-9, -2), Vector2(18, 4)), EARTH.darkened(0.55))
+	draw_rect(Rect2(at.round() + Vector2(-PIT_HALF_PX, -2), Vector2(2.0 * PIT_HALF_PX, 4)), EARTH.darkened(0.55))
 	for i in 5:
 		_dot(at + Vector2(-8 + i * 4, -3 if i % 2 == 0 else -1), 3.0, EARTH)
 

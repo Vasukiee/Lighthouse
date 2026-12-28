@@ -48,7 +48,7 @@ func test_characters() -> void:
 	eq(Db.character(&"becchino"), {
 		danno = 21, colpi_s = 1.25, bersaglio = &"vicino",
 		abilita = {id = &"fossa", attesa_s = 12.0, durata_s = 2.0, durata_boss_s = 0.5, nemici = 3},
-		crescita = {id = &"anime", per_morte = 0.05, raggio_m = 3.0, bonus_danno = 0.4, attesa_s = 6.0},
+		crescita = {id = &"anime", per_morte = 0.02, raggio_m = 5.0, bonus_danno = 0.4, attesa_s = 6.0},
 		passiva = {id = &"terra_smossa", raggio_m = 3.0, rallentamento = 0.2},
 	})
 	eq(Db.character(&"veggente"), {
@@ -120,7 +120,7 @@ func test_upgrades() -> void:
 func test_cards() -> void:
 	var expected := {
 		doppia_pala = {nemici_extra = 1, quota_danno = 0.3},
-		fame_di_terra = {raggio_m = 4.5},
+		fame_di_terra = {raggio_m = 7.0},
 		fossa_comune = {nemici = 6, durata_extra_s = 1.0},
 		terzo_occhio = {quota_mantenuta = 0.5},
 		sguardo_lungo = {per_colpo = 0.2},
@@ -210,6 +210,9 @@ func test_text() -> void:
 func test_text_numbers_come_from_data() -> void:
 	Db.reset()
 	ok(Db.text("carte.epitaffio.effetto").ends_with("esplodono: 10 danni entro 2 m."), Db.text("carte.epitaffio.effetto"))
+	ok(Db.text("personaggi.becchino.crescita").begins_with("Anime: +2% per ogni nemico morto entro 5 m dal faro."),
+			Db.text("personaggi.becchino.crescita"))
+	eq(Db.text("carte.fame_di_terra.effetto"), "Le Anime contano entro 7 m invece di 5.")
 	Db.override("carte.epitaffio.danno", 14)
 	Db.override("carte.epitaffio.raggio_m", 2.25)
 	Db.override("personaggi.veggente.crescita.per_colpo", 0.025)
