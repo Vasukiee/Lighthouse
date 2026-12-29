@@ -7,8 +7,10 @@ const FIELDS: Array[StringName] = [
 	&"seed", &"phase", &"boss_order", &"char_order", &"round", &"hp", &"oil", &"eyes", &"eyes_back", &"upgrades",
 	&"hero_upgrades", &"growth",
 	&"standing_order", &"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"closed_eyes_kills",
-	&"light_mode", &"stats",
+	&"light_mode", &"lights_used", &"stats",
 ]
+## Quelli che le prime partite della versione 2 dei salvataggi non hanno, con il valore che prendono.
+const LATER_FIELDS := {&"eyes_back": 0, &"lights_used": [] as Array[StringName]}
 
 @warning_ignore("shadowed_global_identifier")
 var seed: int
@@ -48,7 +50,9 @@ var debt_rounds: int
 var closed_eyes_kills: int
 ## La luce scelta in preparazione: stretta, media o larga.
 var light_mode := &"larga"
-## Il suo raggio in metri, di sola lettura.
+## La luce di ogni round superato. In una partita cominciata prima che si annotassero, mancano i primi.
+var lights_used: Array[StringName] = []
+## Il raggio di `light_mode` in metri, di sola lettura.
 var light: float:
 	get:
 		return light_radius(light_mode)

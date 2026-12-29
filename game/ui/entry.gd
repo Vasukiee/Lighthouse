@@ -4,6 +4,8 @@ extends PanelContainer
 
 signal tapped
 
+const NEW_COLOUR := Color(1.0, 0.941, 0.784)
+
 var tappable := false:
 	set(value):
 		tappable = value
@@ -24,6 +26,19 @@ func setup(texture: Texture2D, title: String, tag := "") -> void:
 	%Title.text = title
 	%Tag.text = tag
 	%Tag.visible = not tag.is_empty()
+
+
+## Il segno di ciò che non si è ancora visto, come nel bestiario.
+func mark_new(badge: String) -> void:
+	%Badge.text = badge
+	%Badge.theme_type_variation = &"Small"
+	%Badge.add_theme_color_override("font_color", NEW_COLOUR)
+
+
+## Attenua un riquadro di ciò che non si ha ancora: il titolo perde il colore, l'icona prende `tint`.
+func dim(tint: Color) -> void:
+	%Icon.modulate = tint
+	%Title.theme_type_variation = &""
 
 
 ## Una riga di testo sotto il titolo, che va a capo da sola.

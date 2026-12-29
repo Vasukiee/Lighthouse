@@ -10,6 +10,7 @@ const CARDS: PackedScene = preload("res://ui/cards.tscn")
 const PLAY: PackedScene = preload("res://ui/play.tscn")
 const RESULT: PackedScene = preload("res://ui/result.tscn")
 const BESTIARY: PackedScene = preload("res://ui/bestiary.tscn")
+const ACHIEVEMENTS: PackedScene = preload("res://ui/achievements.tscn")
 const SETTINGS: PackedScene = preload("res://ui/settings.tscn")
 
 ## Dove si salva. Le prove ne impostano uno loro prima di aggiungere la scena.
@@ -28,6 +29,8 @@ var quit := func() -> void: get_tree().quit()
 var _covered: Play
 ## La velocità scelta resta anche cambiando schermata.
 var _speed := 1
+## Gli avvisi che la schermata di gioco non ha fatto in tempo a mostrare: li mostra la prossima.
+var _notices: Array[StringName] = []
 var _guard_left := 0.0
 ## Vero se le impostazioni in uso non sono ancora nel profilo.
 var _settings_unsaved := false
@@ -40,6 +43,7 @@ func _ready() -> void:
 	if sfx == null:
 		sfx = Sfx.new()
 	add_child(sfx)
+	_award_past()
 	settings = SettingsScreen.read(store.profile().settings)
 	_apply_settings()
 	sfx.start_ambience()
@@ -67,11 +71,14 @@ func show_menu() -> void:
 	menu.unreadable = not store.last_error.is_empty()
 	menu.outdated = store.run_outdated
 	menu.discovered = Bestiary.discovered_count(store.profile().bestiary)
+	menu.achieved = Achievements.done_count(store.profile())
 	menu.tutorial_seen = store.profile().tutorial_seen
+	menu.fewer_flashes = settings.fewer_flashes
 	menu.tutorial_closed.connect(_leave_tutorial)
 	menu.continue_requested.connect(_continue)
 	menu.new_requested.connect(_start)
 	menu.bestiary_requested.connect(_show_bestiary)
+	menu.achievements_requested.connect(_show_achievements)
 	menu.settings_requested.connect(_show_settings)
 	_show(menu)
 
@@ -104,10 +111,13 @@ func show_phase() -> void:
 			play.settings_requested.connect(_show_settings)
 			_show(play)
 			play.arena.gentle = settings.fewer_flashes
+			play.notice.waiting.assign(_notices)
+			_notices.clear()
 		&"won", &"lost":
 			var result: ResultScreen = RESULT.instantiate()
 			result.state = controller.state
 			result.discoveries = Bestiary.discoveries(store.profile(), controller.state.seed)
+			result.achievements = Achievements.of_run(store.profile(), controller.state.seed)
 			result.retry_requested.connect(_start)
 			result.menu_requested.connect(show_menu)
 			_show(result)
@@ -122,6 +132,8 @@ func _continue() -> void:
 
 
 func _start() -> void:
+	# Quelli di prima si sono già letti alla fine della partita.
+	_notices.clear()
 	controller.start(randi())
 	show_phase()
 
@@ -159,6 +171,25 @@ func _show_bestiary() -> void:
 	page.page_changed.connect(_guard)
 	page.closed.connect(show_menu)
 	_show(page)
+
+
+func _show_achievements() -> void:
+	var profile := store.profile()
+	var page: AchievementsScreen = ACHIEVEMENTS.instantiate()
+	# Una copia, come per il bestiario: i segni "nuovo" restano per tutta la visita.
+	page.profile = profile.duplicate(true)
+	if Achievements.mark_read(profile):
+		store.save_profile(profile)
+	page.closed.connect(show_menu)
+	_show(page)
+
+
+## Ciò che si ricava da bestiario e storico: serve la prima volta che si apre questa versione, dopo non trova
+## più niente. Senza avvisi, nella pagina risulta nuovo.
+func _award_past() -> void:
+	var profile := store.profile()
+	if Achievements.record_past(profile, store.history()):
+		store.save_profile(profile)
 
 
 func _show_settings() -> void:
@@ -240,6 +271,7 @@ func _remove_screen() -> void:
 		return
 	if screen is Play:
 		_speed = screen.ticker.speed
+		_notices.assign(screen.notice.unread())
 	screen.get_parent().remove_child(screen)
 	screen.queue_free()
 	screen = null

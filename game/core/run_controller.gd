@@ -5,6 +5,11 @@ extends RefCounted
 
 ## Dopo ogni cambiamento, a salvataggio già fatto.
 signal changed
+## Un obiettivo appena riuscito, già scritto nel profilo. Parte anche a metà combattimento.
+signal achieved(id: StringName)
+
+## Ogni quanti passi di combattimento si cercano obiettivi: un quarto di secondo di gioco.
+const CHECK_TICKS := 5
 
 ## null se non c'è una partita.
 var state: RunState
@@ -15,6 +20,10 @@ var combat: Combat
 ## {tick, kind, ...}, vedi Orders. Bastano a rifare il combattimento in corso.
 var _at_ignite := {}
 var _actions: Array[Dictionary] = []
+## Il profilo com'era all'inizio di questo combattimento o all'ultimo obiettivo, {} se non si è ancora letto.
+var _known_profile := {}
+## Il passo in cui si sono cercati obiettivi l'ultima volta.
+var _checked_tick := 0
 
 var _store: SaveStore
 
@@ -155,12 +164,36 @@ func ignite() -> bool:
 	return true
 
 
+## Assegna gli obiettivi riusciti fin qui nel combattimento in corso. Va chiamata mentre lo si fa avanzare:
+## legge e scrive su disco solo quando ce n'è uno nuovo. Ciò che sfugge tra un controllo e l'altro resta
+## annotato in Combat, e lo trova il controllo dopo o la fine del round.
+func check_achievements() -> void:
+	if _store == null or not _in_phase(&"combat") or combat.tick < _checked_tick + CHECK_TICKS:
+		return
+	_checked_tick = combat.tick
+	if _known_profile.is_empty():
+		_known_profile = _store.profile()
+	# Su una copia: il bestiario si scrive solo a combattimento finito.
+	var trial := _known_profile.duplicate(true)
+	Bestiary.record(trial, combat.tally, state.seed, state.round)
+	var fresh := Achievements.record_fight(trial, combat)
+	if fresh.is_empty():
+		return
+	# Si rilegge: intanto le impostazioni possono essere cambiate.
+	_known_profile = _store.profile()
+	Achievements.award(_known_profile, fresh, state.seed)
+	_store.save_profile(_known_profile)
+	_announce(fresh)
+
+
 ## Chiude un combattimento finito: passa al round successivo o termina la partita.
 func finish_combat() -> bool:
 	if not _in_phase(&"combat") or not combat.finished:
 		return false
 	var won := combat.won
-	_record_fight(self)
+	if won:
+		state.lights_used.append(state.light_mode)
+	_record_fight(self, true)
 	combat = null
 	if not won:
 		_end(&"lost")
@@ -184,6 +217,8 @@ func _adopt(other: RunController) -> void:
 	combat = other.combat
 	_at_ignite = other._at_ignite
 	_actions = other._actions
+	_known_profile = {}
+	_checked_tick = 0
 
 
 func _in_phase(phase: StringName) -> bool:
@@ -193,6 +228,8 @@ func _in_phase(phase: StringName) -> bool:
 func _begin_combat() -> void:
 	_at_ignite = state.to_dict()
 	_actions = []
+	_known_profile = {}
+	_checked_tick = 0
 	combat = Combat.new(state, RoundGen.generate(state))
 
 
@@ -276,14 +313,27 @@ func _heal(amount: float) -> void:
 	state.hp = minf(state.max_hp(), state.hp + amount)
 
 
-## Scrive nel bestiario chi si è visto e ucciso in un combattimento. Va fatto prima di salvare la partita:
-## se l'app si chiude nel mezzo il round si rifà, e Bestiary sa di averlo già contato.
-func _record_fight(fight: RunController) -> void:
-	if _store == null or fight.combat.tally.is_empty():
+## Scrive nel profilo chi si è visto e ucciso in un combattimento e gli obiettivi riusciti. `closed`: vero se
+## il round finisce qui, e non perché lo si abbandona. Va fatto prima di salvare la partita: se l'app si chiude
+## nel mezzo il round si rifà, e il profilo sa di averlo già contato.
+func _record_fight(fight: RunController, closed := false) -> void:
+	if _store == null:
 		return
+	var c := fight.combat
 	var profile := _store.profile()
-	Bestiary.record(profile, fight.combat.tally, fight.state.seed, fight.state.round)
+	Bestiary.record(profile, c.tally, c.state.seed, c.state.round)
+	var fresh := Achievements.record_fight(profile, c)
+	if closed and c.won:
+		fresh += Achievements.record_round(profile, c)
+		if c.state.round == Db.rules().partita.round_totali:
+			fresh += Achievements.record_run(profile, _summary(&"won"), c.state.seed)
 	_store.save_profile(profile)
+	_announce(fresh)
+
+
+func _announce(ids: Array[StringName]) -> void:
+	for id in ids:
+		achieved.emit(id)
 
 
 ## Il combattimento che si sta per buttare via conta per il bestiario, anche se è solo sul disco.
@@ -310,10 +360,16 @@ func _end(outcome: StringName) -> void:
 	state.phase = outcome
 	if _store != null:
 		_store.clear_run()
-		_store.append_history({
-			outcome = outcome,
-			order = state.char_order,
-			cards = state.stats.cards_taken,
-			stats = state.stats,
-		})
+		_store.append_history(_summary(outcome))
 	changed.emit()
+
+
+## La voce della partita nello storico.
+func _summary(outcome: StringName) -> Dictionary:
+	return {
+		outcome = outcome,
+		order = state.char_order,
+		cards = state.stats.cards_taken,
+		lights = state.lights_used,
+		stats = state.stats,
+	}

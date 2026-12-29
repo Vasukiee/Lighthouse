@@ -51,9 +51,8 @@ func load_run() -> Dictionary:
 		if not run_outdated:
 			last_error = "file rovinato o di un'altra versione"
 		return {}
-	# Le partite della 0.3 si continuano: gli Occhi non tornavano ancora.
-	if data is Dictionary and &"eyes_back" not in data:
-		data[&"eyes_back"] = 0
+	if data is Dictionary:
+		data.merge(RunState.LATER_FIELDS.duplicate(true))
 	if _rebuilt != null and data is Dictionary and data == _rebuilt_from:
 		return data
 	_rebuilt = null
@@ -83,8 +82,9 @@ func clear_run() -> void:
 		DirAccess.remove_absolute(_path(RUN_FILE))
 
 
-## {bestiary, counted, settings, tutorial_seen}: le voci del bestiario, l'ultimo combattimento contato (vedi
-## Bestiary), le impostazioni e se il tutorial è già stato visto. Ciò che manca o non si legge è vuoto o falso.
+## {bestiary, counted, achievements, settings, tutorial_seen}: le voci del bestiario, l'ultimo combattimento
+## contato (vedi Bestiary), gli obiettivi (vedi Achievements), le impostazioni e se il tutorial è già stato visto.
+## Ciò che manca o non si legge è vuoto o falso.
 func profile() -> Dictionary:
 	var data: Variant = _read(PROFILE_FILE)
 	if not data is Dictionary:
@@ -93,6 +93,7 @@ func profile() -> Dictionary:
 	return {
 		bestiary = Bestiary.read_entries(data),
 		counted = Bestiary.read_counted(data),
+		achievements = Achievements.read(data),
 		settings = saved_settings if saved_settings is Dictionary else {},
 		tutorial_seen = is_same(data.get("tutorial_seen"), true),
 	}
@@ -213,6 +214,8 @@ static func _value_problem(data: Dictionary) -> String:
 		standing_order = Orders.is_standing_possible(data.standing_order, _active_in(data)),
 		stats = _are_stats_possible(data.stats),
 		light_mode = data.light_mode in Db.LIGHT_MODES,
+		lights_used = data.lights_used.size() < maxi(1, data.round) \
+				and data.lights_used.all(func(mode: StringName) -> bool: return mode in Db.LIGHT_MODES),
 	}
 	for field: String in valid:
 		if not valid[field]:

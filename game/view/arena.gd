@@ -1,6 +1,6 @@
 class_name Arena
 extends Node2D
-## Il campo di gioco: faro, buio e nemici. Legge il combattimento e non decide nulla.
+## Il campo di gioco: faro, isola, mare, buio e nemici. Legge il combattimento e non decide nulla.
 ## L'origine è il centro del faro: chi la usa la sposta dove vuole, la nebbia copre comunque lo schermo.
 ## I piani (z_index) sono negativi, così l'interfaccia nella stessa scena resta sopra:
 ## corpi -3, nebbia -2, faro e segni degli attacchi -1, occhi 0.
@@ -67,6 +67,8 @@ var _dying: Array[EnemyView] = []
 ## Da 1, faro appena colpito, a 0.
 var _shake := 0.0
 var _time := 0.0
+## Il mare ha un tempo suo: con meno lampi va più piano, e cambiando l'impostazione non salta.
+var _sea_time := 0.0
 ## Quali viste in anteprima sono accese, anche se stanno ancora sfumando.
 var _lit: Array[bool] = []
 ## Quanto manca al prossimo cambio, acceso o spento, di ogni vista in anteprima.
@@ -87,6 +89,11 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	for shader_material: ShaderMaterial in _lit_materials:
 		shader_material.set_shader_parameter("edge_px", _edge_px)
+	_fog_material.set_shader_parameter("coast_px", Sea.coast_px())
+	_fog_material.set_shader_parameter("rocks_px", Sea.rocks_px())
+	_fog_material.set_shader_parameter("rock_half_px", Sea.ROCK_HALF_PX)
+	_fog_material.set_shader_parameter("sea_deep", Sea.DEEP)
+	_fog_material.set_shader_parameter("sea_wave", Sea.WAVE)
 	set_light(Db.rules().luce.modi.larga.raggio_m)
 	set_notify_transform(true)
 	get_viewport().size_changed.connect(_layout)
@@ -257,11 +264,13 @@ func show_orders() -> void:
 		effects.direction = standing.angle
 
 
-## Fa scorrere nebbia, occhi e lampeggi. Lo chiama _process(): qui il tempo si può anche dare a mano.
+## Fa scorrere nebbia, mare, occhi e lampeggi. Lo chiama _process(): qui il tempo si può anche dare a mano.
 func advance(delta: float) -> void:
 	_time += delta
 	pace.advance(delta)
 	_fog_material.set_shader_parameter("time_s", _time)
+	_sea_time += delta / (Sea.GENTLE_SLOWDOWN if gentle else 1.0)
+	_fog_material.set_shader_parameter("sea_drift", Sea.drift(_sea_time))
 	for uid in views:
 		views[uid].recover(delta)
 		views[uid].animate(_time + uid * PHASE_S)

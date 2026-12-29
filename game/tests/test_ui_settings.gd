@@ -77,6 +77,20 @@ func test_strange_settings_are_ignored() -> void:
 	eq(SettingsScreen.read({volume = 7.0}).volume, 1.0)
 
 
+## Anche il mare del menu va più piano, appena si torna dalle impostazioni e quando si riapre l'app.
+func test_fewer_flashes_in_the_menu() -> void:
+	await _open()
+	eq(_main.screen.get_node("Arena").gentle, false)
+	await _tap_on(_main.screen.get_node("%Settings"))
+	await _tap_on(_main.screen.get_node("%Flashes"))
+	await _back()
+	ok(_main.screen is MenuScreen)
+	eq(_main.screen.get_node("Arena").gentle, true)
+	await _reopen()
+	eq(_main.screen.get_node("Arena").gentle, true, "alla riapertura")
+	await _close()
+
+
 ## Le impostazioni aperte dalla pausa valgono subito e riportano alla stessa partita, ancora ferma.
 func test_settings_from_pause() -> void:
 	await _open()

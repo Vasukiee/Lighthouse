@@ -135,7 +135,7 @@ func test_roundtrip() -> void:
 	var saved: Dictionary = bytes_to_var(var_to_bytes(s.to_dict()))
 	var copy := RunState.from_dict(saved)
 	var fields := _fields(s)
-	eq(fields.size(), 21)
+	eq(fields.size(), 22)
 	for field in fields:
 		eq(copy.get(field), s.get(field), field)
 		ok(s.get(field) != RunState.new().get(field), "%s ha ancora il valore iniziale" % field)
@@ -175,6 +175,7 @@ func _full_state() -> RunState:
 	var s := RunState.new_run(BIG_SEED)
 	s.phase = &"combat"
 	s.char_order = ORDER.duplicate()
+	s.lights_used = [&"larga", &"stretta"]
 	s.round = 7
 	s.hp = 63.5
 	s.oil = 41

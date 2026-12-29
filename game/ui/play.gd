@@ -43,6 +43,7 @@ var _guard_left := 0.0
 var _refusal_shown := false
 
 @onready var arena: Arena = $Arena
+@onready var notice: Notice = %Notice
 @onready var _hud: Hud = %Hud
 @onready var _crew: Crew = %Crew
 @onready var _panel: ControlPanel = %Panel
@@ -79,6 +80,7 @@ func _ready() -> void:
 	_crew.opened.connect(_open_sheet)
 	_sheet.closed.connect(_guard)
 	controller.changed.connect(_refresh)
+	controller.achieved.connect(func(id: StringName) -> void: notice.waiting.append(id))
 	%Space.item_rect_changed.connect(_place_arena)
 	get_viewport().size_changed.connect(_update_safe_margins)
 	_update_safe_margins()
@@ -151,6 +153,7 @@ func advance(delta: float) -> void:
 	arena.advance(delta)
 	_hud.advance(delta)
 	_panel.advance(delta)
+	notice.advance(delta)
 	_banner_left = maxf(0.0, _banner_left - delta)
 	%BannerBox.modulate.a = minf(1.0, _banner_left / BANNER_FADE_S)
 	if _banner_left == 0.0:
@@ -248,6 +251,7 @@ func _fight(delta: float) -> void:
 	_crew.show_state(_combat.state)
 	_panel.show_upgrades(_combat.state)
 	_panel.show_orders(_combat, true)
+	controller.check_achievements()
 	if _combat.finished:
 		_end_round()
 

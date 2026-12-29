@@ -1,0 +1,20 @@
+{
+	"prima_campana": {"nascosto": false, "round": 5},
+	"alba": {"nascosto": false},
+	"cambio_della_guardia": {"nascosto": false},
+	"tre_nomi": {"nascosto": false},
+	"lume_di_candela": {"nascosto": false},
+	"mai_troppa_luce": {"nascosto": false},
+	"mani_pulite": {"nascosto": false},
+	"tre_firme": {"nascosto": false, "patti": 3},
+	"niente_mura": {"nascosto": false},
+	"nemmeno_un_graffio": {"nascosto": false},
+	"filo_di_fumo": {"nascosto": true, "salute": 5},
+	"fila_indiana": {"nascosto": false, "nemici": 5},
+	"tutti_dentro": {"nascosto": false, "nemici": 4},
+	"mietitura": {"nascosto": false, "uccisioni": 19, "secondi": 10},
+	"barra_colma": {"nascosto": false},
+	"colpo_alla_cieca": {"nascosto": true},
+	"conoscenza": {"nascosto": false},
+	"non_avere_paura": {"nascosto": false}
+}

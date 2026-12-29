@@ -7,6 +7,8 @@ extends Node
 ##                  identica a quella vuota
 ##   creature_luce  le stesse alla luce
 ##   boss_bordo     un boss a metà sul bordo; il bordo cade nello stesso punto a ogni misura
+##   mare           l'isola senza nemici: il mare c'è, ha due colori, sta oltre i 10 metri con ogni luce, e
+##                  nessun quadretto si accende e si spegne in poco tempo
 ##   preparazione, combattimento, pausa  la schermata di gioco al round 15
 ##   carta_aperta  il combattimento con l'effetto di una carta aperto
 ##   scheda, scheda_supporto  il combattimento con la scheda di chi combatte e di chi aiuta
@@ -71,6 +73,18 @@ const PLACES := {
 	&"falena": Vector2(282.0, 9.8),
 }
 
+## Luci con cui il mare non deve cambiare posto, in metri.
+const SEA_LIGHTS: Array[float] = [0.0, 4.0, 8.0, 10.0]
+const LAND_M := 10.0
+## Da qui in là c'è solo mare: la costa più lontana, con un quadretto di margine.
+const OPEN_SEA_M := 11.0
+## Quanta parte del mare aperto è onda.
+const WAVES_SHARE := Vector2(0.04, 0.30)
+## Per quanto si guarda il mare, ogni quanto, e quanto un quadretto resta com'è prima di cambiare ancora.
+const SEA_WATCH_S := 12.0
+const SEA_STEP_S := 0.1
+const SEA_STILL_S := 1.5
+
 var _failed := false
 
 
@@ -126,6 +140,8 @@ func _shoot(case_name: String, size_text: String) -> Image:
 		"boss_bordo":
 			c.light = EDGE_LIGHT_M
 			c.spawn(BOSS, 0.0, EDGE_LIGHT_M)
+		"mare":
+			pass
 		_:
 			_fail("caso sconosciuto: " + case_name)
 			viewport.free()
@@ -139,6 +155,8 @@ func _shoot(case_name: String, size_text: String) -> Image:
 	var image := await _capture(viewport)
 	if case_name == "boss_bordo":
 		await _check_edge(viewport, arena, size_text)
+	elif case_name == "mare":
+		await _check_sea(viewport, arena)
 	else:
 		await _check_dark(viewport, arena, case_name == "creature_buio")
 	viewport.free()
@@ -273,6 +291,72 @@ func _capture(viewport: SubViewport) -> Image:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	return viewport.get_texture().get_image()
+
+
+## Il mare c'è, solo oltre i 10 metri e solo dei suoi due colori; e scorre senza lampeggiare.
+func _check_sea(viewport: SubViewport, arena: Arena) -> void:
+	arena.tower.visible = false
+	var ratio := _ratio(viewport)
+	var deep := Sea.DEEP.to_rgba32()
+	var wave := Sea.WAVE.to_rgba32()
+	for light in SEA_LIGHTS:
+		arena.set_light(light)
+		var image := await _capture(viewport)
+		var waves := 0
+		var total := 0
+		var others := 0
+		var nearest := INF
+		for y in image.get_height():
+			for x in image.get_width():
+				var away := (Vector2(x + 0.5, y + 0.5) / ratio).distance_to(arena.position) / Arena.PX_PER_M
+				var colour := image.get_pixel(x, y).to_rgba32()
+				if colour == wave:
+					nearest = minf(nearest, away)
+				if away > OPEN_SEA_M:
+					total += 1
+					waves += int(colour == wave)
+					others += int(colour != wave and colour != deep)
+		var share := float(waves) / total
+		print("MARE luce %.0f: onde %.1f%% del mare aperto, pixel di altri colori %d, onda più vicina a %.2f m" % [
+				light, share * 100.0, others, nearest])
+		if share < WAVES_SHARE.x or share > WAVES_SHARE.y or others > 0:
+			_fail("il mare non si vede come deve")
+		if nearest < LAND_M:
+			_fail("il mare arriva sotto i 10 metri")
+	await _check_sea_is_calm(viewport, arena)
+
+
+## Un punto per quadretto: chi cambia due volte in poco tempo lampeggia. Qualcuno però deve cambiare.
+func _check_sea_is_calm(viewport: SubViewport, arena: Arena) -> void:
+	var ratio := _ratio(viewport)
+	var points: Array[Vector2i] = []
+	var area := viewport.get_visible_rect().size
+	for y in range(1, int(area.y), 2):
+		for x in range(1, int(area.x), 2):
+			if Vector2(x, y).distance_to(arena.position) > OPEN_SEA_M * Arena.PX_PER_M:
+				points.append(Vector2i(Vector2(x, y) * ratio))
+	var last := PackedInt32Array()
+	var changed_at := PackedFloat32Array()
+	last.resize(points.size())
+	changed_at.resize(points.size())
+	changed_at.fill(-INF)
+	var changes := 0
+	var blinks := 0
+	for step in roundi(SEA_WATCH_S / SEA_STEP_S):
+		arena.advance(SEA_STEP_S)
+		var image := await _capture(viewport)
+		var now := step * SEA_STEP_S
+		for i in points.size():
+			var colour := int(image.get_pixelv(points[i]).to_rgba32())
+			if step > 0 and colour != last[i]:
+				changes += 1
+				blinks += int(now - changed_at[i] < SEA_STILL_S)
+				changed_at[i] = now
+			last[i] = colour
+	print("MARE in %.0f s: %d cambi su %d quadretti, %d cambiati due volte in meno di %.1f s" % [
+			SEA_WATCH_S, changes, points.size(), blinks, SEA_STILL_S])
+	if changes == 0 or blinks > 0:
+		_fail("il mare è fermo o lampeggia")
 
 
 ## La stessa scena con e senza nemici, sempre senza occhi. Alla luce le due immagini devono essere

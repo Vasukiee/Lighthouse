@@ -30,6 +30,14 @@ var record_events := true
 ## Per il bestiario, id → {seen: quanti sono entrati nella luce, kills: quanti sono morti}. Si conta anche
 ## senza registrare gli eventi: rifacendo un combattimento interrotto torna uguale.
 var tally := {}
+## Per gli obiettivi, contati allo stesso modo: il massimo dei nemici in fila sotto un colpo del Guardiano,
+## dei bloccati da una Fossa ordinata dal giocatore e degli uccisi in pochi secondi.
+var most_in_line := 0
+var most_in_fossa := 0
+var most_kills := 0
+var killed_in_dark := false
+## Vero se il faro ha perso salute, anche se poi l'ha recuperata.
+var tower_hurt := false
 var attacks: Attacks
 
 var _rng: RandomNumberGenerator
@@ -37,6 +45,9 @@ var _rng: RandomNumberGenerator
 var _queue: Array[Dictionary] = []
 var _last_uid := 0
 var _tide_started := false
+## La prima uccisione del round che conta ancora per `most_kills`, e per quanto conta una.
+var _first_kill := 0
+var _kill_window_s: float = Db.achievement(&"mietitura").secondi
 
 
 ## round_def è il risultato di RoundGen.generate().
@@ -239,6 +250,7 @@ func _apply_tide() -> void:
 		emit_event({type = &"tide", uid = 0})
 	var per_second: float = rules.danno_s + rules.aumento * floorf(elapsed / rules.aumento_ogni_s)
 	state.hp = maxf(0.0, state.hp - per_second * TICK)
+	tower_hurt = true
 
 
 func _step_enemy(e: Enemy) -> void:
@@ -295,6 +307,7 @@ func _slow(e: Enemy) -> float:
 func _hit_tower(e: Enemy) -> void:
 	var dealt := minf(e.data.danno, state.hp)
 	state.hp -= dealt
+	tower_hurt = true
 	_add_stat(state.stats.damage_to_tower_by_enemy, e.kind, dealt)
 	emit_event({type = &"tower_hit", uid = e.uid, amount = e.data.danno})
 
@@ -306,12 +319,22 @@ func _die(e: Enemy) -> void:
 	if e.is_boss or state.debt_rounds == 0:
 		state.oil += e.data.olio
 	state.eyes += e.data.valore_occhi
-	state.stats.kill_times.get_or_add(state.round, []).append(t)
+	_count_kill(state.stats.kill_times.get_or_add(state.round, []))
+	if band_of(e) == &"":
+		killed_in_dark = true
 	_heal_by_kills()
 	_count(e.kind, &"kills")
 	emit_event({type = &"die", uid = e.uid})
 	if not e.is_boss and "figlio" in e.data:
 		_split(e)
+
+
+## `times`: gli istanti delle uccisioni di questo round, a cui si aggiunge adesso.
+func _count_kill(times: Array) -> void:
+	times.append(t)
+	while t - times[_first_kill] > _kill_window_s + EPSILON:
+		_first_kill += 1
+	most_kills = maxi(most_kills, times.size() - _first_kill)
 
 
 func _count(kind: StringName, what: StringName) -> void:

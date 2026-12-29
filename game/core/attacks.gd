@@ -46,6 +46,8 @@ func step() -> void:
 		_attack_t = 0.0
 		return
 	_attack_t = Combat.next_wait(_attack_t, 1.0 / attack_rate(), was_waiting)
+	if _active_data().abilita.id == &"lama_di_luce":
+		_c().most_in_line = maxi(_c().most_in_line, hit.size())
 	# Quanti sono in fila si conta prima: un colpo può uccidere anche gli altri.
 	_attack(hit[0], hit.size())
 	for e: Enemy in hit.slice(1):
@@ -211,6 +213,8 @@ func _step_fossa() -> void:
 	for e: Enemy in trapped:
 		e.stun_t = maxf(e.stun_t, Abilities.fossa_duration_s(state, e.is_boss))
 		uids.append(e.uid)
+	if at != null:
+		_c().most_in_fossa = maxi(_c().most_in_fossa, trapped.size())
 	_c().emit_event({type = &"fossa", uid = 0, uids = uids})
 
 

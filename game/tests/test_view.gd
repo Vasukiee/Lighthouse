@@ -8,6 +8,8 @@ const LOGO: Array[String] = ["mascella", "teschio", "nome", "occhi"]
 const PASSIVES: Array[String] = ["mani", "segno"]
 ## Le icone di Olio e Occhi.
 const CURRENCIES: Array[StringName] = [&"olio", &"occhi"]
+## L'icona degli obiettivi nascosti finché non riescono.
+const HIDDEN: Array[StringName] = [&"nascosto"]
 ## Icona dell'app → lato in pixel richiesto da Android.
 const APP_ICONS := {"app_normale": 192, "app_primo_piano": 432, "app_sfondo": 432}
 ## La maschera più stretta: un cerchio di 66 dp sui 108 dell'icona adattiva.
@@ -33,7 +35,8 @@ func test_every_creature_has_files() -> void:
 			ok(ResourceLoader.exists("res://art/%s_%s.png" % [kind, part]), "%s_%s" % [kind, part])
 	for id: String in [&"faro"] + Db.ids(&"personaggi"):
 		ok(ResourceLoader.exists("res://art/%s.png" % id), id)
-	for id: String in Db.ids(&"carte") + Db.ids(&"potenziamenti") + Db.ids(&"potenziamenti_eroe") + CURRENCIES:
+	for id: String in Db.ids(&"carte") + Db.ids(&"potenziamenti") + Db.ids(&"potenziamenti_eroe") \
+			+ Db.ids(&"obiettivi") + CURRENCIES + HIDDEN:
 		ok(ResourceLoader.exists("res://art/icona_%s.png" % id), "icona_" + id)
 
 
@@ -42,11 +45,12 @@ func test_drawings_are_well_formed() -> void:
 	var images := MakeSprites.build()
 	eq(images.size(), APP_ICONS.size() + 2 * _creatures().size() + 1 + Db.ids(&"personaggi").size()
 			+ Db.ids(&"carte").size() + Db.ids(&"potenziamenti").size()
-			+ Db.ids(&"potenziamenti_eroe").size() + CURRENCIES.size() + LOGO.size() + PASSIVES.size())
+			+ Db.ids(&"potenziamenti_eroe").size() + Db.ids(&"obiettivi").size() + HIDDEN.size() + CURRENCIES.size() + LOGO.size() + PASSIVES.size())
 	for name: String in images:
 		ok(FileAccess.file_exists("res://art/%s.png" % name), name)
 	# Il conto torna anche se manca un'icona e ce n'è una di troppo: si cercano una per una.
-	for id: String in Db.ids(&"carte") + Db.ids(&"potenziamenti") + Db.ids(&"potenziamenti_eroe") + CURRENCIES:
+	for id: String in Db.ids(&"carte") + Db.ids(&"potenziamenti") + Db.ids(&"potenziamenti_eroe") \
+			+ Db.ids(&"obiettivi") + CURRENCIES + HIDDEN:
 		ok("icona_" + id in images, "manca l'icona di " + id)
 	for layer in LOGO:
 		ok("logo_" + layer in images, "manca il pezzo del logo " + layer)

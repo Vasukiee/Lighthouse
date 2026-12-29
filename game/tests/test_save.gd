@@ -8,6 +8,10 @@ const OLD_SAVES := "res://tests/salvataggi/versione_1_%s.dat"
 const LAST_SAVES := "res://tests/salvataggi/versione_2_%s.dat"
 const OLD_RUNS: Array[String] = ["ordine", "carta", "preparazione", "combattimento", "acquisti", "occhi"]
 
+const NO_ACHIEVEMENTS := {
+	done = {}, last_heroes = [] as Array[StringName], full_bars = [] as Array[StringName],
+}
+
 
 func test_run_roundtrip() -> void:
 	var store := SaveStore.new(temp_dir())
@@ -125,8 +129,8 @@ func test_corrupt_save() -> void:
 ## Partite vere salvate dalla 0.2, in ogni fase: non si continuano, ma non sono un guasto.
 func test_runs_of_the_previous_version() -> void:
 	var profile := {
-		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}}, counted = {}, settings = {volume = 0.5},
-		tutorial_seen = true,
+		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}}, counted = {}, achievements = NO_ACHIEVEMENTS,
+		settings = {volume = 0.5}, tutorial_seen = true,
 	}
 	for name: String in OLD_RUNS:
 		var store := SaveStore.new(temp_dir())
@@ -318,10 +322,14 @@ func test_corrupt_content() -> void:
 
 func test_profile() -> void:
 	var store := SaveStore.new(temp_dir())
-	eq(store.profile(), {bestiary = {}, counted = {}, settings = {}, tutorial_seen = false})
+	eq(store.profile(), {bestiary = {}, counted = {}, achievements = NO_ACHIEVEMENTS, settings = {}, tutorial_seen = false})
 	var profile := {
 		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}},
 		counted = {seed = 7, round = 3, discovered = [&"naufrago"]},
+		achievements = {
+			done = {&"alba": {seed = 7, read = true}}, last_heroes = [&"veggente"] as Array[StringName],
+			full_bars = [&"becchino", &"guardiano"] as Array[StringName],
+		},
 		settings = {volume = 0.5},
 		tutorial_seen = true,
 	}
@@ -334,7 +342,7 @@ func test_corrupt_profile() -> void:
 	for bytes: PackedByteArray in [PackedByteArray(), PackedByteArray([9, 9, 9, 9, 9]),
 			_packed({version = 1, data = {diary = 3, settings = [], tutorial_seen = "sì"}}), _packed({version = 1, data = 3})]:
 		_write_bytes(SaveStore.PROFILE_FILE, bytes)
-		eq(store.profile(), {bestiary = {}, counted = {}, settings = {}, tutorial_seen = false})
+		eq(store.profile(), {bestiary = {}, counted = {}, achievements = NO_ACHIEVEMENTS, settings = {}, tutorial_seen = false})
 		eq(store.last_error, "", "last_error riguarda solo la partita")
 
 

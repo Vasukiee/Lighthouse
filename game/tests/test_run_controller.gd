@@ -34,7 +34,8 @@ func test_full_run_phases() -> void:
 	eq(store.load_run(), {})
 	eq(store.last_error, "")
 	eq(store.history(), [{
-		outcome = &"won", order = ORDER, cards = c.state.stats.cards_taken, stats = c.state.stats,
+		outcome = &"won", order = ORDER, cards = c.state.stats.cards_taken, lights = c.state.lights_used,
+		stats = c.state.stats,
 	}])
 	eq(c.state.stats.cards_taken.size(), 3)
 

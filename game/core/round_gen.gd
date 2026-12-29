@@ -40,12 +40,16 @@ static func preview(s: RunState) -> Dictionary:
 	return {side = first.side, kinds = kinds, boss = result.boss}
 
 
+## Un boss chiude ogni blocco.
+static func is_boss_round(number: int) -> bool:
+	return number % Db.rules().partita.round_per_blocco == 0
+
+
 static func _boss(s: RunState) -> StringName:
-	var rounds_per_block: int = Db.rules().partita.round_per_blocco
-	if s.round % rounds_per_block != 0:
+	if not is_boss_round(s.round):
 		return &""
 	@warning_ignore("integer_division")
-	return s.boss_order[s.round / rounds_per_block - 1]
+	return s.boss_order[s.round / Db.rules().partita.round_per_blocco - 1]
 
 
 ## Al suo primo round una creatura garantita sta anche nel primo gruppo, così l'anteprima ne mostra gli occhi.

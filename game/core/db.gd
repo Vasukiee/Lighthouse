@@ -6,6 +6,7 @@ extends RefCounted
 const DATA_DIR := "res://data"
 const KINDS: Array[StringName] = [
 	&"personaggi", &"nemici", &"boss", &"potenziamenti", &"potenziamenti_eroe", &"carte",
+	&"obiettivi",
 ]
 ## Quanti livelli hanno i potenziamenti del faro e quelli dell'eroe.
 const COST_COUNT := 5
@@ -19,6 +20,7 @@ const INT_FIELDS: Array[String] = [
 	"round_totali", "round_per_blocco", "round_senza_olio", "dal_round", "dal_colpo", "peso", "numero",
 	"nemici", "nemici_extra", "figli", "gruppi", "tipi_max", "nuovi_max", "colpi_di_seguito",
 	"colpi_fissare", "ogni_uccisi", "valore_occhi", "uccisioni", "uccisioni_boss",
+	"round", "patti",
 ]
 ## Campi che contengono id o nomi fissi: diventano StringName.
 const NAME_FIELDS: Array[String] = [
@@ -36,6 +38,7 @@ const REQUIRED := {
 	&"potenziamenti": ["costi"],
 	&"potenziamenti_eroe": ["eroe", "costi"],
 	&"carte": ["tipo", "di"],
+	&"obiettivi": ["nascosto"],
 }
 const EYE_FIELDS: Array[String] = ["colore", "forma", "numero", "dimensione", "movimento", "disposizione"]
 ## Servono solo ai nemici estratti nei round, non a quelli generati da altri.
@@ -114,6 +117,15 @@ const HERO_UPGRADE_FIELDS := {
 	&"raggio_lungo": ["nemici_extra", "mezza_larghezza_m"],
 	&"fuoco_vivo": ["per_nemico"],
 }
+## I numeri degli obiettivi che ne hanno.
+const ACHIEVEMENT_FIELDS := {
+	&"prima_campana": ["round"],
+	&"tre_firme": ["patti"],
+	&"filo_di_fumo": ["salute"],
+	&"fila_indiana": ["nemici"],
+	&"tutti_dentro": ["nemici"],
+	&"mietitura": ["uccisioni", "secondi"],
+}
 const TEXTS := {
 	&"personaggi": ["nome", "ruolo", "abilita", "crescita", "passiva"],
 	&"nemici": ["nome", "aspetto", "comportamento", "storia"],
@@ -121,6 +133,7 @@ const TEXTS := {
 	&"potenziamenti": ["nome", "effetto"],
 	&"potenziamenti_eroe": ["nome", "effetto"],
 	&"carte": ["nome", "effetto"],
+	&"obiettivi": ["nome", "come"],
 }
 
 static var _original: Dictionary = _load_all()
@@ -165,6 +178,10 @@ static func hero_upgrades_of(character_id: StringName) -> Array[StringName]:
 
 static func card(id: StringName) -> Dictionary:
 	return _entry(&"carte", id)
+
+
+static func achievement(id: StringName) -> Dictionary:
+	return _entry(&"obiettivi", id)
 
 
 ## Gli id di un gruppo di dati (vedi KINDS), nell'ordine del file.
@@ -226,6 +243,8 @@ static func validate() -> PackedStringArray:
 	_check_traits(problems)
 	_check_costs(problems)
 	_check_cards(problems)
+	for id in ids(&"obiettivi"):
+		_check_fields(achievement(id), ACHIEVEMENT_FIELDS.get(id, []), "obiettivi.%s" % id, problems)
 	return problems
 
 

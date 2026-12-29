@@ -63,6 +63,37 @@ size_flags_horizontal = 3
 mouse_filter = 1
 theme_override_constants/separation = 4
 
+[node name="AchievementsTitle" type="Label" parent="Page/Column/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Achievements" type="GridContainer" parent="Page/Column/Scroll/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 2
+columns = 2
+
+[node name="Achievement" type="HBoxContainer" parent="Page/Column/Scroll/Rows/Achievements"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Icon" type="TextureRect" parent="Page/Column/Scroll/Rows/Achievements/Achievement"]
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+stretch_mode = 5
+
+[node name="Name" type="Label" parent="Page/Column/Scroll/Rows/Achievements/Achievement"]
+layout_mode = 2
+theme_type_variation = &"Warm"
+
 [node name="DamageTitle" type="Label" parent="Page/Column/Scroll/Rows"]
 unique_name_in_owner = true
 layout_mode = 2

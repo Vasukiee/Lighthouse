@@ -12,6 +12,7 @@ func test_values() -> void:
 	eq(Db.upgrade(&"riserva").costi, [15, 25, 35, 45, 55])
 	eq(Db.ids(&"carte").size(), 21)
 	eq(typeof(Db.upgrade(&"mura").costi[0]), TYPE_INT)
+	eq(Db.achievement(&"mietitura"), {nascosto = false, uccisioni = 19, secondi = 10.0})
 	eq(typeof(Db.ids(&"nemici")[0]), TYPE_STRING_NAME)
 
 
@@ -275,11 +276,11 @@ func test_no_placeholder_left_and_no_handwritten_number() -> void:
 	for key: String in raw:
 		var text := Db.text(key)
 		ok("{" not in text and "}" not in text, "%s: %s" % [key, text])
-		if key.get_slice(".", 0) in ["carte", "potenziamenti", "potenziamenti_eroe", "personaggi", "nemici", "boss"]:
+		if key.get_slice(".", 0) in ["carte", "potenziamenti", "potenziamenti_eroe", "personaggi", "nemici", "boss", "obiettivi"]:
 			ok(digit.search(placeholder.sub(raw[key], "", true)) == null, "%s: %s" % [key, raw[key]])
 
 
-## Ogni numero di una carta, un potenziamento o un personaggio è citato nel suo testo.
+## Ogni numero di una carta, un potenziamento, un personaggio o un obiettivo è citato nel suo testo.
 func test_texts_mention_every_number() -> void:
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/testi.json"))
 	var expected := {}
@@ -289,6 +290,10 @@ func test_texts_mention_every_number() -> void:
 			for field: String in entry:
 				if field not in ["tipo", "di", "eroe", "costi", "anche"]:
 					expected["%s.%s" % [id, field]] = "%s.%s.effetto" % [kind, id]
+	for id in Db.ids(&"obiettivi"):
+		for field: String in Db.achievement(id):
+			if field != "nascosto":
+				expected["%s.%s" % [id, field]] = "obiettivi.%s.come" % id
 	for id in Db.ids(&"personaggi"):
 		for part: String in ["abilita", "crescita", "passiva"]:
 			for field: String in Db.character(id)[part]:

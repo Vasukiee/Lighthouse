@@ -1,7 +1,7 @@
 class_name ResultScreen
 extends Control
-## La fine della partita: fin dove si è arrivati e perché. Chi la usa imposta `state` e
-## `discoveries` prima di aggiungerla.
+## La fine della partita: fin dove si è arrivati e perché. Chi la usa imposta `state`,
+## `discoveries` e `achievements` prima di aggiungerla.
 
 signal retry_requested
 signal menu_requested
@@ -13,6 +13,8 @@ const MAX_NAMES := 3
 var state: RunState
 ## Chi si è scoperto o conosciuto meglio in questa partita, nell'ordine del bestiario.
 var discoveries: Array[StringName] = []
+## Gli obiettivi riusciti in questa partita.
+var achievements: Array[StringName] = []
 
 
 func _ready() -> void:
@@ -22,6 +24,15 @@ func _ready() -> void:
 	%Round.text = Db.text("fine.vinta") % rounds if won else Db.text("fine.round") % [state.round, rounds]
 	%Discoveries.text = _discoveries_line()
 	%Discoveries.visible = not discoveries.is_empty()
+	%AchievementsTitle.text = Db.text("fine.obiettivi")
+	%AchievementsTitle.visible = not achievements.is_empty()
+	%Achievements.visible = not achievements.is_empty()
+	for id in achievements:
+		var cell: HBoxContainer = %Achievement.duplicate()
+		cell.get_node("Icon").texture = load("res://art/icona_%s.png" % id)
+		cell.get_node("Name").text = Db.text("obiettivi.%s.nome" % id)
+		cell.visible = true
+		%Achievements.add_child(cell)
 	%DamageTitle.text = Db.text("fine.danno")
 	%EnemyTitle.text = Db.text("fine.nemico")
 	%CardsTitle.text = Db.text("fine.carte")

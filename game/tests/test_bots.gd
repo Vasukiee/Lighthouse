@@ -342,7 +342,7 @@ func test_record_counts_earned_eyes() -> void:
 class CountingController extends RunController:
 	var earned: Array[int] = [0, 0, 0]
 
-	func _record_fight(fight: RunController) -> void:
+	func _record_fight(fight: RunController, _closed := false) -> void:
 		for kind: StringName in fight.combat.tally:
 			var data := Db.boss(kind) if kind in Db.ids(&"boss") else Db.enemy(kind)
 			earned[floori((fight.state.round - 1) / 5.0)] += fight.combat.tally[kind].kills * data.valore_occhi

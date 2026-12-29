@@ -1,12 +1,13 @@
 class_name MenuScreen
 extends Control
 ## Il menu iniziale, con il tutorial sopra. Chi lo usa imposta `run`, `unreadable`, `outdated`,
-## `discovered` e `tutorial_seen` prima di aggiungerlo.
+## `discovered`, `achieved`, `fewer_flashes` e `tutorial_seen` prima di aggiungerlo.
 
 signal continue_requested
 ## Confermato, se c'era una partita in corso.
 signal new_requested
 signal bestiary_requested
+signal achievements_requested
 signal settings_requested
 ## Con `seen`, letto o saltato; altrimenti solo chiuso. Sotto il dito c'è di nuovo il menu.
 signal tutorial_closed(seen: bool)
@@ -21,6 +22,10 @@ var unreadable := false
 var outdated := false
 ## Quante creature del bestiario sono state scoperte.
 var discovered := 0
+## Quanti obiettivi sono riusciti.
+var achieved := 0
+## L'impostazione "Meno lampi".
+var fewer_flashes := false
 ## Senza averlo visto, "Nuova partita" apre prima il tutorial.
 var tutorial_seen := false
 
@@ -40,6 +45,7 @@ func _ready() -> void:
 	%New.text = Db.text("menu.nuova")
 	%HowTo.text = Db.text("menu.tutorial")
 	%Bestiary.text = Db.text("menu.bestiario") % [discovered, Bestiary.ids().size()]
+	%Achievements.text = Db.text("menu.obiettivi") % [achieved, Achievements.ids().size()]
 	%Settings.text = Db.text("menu.impostazioni")
 	%ConfirmTitle.text = Db.text("menu.conferma.titolo")
 	%Yes.text = Db.text("menu.conferma.si")
@@ -53,11 +59,13 @@ func _ready() -> void:
 	%New.pressed.connect(_ask_new)
 	%HowTo.pressed.connect(_open_tutorial.bind(false))
 	%Bestiary.pressed.connect(bestiary_requested.emit)
+	%Achievements.pressed.connect(achievements_requested.emit)
 	%Settings.pressed.connect(settings_requested.emit)
 	%Yes.pressed.connect(_start)
 	%No.pressed.connect(close_confirm)
 	%Tutorial.finished.connect(_close_tutorial.bind(true))
 	%Tutorial.dismissed.connect(_close_tutorial.bind(false))
+	_arena.gentle = fewer_flashes
 	_arena.set_light(LIGHT_M)
 	%Space.item_rect_changed.connect(_place_arena)
 	_place_arena()
