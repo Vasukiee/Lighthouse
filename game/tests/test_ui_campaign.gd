@@ -29,12 +29,12 @@ func test_every_night_tells_its_rules() -> void:
 		eq(_text("%Night"), "Notte %d · %d round" % [night, Nights.rounds(night)])
 		eq(_screen.get_node("%Moons").count, Nights.moons(night))
 		eq(_screen.get_node("%Moons").accessibility_name, "Difficoltà: %d su 5" % Nights.moons(night))
-		eq(_screen.get_node("%Heroes").get_child_count(), Nights.heroes(night).size())
+		eq(_screen.get_node("%Heroes").find_children("*", "TextureRect", false, false).size(), Nights.heroes(night).size())
 		eq(_screen.get_node("%Bosses").get_child_count(), Nights.places(night))
 		eq(_text("%Rules"), "\n".join(Play.rule_lines(night)))
 		eq(_screen.get_node("%Rules").visible, not Play.rule_lines(night).is_empty())
 		# Con una squadra sola la schermata che mostra i boss si salta: gli occhi si vedono almeno qui.
-		for eyes: TextureRect in _screen.get_node("%Bosses").get_children():
+		for eyes: TextureRect in _screen.get_node("%Bosses").find_children("*", "TextureRect", true, false):
 			ok(eyes.is_visible_in_tree() and eyes.texture != null and eyes.size.x >= eyes.texture.get_size().x
 					and eyes.size.y >= eyes.texture.get_size().y, "notte %d: occhi del boss" % night)
 		_viewport.free()
@@ -65,13 +65,72 @@ func test_lamps_and_marks() -> void:
 	_viewport.free()
 
 
+## Vinte tutte quelle che ci sono, ma la campagna non è intera.
 func test_after_the_last_night() -> void:
+	_set_nights(6)
 	await _page(Nights.count())
 	eq(_screen.night, Nights.count())
 	eq([_screen.get_node("%News").is_visible_in_tree(), _text("%News")], [true, "Le altre notti arrivano con la prossima versione."])
 	_check_closed_from(Nights.count() + 1)
+	_check_lamps(StairStep.LIT, Nights.count())
+	_check_usual_look(Nights.count())
 	eq(_text("%Start"), "Gioca di nuovo")
 	_viewport.free()
+	Db.reset()
+
+
+## Finita vuol dire tutte: con l'ultima ancora da vincere la pagina è quella di sempre.
+func test_one_night_to_go() -> void:
+	_set_nights(Nights.total())
+	await _page(Nights.total() - 1)
+	eq([_screen.night, _text("%Start"), _screen.get_node("%News").visible], [Nights.total(), "Comincia", false])
+	_check_lamps(StairStep.LIT, Nights.total() - 1)
+	eq(_screen.get_node("%Stair").is_over, false)
+	_check_usual_look(Nights.total() - 1)
+	_viewport.free()
+	Db.reset()
+
+
+## Vinte tutte, la pagina cambia e resta così anche con una notte in corso o persa di nuovo. Si rigioca tutto.
+func test_whole_campaign() -> void:
+	_set_nights(Nights.total())
+	for run: Dictionary in [{}, {night = 12, round = 3}]:
+		await _page(Nights.total(), [2], run, {7: _aid_after()})
+		var label := str(run)
+		eq(_screen.night, run.get("night", Nights.total()), label)
+		eq(_screen.get_node("%News").visible, false, label)
+		eq(_screen.get_node("%Stair").is_over, true, label)
+		_check_lamps(StairStep.OUT, Nights.total())
+		_check_final_look(label)
+		_check_in_sight(label)
+		eq(_screen.get_node("%Stair").steps[2].get_node("%Note").text, "con la scorta")
+		for night in range(1, Nights.total() + 1):
+			var step: StairStep = _screen.get_node("%Stair").steps[night]
+			eq(step.disabled, false, "notte %d" % night)
+			ok(step.accessibility_name.begins_with("Notte %d, " % night), "a voce, notte %d" % night)
+		_viewport.free()
+	await _page(Nights.total())
+	for night: int in [1, 17, Nights.total()]:
+		if night != _screen.night:
+			await _choose(night)
+		eq([_screen.night, _text("%Start")], [night, "Gioca di nuovo"])
+		await _press("%Start")
+		eq(_sent[-1], [night, false])
+	_viewport.free()
+	Db.reset()
+
+
+func test_whole_campaign_layout() -> void:
+	_set_nights(Nights.total())
+	for canvas in CANVASES:
+		await _page(Nights.total(), [Nights.total()], {}, {Nights.total(): _aid_after()}, canvas)
+		var scroll: ScrollContainer = _screen.get_node("%Scroll")
+		for at: int in [scroll.scroll_vertical, 0, 900, 100000]:
+			scroll.scroll_vertical = at
+			await _settle()
+			_check_controls(_screen, _screen.get_global_rect(), "%s a %d" % [canvas, at])
+		_viewport.free()
+	Db.reset()
 
 
 func test_choosing_another_night() -> void:
@@ -270,6 +329,40 @@ func test_layout() -> void:
 				_check_controls(_screen, _screen.get_global_rect(), label + " conferma")
 			_viewport.free()
 	Db.reset()
+
+
+func _check_lamps(expected: Dictionary, last: int) -> void:
+	for night in range(1, last + 1):
+		eq(_screen.get_node("%Stair").steps[night]._lamp, expected, "lume %d" % night)
+
+
+## I colori della pagina prima della fine: calde le notti vinte, fredde le altre, e la lanterna in cima è spenta.
+func _check_usual_look(won: int) -> void:
+	var stair: Stair = _screen.get_node("%Stair")
+	eq(_tower("over_px"), 0.0, "luce dall'alto")
+	eq(stair.glass(), Stair.GLASS, "vetri")
+	for night in range(1, Nights.total() + 1):
+		eq(_tower("lit")[night - 1], int(night <= won), "alone %d" % night)
+		eq(stair.stone(night, stair.floor_y(night)), Stair.WARM if night <= won else Stair.COLD, "pietra %d" % night)
+
+
+## A campagna finita non c'è più niente di caldo, e i vetri in cima sono più scuri del cielo che hanno dietro.
+func _check_final_look(label: String) -> void:
+	var stair: Stair = _screen.get_node("%Stair")
+	ok(_tower("over_px") > 0.0, "%s: luce dall'alto" % label)
+	for night in range(1, Nights.total() + 1):
+		eq(_tower("lit")[night - 1], 0, "%s: alone %d" % [label, night])
+		var stone := stair.stone(night, stair.floor_y(night))
+		ok(stone.top.b > stone.top.r and stone.side.b > stone.side.r, "%s: pietra %d" % [label, night])
+	eq(_tower("over_sky"), Stair.OVER_SKY, label)
+	# Il cielo a metà dei vetri, come nello shader ma senza il colore della notte: quello vero è un po' più chiaro.
+	var middle := stair.floor_y(Nights.total()) - Stair.FLOOR_PX - Stair.GLASS_PX.y / 2.0
+	var sky := Stair.OVER_SKY * (1.0 - smoothstep(0.0, _tower("over_px"), middle))
+	ok(stair.glass().get_luminance() < sky.get_luminance(), "%s: vetri %s, cielo %s" % [label, stair.glass(), sky])
+
+
+func _tower(parameter: String) -> Variant:
+	return (_screen.get_node("%Stair/%Tower").material as ShaderMaterial).get_shader_parameter(parameter)
 
 
 func _new_page(won: int, aided: Array[int] = [], run := {}, defeats := {}) -> CampaignScreen:

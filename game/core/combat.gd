@@ -21,7 +21,7 @@ var won := false
 ## Ciò che è successo, per grafica e suoni: {type, uid, ...}. Lo svuota chi legge.
 ## `spawn` porta anche il nemico: quando si legge può essere già morto.
 ## Tipi: spawn, enter, leave, hit, die, split, tower_hit, fossa, explosion, tide,
-## hands {duration_s}, mark e wave {push_m}, quando una passiva agisce su chi entra nella sua fascia, e
+## hands {duration_s}, mark e wave {push_m}, quando una passiva agisce su un nemico, e
 ## fossa_refused {why: recharge o nobody}, quando il giocatore la chiede e non si può aprire, e
 ## artifact {id, alone: vero se è scattato da solo}, e
 ## suture {amount}, quando la morte di un nemico ripara il faro.
@@ -57,6 +57,8 @@ var _rng: RandomNumberGenerator
 var _queue: Array[Dictionary] = []
 var _last_uid := 0
 var _tide_started := false
+## La parte di salute che ha ogni boss: meno di 1 se ne arrivano più d'uno insieme.
+var _boss_share := 1.0
 ## La prima uccisione del round che conta ancora per `most_kills`, e per quanto conta una.
 var _first_kill := 0
 var _kill_window_s: float = Db.achievement(&"mietitura").secondi
@@ -166,6 +168,7 @@ func spawn(kind: StringName, angle: float, r: float) -> Enemy:
 	e.prev_r = r
 	e.max_hp = e.data.salute * _health_multiplier(e.is_boss)
 	e.hp = e.max_hp
+	e.attack_t = e.data.get("attesa_s", 0.0)
 	enemies.append(e)
 	emit_event({type = &"spawn", uid = e.uid, enemy = e})
 	return e
@@ -224,14 +227,19 @@ func _has_passive(id: StringName) -> bool:
 func _fill_queue(round_def: Dictionary) -> void:
 	var rules: Dictionary = Db.rules().composizione
 	var groups: Array = round_def.groups
-	if round_def.boss != &"":
-		_queue.append({t = 0.0, kind = round_def.boss, angle = groups[0].side})
+	var bosses: Array = round_def.bosses
+	if not bosses.is_empty():
+		_boss_share = Db.rules().campagna.boss_insieme.get(str(bosses.size()), 1.0)
+		var sides := RoundGen.boss_sides(state.night, groups[0].side, bosses.size())
+		for i in bosses.size():
+			_queue.append({t = 0.0, kind = bosses[i], angle = sides[i]})
+	var pause: float = Nights.rule(state.night, &"tutti_insieme", rules.pausa_gruppi_s)
 	var spread := deg_to_rad(rules.ventaglio_gradi)
 	for i in groups.size():
 		var members: Array[StringName] = groups[i].enemies
 		for j in members.size():
 			_queue.append({
-				t = i * rules.pausa_gruppi_s + rules.durata_gruppo_s * j / maxi(1, members.size() - 1),
+				t = i * pause + rules.durata_gruppo_s * j / maxi(1, members.size() - 1),
 				kind = members[j],
 				angle = groups[i].side + _rng.randf_range(-spread, spread),
 			})
@@ -280,9 +288,23 @@ func _apply_passive(id: StringName, e: Enemy) -> void:
 			emit_event({type = &"hands", uid = e.uid, duration_s = duration})
 		&"marchio":
 			emit_event({type = &"mark", uid = e.uid})
-		&"risacca":
-			push(e, Abilities.push_m(state, e.is_boss))
-			emit_event({type = &"wave", uid = e.uid, push_m = e.push_left_m})
+		&"risacca" when not e.was_pushed:
+			_push_with_neighbours(e)
+
+
+## La Risacca che `e` ha fatto scattare spinge insieme a lui chi gli è vicino, non è nel Cuore e non è ancora stato
+## spinto. Chi è troppo lontano dal faro per muoversi non conta: la sua onda l'avrà quando entra.
+func _push_with_neighbours(e: Enemy) -> void:
+	var from := Vector2.from_angle(e.angle) * e.r
+	var reach: float = Db.character(&"guardiano").passiva.vicino_m
+	for other in enemies:
+		if other.was_pushed or band_of(other) == &"cuore" \
+				or from.distance_to(Vector2.from_angle(other.angle) * other.r) > reach:
+			continue
+		push(other, Abilities.push_m(state, other.is_boss))
+		if other.push_left_m > 0.0:
+			other.was_pushed = true
+			emit_event({type = &"wave", uid = other.uid, push_m = other.push_left_m})
 
 
 func _look_at_heart() -> void:
@@ -344,6 +366,10 @@ func _apply_tide() -> void:
 
 
 func _step_enemy(e: Enemy) -> void:
+	# Chi lancia da lontano aspetta da quando si ferma: ogni volta che si è mosso ricomincia. Mai però meno di quanto
+	# mancava già.
+	if e.r != e.prev_r and "attesa_s" in e.data:
+		e.attack_t = maxf(e.attack_t, e.data.attesa_s)
 	e.prev_r = e.r
 	e.slow = _slow(e)
 	var is_stunned := e.stun_t > EPSILON
@@ -409,11 +435,15 @@ func _hit_tower(e: Enemy) -> void:
 ## `source` è chi l'ha ucciso.
 func _die(e: Enemy, source: StringName) -> void:
 	enemies.erase(e)
+	# Più boss insieme danno la ricompensa di uno, quando muore l'ultimo. Si guarda subito: la morte di questo può
+	# uccidere gli altri qui sotto, e allora l'ultimo è uno di loro.
+	var pays := not e.is_boss or not enemies.any(func(other: Enemy) -> bool: return other.is_boss)
 	if attackers_enabled:
 		attacks.on_death(e, source)
-	if e.is_boss or state.debt_rounds == 0:
+	if pays and (e.is_boss or state.debt_rounds == 0):
 		state.oil += e.data.olio
-	state.eyes += e.data.valore_occhi
+	if pays:
+		state.eyes += e.data.valore_occhi
 	_count_kill(state.stats.kill_times.get_or_add(state.round, []))
 	if band_of(e) == &"":
 		killed_in_dark = true
@@ -471,7 +501,7 @@ func _health_multiplier(is_boss: bool) -> float:
 		multiplier -= Db.card(&"notte_corta").meno_salute
 	if is_boss:
 		@warning_ignore("integer_division")
-		return multiplier * Db.rules().boss.moltiplicatori_salute[(state.round - 1) / Db.rules().partita.round_per_blocco]
+		return multiplier * _boss_share * Db.rules().boss.moltiplicatori_salute[(state.round - 1) / Db.rules().partita.round_per_blocco]
 	return multiplier * (1.0 + Db.rules().nemici.crescita_salute * (state.enemy_round() - 1))
 
 

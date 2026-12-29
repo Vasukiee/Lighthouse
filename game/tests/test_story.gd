@@ -5,8 +5,10 @@ extends FlowCase
 const PARTS: Array[StringName] = [&"prima", &"dopo"]
 const MAX_WORDS := {&"prima": 60, &"dopo": 90}
 const MAX_TITLE := 24
+## Una notte che dopo ha due pagine.
+const TWO_PAGES := 6
 ## Anche al plurale il nome svela chi non si conosce.
-const PLURALS: Array[String] = ["naufragh", "levrier", "grappol", "larv", "polen", "granch", "falen"]
+const PLURALS: Array[String] = ["naufragh", "levrier", "grappol", "larv", "polen", "granch", "falen", "palombar"]
 ## Un foglio di fotogrammi non è un disegno.
 const FRAMES: Array[String] = ["_corpo", "_occhi", "mani"]
 
@@ -23,8 +25,9 @@ func test_messages_hide_what_is_written() -> void:
 	label.free()
 
 
+## Tutta la campagna, anche le notti che non si giocano ancora.
 func test_every_night_has_its_story() -> void:
-	eq(Story.nights(), range(1, Nights.count() + 1))
+	eq(Story.nights(), range(1, Nights.total() + 1))
 	for night in Story.nights():
 		var title := Story.title(night)
 		ok(not title.is_empty() and title.length() <= MAX_TITLE, "notte %d: titolo" % night)
@@ -32,15 +35,17 @@ func test_every_night_has_its_story() -> void:
 		ok(not chapter.is_empty() and night >= chapter.notti[0] and night <= chapter.notti[1], "notte %d: capitolo" % night)
 		for part in PARTS:
 			var pages := Story.pages(night, part)
-			var is_last_of_chapter: bool = part == &"dopo" and night == chapter.notti[1]
-			ok(pages.size() in ([1, 2] if is_last_of_chapter else [1]), "notte %d, %s: %d pagine" % [night, part, pages.size()])
+			var expected := 1
+			if part == &"dopo" and night == chapter.notti[1]:
+				expected = 3 if night == Nights.total() else 2
+			eq(pages.size(), expected, "notte %d, %s: pagine" % [night, part])
 			for page: Dictionary in pages:
 				var words: int = page.testo.replace("\n", " ").split(" ", false).size()
 				ok(words > 0 and words <= MAX_WORDS[part], "notte %d, %s: %d parole" % [night, part, words])
 
 
 func test_nights_without_a_story() -> void:
-	for night: int in [0, Nights.count() + 1]:
+	for night: int in [0, Nights.total() + 1]:
 		eq([Story.title(night), Story.pages(night, &"prima"), Story.pages(night, &"dopo"), Story.chapter_of(night)], ["", [], [], {}])
 
 
@@ -86,7 +91,7 @@ func test_layout() -> void:
 				for i in Story.pages(night, part).size():
 					eq(screen.page, i)
 					ok(screen.get_node("%Text").text == Story.pages(night, part)[i].testo, "notte %d, %s: testo" % [night, part])
-					_check_controls(screen, screen.get_global_rect(), "%s notte %d, %s" % [canvas, night, part])
+					_check_controls(screen, screen.get_global_rect(), "%s notte %d, %s, pagina %d" % [canvas, night, part, i + 1])
 					ok(screen.get_node("%Picture").size.y >= screen.get_node("%Picture").picture_rect().size.y, "disegno intero")
 					_pass_guard(screen)
 					screen.get_node("%Tap").pressed.emit()
@@ -96,12 +101,12 @@ func test_layout() -> void:
 
 ## Un tocco va avanti, ovunque sia; dopo l'ultima pagina è finita, una volta sola.
 func test_tapping_through() -> void:
-	var screen := _story(Nights.count(), &"dopo")
+	var screen := _story(TWO_PAGES, &"dopo")
 	await _open_alone(screen)
 	var ends := _count_ends(screen)
-	eq(screen.get_node("%Night").text, "Notte 6")
-	ok(screen.get_node("%Title").text == Story.title(Nights.count()), "titolo")
-	var last := Story.pages(Nights.count(), &"dopo").size() - 1
+	eq(screen.get_node("%Night").text, "Notte %d" % TWO_PAGES)
+	ok(screen.get_node("%Title").text == Story.title(TWO_PAGES), "titolo")
+	var last := Story.pages(TWO_PAGES, &"dopo").size() - 1
 	eq(last, 1)
 	_tap(Vector2(20, PHONE.y - 20))
 	eq(screen.page, 0, "appena aperta non sente i tocchi")
@@ -124,7 +129,7 @@ func test_tapping_through() -> void:
 
 func test_skipping() -> void:
 	for pages_read: int in [0, 1]:
-		var screen := _story(Nights.count(), &"dopo")
+		var screen := _story(TWO_PAGES, &"dopo")
 		await _open_alone(screen)
 		var ends := _count_ends(screen)
 		for i in pages_read:
@@ -144,7 +149,7 @@ func test_skipping() -> void:
 
 ## Il gesto torna alla pagina prima; dalla prima esce come Salta.
 func test_going_back() -> void:
-	var screen := _story(Nights.count(), &"dopo")
+	var screen := _story(TWO_PAGES, &"dopo")
 	await _open_alone(screen)
 	var ends := _count_ends(screen)
 	_pass_guard(screen)
@@ -167,7 +172,7 @@ func test_going_back() -> void:
 ## Ogni pagina affiora dal buio in un attimo; con "Meno lampi" c'è subito.
 func test_fading() -> void:
 	for fewer: bool in [false, true]:
-		var screen := _story(Nights.count(), &"dopo")
+		var screen := _story(TWO_PAGES, &"dopo")
 		screen.fewer_flashes = fewer
 		await _open_alone(screen)
 		screen.set_process(false)
@@ -198,7 +203,8 @@ func test_diary_keeps_the_rest_secret() -> void:
 			for word in _words(Db.text(label)):
 				allowed[word] = true
 		# Una riga per il capitolo e per ogni notte chiusa, una per ogni parte che manca alle altre.
-		var missing := int(read.is_empty())
+		var missing := _chapters().filter(func(chapter: Dictionary) -> bool:
+			return not range(chapter.notti[0], chapter.notti[1] + 1).any(func(night: int) -> bool: return night in read)).size()
 		var pictures: Array[String] = []
 		for night in Story.nights():
 			var parts: Array = read.get(night, [])
@@ -230,7 +236,7 @@ func test_diary_with_an_older_or_broken_profile() -> void:
 		var diary: DiaryScreen = load("res://ui/diary.tscn").instantiate()
 		diary.profile = profile
 		await _open_alone(diary)
-		eq(_everything_written(diary).count("???"), 1 + Nights.count(), "tutto chiuso con %s" % profile)
+		eq(_everything_written(diary).count("???"), _chapters().size() + Nights.total(), "tutto chiuso con %s" % profile)
 		_viewport.free()
 
 
@@ -265,9 +271,18 @@ func _diary(read: Dictionary) -> DiaryScreen:
 	return diary
 
 
+func _chapters() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for night in Story.nights():
+		if Story.chapter_of(night) not in result:
+			result.append(Story.chapter_of(night))
+	return result
+
+
+## Tutto ciò che si può aver letto: una notte che non si gioca ancora non conta.
 func _all_read() -> Dictionary:
 	var read := {}
-	for night in Story.nights():
+	for night in range(1, Nights.count() + 1):
 		read[night] = PARTS
 	return read
 

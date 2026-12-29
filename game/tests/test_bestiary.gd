@@ -153,8 +153,8 @@ func test_everyone_in_the_round_is_recorded() -> void:
 		for group: Dictionary in round_def.groups:
 			for id: StringName in group.enemies:
 				expected[id] = true
-		if round_def.boss != &"":
-			expected[round_def.boss] = true
+		for boss: StringName in round_def.bosses:
+			expected[boss] = true
 		ok(case[1] in expected, str(expected))
 		_play(c)
 		c.finish_combat()
@@ -357,7 +357,7 @@ func _counts(store: SaveStore) -> Dictionary:
 func _combat() -> Combat:
 	var s := RunState.new_run(1)
 	s.char_order = ORDER.duplicate()
-	return Combat.new(s, {groups = [], boss = &""})
+	return Combat.new(s, {groups = [], bosses = []})
 
 
 func _in_prep(store: SaveStore = null) -> RunController:

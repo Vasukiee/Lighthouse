@@ -6,15 +6,15 @@ extends RefCounted
 const FALLBACK := &"naufrago"
 
 
-## {groups: [{side: float (radianti), enemies: Array[StringName]}], boss: StringName}.
-## boss è &"" se nel round non c'è.
+## {groups: [{side: float (radianti), enemies: Array[StringName]}], bosses: Array[StringName]}.
+## Senza boss l'elenco è vuoto, con più di uno il primo è quello del blocco. Da che lato arrivano lo dice boss_sides().
 static func generate(s: RunState) -> Dictionary:
 	var rules: Dictionary = Db.rules().composizione
 	var rng := s.rng("round")
-	var boss := _boss(s)
+	var bosses := _bosses(s)
 	var number := s.enemy_round()
 	var weight := roundi(rules.base + rules.per_round * number)
-	if boss != &"":
+	if not bosses.is_empty():
 		weight = roundi(weight * rules.quota_con_boss)
 	var enemies := RunState.shuffled(_draw_enemies(_draw_kinds(s, rng), number, weight, rng), rng)
 	_show_guaranteed_debut(enemies, number)
@@ -24,11 +24,14 @@ static func generate(s: RunState) -> Dictionary:
 		for j in range(i, enemies.size(), rules.gruppi):
 			members.append(enemies[j])
 		groups.append({side = rng.randf_range(0.0, TAU), enemies = members})
-	return {groups = groups, boss = boss}
+	if Nights.rule(s.night, &"un_solo_lato"):
+		for group in groups:
+			group.side = groups[0].side
+	return {groups = groups, bosses = bosses}
 
 
-## Ciò che si vede in preparazione: {side, kinds: Array[StringName], boss} del primo gruppo,
-## senza quantità. Vuoto con la carta Occhi chiusi e nelle notti di Nebbia fitta.
+## Ciò che si vede in preparazione: {side, kinds: Array[StringName]} del primo gruppo, senza quantità, e
+## {bosses, boss_sides}, ogni boss con il suo lato. Vuoto con la carta Occhi chiusi e nelle notti di Nebbia fitta.
 static func preview(s: RunState) -> Dictionary:
 	if &"occhi_chiusi" in s.cards or Nights.rule(s.night, &"nebbia_fitta"):
 		return {}
@@ -38,7 +41,20 @@ static func preview(s: RunState) -> Dictionary:
 	for id: StringName in first.enemies:
 		if id not in kinds:
 			kinds.append(id)
-	return {side = first.side, kinds = kinds, boss = result.boss}
+	return {
+		side = first.side, kinds = kinds, bosses = result.bosses,
+		boss_sides = boss_sides(s.night, first.side, result.bosses.size()),
+	}
+
+
+## Da che lato arriva ognuno dei boss di un round: il primo con il primo gruppo, gli altri a parti uguali di giro.
+## Dove il lato è uno solo, tutti da lì.
+static func boss_sides(night: int, first: float, count: int) -> Array[float]:
+	var turn := 0.0 if Nights.rule(night, &"un_solo_lato") else TAU / maxi(1, count)
+	var result: Array[float] = []
+	for i in count:
+		result.append(first + turn * i)
+	return result
 
 
 ## Un boss chiude ogni blocco.
@@ -46,11 +62,14 @@ static func is_boss_round(number: int) -> bool:
 	return number % Db.rules().partita.round_per_blocco == 0
 
 
-static func _boss(s: RunState) -> StringName:
-	if not is_boss_round(s.round):
-		return &""
-	@warning_ignore("integer_division")
-	return s.boss_order[s.round / Db.rules().partita.round_per_blocco - 1]
+static func _bosses(s: RunState) -> Array[StringName]:
+	var result: Array[StringName] = []
+	if is_boss_round(s.round):
+		@warning_ignore("integer_division")
+		result.append(s.boss_order[s.round / Db.rules().partita.round_per_blocco - 1])
+		if s.is_last_round():
+			result.append_array(Nights.together(s.night))
+	return result
 
 
 ## Al suo primo round una creatura garantita sta anche nel primo gruppo, così l'anteprima ne mostra gli occhi.

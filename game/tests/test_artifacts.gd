@@ -70,6 +70,18 @@ func test_campana_and_larvae() -> void:
 	eq(_events(c, &"wave").size(), 0)
 
 
+## La spinta della Campana non è la Risacca: chi non l'ha ancora avuta la fa scattare quando arriva al Bordo.
+func test_campana_does_not_use_up_the_wave() -> void:
+	var c := _with(&"campana", &"veggente", &"media")
+	var larva := c.spawn(&"larva", 0.0, 2.5)
+	larva.max_hp = HUGE_HP
+	larva.hp = HUGE_HP
+	c.step()
+	eq(c.use_artifact(), true)
+	_advance(c, 0.5)
+	eq(_events(c, &"wave").map(_uid), [larva.uid])
+
+
 ## Per 4 s si colpisce fino a 1,5 m oltre la luce, senza bonus e senza barra.
 func test_razzo_reaches_the_dark() -> void:
 	for hero in HEROES:
@@ -237,7 +249,7 @@ func test_conchiglia_repeats_the_passives() -> void:
 	var c := _with(&"conchiglia", &"veggente", &"larga")
 	var edge := _dummy(c, 7.0)
 	var heart := _dummy(c, 3.0)
-	var middle := _dummy(c, 5.0)
+	var middle := _dummy(c, 5.0, PI)
 	c.step()
 	eq(_events(c, &"wave") + _events(c, &"hands"), [], "le hanno già avute")
 	eq(c.use_artifact(), true)
@@ -253,6 +265,22 @@ func test_conchiglia_repeats_the_passives() -> void:
 	eq(_events(c, &"hands").map(_uid), [middle.uid])
 	_advance(c, 3.0)
 	eq(_events(c, &"hands").size(), 1, "una volta sola")
+
+
+## Anche la seconda Risacca porta con sé chi è vicino: chi è alla luce di nuovo, chi è al buio solo se non lo è
+## mai stato.
+func test_conchiglia_shares_the_wave() -> void:
+	var c := _with(&"conchiglia", &"veggente", &"larga")
+	var edge := _dummy(c, 6.8)
+	var middle := _dummy(c, 5.0)
+	_dummy(c, 3.9)
+	_dummy(c, 9.0)
+	var fresh := _dummy(c, 9.0, 0.0, false)
+	eq(c.use_artifact(), true)
+	c.step()
+	eq(_events(c, &"wave").map(_uid), [edge.uid, middle.uid, fresh.uid])
+	_advance(c, 3.0)
+	eq(_events(c, &"wave").size(), 3, "una volta sola")
 
 
 func test_conchiglia_with_voci_nella_nebbia_and_the_limits() -> void:
@@ -312,7 +340,7 @@ func test_once_per_round() -> void:
 		_crowd(c)
 		_advance(c, 1.0)
 		eq(_events(c, &"artifact").size(), 1, "%s: nemmeno da solo" % id)
-		var next := Combat.new(c.state, {groups = [], boss = &""})
+		var next := Combat.new(c.state, {groups = [], bosses = []})
 		_crowd(next)
 		next.state.hp = 60.0
 		next.step()
@@ -403,6 +431,7 @@ func _boss(c: Combat, r: float) -> Enemy:
 	e.max_hp = HUGE_HP
 	e.hp = HUGE_HP
 	e.bands_entered.assign(Bands.ALL)
+	e.was_pushed = true
 	return e
 
 

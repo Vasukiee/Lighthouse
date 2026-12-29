@@ -45,13 +45,13 @@ func test_rules() -> void:
 		limiti = {moltiplicatore_colpo = 3.0, danno_subito = 0.5, rallentamento = 0.6, mani_s = 3.0,
 				risacca_m = 3.0, risacca_fino_a_m = 12.0, riparazione = 60.0},
 		nemici = {crescita_salute = 0.09, contatto_m = 0.5},
-		boss = {moltiplicatori_salute = [1.0, 1.25, 1.7]},
+		boss = {moltiplicatori_salute = [1.0, 1.25, 1.7, 1.7]},
 		composizione = {base = 9.0, per_round = 1.4, quota_con_boss = 0.5, gruppi = 3, pausa_gruppi_s = 12.0,
 				durata_gruppo_s = 2.0, ventaglio_gradi = 12.0, tipi_max = 3, nuovi_max = 3, quota_limitati = 0.25},
 		marea = {inizio_s = 90.0, danno_s = 2.0, aumento = 1.0, aumento_ogni_s = 5.0},
 		bestiario = {uccisioni = 15, uccisioni_boss = 2},
 		artefatti = {ai_round = [3, 8, 13], proposte = 2, sotto_salute = 0.3},
-		campagna = {notti = 30, scorta = {salute = 30, olio = 20, dopo_sconfitte = 3}},
+		campagna = {notti = 30, scorta = {salute = 30, olio = 20, dopo_sconfitte = 3}, boss_insieme = {"2": 0.6, "3": 0.45}},
 	})
 
 
@@ -72,7 +72,7 @@ func test_characters() -> void:
 		danno = 24, colpi_s = 1.0, bersaglio = &"bordo", fascia = &"bordo", mezza_larghezza_m = 0.5, nemici = 3,
 		abilita = {id = &"lama_di_luce", per_nemico = 0.15},
 		crescita = {id = &"veglia", per_morte = 0.03, bonus_danno = 0.5, nemici_extra = 2},
-		passiva = {id = &"risacca", spinta_m = 1.5, spinta_boss_m = 0.75},
+		passiva = {id = &"risacca", spinta_m = 1.5, spinta_boss_m = 0.75, vicino_m = 3.0},
 	})
 	eq(Db.character(&"cerusico"), {
 		danno = 20, colpi_s = 1.5, bersaglio = &"meno_salute", fascia = &"cuore",
@@ -104,6 +104,7 @@ func test_enemies() -> void:
 	eq(Db.enemy(&"grappolo").figlio, &"larva")
 	eq(Db.enemy(&"grappolo").figli, 3)
 	eq(Db.enemy(&"polena").arresto_m, 1.0)
+	eq(Db.enemy(&"polena").attesa_s, 1.0)
 	eq(Db.enemy(&"granchio").corazza, 3)
 	eq(Db.enemy(&"granchio").danno_minimo, 1)
 	eq(Db.enemy(&"falena").accorcia_m, 0.5)
@@ -377,7 +378,7 @@ func test_override_and_reset() -> void:
 	eq(before.danno, 30, "chi aveva già letto i dati non li vede cambiare")
 	Db.reset()
 	eq(Db.character(&"becchino").danno, 30)
-	eq(Db.rules().boss.moltiplicatori_salute, [1.0, 1.25, 1.7])
+	eq(Db.rules().boss.moltiplicatori_salute, [1.0, 1.25, 1.7, 1.7])
 
 
 func test_override_rejects_mistakes() -> void:
@@ -404,6 +405,7 @@ func test_validate_finds_mistakes() -> void:
 		"potenziamenti.sale.costi": [[20, 35, 50, 70, 90.5], "potenziamenti.sale: servono 5 costi interi e positivi"],
 		"nemici.larva": [{}, "nemici.larva: manca salute"],
 		"nemici.polena.valore_occhi": [1.5, "nemici.polena.valore_occhi: deve essere intero"],
+		"nemici.polena": [{arresto_m = 1}, "nemici.polena: manca attesa_s"],
 		"potenziamenti_eroe.memoria.costi": [[15, 30], "potenziamenti_eroe.memoria: servono 3 costi interi e positivi"],
 		"potenziamenti_eroe.memoria.eroe": ["nessuno", "potenziamenti_eroe.memoria: personaggio sconosciuto: nessuno"],
 		"potenziamenti_eroe.fuoco_vivo": [{eroe = "guardiano", costi = [15, 30, 50]},
@@ -417,7 +419,8 @@ func test_validate_finds_mistakes() -> void:
 		"personaggi.cerusico.abilita": [{id = "sutura", ripara = 1}, "personaggi.cerusico.abilita: manca tetto"],
 		"personaggi.cerusico.crescita": [{id = "quiete", al_secondo = 0.1, bonus_danno = 0.5}, "personaggi.cerusico.crescita: manca bonus_sutura"],
 		"personaggi.cerusico.passiva": [{id = "rattoppo", tetto = 15}, "personaggi.cerusico.passiva: manca al_secondo"],
-		"personaggi.guardiano.passiva": [{id = "risacca"}, "personaggi.guardiano.passiva: manca spinta_m"],
+		"personaggi.guardiano.passiva": [{id = "risacca", spinta_m = 1, spinta_boss_m = 1},
+				"personaggi.guardiano.passiva: manca vicino_m"],
 		"personaggi.guardiano.passiva.id": ["altro", "personaggi.guardiano.passiva: id sconosciuto: altro"],
 		"personaggi.becchino.fascia": ["alone", "personaggi.becchino: fascia sconosciuta: alone"],
 		"carte.presagio.anche": ["alone", "carte.presagio: fascia sconosciuta: alone"],

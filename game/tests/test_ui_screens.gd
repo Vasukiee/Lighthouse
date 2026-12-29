@@ -60,7 +60,7 @@ func test_order_shows_boss_eyes() -> void:
 		await _open_alone(screen)
 		for i in 3:
 			var cell := screen.get_node("%Bosses").get_child(i)
-			eq(cell.get_node("Eyes").texture.atlas.resource_path, "res://art/%s_occhi.png" % order[i])
+			eq(cell.get_node("Eyes").get_child(0).texture.atlas.resource_path, "res://art/%s_occhi.png" % order[i])
 			eq(cell.get_node("Round").text, "Round %d" % (5 * (i + 1)))
 		_viewport.free()
 
@@ -255,9 +255,10 @@ func test_pause_tells_the_rules() -> void:
 func test_every_rule_can_be_read() -> void:
 	for night in range(1, Nights.count() + 1):
 		var lines := Play.rule_lines(night)
-		eq(lines.size(), Nights.rule_ids(night).filter(func(id: StringName) -> bool: return id != &"niente_artefatti").size())
+		eq(lines.size(), Nights.rule_ids(night).filter(func(id: StringName) -> bool: return id != &"niente_artefatti").size()
+				+ int(not Nights.together(night).is_empty()))
 		for line in lines:
-			ok("%" not in line and "campagna." not in line, line)
+			ok("%s" not in line and "campagna." not in line, line)
 	eq(Play.rule_lines(0).size(), 0)
 
 

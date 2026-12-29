@@ -26,10 +26,10 @@ func _with_team(team: Array, mode := &"larga", cards: Array = []) -> Combat:
 			s.char_card = card
 		else:
 			s.cards.append(card)
-	return Combat.new(s, {groups = [], boss = &""})
+	return Combat.new(s, {groups = [], bosses = []})
 
 
-## Fermo e quasi immortale. Con `known` ha già attraversato ogni fascia: le passive lo ignorano.
+## Fermo e quasi immortale. Con `known` ha già attraversato ogni fascia ed è già stato spinto: le passive lo ignorano.
 func _dummy(c: Combat, r: float, angle := 0.0, known := true) -> Enemy:
 	var e := c.spawn(&"naufrago", angle, r)
 	e.data = e.data.merged({velocita = 0.0, danno = 0}, true)
@@ -37,6 +37,7 @@ func _dummy(c: Combat, r: float, angle := 0.0, known := true) -> Enemy:
 	e.hp = HUGE_HP
 	if known:
 		e.bands_entered.assign(Bands.ALL)
+		e.was_pushed = true
 	return e
 
 

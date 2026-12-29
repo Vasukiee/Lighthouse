@@ -4,14 +4,19 @@ extends RefCounted
 
 
 ## Estrae le proposte per chi entra e le mette in `s.offered`: una carta sua, una sincronia che
-## lo comprende e un patto. Da solo non ha sincronie: due carte sue diverse e un patto. Le carte di chi non è in
-## squadra non si propongono. Finché non si sceglie, il risultato resta lo stesso.
+## lo comprende e un patto. Da solo non ha sincronie: due carte sue diverse e un patto. Nelle notti senza patti al
+## loro posto c'è un'altra carta sua. Le carte di chi non è in squadra non si propongono, e nemmeno quelle che in
+## questa notte non servirebbero. Finché non si sceglie, il risultato resta lo stesso.
 static func offer(s: RunState) -> Array[StringName]:
 	var rng := s.rng("cards")
-	var alone := s.char_order.size() == 1
+	var second := &"personaggio" if s.char_order.size() == 1 else &"sincronia"
+	var third := &"personaggio" if Nights.rule(s.night, &"senza_patti") else &"patto"
 	var result: Array[StringName] = []
-	for type: StringName in [&"personaggio", &"personaggio" if alone else &"sincronia", &"patto"]:
+	for type: StringName in [&"personaggio", second, third]:
 		var pool := _pool(s, type, result)
+		# Se a nessuna sincronia resta qualcosa da fare è come essere da soli.
+		if pool.is_empty():
+			pool = _pool(s, &"personaggio", result)
 		result.append(pool[rng.randi_range(0, pool.size() - 1)])
 	s.offered = result.duplicate()
 	return result
@@ -75,11 +80,22 @@ static func _pool(s: RunState, type: StringName, excluded: Array[StringName]) ->
 				and card.di.all(func(hero: StringName) -> bool: return hero in s.char_order))
 
 
-## Vero se in questa partita di una carta resterebbe solo metà: il prezzo senza l'effetto, o l'effetto gratis.
+## Vero se da qui in poi una carta non farebbe nulla, o ne resterebbe solo metà: il prezzo senza l'effetto, o l'effetto
+## gratis. Una notte può non accendere mai una fascia.
 static func _is_out_of_place(s: RunState, id: StringName) -> bool:
+	if "anche" in Db.card(id) and not Nights.can_light(s.night, Db.card(id).anche):
+		return true
 	match id:
 		&"occhi_chiusi":
 			return Nights.rule(s.night, &"nebbia_fitta") != null
 		&"voci_nella_nebbia":
-			return s.char_order.size() == 1
+			# Serve che qualcuno, adesso o dopo, possa aiutare chi combatte.
+			return not s.heroes_left().any(func(hero: StringName) -> bool:
+				return s.char_order.any(func(helper: StringName) -> bool:
+					return helper != hero and Nights.can_light(s.night, Db.character(helper).fascia)))
+		&"turno_di_notte", &"luce_pulita":
+			return not Nights.can_light(s.night, &"bordo")
+		&"epitaffio", &"nome_sulla_lapide", &"diagnosi":
+			# Vogliono il Marchio, che si prende nel Centro, o i colpi della Veggente che combatte.
+			return &"veggente" not in s.heroes_left() and not Nights.can_light(s.night, &"centro")
 	return false

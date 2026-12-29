@@ -16,7 +16,7 @@ const APP_ICONS := {"app_normale": 192, "app_primo_piano": 432, "app_sfondo": 43
 const SAFE_ZONE := 66.0 / 108.0
 const PX_PER_M := 12.0
 const FRAME_S := 1.0 / 60.0
-const PREVIEW := {side = 0.5, kinds = [&"naufrago", &"levriero"] as Array[StringName], boss = &""}
+const PREVIEW := {side = 0.5, kinds = [&"naufrago", &"levriero"] as Array[StringName], bosses = [], boss_sides = []}
 
 
 ## Prende nota dell'opacità di ogni colore che i segni disegnano.
@@ -255,7 +255,7 @@ func test_preview_count_is_fixed() -> void:
 	for count in range(1, all.size() + 1):
 		for boss: StringName in [&"", &"soffio"]:
 			var kinds := all.slice(0, count)
-			arena.show_preview({side = 2.0, kinds = kinds, boss = boss})
+			arena.show_preview({side = 2.0, kinds = kinds, bosses = [] if boss == &"" else [boss], boss_sides = [2.0]})
 			var shown: Array[StringName] = []
 			for view: EnemyView in arena.preview_views:
 				shown.append(view.kind)
@@ -272,6 +272,17 @@ func test_preview_count_is_fixed() -> void:
 	arena.free()
 
 
+## Più boss insieme: ognuno con i suoi occhi, dal suo lato.
+func test_preview_shows_every_boss() -> void:
+	var arena := await _arena()
+	var bosses: Array[StringName] = [&"soffio", &"banco", &"palombaro"]
+	arena.show_preview({side = 1.0, kinds = PREVIEW.kinds, bosses = bosses, boss_sides = [1.0, 3.0, 5.0]})
+	eq(arena.preview_views.map(func(view: EnemyView) -> StringName: return view.kind).slice(4), bosses)
+	for i in bosses.size():
+		near(angle_difference(arena.preview_views[4 + i].position.angle(), 1.0 + 2.0 * i), 0.0, 0.5, bosses[i])
+	arena.free()
+
+
 ## Due creature sovrapposte sembrerebbero una terza creatura.
 func test_preview_eyes_never_touch() -> void:
 	var arena := await _arena()
@@ -280,7 +291,8 @@ func test_preview_eyes_never_touch() -> void:
 		for i in enemies.size():
 			var kinds: Array[StringName] = [enemies[i], enemies[(i + 1) % enemies.size()], enemies[(i + 3) % enemies.size()]]
 			for turn in 12:
-				arena.show_preview({side = TAU * turn / 12.0, kinds = kinds, boss = boss})
+				var side := TAU * turn / 12.0
+				arena.show_preview({side = side, kinds = kinds, bosses = [boss], boss_sides = [side]})
 				var rects: Array[Rect2] = []
 				for view: EnemyView in arena.preview_views:
 					var rect := _eyes_rect(view)
@@ -295,7 +307,7 @@ func test_preview_eyes_never_touch() -> void:
 ## Quando un paio è acceso si vedono tutti i suoi occhi, per tutto il tempo.
 func test_preview_eyes_stay_open() -> void:
 	var arena := await _arena()
-	arena.show_preview({side = 0.0, kinds = [&"naufrago", &"polena"] as Array[StringName], boss = &"soffio"})
+	arena.show_preview({side = 0.0, kinds = [&"naufrago", &"polena"] as Array[StringName], bosses = [&"soffio"], boss_sides = [0.0]})
 	for i in 600:
 		arena.advance(FRAME_S)
 		for view: EnemyView in arena.preview_views:
@@ -305,7 +317,7 @@ func test_preview_eyes_stay_open() -> void:
 
 func test_preview_blinks_out_of_phase() -> void:
 	var arena := await _arena()
-	arena.show_preview({side = 0.0, kinds = PREVIEW.kinds, boss = &"palombaro"})
+	arena.show_preview({side = 0.0, kinds = PREVIEW.kinds, bosses = [&"palombaro"], boss_sides = [0.0]})
 	var changes: Array[PackedFloat32Array] = []
 	var lit: Array[bool] = []
 	for view: EnemyView in arena.preview_views:
@@ -338,7 +350,7 @@ func test_preview_blinks_out_of_phase() -> void:
 func test_gentle_preview_fades() -> void:
 	var arena := await _arena()
 	arena.gentle = true
-	arena.show_preview({side = 0.0, kinds = PREVIEW.kinds, boss = &"palombaro"})
+	arena.show_preview({side = 0.0, kinds = PREVIEW.kinds, bosses = [&"palombaro"], boss_sides = [0.0]})
 	var lowest := PackedFloat32Array()
 	var highest := PackedFloat32Array()
 	var last := PackedFloat32Array()
@@ -455,7 +467,7 @@ func test_gentle_eyes_do_not_flicker() -> void:
 ## L'opzione arriva quando l'anteprima c'è già: chi era spento non deve accendersi di colpo.
 func test_gentle_starts_without_a_flash() -> void:
 	var arena := await _arena()
-	arena.show_preview({side = 0.0, kinds = PREVIEW.kinds, boss = &""})
+	arena.show_preview({side = 0.0, kinds = PREVIEW.kinds, bosses = [], boss_sides = []})
 	var before := arena.preview_views.map(_eyes_light)
 	arena.gentle = true
 	arena.advance(FRAME_S)
@@ -763,4 +775,4 @@ func _arena() -> Arena:
 
 
 func _combat() -> Combat:
-	return Combat.new(RunState.new_run(1), {groups = [], boss = &""})
+	return Combat.new(RunState.new_run(1), {groups = [], bosses = []})

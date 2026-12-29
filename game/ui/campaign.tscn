@@ -4,6 +4,7 @@
 [ext_resource type="Theme" path="res://ui/tema.tres" id="2"]
 [ext_resource type="PackedScene" path="res://ui/stair.tscn" id="3"]
 [ext_resource type="Script" path="res://ui/moons.gd" id="4"]
+[ext_resource type="Script" path="res://ui/boss_row.gd" id="5"]
 
 [sub_resource type="StyleBoxFlat" id="box"]
 bg_color = Color(0.039, 0.055, 0.078, 1)
@@ -103,7 +104,7 @@ autowrap_mode = 3
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 7
 
 [node name="Head" type="HBoxContainer" parent="Column/Box/Rows/Details"]
 layout_mode = 2
@@ -167,6 +168,7 @@ layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 theme_override_constants/separation = 6
+script = ExtResource("5")
 
 [node name="Rules" type="Label" parent="Column/Box/Rows/Details"]
 unique_name_in_owner = true

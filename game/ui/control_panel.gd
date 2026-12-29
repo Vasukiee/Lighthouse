@@ -96,9 +96,15 @@ func show_fight(fighting: bool) -> void:
 
 func show_state(s: RunState) -> void:
 	_show_hero(s)
+	var allowed := Nights.light_modes(s.night)
 	for mode in light_buttons:
-		light_buttons[mode].text = Db.text("gioco.luce") % [
-				Db.text("luce.%s" % mode), Db.number(s.light_radius(mode)), Db.number(Bands.strength(mode))]
+		var button := light_buttons[mode]
+		var name_text := Db.text("luce.%s" % mode)
+		# Una luce che la notte vieta resta al suo posto, spenta, e dice perché.
+		button.disabled = mode not in allowed
+		button.get_node("Mark").visible = not button.disabled
+		button.text = Db.text("gioco.luce.vietata") % name_text if button.disabled else Db.text("gioco.luce") % [
+				name_text, Db.number(s.light_radius(mode)), Db.number(Bands.strength(mode))]
 	light_buttons[s.light_mode].button_pressed = true
 	for row in band_rows:
 		row.show_state(s)

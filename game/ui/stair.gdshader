@@ -18,6 +18,9 @@ uniform vec2 flame_px;
 // Le notti vinte, da quella più in basso, e la prima ancora da vincere.
 uniform int lit[30];
 uniform int current = 1;
+// A campagna finita, fin dove arriva la luce dall'alto. Altrimenti 0.
+uniform float over_px = 0.0;
+uniform vec3 over_sky : source_color;
 uniform sampler2D sea_pattern : filter_nearest, repeat_enable;
 
 const float GRAIN_PX = 2.0;
@@ -27,6 +30,7 @@ const vec3 SEA_WAVE = vec3(0.082, 0.118, 0.150);
 const vec3 STONE = vec3(0.046, 0.062, 0.084);
 const vec3 WALL = vec3(0.110, 0.149, 0.184);
 const vec3 WARM = vec3(0.949, 0.706, 0.361);
+const vec3 OVER_WALL = vec3(4.6, 4.1, 3.5);
 const vec3 MIST = vec3(0.105, 0.130, 0.160);
 const vec2 BRICK_PX = vec2(28.0, 12.0);
 const float WALL_PX = 6.0;
@@ -109,10 +113,17 @@ void fragment() {
 		light = floor(light * LEVELS + dither) / LEVELS;
 		colour += WARM * light * 0.34 * tone * mix(0.7, 1.0, joint);
 	}
-	// Dove non si è ancora arrivati la nebbia è più fitta.
-	float height = size_px.y - bottom_px - float(current) * floor_px;
-	float fog = smoothstep(height + 40.0, height - 260.0, at.y);
-	float cloud = noise(at / vec2(90.0, 46.0)) * 0.65 + noise(at / vec2(34.0, 20.0)) * 0.35;
-	colour = mix(colour, MIST * 0.8, floor(fog * smoothstep(0.35, 0.8, cloud) * 0.7 * LEVELS + dither) / LEVELS);
+	if (over_px > 0.0) {
+		// Le pietre si schiariscono ognuna del suo colore, il cielo si vela.
+		float light = floor((1.0 - smoothstep(0.0, over_px, at.y)) * LEVELS + dither) / LEVELS;
+		bool is_sky = at.y <= top_px || inside <= -WALL_PX;
+		colour = is_sky ? mix(colour, over_sky, light) : colour * (1.0 + OVER_WALL * light);
+	} else {
+		// Dove non si è ancora arrivati la nebbia è più fitta.
+		float height = size_px.y - bottom_px - float(current) * floor_px;
+		float fog = smoothstep(height + 40.0, height - 260.0, at.y);
+		float cloud = noise(at / vec2(90.0, 46.0)) * 0.65 + noise(at / vec2(34.0, 20.0)) * 0.35;
+		colour = mix(colour, MIST * 0.8, floor(fog * smoothstep(0.35, 0.8, cloud) * 0.7 * LEVELS + dither) / LEVELS);
+	}
 	COLOR = vec4(colour, 1.0);
 }

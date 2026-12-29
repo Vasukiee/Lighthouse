@@ -22,7 +22,7 @@
 	"polena": {
 		"salute": 45, "velocita": 1.4, "danno": 3, "intervallo_s": 3, "olio": 1, "valore_occhi": 2,
 		"dal_round": 6, "peso": 1, "limitato": true, "garantito": false,
-		"arresto_m": 1,
+		"arresto_m": 1, "attesa_s": 1,
 		"occhi": {"colore": "79c4ee", "forma": "mandorla", "numero": 2, "dimensione": "media", "movimento": "uno_si_spegne", "disposizione": "coppia"}
 	},
 	"granchio": {

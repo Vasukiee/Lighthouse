@@ -133,7 +133,7 @@ func bind(c: Combat) -> void:
 
 
 ## Mostra gli occhi del primo gruppo: `p` viene da RoundGen.preview(). Le paia sono sempre quattro,
-## perché il numero vero non si deve capire. Con un dizionario vuoto non si vede nulla.
+## perché il numero vero non si deve capire. I boss si vedono tutti, ognuno dal suo lato. Con un dizionario vuoto non si vede nulla.
 func show_preview(p: Dictionary) -> void:
 	_clear()
 	_combat = null
@@ -143,8 +143,8 @@ func show_preview(p: Dictionary) -> void:
 	_rng.seed = hash(p)
 	for i in PREVIEW_PLACES.size():
 		_add_preview(p.kinds[i % p.kinds.size()], p.side, PREVIEW_PLACES[i])
-	if p.boss != &"":
-		_add_preview(p.boss, p.side, PREVIEW_BOSS_PLACE)
+	for i in p.bosses.size():
+		_add_preview(p.bosses[i], p.boss_sides[i], PREVIEW_BOSS_PLACE)
 
 
 ## Raggio della luce, in metri. Nel buio i segni a terra non restano, anche se il combattimento è fermo.

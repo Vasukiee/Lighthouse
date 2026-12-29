@@ -166,9 +166,12 @@ func _is_useful(s: RunState, id: StringName) -> bool:
 	return true
 
 
-## Vero se da qui all'alba non cambierebbe nulla: la Riparazione agisce a fine round, la Lente allarga solo la
-## Larga. Vale solo nelle notti: nella partita libera il ragionato compra come quando si sono fatte le misure.
+## Vero se la notte non lo vende o se da qui all'alba non cambierebbe nulla: la Riparazione agisce a fine round, la
+## Lente allarga solo la Larga. Vale solo nelle notti: nella partita libera il ragionato compra come quando si sono
+## fatte le misure.
 func _is_wasted(s: RunState, id: StringName) -> bool:
+	if id in s.upgrades and id not in Nights.upgrades(s.night):
+		return true
 	match id:
 		&"riparazione":
 			return s.is_last_round()

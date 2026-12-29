@@ -67,7 +67,7 @@ var artifact := &""
 var offered_artifacts: Array[StringName] = []
 ## Quelli già proposti.
 var seen_artifacts: Array[StringName] = []
-## La luce scelta in preparazione: stretta, media o larga.
+## La luce scelta in preparazione: stretta, media o larga, tra quelle che la notte permette. Si comincia dalla più larga.
 var light_mode := &"larga"
 ## La luce di ogni round superato. In una partita cominciata prima che si annotassero, mancano i primi.
 var lights_used: Array[StringName] = []
@@ -99,8 +99,9 @@ static func new_run(seed: int, night := 0, aid := false) -> RunState:
 	for id in Db.ids(&"personaggi"):
 		s.growth[id] = 0.0
 	s.boss_order = shuffled(Db.ids(&"boss"), s.rng("boss")) if night == 0 else Nights.bosses(night).duplicate()
-	s.oil = Db.rules().olio.iniziale + (Db.rules().campagna.scorta.olio if aid else 0)
-	s.hp = s.max_hp()
+	s.light_mode = Nights.light_modes(night)[-1]
+	s.oil = Db.rules().olio.iniziale + (Db.rules().campagna.scorta.olio if aid else 0) + Nights.rule(night, &"dispensa", 0)
+	s.hp = s.max_hp() * Nights.rule(night, &"faro_ferito", 1.0)
 	return s
 
 
@@ -136,6 +137,11 @@ func active() -> StringName:
 	var rounds_per_block: int = Db.rules().partita.round_per_blocco
 	@warning_ignore("integer_division")
 	return char_order[(round - 1) / rounds_per_block]
+
+
+## Chi combatte adesso e chi verrà dopo.
+func heroes_left() -> Array[StringName]:
+	return char_order.slice(char_order.find(active()))
 
 
 ## Il primo e l'ultimo round in cui combatte un personaggio.
@@ -198,12 +204,13 @@ func upgrade_cost(id: StringName) -> int:
 	return costs[level] if level < costs.size() else -1
 
 
-## Vero se il prossimo livello c'è e si può pagare. Quelli dell'eroe sono solo di chi è attivo.
+## Vero se il prossimo livello c'è e si può pagare. Quelli dell'eroe sono solo di chi è attivo, quelli del faro solo se
+## la notte li vende.
 func can_buy(id: StringName) -> bool:
 	var is_hero := id in hero_upgrades
 	var cost := upgrade_cost(id)
 	return cost >= 0 and cost <= (eyes if is_hero else oil) \
-			and (not is_hero or Db.hero_upgrade(id).eroe == active())
+			and (Db.hero_upgrade(id).eroe == active() if is_hero else id in Nights.upgrades(night))
 
 
 ## Il livello che vale adesso di un potenziamento dell'eroe: 0 se il suo personaggio non è attivo.

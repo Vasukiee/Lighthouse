@@ -33,18 +33,59 @@ static func heroes(night: int) -> Array[StringName]:
 
 ## Tutte le squadre permesse. Lo stesso gruppo in un altro ordine è un'altra squadra.
 static func teams(night: int) -> Array[Array]:
-	return _arrangements(heroes(night), places(night))
+	return _arrangements(heroes(night), places(night)).filter(is_team.bind(night))
 
 
-## Vero se `ids` è una squadra: gli eroi giusti di numero, ognuno una volta sola.
+## Quelli che devono esserci per forza. Vuoto se si sceglie tra tutti.
+static func required(night: int) -> Array[StringName]:
+	return _list(night, "obbligati")
+
+
+## Vero se `ids` è una squadra: gli eroi giusti di numero, ognuno una volta sola, con quelli obbligati. Con i turni
+## decisi ce n'è una sola.
 static func is_team(ids: Array[StringName], night: int) -> bool:
+	var turns: Variant = rule(night, &"turni_decisi")
+	if turns != null:
+		return ids == turns
+	if not required(night).all(func(id: StringName) -> bool: return id in ids):
+		return false
 	return ids.size() == places(night) and ids.all(func(id: StringName) -> bool:
 		return id in heroes(night) and ids.count(id) == 1)
 
 
-## I boss nell'ordine in cui arrivano. Vuoto per la partita libera: li mescola il seme.
+## I boss nell'ordine in cui arrivano, uno per blocco. Vuoto per la partita libera: li mescola il seme.
 static func bosses(night: int) -> Array[StringName]:
 	return [] as Array[StringName] if night == 0 else Db.night(night).boss
+
+
+## Quelli che nell'ultimo round arrivano insieme al boss del blocco. Vuoto se quello è solo.
+static func together(night: int) -> Array[StringName]:
+	return _list(night, "insieme")
+
+
+## Le luci che si possono scegliere, dalla più stretta alla più larga.
+static func light_modes(night: int) -> Array[StringName]:
+	var fixed: Variant = rule(night, &"luce_fissa")
+	return Db.LIGHT_MODES.filter(func(mode: StringName) -> bool: return fixed == null or mode in fixed)
+
+
+## Vero se una delle luci che si possono scegliere accende questa fascia.
+static func can_light(night: int, band: StringName) -> bool:
+	return light_modes(night).any(func(mode: StringName) -> bool: return band in Bands.lit_in(mode))
+
+
+## I potenziamenti del faro in vendita: non quello vietato, né quelli che non farebbero nulla. La Riserva agisce
+## sull'olio di fine round, la Lente sulla sola Larga.
+static func upgrades(night: int) -> Array[StringName]:
+	return Db.ids(&"potenziamenti").filter(func(id: StringName) -> bool:
+		match id:
+			&"mura":
+				return rule(night, &"niente_mura") == null
+			&"riserva":
+				return rule(night, &"dispensa") == null
+			&"lente":
+				return &"larga" in light_modes(night)
+		return true)
 
 
 ## Di quanti round sono più avanti i nemici comuni, vedi RunState.enemy_round().
@@ -57,9 +98,9 @@ static func moons(night: int) -> int:
 	return 0 if night == 0 else Db.night(night).lune
 
 
-## Il valore di una regola speciale, null se la notte non ce l'ha.
-static func rule(night: int, id: StringName) -> Variant:
-	return null if night == 0 else Db.night(night).regole.get(id)
+## Il valore di una regola speciale, `missing` se la notte non ce l'ha.
+static func rule(night: int, id: StringName, missing: Variant = null) -> Variant:
+	return missing if night == 0 else Db.night(night).regole.get(id, missing)
 
 
 static func rule_ids(night: int) -> Array[StringName]:
@@ -67,6 +108,12 @@ static func rule_ids(night: int) -> Array[StringName]:
 	if night != 0:
 		result.assign(Db.night(night).regole.keys())
 	return result
+
+
+## Un elenco facoltativo di una notte.
+static func _list(night: int, field: String) -> Array[StringName]:
+	var none: Array[StringName] = []
+	return none if night == 0 else Db.night(night).get(field, none)
 
 
 ## Tutti i modi di metterne in fila `size`, sempre nella stessa sequenza.

@@ -17,7 +17,7 @@
 		"mani_s": 3, "risacca_m": 3, "risacca_fino_a_m": 12, "riparazione": 60
 	},
 	"nemici": {"crescita_salute": 0.09, "contatto_m": 0.5},
-	"boss": {"moltiplicatori_salute": [1, 1.25, 1.7]},
+	"boss": {"moltiplicatori_salute": [1, 1.25, 1.7, 1.7]},
 	"composizione": {
 		"base": 9, "per_round": 1.4, "quota_con_boss": 0.5,
 		"gruppi": 3, "pausa_gruppi_s": 12, "durata_gruppo_s": 2, "ventaglio_gradi": 12,
@@ -26,5 +26,8 @@
 	"marea": {"inizio_s": 90, "danno_s": 2, "aumento": 1, "aumento_ogni_s": 5},
 	"bestiario": {"uccisioni": 15, "uccisioni_boss": 2},
 	"artefatti": {"ai_round": [3, 8, 13], "proposte": 2, "sotto_salute": 0.3},
-	"campagna": {"notti": 30, "scorta": {"salute": 30, "olio": 20, "dopo_sconfitte": 3}}
+	"campagna": {
+		"notti": 30, "scorta": {"salute": 30, "olio": 20, "dopo_sconfitte": 3},
+		"boss_insieme": {"2": 0.6, "3": 0.45}
+	}
 }

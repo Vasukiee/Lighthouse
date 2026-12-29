@@ -25,21 +25,24 @@ const LAMP: Array[String] = [
 const LIT := {"#": Color(0.639, 0.42, 0.169), "o": Color(0.949, 0.706, 0.361), "F": Color(1.0, 0.941, 0.784)}
 const WAITING := {"#": Color(0.949, 0.706, 0.361), "o": Color(0.078, 0.063, 0.043), "F": Color(0.078, 0.063, 0.043)}
 const CLOSED := {"#": Color(0.165, 0.216, 0.259), "o": Color(0.03, 0.04, 0.055), "F": Color(0.03, 0.04, 0.055)}
+## Tutti così a campagna finita.
+const OUT := {"#": Color(0.36, 0.43, 0.49), "o": Color(0.05, 0.065, 0.085), "F": Color(0.05, 0.065, 0.085)}
 const KNOWN_COLOUR := Color(1.0, 0.941, 0.784)
 const WAITING_COLOUR := Color(0.949, 0.706, 0.361)
 const CLOSED_COLOUR := Color(0.47, 0.54, 0.6)
+const OVER_COLOUR := Color(0.9, 0.95, 0.98)
 
 var _lamp := CLOSED
 
 
-## `run_round`: il round a cui è arrivata, se è quella in corso, altrimenti 0.
-func setup(night: int, profile: Dictionary, run_round: int) -> void:
+## `run_round`: il round a cui è arrivata, se è quella in corso, altrimenti 0. `is_over`: la campagna è finita.
+func setup(night: int, profile: Dictionary, run_round: int, is_over: bool) -> void:
 	var is_open := Campaign.is_open(profile, night)
 	var is_won := Campaign.is_won(profile, night)
 	disabled = not is_open
 	mouse_filter = MOUSE_FILTER_PASS if is_open else MOUSE_FILTER_IGNORE
-	_lamp = LIT if is_won else WAITING if is_open else CLOSED
-	var colour := KNOWN_COLOUR if is_won else WAITING_COLOUR if is_open else CLOSED_COLOUR
+	_lamp = OUT if is_over else LIT if is_won else WAITING if is_open else CLOSED
+	var colour := OVER_COLOUR if is_over else KNOWN_COLOUR if is_won else WAITING_COLOUR if is_open else CLOSED_COLOUR
 	var title := Story.title(night) if is_open else Db.text("campagna.ignoto")
 	var state := ""
 	%Note.text = ""

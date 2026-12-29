@@ -20,12 +20,12 @@ const INT_FIELDS: Array[String] = [
 	"round_totali", "round_per_blocco", "round_senza_olio", "dal_round", "dal_colpo", "peso", "numero",
 	"nemici", "nemici_extra", "figli", "gruppi", "tipi_max", "nuovi_max", "colpi_di_seguito",
 	"colpi_fissare", "ogni_uccisi", "ai_round", "proposte", "valore_occhi", "uccisioni", "uccisioni_boss",
-	"round", "patti", "notti", "dopo_sconfitte", "avanti", "lune",
+	"round", "patti", "notti", "dopo_sconfitte", "avanti", "lune", "dispensa",
 ]
 ## Campi che contengono id o nomi fissi: diventano StringName.
 const NAME_FIELDS: Array[String] = [
 	"id", "tipo", "di", "eroe", "figlio", "bersaglio", "fascia", "anche", "forma", "dimensione", "movimento",
-	"disposizione", "eroi", "boss", "branco",
+	"disposizione", "eroi", "obbligati", "turni_decisi", "boss", "insieme", "branco", "luce_fissa",
 ]
 
 const CREATURE_FIELDS: Array[String] = [
@@ -64,9 +64,9 @@ const RULE_FIELDS := {
 	"marea": ["inizio_s", "danno_s", "aumento", "aumento_ogni_s"],
 	"bestiario": ["uccisioni", "uccisioni_boss"],
 	"artefatti": ["ai_round", "proposte", "sotto_salute"],
-	"campagna": ["notti", "scorta"],
+	"campagna": ["notti", "scorta", "boss_insieme"],
 }
-## Le luci tra cui si sceglie, e cosa dice ognuna.
+## Le luci tra cui si sceglie, dalla più stretta alla più larga, e cosa dice ognuna.
 const LIGHT_MODES: Array[StringName] = [&"stretta", &"media", &"larga"]
 const LIGHT_MODE_FIELDS: Array[String] = ["raggio_m", "forza"]
 ## I numeri di abilità, crescite e passive, per id.
@@ -86,7 +86,7 @@ const TRAIT_FIELDS := {
 	"passiva": {
 		&"mani": ["durata_s", "durata_boss_s"],
 		&"marchio": ["danno_subito"],
-		&"risacca": ["spinta_m", "spinta_boss_m"],
+		&"risacca": ["spinta_m", "spinta_boss_m", "vicino_m"],
 		&"rattoppo": ["al_secondo", "tetto"],
 	},
 }
@@ -154,8 +154,14 @@ const ACHIEVEMENT_FIELDS := {
 }
 const AID_FIELDS: Array[String] = ["salute", "olio", "dopo_sconfitte"]
 const NIGHT_FIELDS: Array[String] = ["eroi", "boss", "avanti", "lune", "regole"]
-## Le regole speciali di una notte. `branco` elenca creature, le altre valgono solo true.
-const NIGHT_RULES: Array[String] = ["niente_artefatti", "nebbia_fitta", "branco"]
+## Le regole speciali di una notte che ci sono o non ci sono: valgono solo true. Quelle con un valore le conosce
+## _is_rule_possible().
+const NIGHT_FLAGS: Array[String] = [
+	"niente_artefatti", "nebbia_fitta", "niente_mura", "senza_patti", "un_solo_lato",
+]
+const NIGHT_RULES: Array[String] = [
+	"branco", "luce_fissa", "dispensa", "faro_ferito", "turni_decisi", "tutti_insieme",
+]
 const MAX_MOONS := 5
 const TEXTS := {
 	&"personaggi": ["nome", "ruolo", "abilita", "crescita", "passiva"],
@@ -284,6 +290,8 @@ static func validate() -> PackedStringArray:
 				_check_fields(entry.occhi, EYE_FIELDS, path + ".occhi", problems)
 			if "figlio" in entry and entry.figlio not in ids(&"nemici"):
 				problems.append("%s: nemico sconosciuto: %s" % [path, entry.figlio])
+			if "arresto_m" in entry:
+				_check_fields(entry, ["attesa_s"], path, problems)
 	_check_drawn_enemies(problems)
 	_check_traits(problems)
 	_check_costs(problems)
@@ -311,6 +319,15 @@ static func override(path: String, value: Variant) -> void:
 		push_error("tipo non valido: %s = %s" % [path, value])
 		return
 	parent[field] = converted
+	_freeze(changed)
+	_data = changed
+
+
+## Aggiunge le notti di un altro file fino al prossimo reset(): quelle non ancora tarate, per i test e il simulatore.
+## Le notti che ci sono già restano come sono.
+static func load_nights(path: String) -> void:
+	var changed := _data.duplicate()
+	changed[&"notti"] = _data[&"notti"].merged(_convert(_read(path), ""))
 	_freeze(changed)
 	_data = changed
 
@@ -530,6 +547,9 @@ static func _check_artifacts(problems: PackedStringArray) -> void:
 static func _check_nights(problems: PackedStringArray) -> void:
 	var campaign: Dictionary = rules().get("campagna", {})
 	_check_fields(campaign.get("scorta", {}), AID_FIELDS, "regole.campagna.scorta", problems)
+	if not campaign.get("boss_insieme", {}).values().all(func(share: Variant) -> bool:
+			return share is float and share > 0.0 and share <= 1.0):
+		problems.append("regole.campagna.boss_insieme: quote impossibili")
 	var total: int = campaign.get("notti", 0)
 	if night_count() == 0:
 		problems.append("notti: nessuna notte")
@@ -549,13 +569,19 @@ static func _check_night(entry: Variant, path: String, problems: PackedStringArr
 	# La salute dei boss è scritta blocco per blocco.
 	var blocks: int = rules().get("boss", {}).get("moltiplicatori_salute", []).size()
 	var bosses: Variant = entry.get("boss")
-	if not _are_known(bosses, &"boss") or bosses.size() > blocks:
+	var are_bosses: bool = _are_known(bosses, &"boss") and bosses.size() <= blocks
+	if not are_bosses:
 		problems.append(path + ": boss impossibili")
+	elif "insieme" in entry and not _are_together(bosses[-1], entry.insieme):
+		problems.append(path + ".insieme: boss impossibili")
 	# Ogni eroe combatte per un blocco, e un boss chiude ogni blocco.
 	var heroes: Variant = entry.get("eroi")
-	if not _are_known(heroes, &"personaggi") or (bosses is Array and heroes.size() < bosses.size()) \
-			or heroes.any(func(hero: StringName) -> bool: return heroes.count(hero) > 1):
+	var are_heroes: bool = _are_different(heroes, ids(&"personaggi")) \
+			and not (bosses is Array and heroes.size() < bosses.size())
+	if not are_heroes:
 		problems.append(path + ": eroi impossibili")
+	elif are_bosses:
+		_check_team(entry, path, problems)
 	if not entry.get("avanti") is int or entry.avanti < 0:
 		problems.append(path + ".avanti: valore impossibile")
 	if not entry.get("lune") is int or entry.lune < 1 or entry.lune > MAX_MOONS:
@@ -566,6 +592,31 @@ static func _check_night(entry: Variant, path: String, problems: PackedStringArr
 		problems.append(path + ".regole: non è un oggetto")
 
 
+## Controlla chi deve esserci per forza. Eroi e boss della notte sono già a posto.
+static func _check_team(entry: Dictionary, path: String, problems: PackedStringArray) -> void:
+	var places: int = entry.boss.size()
+	var required: Variant = entry.get("obbligati", [])
+	if "obbligati" in entry and (not _are_different(required, entry.eroi) or required.size() > places):
+		problems.append(path + ".obbligati: eroi impossibili")
+		return
+	var turns: Variant = entry.regole.get("turni_decisi", []) if entry.get("regole") is Dictionary else []
+	if _are_different(turns, ids(&"personaggi")) and (turns.size() != places or not _are_different(turns, entry.eroi)
+			or not required.all(func(hero: StringName) -> bool: return hero in turns)):
+		problems.append(path + ".regole.turni_decisi: non sono una squadra")
+
+
+## Vero se questi boss possono arrivare insieme a quello del blocco: tutti diversi, e tanti da avere una quota di salute.
+static func _are_together(boss_of_block: StringName, others: Variant) -> bool:
+	return _are_different(others, ids(&"boss")) and boss_of_block not in others \
+			and str(others.size() + 1) in rules().campagna.get("boss_insieme", {})
+
+
+## Vero se è un elenco, non vuoto, di nomi tra quelli ammessi, una volta ciascuno.
+static func _are_different(list: Variant, allowed: Array[StringName]) -> bool:
+	return list is Array and not list.is_empty() and list.all(func(id: Variant) -> bool:
+		return id is StringName and id in allowed and list.count(id) == 1)
+
+
 ## Vero se è un elenco, non vuoto, di id di questo gruppo.
 static func _are_known(list: Variant, kind: StringName) -> bool:
 	return list is Array and not list.is_empty() and list.all(func(id: Variant) -> bool:
@@ -574,13 +625,31 @@ static func _are_known(list: Variant, kind: StringName) -> bool:
 
 static func _check_night_rules(night_rules: Dictionary, path: String, problems: PackedStringArray) -> void:
 	for id: String in night_rules:
-		if id not in NIGHT_RULES:
+		if id in NIGHT_FLAGS:
+			if not is_same(night_rules[id], true):
+				problems.append("%s.%s: può essere solo true" % [path, id])
+		elif id not in NIGHT_RULES:
 			problems.append("%s: regola sconosciuta: %s" % [path, id])
-		elif id == "branco":
-			if not _is_pack(night_rules[id]):
-				problems.append("%s.branco: creature impossibili" % path)
-		elif not is_same(night_rules[id], true):
-			problems.append("%s.%s: può essere solo true" % [path, id])
+		elif not _is_rule_possible(id, night_rules[id]):
+			problems.append("%s.%s: %s" % [path, id, "creature impossibili" if id == "branco" else "valore impossibile"])
+
+
+static func _is_rule_possible(id: String, value: Variant) -> bool:
+	match id:
+		"branco":
+			return _is_pack(value)
+		"luce_fissa":
+			return _are_different(value, LIGHT_MODES)
+		"turni_decisi":
+			return _are_different(value, ids(&"personaggi"))
+		"dispensa":
+			return value is int and value > 0
+		"faro_ferito":
+			return value is float and value > 0.0 and value < 1.0
+		"tutti_insieme":
+			# Un gruppo comincia quando quello prima è già tutto in campo: Combat li mette in fila così.
+			return value is float and value >= rules().composizione.durata_gruppo_s
+	return false
 
 
 ## Vero se con queste creature si può riempire ogni round: serve chi c'è dal primo e non ha limiti.

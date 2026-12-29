@@ -83,7 +83,7 @@ func test_news_until_the_end() -> void:
 				rounds[id] = rounds.get(id, 0) + 1
 			if not fresh.is_empty():
 				blocks[(number - 1) / 5] = true
-			wait = 0 if not fresh.is_empty() or result.boss != &"" else wait + 1
+			wait = 0 if not fresh.is_empty() or not result.bosses.is_empty() else wait + 1
 			ok(wait <= 3, "seme %d: %d round senza novità al round %d" % [number_seed, wait, number])
 		eq(blocks.size(), 3, "seme %d: blocchi con una comune nuova" % number_seed)
 	for id: StringName in FIRST_ROUND:
@@ -138,7 +138,7 @@ func test_groups() -> void:
 func test_boss() -> void:
 	_each(func(s: RunState, where: String) -> void:
 		var expected := {5: s.boss_order[0], 10: s.boss_order[1], 15: s.boss_order[2]}
-		eq(RoundGen.generate(s).boss, expected.get(s.round, &""), where))
+		eq(RoundGen.generate(s).bosses, [expected[s.round]] if s.round in expected else [], where))
 
 
 func test_same_state_same_result() -> void:
@@ -154,9 +154,9 @@ func test_preview() -> void:
 		var result := RoundGen.generate(s)
 		var preview := RoundGen.preview(s)
 		var first: Dictionary = result.groups[0]
-		eq(preview.keys(), [&"side", &"kinds", &"boss"], where)
+		eq(preview.keys(), [&"side", &"kinds", &"bosses", &"boss_sides"], where)
 		eq(preview.side, first.side, where)
-		eq(preview.boss, result.boss, where)
+		eq([preview.bosses, preview.boss_sides], [result.bosses, [] if result.bosses.is_empty() else [first.side]], where)
 		var expected := {}
 		for id: StringName in first.enemies:
 			expected[id] = true

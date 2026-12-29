@@ -215,6 +215,8 @@ static func _value_problem(data: Dictionary) -> String:
 	var cards: Array = data.cards + data.seen_cards + data.offered + data.stats.cards_taken
 	if data.char_card != &"":
 		cards.append(data.char_card)
+	var no_pacts: bool = Nights.rule(data.night, &"senza_patti") != null
+	var light_modes := Nights.light_modes(data.night)
 	var no_artifacts: bool = Nights.rule(data.night, &"niente_artefatti") != null
 	var valid := {
 		aid = data.night > 0 or not data.aid,
@@ -225,13 +227,14 @@ static func _value_problem(data: Dictionary) -> String:
 				else data.boss_order == Nights.bosses(data.night),
 		cards = cards.all(func(id: Variant) -> bool:
 			# Una carta che riguarda chi non è in squadra non si può proporre, quindi nemmeno avere.
-			return id is StringName and id in Db.ids(&"carte") \
+			return id is StringName and id in Db.ids(&"carte") and not (no_pacts and Db.card(id).tipo == &"patto") \
 					and Db.card(id).di.all(func(hero: StringName) -> bool: return hero in data.char_order)),
 		# Senza proposte non si potrebbe scegliere, e la partita resterebbe ferma lì.
 		offered = data.phase != &"card" or not data.offered.is_empty(),
 		redrawn = data.phase != &"order" or not data.redrawn,
 		upgrades = Db.ids(&"potenziamenti").all(func(id: StringName) -> bool:
-			return data.upgrades[id] >= 0 and data.upgrades[id] <= Db.COST_COUNT),
+			return data.upgrades[id] >= 0 \
+					and data.upgrades[id] <= (Db.COST_COUNT if id in Nights.upgrades(data.night) else 0)),
 		growth = Db.ids(&"personaggi").all(func(id: StringName) -> bool:
 			return data.growth[id] >= 0.0 and data.growth[id] <= 1.0),
 		hp = data.hp > 0.0 or data.phase in [&"won", &"lost"],
@@ -240,14 +243,14 @@ static func _value_problem(data: Dictionary) -> String:
 		eyes_back = data.eyes_back >= 0,
 		hero_upgrades = _are_hero_upgrades_possible(data),
 		standing_order = Orders.is_standing_possible(data.standing_order, _active_in(data)),
-		stats = _are_stats_possible(data.stats, Nights.rounds(data.night)),
-		light_mode = data.light_mode in Db.LIGHT_MODES,
+		stats = _are_stats_possible(data.stats, data.night),
+		light_mode = data.light_mode in light_modes,
 		artifact = data.artifact == &"" or (not no_artifacts and data.artifact in Db.ids(&"artefatti")),
 		offered_artifacts = data.offered_artifacts.is_empty() or (not no_artifacts and _is_artifact_offer_possible(data)),
 		seen_artifacts = data.seen_artifacts.is_empty() \
 				or (not no_artifacts and _are_different(data.seen_artifacts, Db.ids(&"artefatti"))),
 		lights_used = data.lights_used.size() < maxi(1, data.round) \
-				and data.lights_used.all(func(mode: StringName) -> bool: return mode in Db.LIGHT_MODES),
+				and data.lights_used.all(func(mode: StringName) -> bool: return mode in light_modes),
 	}
 	for field: String in valid:
 		if not valid[field]:
@@ -292,16 +295,16 @@ static func _are_hero_upgrades_possible(data: Dictionary) -> bool:
 
 ## Vero se dentro le statistiche ci sono solo id, round e numeri possibili. Combattendo ci si scrive
 ## sopra: anche un elenco vuoto, ma di un altro tipo, darebbe un errore di script.
-static func _are_stats_possible(stats: Dictionary, rounds: int) -> bool:
+static func _are_stats_possible(stats: Dictionary, night: int) -> bool:
 	var times: Dictionary = stats.kill_times
 	if stats.upgrades_bought.is_typed() or stats.cards_taken.is_typed() or times.is_typed():
 		return false
 	for number: Variant in times:
-		if not number is int or number < 1 or number > rounds \
+		if not number is int or number < 1 or number > Nights.rounds(night) \
 				or not times[number] is Array or times[number].is_typed() or not times[number].all(_is_amount):
 			return false
 	return stats.upgrades_bought.all(func(id: Variant) -> bool:
-				return id is StringName and id in _purchasable()) \
+				return id is StringName and id in _purchasable(night)) \
 			and _are_totals(stats.damage_by_char, Db.ids(&"personaggi")) \
 			and _are_totals(stats.damage_to_tower_by_enemy, Db.ids(&"nemici") + Db.ids(&"boss"))
 
@@ -312,8 +315,9 @@ static func _are_totals(totals: Dictionary, ids: Array[StringName]) -> bool:
 			and totals.keys().all(func(id: Variant) -> bool: return id is StringName and id in ids)
 
 
-static func _purchasable() -> Array[StringName]:
-	return Db.ids(&"potenziamenti") + Db.ids(&"potenziamenti_eroe")
+## Ciò che si può comprare in questa notte, per il faro e per gli eroi.
+static func _purchasable(night: int) -> Array[StringName]:
+	return Nights.upgrades(night) + Db.ids(&"potenziamenti_eroe")
 
 
 static func _is_amount(value: Variant) -> bool:
@@ -330,7 +334,7 @@ static func _rebuild_fight(data: Dictionary) -> RunController:
 	var earliest := 0
 	for action: Variant in fight.purchases:
 		if not action is Dictionary or not action.get("tick") is int or action.tick < earliest \
-				or ("kind" not in action and (not action.get("id") is StringName or action.id not in _purchasable())):
+				or ("kind" not in action and (not action.get("id") is StringName or action.id not in _purchasable(data.night))):
 			return null
 		earliest = action.tick
 	if fight.purchases.filter(func(action: Dictionary) -> bool: return is_same(action.get("kind"), RunController.ARTIFACT)).size() > 1:

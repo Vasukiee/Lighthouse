@@ -148,7 +148,7 @@ func test_same_result_with_bosses() -> void:
 ## Un combattimento con il solo boss, che compare al primo passo. Personaggi spenti, e il faro non può cadere.
 func _combat(boss: StringName, number := 5) -> Combat:
 	var nobody: Array[StringName] = []
-	var c := Combat.new(_state(number), {boss = boss, groups = [{side = 1.0, enemies = nobody}]})
+	var c := Combat.new(_state(number), {bosses = [boss], groups = [{side = 1.0, enemies = nobody}]})
 	c.attackers_enabled = false
 	c.state.hp = HUGE_HP
 	return c

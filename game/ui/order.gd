@@ -7,6 +7,8 @@ signal chosen(ids: Array[StringName])
 
 const ENTRY: PackedScene = preload("res://ui/entry.tscn")
 const TILE: PackedScene = preload("res://ui/hero_tile.tscn")
+## Quanto crescono le caselle degli eroi per dire chi non può mancare.
+const REQUIRED_PX := 16.0
 
 var state: RunState
 ## Chi sta in ogni posto, &"" se è libero.
@@ -20,15 +22,8 @@ var entries: Dictionary[StringName, Entry] = {}
 
 
 func _ready() -> void:
-	var per_block: int = Db.rules().partita.round_per_blocco
-	%BossTitle.text = Db.text("ordine.boss" if state.night == 0 else "campagna.boss")
-	for i in %Bosses.get_child_count():
-		var cell: Control = %Bosses.get_child(i)
-		cell.visible = i < state.boss_order.size()
-		if not cell.visible:
-			continue
-		cell.get_node("Eyes").texture = EnemyView.eyes_texture(state.boss_order[i])
-		cell.get_node("Round").text = Db.text("ordine.round") % ((i + 1) * per_block)
+	%BossTitle.text = Db.text("ordine.boss") if state.night == 0 else BossRow.title(state.night)
+	%Bosses.show_bosses(state.boss_order, Nights.together(state.night))
 	%Confirm.text = Db.text("ordine.conferma")
 	%Confirm.pressed.connect(func() -> void: chosen.emit(places))
 	%Hint.text = Db.text("ordine.tocca")
@@ -36,6 +31,8 @@ func _ready() -> void:
 		places.append(&"")
 		slots.append(_add_tile(%Slots))
 		slots[i].pressed.connect(func() -> void: _toggle(places[i]))
+	if not Nights.required(state.night).is_empty():
+		%Heroes.custom_minimum_size.y += REQUIRED_PX
 	for id in Nights.heroes(state.night):
 		tiles[id] = _add_tile(%Heroes)
 		tiles[id].pressed.connect(_toggle.bind(id))
@@ -90,19 +87,40 @@ func _read(id: StringName) -> void:
 ## `refused`: si è toccato un eroe di troppo.
 func _refresh(refused := false) -> void:
 	var per_block: int = Db.rules().partita.round_per_blocco
-	# Se vengono tutti si decide solo l'ordine.
-	var usual := Db.text("campagna.ordine") if places.size() == tiles.size() \
-			else Db.text("ordine.guida") % [places.size(), tiles.size()]
-	%Guide.text = Db.text("ordine.pieno") if refused else usual
-	%Guide.theme_type_variation = &"Warm" if refused else &""
+	var required := Nights.required(state.night)
+	var missing: Array[StringName] = required.filter(func(id: StringName) -> bool: return id not in places)
+	var is_stuck := &"" not in places and not missing.is_empty()
+	%Guide.text = Db.text("ordine.manca") % _names_of(missing) if is_stuck else Db.text("ordine.pieno") if refused \
+			else _usual_guide(required)
+	%Guide.theme_type_variation = &"Warm" if refused or is_stuck else &""
 	for i in slots.size():
 		var rounds := [i * per_block + 1, (i + 1) * per_block]
-		# In quattro i posti sono stretti: il numero lo dice già la fila.
+		# In quattro i posti sono stretti: il numero lo dice già la fila, e "Round" si legge sotto i boss.
 		var caption := Db.text("ordine.turno") % ([i + 1] + rounds) if slots.size() <= Crew.WIDE \
-				else Db.text("campagna.turno") % rounds
+				else Db.text("ordine.turno.stretto") % rounds
 		slots[i].show_hero(places[i], caption, "", places[i] != &"")
 		slots[i].disabled = places[i] == &""
 	for id in tiles:
-		tiles[id].show_hero(id, "", Db.text("personaggi.%s.breve" % id), id in places)
+		var label := Db.text("personaggi.%s.breve" % id)
+		if not required.is_empty():
+			# Anche vuota, la riga tiene i ritratti alla stessa altezza.
+			label += "\n" + (Db.text("ordine.obbligato") if id in required else "")
+		tiles[id].show_hero(id, "", label, id in places)
 		tiles[id].show_place(str(places.find(id) + 1) if id in places else "")
-	%Confirm.disabled = &"" in places
+	%Confirm.disabled = not Nights.is_team(places, state.night)
+
+
+func _usual_guide(required: Array[StringName]) -> String:
+	# Se vengono tutti si decide solo l'ordine.
+	if places.size() == tiles.size():
+		return Db.text("campagna.ordine")
+	if required.is_empty():
+		return Db.text("ordine.guida") % [places.size(), tiles.size()]
+	return Db.text("ordine.guida.obbligati") % [places.size(), tiles.size(), _names_of(required)]
+
+
+## In mezzo a una frase: "il Guardiano".
+static func _names_of(ids: Array[StringName]) -> String:
+	return Play.listed(ids.map(func(id: StringName) -> String:
+		var name_text := Db.text("personaggi.%s.nome" % id)
+		return name_text[0].to_lower() + name_text.substr(1)))

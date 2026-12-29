@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://ui/order.gd" id="1"]
 [ext_resource type="Theme" path="res://ui/tema.tres" id="2"]
+[ext_resource type="Script" path="res://ui/boss_row.gd" id="3"]
 
 [node name="Order" type="Control"]
 layout_mode = 3
@@ -39,74 +40,9 @@ autowrap_mode = 3
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-
-[node name="Boss1" type="VBoxContainer" parent="Page/Column/Bosses"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-theme_override_constants/separation = 0
-
-[node name="Eyes" type="TextureRect" parent="Page/Column/Bosses/Boss1"]
-custom_minimum_size = Vector2(0, 48)
-layout_mode = 2
-mouse_filter = 2
-stretch_mode = 3
-
-[node name="Round" type="Label" parent="Page/Column/Bosses/Boss1"]
-layout_mode = 2
-theme_type_variation = &"Small"
-horizontal_alignment = 1
-
-[node name="Boss2" type="VBoxContainer" parent="Page/Column/Bosses"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-theme_override_constants/separation = 0
-
-[node name="Eyes" type="TextureRect" parent="Page/Column/Bosses/Boss2"]
-custom_minimum_size = Vector2(0, 48)
-layout_mode = 2
-mouse_filter = 2
-stretch_mode = 3
-
-[node name="Round" type="Label" parent="Page/Column/Bosses/Boss2"]
-layout_mode = 2
-theme_type_variation = &"Small"
-horizontal_alignment = 1
-
-[node name="Boss3" type="VBoxContainer" parent="Page/Column/Bosses"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-theme_override_constants/separation = 0
-
-[node name="Eyes" type="TextureRect" parent="Page/Column/Bosses/Boss3"]
-custom_minimum_size = Vector2(0, 48)
-layout_mode = 2
-mouse_filter = 2
-stretch_mode = 3
-
-[node name="Round" type="Label" parent="Page/Column/Bosses/Boss3"]
-layout_mode = 2
-theme_type_variation = &"Small"
-horizontal_alignment = 1
-
-[node name="Boss4" type="VBoxContainer" parent="Page/Column/Bosses"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-theme_override_constants/separation = 0
-
-[node name="Eyes" type="TextureRect" parent="Page/Column/Bosses/Boss4"]
-custom_minimum_size = Vector2(0, 48)
-layout_mode = 2
-mouse_filter = 2
-stretch_mode = 3
-
-[node name="Round" type="Label" parent="Page/Column/Bosses/Boss4"]
-layout_mode = 2
-theme_type_variation = &"Small"
-horizontal_alignment = 1
+script = ExtResource("3")
+cell = Vector2(0, 48)
+shows_rounds = true
 
 [node name="Slots" type="HBoxContainer" parent="Page/Column"]
 unique_name_in_owner = true

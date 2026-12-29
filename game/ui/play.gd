@@ -232,18 +232,38 @@ static func device_margins(item: CanvasItem) -> Vector4:
 ## si dice: a chi comincia parlerebbe di una cosa mai vista.
 static func rule_lines(night: int) -> PackedStringArray:
 	var lines := PackedStringArray()
+	var together := Nights.together(night).size()
+	if together > 0:
+		lines.append(Db.text("campagna.regola") % [
+				Db.text("campagna.insieme.%d.nome" % (together + 1)), Db.text("campagna.insieme.effetto")])
 	for id in Nights.rule_ids(night):
-		if id == &"niente_artefatti":
-			continue
-		var path := "campagna.regola.%s." % id
-		var effect := Db.text(path + "effetto")
-		var pack: Variant = Nights.rule(night, id)
-		if pack is Array:
-			var names: Array = pack.map(func(kind: StringName) -> String: return Db.text(Db.creature_path(kind) + ".plurale"))
-			var last: String = names.pop_back()
-			effect = effect % (last if names.is_empty() else ", ".join(names) + " e " + last)
-		lines.append(Db.text("campagna.regola") % [Db.text(path + "nome"), effect])
+		if id != &"niente_artefatti":
+			lines.append(Db.text("campagna.regola") % [Db.text("campagna.regola.%s.nome" % id), _rule_effect(night, id)])
 	return lines
+
+
+static func _rule_effect(night: int, id: StringName) -> String:
+	var effect := Db.text("campagna.regola.%s.effetto" % id)
+	var value: Variant = Nights.rule(night, id)
+	match id:
+		&"branco":
+			return effect % listed(value.map(func(kind: StringName) -> String:
+				return Db.text(Db.creature_path(kind) + ".plurale")))
+		&"luce_fissa":
+			return effect % listed(value.map(func(mode: StringName) -> String: return Db.text("luce.%s" % mode)), "o")
+		&"turni_decisi":
+			return effect % listed(value.map(func(hero: StringName) -> String: return Db.text("personaggi.%s.breve" % hero)))
+		&"dispensa":
+			return effect % Db.number(value)
+		&"faro_ferito":
+			return effect % Db.number(value * 100.0)
+	return effect
+
+
+## Un elenco a parole: "a, b e c".
+static func listed(names: Array, last_joint := "e") -> String:
+	var last: String = names[-1]
+	return last if names.size() == 1 else "%s %s %s" % [", ".join(names.slice(0, -1)), last_joint, last]
 
 
 ## Una partita plausibile in preparazione al round dato, senza salvataggi: per prove e immagini. `team` deve
@@ -258,25 +278,29 @@ static func debug_controller(round_number: int, team: Array[StringName] = [&"bec
 	s.round = round_number
 	s.phase = &"prep"
 	var level := floori(float(round_number) / Db.rules().partita.round_per_blocco)
-	for id: StringName in s.upgrades:
+	for id in Nights.upgrades(night):
 		s.upgrades[id] = level
 	if round_number > 5:
 		s.cards.append(Db.ids(&"carte").filter(func(id: StringName) -> bool:
 			return Db.card(id).tipo == &"sincronia" and Db.card(id).di.all(
 					func(hero: StringName) -> bool: return hero in team))[0])
 		s.growth[team[0]] = 0.8
+	var has_pacts := Nights.rule(night, &"senza_patti") == null
 	if round_number > 10:
-		s.cards.append(&"debito")
+		if has_pacts:
+			s.cards.append(&"debito")
 		s.growth[team[1]] = 0.7
 		s.growth[team[2]] = 0.5
 	if round_number > 15:
-		s.cards.append(&"notte_corta")
+		if has_pacts:
+			s.cards.append(&"notte_corta")
 		s.growth[team[3]] = 0.4
 	s.char_card = {&"becchino": &"fame_di_terra", &"veggente": &"sguardo_lungo", &"guardiano": &"cristallo",
 			&"cerusico": &"mano_ferma"}[s.active()]
 	s.hp = s.max_hp()
 	s.oil = 60
-	s.light_mode = &"media"
+	if &"media" in Nights.light_modes(night):
+		s.light_mode = &"media"
 	return result
 
 

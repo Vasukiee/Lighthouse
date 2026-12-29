@@ -59,7 +59,7 @@ func _check_controls(root: Control, canvas: Rect2, label: String) -> void:
 	ok(not shown.is_empty(), label)
 
 
-## Notti con quattro eroi ancora non ce ne sono: la terza lo diventa, fino a Db.reset().
+## Una notte con quattro eroi e quattro boss tra le prime, che ci sono di sicuro: la terza lo diventa, fino a Db.reset().
 func _four_heroes() -> void:
 	Db.override("notti.%d" % FOUR, Db.night(FOUR).merged({eroi = ["cerusico", "becchino", "veggente", "guardiano"],
 			boss = ["palombaro", "soffio", "banco", "palombaro"]}, true))
@@ -143,3 +143,8 @@ func _move(at: Vector2) -> void:
 func _settle() -> void:
 	for i in 4:
 		await (Engine.get_main_loop() as SceneTree).process_frame
+
+
+## Tutte e trenta le notti, anche quelle che nel gioco non ci sono ancora, fino a Db.reset().
+func _all_nights() -> void:
+	Db.load_nights("res://tests/dati/notti_intere.json")

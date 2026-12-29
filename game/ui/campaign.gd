@@ -12,7 +12,6 @@ signal closed
 signal page_changed
 
 const PORTRAIT_SIZE := Vector2(44, 60)
-const EYES_SIZE := Vector2(56, 40)
 
 ## Il risultato di SaveStore.profile().
 var profile := {}
@@ -39,13 +38,12 @@ func _ready() -> void:
 	%Back.text = Db.text("campagna.indietro")
 	%Diary.text = Db.text("campagna.diario")
 	%Difficulty.text = Db.text("campagna.difficolta")
-	%HeroesTitle.text = Db.text("campagna.eroi")
 	%AidTitle.text = Db.text("campagna.scorta")
 	%No.text = Db.text("campagna.conferma.no")
 	%Notice.text = Db.text("campagna.versione" if outdated else "campagna.illeggibile")
 	%Notice.visible = unreadable or outdated
 	%News.text = Db.text("campagna.prossima")
-	%News.visible = Campaign.current(profile) > Nights.count()
+	%News.visible = Campaign.current(profile) > Nights.count() and Nights.count() < Nights.total()
 	%Back.pressed.connect(closed.emit)
 	%Diary.pressed.connect(diary_requested.emit)
 	%Continue.pressed.connect(continue_requested.emit)
@@ -94,10 +92,9 @@ func _show_night(new_night: int) -> void:
 	%Stair.choose(night)
 	%Night.text = Db.text("campagna.durata") % [night, Nights.rounds(night)]
 	%Moons.count = Nights.moons(night)
-	_fill(%Heroes, Nights.heroes(night).map(func(id: StringName) -> Texture2D: return load("res://art/%s.png" % id)),
-			PORTRAIT_SIZE)
-	%BossesTitle.text = Db.text("campagna.boss.solo" if Nights.bosses(night).size() == 1 else "campagna.boss")
-	_fill(%Bosses, Nights.bosses(night).map(EnemyView.eyes_texture), EYES_SIZE)
+	_show_heroes()
+	%BossesTitle.text = BossRow.title(night)
+	%Bosses.show_bosses(Nights.bosses(night), Nights.together(night))
 	var rules := Play.rule_lines(night)
 	%Rules.text = "\n".join(rules)
 	%Rules.visible = not rules.is_empty()
@@ -117,7 +114,9 @@ func _show_night(new_night: int) -> void:
 func _show_aid() -> void:
 	var aid: Dictionary = Db.rules().campagna.scorta
 	%Aid.text = Db.text("impostazioni.si" if %Aid.button_pressed else "impostazioni.no")
-	%AidNote.text = Db.text("campagna.scorta.nota") % [aid.salute, aid.olio]
+	# Con il faro ferito si comincia con una parte della salute, anche di quella in più.
+	var health: float = aid.salute * Nights.rule(night, &"faro_ferito", 1.0)
+	%AidNote.text = Db.text("campagna.scorta.nota") % [roundi(health), aid.olio]
 	if _is_running() and run.night == night and not run.get("aid", false):
 		%AidNote.text += " " + Db.text("campagna.scorta.da_capo")
 
@@ -142,19 +141,44 @@ func _start() -> void:
 	night_requested.emit(night, %AidRow.visible and %Aid.button_pressed)
 
 
-## Una fila di disegni, tutti nello stesso spazio.
-func _fill(row: Control, textures: Array, cell_size: Vector2) -> void:
-	for child in row.get_children():
-		row.remove_child(child)
+## Gli eroi della notte. Chi non può mancare sta per primo, staccato da quelli tra cui si sceglie.
+func _show_heroes() -> void:
+	for child in %Heroes.get_children():
+		%Heroes.remove_child(child)
 		child.queue_free()
-	for texture: Texture2D in textures:
-		var cell := TextureRect.new()
-		cell.texture = texture
-		cell.custom_minimum_size = cell_size
-		cell.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		cell.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if row == %Heroes else TextureRect.STRETCH_KEEP_CENTERED
-		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(cell)
+	var teams := Nights.teams(night)
+	# Con una squadra sola non si sceglie niente: si vede com'è, nel suo ordine.
+	var required: Array[StringName] = Nights.required(night) if teams.size() > 1 else teams[0]
+	var others := Nights.heroes(night).filter(func(id: StringName) -> bool: return id not in required)
+	for id in required:
+		_add_portrait(id)
+	if not (required.is_empty() or others.is_empty()):
+		var plus := Label.new()
+		plus.text = "+"
+		plus.theme_type_variation = &"Warm"
+		%Heroes.add_child(plus)
+	for id: StringName in others:
+		_add_portrait(id)
+	var free_places := Nights.places(night) - required.size()
+	if others.size() <= free_places:
+		%HeroesTitle.text = Db.text("campagna.eroi")
+		return
+	var choice := Db.text("campagna.scelta.%d" % free_places)
+	if required.is_empty():
+		%HeroesTitle.text = Db.text("campagna.eroi.scelta") % choice
+		return
+	var names := required.map(func(id: StringName) -> String: return Db.text("personaggi.%s.nome" % id))
+	%HeroesTitle.text = Db.text("campagna.eroi.obbligati") % [Play.listed(names), choice]
+
+
+func _add_portrait(id: StringName) -> void:
+	var portrait := TextureRect.new()
+	portrait.texture = load("res://art/%s.png" % id)
+	portrait.custom_minimum_size = PORTRAIT_SIZE
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	%Heroes.add_child(portrait)
 
 
 func _keep_in_sight() -> void:

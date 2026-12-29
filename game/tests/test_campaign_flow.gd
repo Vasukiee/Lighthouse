@@ -322,6 +322,7 @@ func test_the_aid_does_not_follow() -> void:
 ## Dopo l'ultima notte non resta nessun pulsante che non porti da qualche parte.
 func test_after_the_last_night() -> void:
 	_easy()
+	_set_nights(6)
 	var last := Nights.count()
 	await _open_with(last - 1)
 	await _tap_on(_main.screen.get_node("%Campaign"))
@@ -344,6 +345,52 @@ func test_after_the_last_night() -> void:
 	_main.store.clear_run(true)
 	await _reopen()
 	eq(_main.screen.get_node("%Campaign").text, "Campagna · %d notti vinte su 30" % last)
+	await _close()
+
+
+## La campagna intera, dall'ultima vittoria in poi: il menu lo dice, si rigioca, e perdere non cambia niente.
+func test_whole_campaign() -> void:
+	_easy()
+	_set_nights(Nights.total())
+	var last := Nights.total()
+	await _open_with(last - 1)
+	eq(_main.screen.get_node("%Campaign").text, "Campagna · Notte 30 di 30")
+	await _tap_on(_main.screen.get_node("%Campaign"))
+	eq([_main.screen.night, _main.screen.get_node("%Stair").is_over], [last, false])
+	await _tap_on(_main.screen.get_node("%Start"))
+	await _read_if_any(last, &"prima")
+	await _choose_team()
+	await _win()
+	await _read_if_any(last, &"dopo")
+	ok(_main.screen is ResultScreen)
+	eq([_main.screen.get_node("%Next").visible, _main.screen.get_node("%Retry").visible], [false, false])
+	await _tap_on(_main.screen.get_node("%Campaign"))
+	_check_whole(last)
+	await _tap_on(_main.screen.get_node("%Diary"))
+	ok(_main.screen is DiaryScreen)
+	ok(not _texts(_main).any(func(text: String) -> bool: return Db.text("diario.ignoto") in text), "il diario è intero")
+	await _back()
+	# Una notte qualunque da capo, lasciata a metà e poi persa.
+	await _tap_on(_step(1))
+	await _tap_on(_main.screen.get_node("%Start"))
+	ok(_main.screen is CardsScreen, "la storia non si rilegge")
+	await _back()
+	_check_whole(1)
+	await _back()
+	eq(_main.screen.get_node("%Campaign").text, "Campagna · Notte 1, round 1")
+	await _continue_night()
+	Db.override("regole.faro.salute", 1)
+	_set_enemy_health(999)
+	await _play_until_end()
+	eq(_main.controller.state.phase, &"lost")
+	await _tap_on(_main.screen.get_node("%Campaign"))
+	_check_whole(1)
+	await _back()
+	eq(_main.screen.get_node("%Campaign").text, "Campagna · 30 notti vinte su 30")
+	await _reopen()
+	eq(_main.screen.get_node("%Campaign").text, "Campagna · 30 notti vinte su 30")
+	await _tap_on(_main.screen.get_node("%Campaign"))
+	_check_whole(last)
 	await _close()
 
 
@@ -488,6 +535,19 @@ func test_story_follows_fewer_flashes() -> void:
 	await _tap_on(_main.screen.get_node("%Start"))
 	eq(_main.screen.fewer_flashes, true)
 	await _close()
+
+
+## La pagina di chi ha vinto tutto, aperta su `night`.
+func _check_whole(night: int) -> void:
+	ok(_main.screen is CampaignScreen)
+	eq([_main.screen.night, _main.screen.get_node("%Stair").is_over, _main.screen.get_node("%News").visible], [night, true, false])
+
+
+## Le notti copiate da _set_nights() non hanno una storia.
+func _read_if_any(night: int, part: StringName) -> void:
+	if not Story.pages(night, part).is_empty():
+		_check_story(night, part)
+		await _read_story()
 
 
 ## Vero se la schermata di fine dice che adesso c'è la scorta.

@@ -217,7 +217,7 @@ func test_values_of_now() -> void:
 	s.char_card = &""
 	eq(_values(play, &"guardiano"), ["+15% danno per ogni nemico in fila oltre al primo.",
 			"+3% per ogni morte sul Bordo. Adesso dà +25% danno e colpisce fino a 4 nemici in fila.",
-			"Lo spinge indietro di 1,88 m, i boss di 0,94 m, mai oltre 12 m dal faro. Rafforzata da barra, carte e luce: ×1,25."])
+			"Li spinge indietro di 1,88 m, i boss di 0,94 m, mai oltre 12 m dal faro. Rafforzata da barra, carte e luce: ×1,25."])
 	s.char_card = &"cristallo"
 	ok("fino a 7 nemici" in _values(play, &"guardiano")[1])
 	s.char_card = &"turno_di_notte"
@@ -226,7 +226,7 @@ func test_values_of_now() -> void:
 	s.light_mode = &"stretta"
 	ok("+6% per ogni morte sul Bordo o nel Cuore." in _values(play, &"guardiano")[1])
 	s.cards.append(&"voci_nella_nebbia")
-	eq(_values(play, &"guardiano")[2], "Lo spinge indietro di 3 m (il massimo), i boss di 3 m (il massimo), mai oltre 12 m dal faro.")
+	eq(_values(play, &"guardiano")[2], "Li spinge indietro di 3 m (il massimo), i boss di 3 m (il massimo), mai oltre 12 m dal faro.")
 	_free()
 
 

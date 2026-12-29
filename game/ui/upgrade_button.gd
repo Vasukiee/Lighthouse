@@ -51,6 +51,11 @@ func enable(on: bool) -> void:
 
 
 func _write_texts(s: RunState) -> void:
+	if not _is_sold(s):
+		%Level.text = Db.text("gioco.non_in_vendita")
+		%Cost.text = ""
+		%Effect.text = ""
+		return
 	%Level.text = Db.text("gioco.livello") % [level, Db.HERO_COST_COUNT if _is_hero() else Db.COST_COUNT]
 	# I potenziamenti del danno dicono la stessa cosa.
 	var path := "gioco.danno" if HERO_FIELDS.get(id) == [&"bonus_danno"] else "gioco.%s" % id
@@ -65,6 +70,11 @@ func _write_texts(s: RunState) -> void:
 
 func _is_hero() -> bool:
 	return id in HERO_FIELDS
+
+
+## Falso per ciò che la notte non vende: il posto resta, spento.
+func _is_sold(s: RunState) -> bool:
+	return _is_hero() or id in Nights.upgrades(s.night)
 
 
 ## Cosa dà il potenziamento a un certo livello.

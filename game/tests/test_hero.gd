@@ -304,7 +304,7 @@ func test_refund_survives_a_restart() -> void:
 func _combat(id: StringName) -> Combat:
 	var s := _state(id)
 	s.hp = HUGE_HP
-	return Combat.new(s, {groups = [], boss = &""})
+	return Combat.new(s, {groups = [], bosses = []})
 
 
 func _state(id: StringName) -> RunState:

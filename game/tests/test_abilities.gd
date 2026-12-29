@@ -13,7 +13,7 @@ const VALUES := {
 	"personaggi.guardiano.nemici": 3, "personaggi.guardiano.mezza_larghezza_m": 0.5,
 	"personaggi.guardiano.abilita": {id = "lama_di_luce", per_nemico = 0.15},
 	"personaggi.guardiano.crescita": {id = "veglia", per_morte = 0.03, bonus_danno = 0.5, nemici_extra = 2},
-	"personaggi.guardiano.passiva": {id = "risacca", spinta_m = 1.5, spinta_boss_m = 0.75},
+	"personaggi.guardiano.passiva": {id = "risacca", spinta_m = 1.5, spinta_boss_m = 0.75, vicino_m = 3},
 	"regole.luce.modi": {stretta = {raggio_m = 4, forza = 2}, media = {raggio_m = 6, forza = 1.5},
 			larga = {raggio_m = 8, forza = 1}},
 	"regole.crescita.passiva_piena": 1.5,

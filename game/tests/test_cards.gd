@@ -400,7 +400,7 @@ func test_every_synergy_works() -> void:
 ## Per ogni luce, se con la carta uno dei combattimenti va in un altro modo.
 func _differences(id: StringName, card: StringName, team: Array) -> Array:
 	var result := [false, false, false]
-	for number: int in [14, 15]:
+	for number: int in [13, 14, 15]:
 		var with_card := _outcomes(id, [card], team, number)
 		var without := _outcomes(id, [], team, number)
 		for i in result.size():
@@ -489,20 +489,20 @@ func test_occhi_chiusi() -> void:
 
 func test_occhi_chiusi_counts_from_when_taken() -> void:
 	var s := _state(&"becchino", 5)
-	var c := Combat.new(s, {groups = [], boss = &""})
+	var c := Combat.new(s, {groups = [], bosses = []})
 	for i in 2:
 		_kill(c, _dummy(c, 5.0))
 	s.round = 6
 	_take(s, &"occhi_chiusi")
 	s.hp = 50.0
-	c = Combat.new(s, {groups = [], boss = &""})
+	c = Combat.new(s, {groups = [], bosses = []})
 	for i in 2:
 		_kill(c, _dummy(c, 5.0))
 		near(s.hp, 50.0, 0.001, "gli uccisi di prima non contano")
 	# Il resto passa al round dopo, anche salvando.
 	s = RunState.from_dict(s.to_dict())
 	s.round = 7
-	c = Combat.new(s, {groups = [], boss = &""})
+	c = Combat.new(s, {groups = [], bosses = []})
 	_kill(c, _dummy(c, 5.0))
 	near(s.hp, 51.0)
 
@@ -525,7 +525,7 @@ func _combat(id: StringName, cards: Array, number := 1, mode := &"media") -> Com
 	s.light_mode = mode
 	_give(s, cards)
 	s.hp = HUGE_HP
-	return Combat.new(s, {groups = [], boss = &""})
+	return Combat.new(s, {groups = [], bosses = []})
 
 
 func _with_dummy(id: StringName, cards: Array) -> Combat:

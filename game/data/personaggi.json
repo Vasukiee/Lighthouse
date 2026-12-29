@@ -15,7 +15,7 @@
 		"danno": 24, "colpi_s": 1, "bersaglio": "bordo", "fascia": "bordo", "mezza_larghezza_m": 0.5, "nemici": 3,
 		"abilita": {"id": "lama_di_luce", "per_nemico": 0.15},
 		"crescita": {"id": "veglia", "per_morte": 0.03, "bonus_danno": 0.5, "nemici_extra": 2},
-		"passiva": {"id": "risacca", "spinta_m": 1.5, "spinta_boss_m": 0.75}
+		"passiva": {"id": "risacca", "spinta_m": 1.5, "spinta_boss_m": 0.75, "vicino_m": 3}
 	},
 	"cerusico": {
 		"danno": 20, "colpi_s": 1.5, "bersaglio": "meno_salute", "fascia": "cuore",

@@ -107,6 +107,72 @@ func test_wave_pushes_back() -> void:
 		ok(Bands.at(e.r, c.light) != &"", "è rientrato")
 
 
+## Chi fa scattare la Risacca indietreggia con chi gli sta vicino, dal buio o dal Centro ma non dal Cuore: ognuno
+## quanto gli spetta, nello stesso passo.
+func test_wave_takes_who_is_near() -> void:
+	var c := _combat(&"becchino")
+	_still_fossa(c)
+	var passive: Dictionary = Db.character(&"guardiano").passiva
+	var first := _dummy(c, 6.5, 0.0, false)
+	var behind := _dummy(c, 6.4 + passive.vicino_m, 0.0, false)
+	var ahead := _dummy(c, 5.0, 0.2, false)
+	var boss := c.spawn(&"palombaro", 0.1, 8.5)
+	var still := {}
+	still["troppo lontano"] = _dummy(c, 6.6 + passive.vicino_m, 0.0, false)
+	still["lontano di lato"] = _dummy(c, 8.5, 0.4, false)
+	still["nel Cuore"] = _dummy(c, 3.9, 0.0, false)
+	still["già spinto"] = _dummy(c, 7.0, 0.0, true)
+	var places := {}
+	for e in c.enemies:
+		places[e] = e.r
+	c.step()
+	var pushes := {}
+	for event in _events(c, &"wave"):
+		pushes[event.uid] = event.push_m
+	eq(pushes, {first.uid: passive.spinta_m, behind.uid: passive.spinta_m, ahead.uid: passive.spinta_m,
+			boss.uid: passive.spinta_boss_m})
+	for e: Enemy in [first, behind, ahead, boss]:
+		near(e.r - places[e], Db.rules().fasce.spinta_m_s * TICK, 0.0001, "si muovono insieme")
+	for why: String in still:
+		eq(still[why].r, places[still[why]], why)
+
+
+## Un gruppo indietreggia una volta sola: chi è già stato spinto con gli altri, entrando non lo è di nuovo. Chi
+## arriva molto dopo fa scattare un'onda sua.
+func test_a_group_goes_back_once() -> void:
+	var c := _combat(&"becchino")
+	_still_fossa(c)
+	var group: Array[int] = []
+	for i in 4:
+		group.append(_walker(c, 8.1 + 0.6 * i).uid)
+	var late := _walker(c, 13.0)
+	# Passo → chi è stato spinto.
+	var waves := {}
+	while late.r > 6.0:
+		c.events.clear()
+		c.step()
+		var uids := _events(c, &"wave").map(func(event: Dictionary) -> int: return event.uid)
+		if not uids.is_empty():
+			waves[c.tick] = uids
+	eq(waves.values(), [group, [late.uid]])
+	for e in c.enemies:
+		ok(e.r < c.light, "sono entrati tutti")
+
+
+## Chi è oltre il limite dal faro non si può spingere: non conta, e la sua onda l'avrà quando entra.
+func test_who_is_too_far_keeps_his_wave() -> void:
+	var c := _combat(&"becchino")
+	_still_fossa(c)
+	c.state.upgrades[&"lente"] = Db.COST_COUNT
+	var first := _dummy(c, 9.9, 0.0, false)
+	var far := _dummy(c, Db.rules().limiti.risacca_fino_a_m + 0.5, 0.0, false)
+	c.step()
+	eq(_events(c, &"wave").map(func(event: Dictionary) -> int: return event.uid), [first.uid])
+	far.r = 9.0
+	c.step()
+	eq(_events(c, &"wave").map(func(event: Dictionary) -> int: return event.uid), [first.uid, far.uid])
+
+
 func test_wave_speed_comes_from_the_data() -> void:
 	Db.override("regole.fasce.spinta_m_s", 4)
 	var c := _combat(&"becchino")

@@ -287,6 +287,27 @@ func test_wave_before_the_first_frame() -> void:
 	arena.free()
 
 
+## Le onde di chi è spinto insieme si vedono insieme a ogni velocità. A ×4 un altro gruppo spinto subito dopo tace, ma
+## anche lui per intero.
+func test_waves_of_a_group_are_shown_together() -> void:
+	for speed: int in [1, 2, 4]:
+		var arena := await _arena()
+		arena.pace.speed = speed
+		var c := _combat(WAVE_WITH)
+		arena.bind(c)
+		var seen: Array[int] = []
+		for angle: float in [1.0, -2.0]:
+			for r: float in [7.9, 8.6, 10.5]:
+				_dummy(c, r, angle, false)
+			arena.sync(1.0)
+			c.step()
+			arena.react(c.events)
+			c.events.clear()
+			seen.append(arena.effects.kinds().count(&"wave"))
+		eq(seen, [3, 3 if speed == 4 else 6], "×%d" % speed)
+		arena.free()
+
+
 ## Nel buio l'onda non arriva mai, nemmeno se intanto la luce si accorcia. Con meno lampi è un anello che
 ## sfuma: parte da zero, resta debole e non salta.
 func test_wave_stays_in_the_light() -> void:

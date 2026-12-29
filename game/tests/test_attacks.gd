@@ -359,7 +359,7 @@ func test_same_result_with_attacks() -> void:
 func _combat(id: StringName, number := 1) -> Combat:
 	var s := _state(id, number)
 	s.hp = HUGE_HP
-	return Combat.new(s, {groups = [], boss = &""})
+	return Combat.new(s, {groups = [], bosses = []})
 
 
 ## `id` occupa il blocco del round, così è lui l'attivo.

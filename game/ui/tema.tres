@@ -270,6 +270,7 @@ StepChosen/styles/hover_pressed = SubResource("step_chosen")
 StepChosen/styles/normal = SubResource("step_chosen")
 StepChosen/styles/pressed = SubResource("step_chosen")
 Tab/base_type = &"Button"
+Tab/colors/font_disabled_color = Color(0.47, 0.54, 0.6, 1)
 Tab/constants/h_separation = 5
 Tab/font_sizes/font_size = 14
 Tab/styles/hover = SubResource("tab")

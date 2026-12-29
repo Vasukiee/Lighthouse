@@ -8,26 +8,27 @@ extends TestCase
 ## con la prima versione delle fasce, non più con quel commit. Poi con il bilanciamento della 0.5, che ha cambiato
 ## solo la salute dei nemici: prima di cambiarla il test passava. Nella 0.5.1 solo il Guardiano contro i boss, che
 ## da allora guarda prima il Cuore. Nella 0.6 solo quelli con il Guardiano, dove adesso vale l'Epitaffio: senza la
-## carta restano quelli di prima, vedi SLEEPING.
+## carta restano quelli di prima, vedi SLEEPING. Nella 0.6.1 tutti quelli in cui il Guardiano aiuta, per la Risacca
+## condivisa, e quelli con una Polena, che aspetta prima di lanciare: con `vicino_m` e `attesa_s` a zero il test passava.
 const EXPECTED := {
-	"becchino ": [167, 715, "8b2a96c3b72c4985"],
-	"becchino palombaro": [148, 866, "776a34e9bbcd4791"],
-	"becchino soffio": [150, 866, "7b54e517d877da44"],
-	"becchino banco": [238, 866, "248d48c1f23e4752"],
-	"veggente ": [144, 636, "2aa5f90cba55aa3c"],
-	"veggente palombaro": [140, 733, "174987fb3039bcb5"],
-	"veggente soffio": [155, 733, "2f308c17fcfe1aca"],
-	"veggente banco": [227, 733, "988a357feda92dba"],
-	"guardiano ": [104, 642, "7421621de328fab7"],
+	"becchino ": [141, 715, "89a6de15ae689757"],
+	"becchino palombaro": [136, 866, "29f80a7599176756"],
+	"becchino soffio": [138, 866, "8c18896ace403fdc"],
+	"becchino banco": [226, 866, "1b3616112cf6bb42"],
+	"veggente ": [135, 656, "b5a0d2489f08ccff"],
+	"veggente palombaro": [132, 733, "fb61fe3ec5b964e8"],
+	"veggente soffio": [136, 733, "3d5b5d5ef3190f5c"],
+	"veggente banco": [212, 733, "1cf77178b36d50cb"],
+	"guardiano ": [103, 642, "b6b152795db6050d"],
 	"guardiano palombaro": [129, 723, "4a54ac124ea64b06"],
 	"guardiano soffio": [129, 743, "c98fd3e4276fc702"],
 	"guardiano banco": [185, 723, "33bb3aa97a2a039b"],
 }
 
 
-## Quelli con il Guardiano nella 0.5.1, quando con lui l'Epitaffio dormiva.
+## Quelli con il Guardiano nella 0.5.1, quando con lui l'Epitaffio dormiva. Il primo ha una Polena: è della 0.6.1.
 const SLEEPING := {
-	&"": [102, 642, "3780600d35493a51"],
+	&"": [101, 642, "9d058f761778b57b"],
 	&"palombaro": [117, 743, "9febcc197562bbf0"],
 	&"soffio": [115, 743, "76d52e3a6af0a813"],
 	&"banco": [168, 723, "4459bc0d2019d53d"],

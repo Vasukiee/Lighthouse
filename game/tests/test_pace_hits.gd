@@ -149,7 +149,7 @@ func test_nothing_is_left_hanging() -> void:
 		arena.sync(1.0)
 		match how:
 			"combattimento":
-				arena.bind(Combat.new(c.state, {groups = [], boss = &""}))
+				arena.bind(Combat.new(c.state, {groups = [], bosses = []}))
 			"anteprima":
 				arena.show_preview({})
 			"velocità":
@@ -238,7 +238,7 @@ func _fast_arena(hero: StringName) -> Arena:
 	tree.root.add_child(arena)
 	await tree.process_frame
 	arena.set_process(false)
-	arena.bind(Combat.new(Play.debug_controller(3, team).state, {groups = [], boss = &""}))
+	arena.bind(Combat.new(Play.debug_controller(3, team).state, {groups = [], bosses = []}))
 	arena.pace.speed = 4
 	return arena
 

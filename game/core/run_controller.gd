@@ -176,9 +176,9 @@ func has_order() -> bool:
 	return _in_phase(&"combat") and combat.attacks.has_order()
 
 
-## Sceglie la luce, una di Db.LIGHT_MODES.
+## Sceglie la luce, una di quelle che la notte permette.
 func set_light(mode: StringName) -> bool:
-	if not _is_preparing() or mode not in Db.LIGHT_MODES:
+	if not _is_preparing() or mode not in Nights.light_modes(state.night):
 		return false
 	state.light_mode = mode
 	_commit()
@@ -335,7 +335,8 @@ func _order_again(action: Dictionary) -> bool:
 ## Vero se un'azione salvata è scritta bene e chi combatte può farla: non dice se in quel momento si poteva.
 func _is_known(action: Dictionary) -> bool:
 	if "kind" not in action:
-		return action.id in state.upgrades or Db.hero_upgrade(action.id).eroe == state.active()
+		return action.id in Nights.upgrades(state.night) if action.id in state.upgrades \
+				else Db.hero_upgrade(action.id).eroe == state.active()
 	if is_same(action.kind, ARTIFACT):
 		return state.artifact != &"" and action.size() == 2
 	return Orders.is_possible(_order_in(action), state.active())
@@ -375,6 +376,8 @@ func _enter_character() -> void:
 func _add_round_oil() -> void:
 	if state.debt_rounds > 0:
 		state.debt_rounds -= 1
+		return
+	if Nights.rule(state.night, &"dispensa") != null:
 		return
 	state.oil += Db.rules().olio.fine_round + Db.upgrade(&"riserva").olio * state.upgrades[&"riserva"]
 

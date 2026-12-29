@@ -381,7 +381,8 @@ func test_saves_with_other_values() -> void:
 
 
 ## Salvate davvero dalla 0.5.1 a metà combattimento, con una sincronia e il terzo che combatte: allora dormiva, adesso
-## vale. Si riprende dallo stesso passo con tutto ciò che si era fatto, e senza la carta tutto è com'era allora.
+## vale. Si riprende dallo stesso passo con tutto ciò che si era fatto, e senza la carta e le regole della 0.6.1 tutto
+## è com'era allora.
 func test_synergies_of_the_0_5_1() -> void:
 	# File → la carta, il passo e [salute, olio, Occhi, uccisi] che si vedevano nella 0.5.1.
 	var saves := {
@@ -398,7 +399,7 @@ func test_synergies_of_the_0_5_1() -> void:
 		eq([c.combat.tick, c.combat.finished], [saves[name][1], false], name)
 		var saved := store.load_run()
 		eq(c._actions, Array(saved.fight.purchases, TYPE_DICTIONARY, &"", null), name)
-		ok(_seen(c) != saves[name][2], "%s: la carta ha cambiato qualcosa" % name)
+		var with_card := _seen(c)
 		_step(c, 1)
 		c.save_fight()
 		eq(_differences(_picture(_resumed(store)), _picture(c)), [], "%s: da qui in poi torna uguale" % name)
@@ -409,11 +410,52 @@ func test_synergies_of_the_0_5_1() -> void:
 		saved.cards.erase(card)
 		saved.stats.cards_taken.erase(card)
 		store.save_run(saved)
-		eq(_seen(_resumed(store)), saves[name][2], "%s, senza la carta" % name)
+		ok(_seen(_resumed(store)) != with_card, "%s: la carta ha cambiato qualcosa" % name)
+		_as_before_0_6_1()
+		eq(_seen(_resumed(SaveStore.new(temp_dir()))), saves[name][2], "%s, senza la carta" % name)
+		Db.reset()
+
+
+## Salvate davvero dalla 0.6 a metà combattimento, dopo onde della Risacca e lanci delle Polene. Con le regole di adesso
+## va un poco in un altro modo, ma si riprende dallo stesso passo con tutto ciò che si era fatto; se un acquisto non si
+## può più pagare si riparte da "Accendi". La partita non si perde mai.
+func test_runs_of_the_0_6_go_on() -> void:
+	# File → la notte, il round, il passo, [salute, olio, Occhi, uccisi] che si vedevano nella 0.6, e se si riprende da lì.
+	var saves := {
+		"versione_2_0.6_combattimento": [0, 8, 160, [137.0, 15, 0, 2], true],
+		"versione_2_0.6_non_torna": [0, 13, 480, [195.0, 0, 50, 13], false],
+		"notte_versione_1_0.6_combattimento": [3, 4, 200, [137.0, 0, 11, 5], true],
+	}
+	for name: String in saves:
+		var campaign: bool = saves[name][0] != 0
+		var file := SaveStore.NIGHT_FILE if campaign else SaveStore.RUN_FILE
+		FileAccess.open(temp_dir().path_join(file), FileAccess.WRITE) \
+				.store_buffer(FileAccess.get_file_as_bytes("res://tests/salvataggi/%s.dat" % name))
+		_as_before_0_6_1()
+		var before := _resumed(SaveStore.new(temp_dir()), campaign)
+		eq([before.combat.tick, _seen(before)], [saves[name][2], saves[name][3]], "%s: con le regole di allora" % name)
+		Db.reset()
+		var store := SaveStore.new(temp_dir())
+		var c := _resumed(store, campaign)
+		eq([c.state.night, c.state.round, c.state.phase, c.combat.finished], [saves[name][0], saves[name][1], &"combat", false], name)
+		var goes_on: bool = saves[name][4]
+		eq([c.combat.tick, c._actions], [saves[name][2], before._actions] if goes_on else [0, []], name)
+		ok(_seen(c) != saves[name][3], "%s: qualcosa è cambiato" % name)
+		_step(c, 1)
+		c.save_fight()
+		eq(_differences(_picture(_resumed(store, campaign)), _picture(c)), [], "%s: da qui in poi torna uguale" % name)
+		_finish(c, name)
+		ok(c.state.phase != &"lost", name)
+
+
+## Le due regole della 0.6.1 che cambiano come va un combattimento non ci sono. Poi serve Db.reset().
+func _as_before_0_6_1() -> void:
+	Db.override("personaggi.guardiano.passiva.vicino_m", 0)
+	Db.override("nemici.polena.attesa_s", 0)
 
 
 func _seen(c: RunController) -> Array:
-	return [c.state.hp, c.state.oil, c.state.eyes, c.state.stats.kill_times[c.state.round].size()]
+	return [c.state.hp, c.state.oil, c.state.eyes, c.state.stats.kill_times.get(c.state.round, []).size()]
 
 
 ## Una partita in preparazione e la stessa a metà combattimento, con acquisti e un ordine, salvate con OTHER_VALUES.
@@ -492,9 +534,9 @@ func _step(c: RunController, count: int) -> void:
 		c.combat.step()
 
 
-func _resumed(store: SaveStore) -> RunController:
+func _resumed(store: SaveStore, campaign := false) -> RunController:
 	var c := RunController.new(store)
-	eq(c.resume(), true, store.last_error)
+	eq(c.resume(campaign), true, store.last_error)
 	return c
 
 

@@ -1,6 +1,9 @@
 {
 	"capitoli": [
-		{"nome": "Chi scava", "notti": [1, 6]}
+		{"nome": "Chi scava", "notti": [1, 6]},
+		{"nome": "Chi veglia", "notti": [7, 14]},
+		{"nome": "Chi cuce", "notti": [15, 22]},
+		{"nome": "Chi accende", "notti": [23, 30]}
 	],
 	"notti": {
 		"1": {
@@ -94,6 +97,382 @@
 				{
 					"immagine": "icona_turno_di_notte",
 					"testo": "Il Becchino dice che saranno per chi viene di giorno a dare una mano. La Veggente gli chiede chi viene, di giorno.\nLui ci pensa. Non è mai venuto nessuno.\nAllora lei gli chiede che cosa ha mangiato ieri a pranzo. Proviamo a ricordarcelo tutti. Ci sono le fosse vuote, al mattino. Poi è già sera.\nLa candela è quasi finita, e fuori è buio. Qualcuno deve salire ad accendere."
+				}
+			]
+		},
+		"7": {
+			"titolo": "Il custode",
+			"prima": [
+				{
+					"immagine": "guardiano",
+					"testo": "Dalle scale scende un uomo con la lanterna in mano e le chiavi alla cintura. Lassù non c'era nessuno: siamo saliti noi, un'ora fa.\n«Vi ho lasciato dormire», dice. Appende il cappello a un chiodo che non avevamo mai notato.\nÈ il Guardiano del faro. Stanotte sale lui, e dei due che c'erano gliene basta uno."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "faro",
+					"testo": "La Veggente mette in tavola la terza tazza. Il Guardiano sa già in quale barattolo sta lo zucchero.\nIl vetro della lampada si pulisce dall'alto in basso, spiega. Le scale fanno centododici gradini, e il nono balla. Balla davvero: lo saltiamo sempre anche noi.\n«La lampada non si è mai spenta», dice poi. «Nemmeno per poco.»\nIl Becchino gli aveva chiesto se voleva dell'altro caffè."
+				}
+			]
+		},
+		"8": {
+			"titolo": "Il registro",
+			"prima": [
+				{
+					"immagine": "icona_turno_di_notte",
+					"testo": "Accanto alla porta adesso c'è una lavagna. Il Guardiano ci scrive i turni con il gesso: tre nomi, uno sotto l'altro. Ha una scrittura stretta, che pende all'indietro.\nStanotte si sale in tre, e dura di più. «Al faro si è sempre saputo chi c'era, e a che ora», dice, e si pulisce le dita sui calzoni."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_conoscenza",
+					"testo": "Sotto la lavagna c'è un cassetto, e nel cassetto il registro del faro. Ogni riga è una notte. A sinistra l'ora in cui la lampada è stata accesa, a destra l'ora in cui è stata spenta.\nL'ultima dice: diciannove novembre, nebbia, mare grosso, accesa alle cinque e dieci. A destra è bianco.\nPoi c'è un bordo di carta, tagliato dritto con il righello. Manca una pagina.\nLa Veggente ci passa sopra il dito e aspetta. Il Guardiano si rimette a cercare il gesso. Noi rimettiamo il registro nel cassetto."
+				}
+			]
+		},
+		"9": {
+			"titolo": "La boa",
+			"prima": [
+				{
+					"immagine": "icona_campana",
+					"testo": "Al largo suona una campana. Un colpo, un silenzio lungo, poi un altro colpo. Prima è davanti alla porta, poi dietro la casa, poi chissà.\nQuelli che arrivano le vanno dietro, tutti dalla stessa parte.\nDi sopra ne bastano due. Il terzo starà alla finestra a dire da dove suona."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "occhi:granchio",
+					"testo": "Non arriva più niente, e la campana suona ancora. Il Guardiano esce in maniche di camicia. Dalla cucina lo sentiamo contare i colpi. A undici smette e rientra.\nEra su una boa, dice, oltre gli scogli. Con la nebbia batteva un colpo al minuto, per tenere lontane le navi. Una notte ha smesso anche lei.\nMentre la Veggente taglia il pane, lui esce di nuovo. Nove, dieci, undici.\nIl dodicesimo colpo si sente benissimo, ma lui è già sulla porta."
+				}
+			]
+		},
+		"10": {
+			"titolo": "Ricordo del Guardiano",
+			"prima": [
+				{
+					"immagine": "guardiano",
+					"testo": "Sulla lavagna stanotte c'è un nome solo, scritto cinque volte. Il Guardiano manda gli altri due a dormire e chiude a chiave la porta delle scale, da dentro.\n«È casa mia», dice. Poi si corregge. «È il mio turno.»\nNoi siamo già di sopra."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "occhi:levriero",
+					"testo": "Il Guardiano pulisce il vetro e gli parla.\nLa casa se la costruisce da solo, sugli scogli, in due estati. In paese gli dicono che è troppo vicina all'acqua. Lui la vuole lì perché dal letto si vede la lampada.\nCi porta un cane, Bozzello, che ruba le sardine e poi dorme sullo scalino.\nOgni inverno il mare arriva alla porta e torna indietro. Una sera di novembre scende la nebbia, e sotto la nebbia il mare è grosso.\nPassa lo straccio dove ha già pulito. «È tardi», dice."
+				}
+			]
+		},
+		"11": {
+			"titolo": "La dispensa",
+			"prima": [
+				{
+					"immagine": "icona_riserva",
+					"testo": "Stanotte l'olio si porta su tutto in una volta, dice il Guardiano, e apre la dispensa. Poi resterà chiusa fino all'alba.\n«Così chi è di turno non ha motivo di scendere.»\nFacciamo le scale nove volte, con i secchi pieni. All'ultimo viaggio nel barile si vede il fondo. Dovrà bastare a tutti e tre."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_olio",
+					"testo": "Il barile è di nuovo pieno. Il Becchino ci infila un bastone e lo tira fuori lucido fino in cima.\n«Quando è venuta la barca?» chiede la Veggente.\nIn un faro si fa così, dice il Guardiano: ogni sera una tacca sul legno, dove arriva l'olio. Quando le tacche sono vicine al fondo si chiama la barca. Lui non ne ha mai saltata una.\nPassa la lanterna lungo le doghe. C'è una tacca sola, profonda mezzo dito."
+				}
+			]
+		},
+		"12": {
+			"titolo": "Mezza luce",
+			"prima": [
+				{
+					"immagine": "icona_lente",
+					"testo": "La ghiera che apre la luce si è inchiodata a metà. Il Guardiano prova con l'olio, con uno straccio, con il martello. Né più larga né più stretta.\nDice che per una notte può andare. Lo ridice, e intanto guarda le scale.\nA mezza luce, di sopra, bastano in due."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "veggente",
+					"testo": "La Veggente sparecchia. «Anche quella notte era a metà», dice.\nIl Becchino smette di masticare. Quale notte, non lo chiede.\n«La vedevo dalla finestra. Prima arrivava agli scogli, poi soltanto al molo. Perché l'avevi abbassata?»\nIl Guardiano prende il cappello dal chiodo ed esce. Fuori ci sono la nebbia e gli scogli. Ha lasciato la porta aperta.\nLa Veggente conta sottovoce fino a cento, poi va a chiuderla."
+				}
+			]
+		},
+		"13": {
+			"titolo": "Undici minuti",
+			"prima": [
+				{
+					"immagine": "icona_filo_doppio",
+					"testo": "La nebbia è entrata in cucina. Si vede il tavolo, non chi c'è seduto.\nIl Becchino ha teso una corda dalla porta alle scale, perché chi dà il cambio non si perda. Controlla il nodo. Dopo un po' si alza e lo ricontrolla.\nVanno su tutti e tre, una mano sulla corda. Lui la tiene con due."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_filo_di_fumo",
+					"testo": "«Si è spenta», dice il Guardiano.\nLa Veggente sposta la tazza per fargli posto. Lui mette le mani sul tavolo, aperte.\nL'aveva abbassata perché durasse. Doveva stare fuori poco. A metà degli scogli si è accorto che non aveva più l'ombra davanti.\n«Undici minuti. Li ho contati con la campana. Poi è tornata.»\nIl Becchino gli chiede che cosa era andato a fare, sugli scogli. Il Guardiano guarda verso la porta, in basso."
+				}
+			]
+		},
+		"14": {
+			"titolo": "La corda",
+			"prima": [
+				{
+					"immagine": "occhi:soffio",
+					"testo": "Il Becchino ha sciolto la corda dalle scale e l'ha arrotolata. La tiene sulle ginocchia.\nDa un'ora, nella nebbia, gridano aiuto. Sotto il grido ci sono dei passi, pesanti, di uno che cammina sul fondo. La Veggente dice che alla fine arriveranno insieme.\n«Ci vengo», dice lui. Il suo nome era già sulla lavagna."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "occhi:palombaro",
+					"testo": "Uno è rimasto a faccia in giù sulla riva, con la testa chiusa in un casco di rame. Le altre notti il mare se l'era già ripreso. Dal casco cola acqua di mare. Alla cintura ha un capo di corda.\nIl Guardiano si china con la lanterna. Una corda che si spezza si sfilaccia, dice. Se la tagli, la punta è netta. Questa finisce con un cappio, largo giusto per una mano.\n«L'ha lasciata chi stava sopra.»\nIl Becchino è dieci passi più indietro, con il cappello in mano."
+				},
+				{
+					"immagine": "becchino",
+					"testo": "«Era sceso a cercare quelli della nave. La corda la tenevo io.»\nUno strappo vuol dire va tutto bene, due tirami su. Ne arrivano due. Il Becchino tira, e da sotto tirano anche loro. In tre, in dieci, ognuno per conto suo. È buio, e lui non vede che cosa sta portando su.\n«Ho fatto così», dice, e apre la mano.\nLa prima fossa l'ha scavata per quell'uomo, prima di tutte le altre. È vuota da sempre. Lo prende sotto le braccia, e da lì in poi fa da solo."
+				}
+			]
+		},
+		"15": {
+			"titolo": "L'uomo bagnato",
+			"prima": [
+				{
+					"immagine": "cerusico",
+					"testo": "Bussano. Tre colpi, educati. Su quest'isola non aveva mai bussato nessuno.\nIl Becchino cerca la pala. Il Guardiano guarda la Veggente, la Veggente guarda la porta. Apriamo.\nÈ un uomo con una borsa di cuoio, e gocciola. «Chi è il ferito?» chiede.\nIl Cerusico vuole salire subito. Uno di loro va con lui. Gli altri due si siedono."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_fuoco_vivo",
+					"testo": "La giacca del Cerusico è appesa davanti alla stufa, con un secchio sotto. La Veggente lo ha già svuotato due volte. La terza, prima di buttarla, assaggia l'acqua con la punta del dito.\nLui, in maniche di camicia, sente il polso al Guardiano. Dopo un po' cambia braccio. Poi gli rimette a posto il polsino e parla d'altro.\nLa stufa è rossa. Quando viene ora di salire la giacca pesa come prima. Il Cerusico ringrazia e se la rimette."
+				}
+			]
+		},
+		"16": {
+			"titolo": "Punti",
+			"prima": [
+				{
+					"immagine": "icona_niente_mura",
+					"testo": "Nella torre si è aperta una crepa. Comincia dallo stipite e sale per tre rampe, e in certi punti ci passa un braccio. A ogni onda tremano le tazze.\nIl Cerusico ci appoggia l'orecchio. «Stanotte deve stare fermo», dice.\nTre vanno di sopra e promettono di fare piano. Il quarto resta con la schiena contro il muro."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_ricucire",
+					"testo": "Il Cerusico ha un ago curvo, lungo un dito. Comincia dal basso. Buca la pietra e la pietra cede, come la pelle del tallone. Due punti, un nodo, e il filo lo taglia con i denti.\nIl Becchino gli tiene la lanterna, e dopo la prima rampa guarda da un'altra parte.\nAl sessantesimo punto le tazze smettono di tremare.\nIl Cerusico lascia il palmo sul muro, tira fuori l'orologio e conta. Il polso è buono, dice.\nL'orologio è fermo alle nove e quaranta."
+				}
+			]
+		},
+		"17": {
+			"titolo": "La lista",
+			"prima": [
+				{
+					"immagine": "icona_nome_sulla_lapide",
+					"testo": "Il Guardiano voleva tirare su un muretto davanti alla porta. Ha girato tutta l'isola, e di pietre buone non ce n'è.\nIl Becchino si rigira il cappello tra le mani. Le ha prese lui, dice. Sono alle fosse, in piedi, con un nome sopra.\nCosì davanti alla porta non c'è niente. Il Guardiano ci mette una sedia."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_tre_nomi",
+					"testo": "Dalla giacca del Cerusico esce un foglio piegato in quattro. In alto l'acqua ha mangiato l'inchiostro. Sotto ci sono quaranta nomi, ognuno con il numero della cabina.\nIl Becchino legge il primo e si siede. Gli altri li dice a memoria. Sono le sue lapidi, nell'ordine in cui le ha messe. «Non me li ha dati nessuno», dice. «Li scriveva lo scalpello.»\nLe lapidi sono sempre quarantuno. Quella in più è dell'uomo con la corda.\nLa Veggente scorre i nomi con il dito. A metà torna indietro di una riga."
+				}
+			]
+		},
+		"18": {
+			"titolo": "Ricordo del Cerusico",
+			"prima": [
+				{
+					"immagine": "icona_emostasi",
+					"testo": "I punti delle prime due rampe hanno ceduto. Il Cerusico dice che succede, quando uno cuce in fretta.\nManda gli altri a letto. Quelli protestano un po', poi vanno, e lui si arrotola le maniche bagnate.\n«Con i feriti ci resto io», dice al muro."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_tutti_dentro",
+					"testo": "Mentre ricuce racconta, con il filo tra i denti. La nave, non dice quale, batte due volte e si ferma, piegata. Sottocoperta ci sono nove feriti, in fila sui materassi. Lui dice che va a prendere le bende e torna.\nSul ponte calano la prima scialuppa. Ha sedici posti, e lui li conta. Quindici sono presi. Qualcuno gli tende la mano: è il dottore, serve vivo.\nSi siede con la borsa sulle ginocchia. Le bende sono nella borsa.\nLa torre è ferma da un pezzo, e il Cerusico cuce ancora."
+				}
+			]
+		},
+		"19": {
+			"titolo": "Tutti a riva",
+			"prima": [
+				{
+					"immagine": "occhi:banco",
+					"testo": "«Non si aspettano più», dice la Veggente. È alla finestra da un'ora, con le mani a coppa intorno agli occhi. «Stanotte sbarcano tutti insieme.»\nChi va su non avrà il tempo di sedersi, tra uno e l'altro. Il Cerusico taglia bende per quattro. Poi conta chi sale, e ne rimette via una."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_sguardo_lungo",
+					"testo": "La Veggente ha segnato tutto sul vetro con un pezzo di carbone. Una riga per ognuno, dal buio fino alla porta. Ne è venuto un sole storto: arrivano da ogni parte.\nPoi ha continuato le righe all'indietro, verso il largo. Girano intorno all'isola, si piegano, e finiscono tutte nello stesso punto.\nIl Guardiano si avvicina. «Là ci sono solo scogli», dice.\n«Sì», dice lei. Cancella le righe con la manica, ma il punto non viene via."
+				}
+			]
+		},
+		"20": {
+			"titolo": "Sotto la pelle",
+			"prima": [
+				{
+					"immagine": "icona_luce_pulita",
+					"testo": "Il Becchino e il Cerusico hanno parlato sottovoce per tutta la cena. Stanotte di sopra ci vanno loro due.\nTerranno la luce stretta, che non arrivi alle fosse. Più tardi hanno un lavoro da fare là, e dalla finestra non si deve vedere.\nIl Cerusico ha steso i ferri su un panno. «Basta una pala», gli dice il Becchino."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_fossa_profonda",
+					"testo": "Il Cerusico vuole sapere di che cosa sono morti. Il Becchino gli apre la settima della fila. Il nome è quello della cabina quattro, una signora piccola che soffriva il mare. Il Cerusico se la ricorda.\nÈ vuota. Lui scende lo stesso e misura con uno spago: la lunghezza, le spalle. Passa la mano sul fondo. È liscio, e al centro un po' scavato, come un materasso.\n«Ci stava larga», dice.\nRisale con lo spago teso e lo appoggia addosso al Becchino, dai tacchi al cappello. Non ne avanza."
+				}
+			]
+		},
+		"21": {
+			"titolo": "Senza promesse",
+			"prima": [
+				{
+					"immagine": "icona_tre_firme",
+					"testo": "Certe notti, là fuori, qualcosa propone uno scambio. Più olio, per dire, e in cambio non si capisce mai bene che cosa. Il Becchino dice che a volte conviene.\nLa Veggente chiude la finestra e ci appoggia la schiena. «Stanotte niente promesse», dice. «A nessuno.»\nNella tasca del grembiule ha ancora la lista del Cerusico."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_presagio",
+					"testo": "La Veggente mette la lista sul tavolo. Si apre da sola alla piega: Elia, cabina nove.\nUna volta qualcuno le ha chiesto come faceva a sapere le cose. Una volta sola, ed era lui. Doveva sbarcare qui.\nTre notti prima che arrivi, lei sogna la nave ferma sugli scogli, e i lumi di bordo che si spengono uno alla volta. La mattina scende in cucina e ci sono tutti. Conta fino a cento.\nA cento il Becchino le chiede se vuole del caffè. Lei dice sì, grazie."
+				}
+			]
+		},
+		"22": {
+			"titolo": "La Santa Brigida",
+			"prima": [
+				{
+					"immagine": "icona_voci_nella_nebbia",
+					"testo": "Il Becchino torna dalle fosse con il fazzoletto annodato e lo posa sul tavolo. «Dopo», dice.\nFuori gridano. Più sotto l'acqua ribolle, e gira su se stessa. «Insieme», dice la Veggente. «All'ultimo.»\nIn tre vanno di sopra. Chi resta si siede davanti al fazzoletto e non lo tocca."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "cerusico",
+					"testo": "Nel fazzoletto c'è un cucchiaio d'argento. Il Becchino lo mette davanti al Cerusico, dritto, come si apparecchia.\nIl Cerusico non lo gira nemmeno. «Santa Brigida», dice. «Ci mangiavamo la minestra.»\nSotto la sua sedia c'è una pozza. C'è tutte le sere. «La scialuppa si è rovesciata quasi subito. Poi camminavo. Sotto i piedi avevo la ghiaia e davanti una luce, e andavo lì.»\nIl Becchino si alza, prende la pala e la mette dietro la porta, dove non si vede."
+				},
+				{
+					"immagine": "occhi:naufrago",
+					"testo": "«Da solo?» chiede la Veggente.\n«No, eravamo in tanti. Cercavamo un porto.» Fa segno verso la finestra. «Loro lo cercano ancora.»\nSi sente gocciolare.\n«E tu perché sei entrato?»\n«Ho bussato, e mi avete aperto.» Il Cerusico si volta per ringraziare. Il Guardiano guarda il Becchino, il Becchino guarda la Veggente. Lei scuote la testa.\nÈ quasi ora di accendere, e sono ancora tutti seduti."
+				}
+			]
+		},
+		"23": {
+			"titolo": "La prua",
+			"prima": [
+				{
+					"immagine": "occhi:polena",
+					"testo": "Il Becchino ha provato a lasciare la porta aperta. Si sono buttati dentro tutti insieme, e la torre ha tremato fino in cima.\n«Se viene giù, si spegne», dice il Guardiano, e ci mette il chiavistello.\nStanotte il mare porta pezzi di nave, e con i pezzi chi c'era sopra. Cani, nessuno. Il Guardiano ha provato a fischiare."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_pupilla_fissa",
+					"testo": "Il Cerusico ha rimesso insieme la nave per terra, un'asse accanto all'altra. Mancava il davanti. È una donna di legno, più alta del Becchino, con un po' d'azzurro nelle pieghe del vestito.\nLe toglie le alghe dalla faccia. Ci passava sotto ogni volta che saliva a bordo. Tutti gli altri, dice, guardavano le carte, i piatti, l'orologio. Lei guardava il faro.\nIl Guardiano si sposta da una parte, poi dall'altra. Gli occhi dipinti gli passano sopra la spalla e restano sulla lampada."
+				}
+			]
+		},
+		"24": {
+			"titolo": "Quattro fosse",
+			"prima": [
+				{
+					"immagine": "icona_olio_nero",
+					"testo": "Portiamo su tutto l'olio adesso. La nebbia è arrivata fino in dispensa, e chi ci torna non ritrova le scale.\nIl Becchino è stato fuori un'ora, ed è rientrato con una mano sul muro. Era andato a contare.\n«Quarantacinque», dice alla Veggente. Questa volta lei alza gli occhi."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_fossa_comune",
+					"testo": "Ce ne sono quattro nuove, in fila dietro le altre. Il Becchino giura che non sono sue. Però i bordi sono battuti con il piatto della pala, come li batte lui.\nLe lapidi ci sono già. Qui ci si chiama per mestiere, eppure ognuno va davanti al suo nome senza cercarlo.\nDiciannove novembre, su tutte e quattro.\nIl Guardiano pulisce la pietra con il fazzoletto, dall'alto in basso.\nIn fondo alla fila ce ne starebbe un'altra, dice il Becchino. Poi dice che ha misurato male."
+				}
+			]
+		},
+		"25": {
+			"titolo": "La stessa notte",
+			"prima": [
+				{
+					"immagine": "icona_fila_indiana",
+					"testo": "La Veggente mette in tavola cinque tazze. Ne guarda una, poi la riporta via senza farla suonare.\nFuori si sono messi in fila, stretti, tutti dalla stessa parte. Provano lì. Poi girano e riprovano da un'altra, senza riprendere fiato.\n«A domani», dice chi va a dormire, e poi ci ripensa."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_stoppino_corto",
+					"testo": "Il Becchino dice che saranno venti notti, venticinque. Il Guardiano prende il registro, salta una riga e scrive venti novembre. Soffia sull'inchiostro. Quando rilegge c'è scritto diciannove. Ci riprova più sotto, premendo.\nLa Veggente guarda la candela. È alta un dito. Era alta un dito anche la notte dei letti. Il Cerusico si strizza una manica nel secchio.\n«Allora quante?» chiede il Becchino.\nIl Guardiano passa l'unghia sulle righe che ha scritto. Sono sei, tutte uguali. «Una», dice."
+				}
+			]
+		},
+		"26": {
+			"titolo": "Il quinto letto",
+			"prima": [
+				{
+					"immagine": "icona_cambio_della_guardia",
+					"testo": "I turni sono già sulla lavagna: Veggente, Guardiano, Cerusico, in quest'ordine. Le lettere sono tonde e grandi, e la riga va in salita.\n«Non è la mia mano», dice il Guardiano. Però non cancella.\nIl Becchino cerca il suo nome anche sul retro. Poi si siede e, per una volta, si toglie gli stivali."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_lume_di_candela",
+					"testo": "Il Becchino, che non aveva turni, è salito a vedere. In cima alle scale, subito sotto la lampada, c'è una porta bassa. Ci passiamo davanti tutte le sere.\nDentro c'è un letto, corto, con la coperta buttata di lato. Sotto ci sono le scarpe.\nArrivano gli altri. La Veggente si guarda le mani, il Cerusico la borsa. Il Guardiano guarda in su.\nIl Becchino tira su la coperta e la liscia con il palmo. Quando escono accostano la porta, ma non del tutto, che passi un po' di luce."
+				}
+			]
+		},
+		"27": {
+			"titolo": "Più buio",
+			"prima": [
+				{
+					"immagine": "icona_mai_troppa_luce",
+					"testo": "«E se la tenessimo bassa?» dice la Veggente.\nIl Guardiano finisce di pulire il vetro, prima di rispondere. Poi stringe la ghiera a metà e la lega con lo spago, che non si apra di più. Più stretta sì, se qualcuno se la sente.\nTre vanno alla lampada. Il quarto sta sulle scale con i fiammiferi in mano."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_occhio_nel_buio",
+					"testo": "Le altre notti venivano dritti, senza fermarsi. Stanotte uno si è fermato con i piedi nell'acqua e girava la testa, come quando in una stanza smettono di parlare. Due si sono seduti sugli scogli. Qualcuno è tornato indietro, camminando, verso il largo.\nIl Guardiano scioglie lo spago. Apre la ghiera e quelli si voltano, tutti insieme. La stringe, e si fermano. Lo fa tre volte, poi non la tocca più.\n«Chi è che l'accende, la sera?» chiede. «Tu», dice il Becchino.\nNoi guardiamo per terra."
+				}
+			]
+		},
+		"28": {
+			"titolo": "Chi c'era",
+			"prima": [
+				{
+					"immagine": "faro",
+					"testo": "Stanotte la lavagna è vuota. Vanno su tutti e quattro, e si daranno il cambio senza più scendere.\nIl Becchino porta le sedie, il Cerusico la borsa, la Veggente quattro tazze infilate nelle dita. Il Guardiano si cerca i fiammiferi in tutte le tasche. Li ha in mano.\n«Dopo», dice la Veggente, «ognuno dice la sua.»"
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_razzo",
+					"testo": "Il Guardiano mette in fila undici fiammiferi, uno per minuto. La Veggente ne prende due. Dalla finestra ha visto il buio e, prima di chiamare, ha contato fino a cento.\nCinque se li tiene lui. La casa era già nell'acqua, e il cane abbaiava. Due il Becchino: tanto ha tenuto la corda. Due il Cerusico: tanto ci mette una scialuppa a riempirsi.\n«La luce l'ho vista tornare», dice il Guardiano. «Ero ancora sugli scogli.»\nLa scatola è da dodici. Si alzano tutti e quattro a lavare le tazze."
+				}
+			]
+		},
+		"29": {
+			"titolo": "Il ragazzo",
+			"prima": [
+				{
+					"immagine": "icona_vetro_incrinato",
+					"testo": "I punti hanno ceduto tutti, e la nebbia è salita fino alla lampada. Da un gradino non si vede quello dopo.\nSalgono in quattro, ognuno con una mano sulla schiena di chi sta davanti. Al nono il Guardiano si ferma, si volta e tiene alta la lanterna, finché non siamo passati anche noi."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_lampada_rovente",
+					"testo": "La pagina che manca nel registro ce l'ho io. L'ho tagliata con il righello, perché al Guardiano nessuno chiedesse niente. C'è scritto: spenta alle nove e venti, riaccesa alle nove e trentuno. Le lettere sono tonde e vanno in salita.\nDormo nella stanza sotto la lampada. Mi sveglio perché dalla porta non entra più luce. Chiamo, e non risponde nessuno. Allora salgo, scalzo, e al primo fiammifero prende.\nGuardo fuori. La nave è già ferma.\nDa quella sera l'accendo sempre io. Non l'ho più lasciata spegnere."
+				}
+			]
+		},
+		"30": {
+			"titolo": "L'alba",
+			"prima": [
+				{
+					"immagine": "faro",
+					"testo": "«Un'ultima volta», dice il Guardiano. «Accesa, finché non è a riva anche l'ultimo.»\nVerranno senza fermarsi, e alla fine tutti insieme. Fino ad allora la torre deve reggere.\nIl Becchino toglie il chiavistello. La Veggente conta le tazze, il Cerusico le bende. Il Guardiano riempie d'acqua la ciotola accanto alla porta.\nPoi mi guardano. Salgo ad accendere."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_fossa_luminosa",
+					"testo": "Il Guardiano stringe la luce, poco alla volta. Fuori rallentano. Scendiamo ad aspettare.\nBussano. Va ad aprire il Becchino. Entrano uno per uno, gocciolando, e lui li chiama per nome senza guardare la lista.\nElia si ferma davanti alla Veggente e le chiede come faceva a sapere le cose. Lei comincia a contare. A tre glielo dice.\nL'ultimo deve abbassarsi, per via del casco. Ha in mano il capo della corda. Il Becchino se lo gira due volte intorno al polso."
+				},
+				{
+					"immagine": "icona_mano_ferma",
+					"testo": "In cucina non c'è più posto. Il Cerusico ha finito le bende, e la borsa è rimasta aperta per terra.\nRisaliamo in cinque. Al nono gradino alziamo tutti il piede.\nLassù è caldo. Il Guardiano mi chiama per nome e mi fa passare davanti. Mette la mano sulla ghiera. Poi la mettono la Veggente, il Cerusico, il Becchino con la corda al polso. In mezzo resta un posto.\nGiriamo piano. La luce diventa un filo, il filo diventa rosso. Poi c'è solo l'odore dello stoppino."
+				},
+				{
+					"immagine": "icona_alba",
+					"testo": "Restiamo lì, con le mani una sopra l'altra. La campana non suona. Dopo un po' si vede la ringhiera. Poi la riga del mare, poi gli scogli, e sugli scogli niente.\nDalla cucina non viene più nessun rumore. Scendiamo. La porta è aperta, e il pavimento è bagnato fino alla soglia.\nIl Cerusico si tocca la giacca. È asciutta. La Veggente si siede sullo scalino e si addormenta, con la testa contro lo stipite.\nLa ciotola accanto alla porta è vuota, e bagnata."
 				}
 			]
 		}

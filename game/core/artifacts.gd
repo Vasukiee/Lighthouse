@@ -9,8 +9,7 @@ const REPEATABLE: Array[StringName] = [&"mani", &"risacca"]
 
 
 ## Mette in `s.offered_artifacts` le proposte del round, o nessuna se non è uno di quelli giusti o se la notte non
-## ne ha. Mai quello che si ha, né la Conchiglia se nessuno di chi aiuta ha una passiva che si ripete; quelli già
-## proposti tornano solo se i nuovi non bastano.
+## ne ha. Mai quello che si ha, né uno che non servirebbe; quelli già proposti tornano solo se i nuovi non bastano.
 static func offer(s: RunState) -> void:
 	var rules: Dictionary = Db.rules().artefatti
 	s.offered_artifacts.clear()
@@ -21,7 +20,7 @@ static func offer(s: RunState) -> void:
 	var fresh: Array[StringName] = []
 	var seen: Array[StringName] = []
 	for id in Db.ids(&"artefatti"):
-		if id != s.artifact and (id != &"conchiglia" or s.supports().any(is_repeatable)):
+		if id != s.artifact and not _is_out_of_place(s, id):
 			(seen if id in s.seen_artifacts else fresh).append(id)
 	s.offered_artifacts = (RunState.shuffled(fresh, rng) + RunState.shuffled(seen, rng)).slice(0, rules.proposte)
 
@@ -38,6 +37,20 @@ static func take(s: RunState, id: StringName) -> bool:
 	if id != &"":
 		s.artifact = id
 	return true
+
+
+## Vero se da qui in poi un artefatto non farebbe nulla: la Conchiglia se nessuno di chi aiuta ha una passiva che si
+## ripete, la Lanterna se fuori dalle fasce di chi combatterà non c'è mai luce.
+static func _is_out_of_place(s: RunState, id: StringName) -> bool:
+	match id:
+		&"conchiglia":
+			return not s.supports().any(func(hero: StringName) -> bool:
+				return is_repeatable(hero) and Nights.can_light(s.night, Db.character(hero).fascia))
+		&"lanterna_rossa":
+			return not s.heroes_left().any(func(hero: StringName) -> bool:
+				return Bands.ALL.any(func(band: StringName) -> bool:
+					return Nights.can_light(s.night, band) and band not in Abilities.home_bands(s, hero)))
+	return false
 
 
 ## Vero se usato adesso l'artefatto cambierebbe qualcosa.
@@ -89,6 +102,7 @@ static func apply(c: Combat) -> void:
 			# Dimenticata la fascia, la passiva agisce come la prima volta: al prossimo passo su chi ci si trova.
 			for e in c.enemies:
 				if e.r <= c.light:
+					e.was_pushed = false
 					for band in repeatable_bands(c.state):
 						e.bands_entered.erase(band)
 

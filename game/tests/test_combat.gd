@@ -38,7 +38,7 @@ func test_polena_stops_inside_light() -> void:
 	var e := c.spawn(&"polena", 0.0, 7.0)
 	_advance(c, 1.35)
 	near(c.state.hp, 70.0, 0.001, "in marcia non attacca")
-	var hits := _hit_times(c, 7.0)
+	var hits := _hit_times(c, 8.0)
 	near(e.r, 5.0)
 	eq(hits.size(), 3)
 	near(hits[1] - hits[0], 3.0)
@@ -50,6 +50,62 @@ func test_polena_stops_inside_light() -> void:
 	c.state.light_mode = &"media"
 	_advance(c, 1.0)
 	near(e.r, 3.0, 0.001, "non torna indietro")
+
+
+## Appena si ferma aspetta, e solo dopo lancia. Bloccata, il tempo non scorre. Gli altri colpiscono appena arrivano.
+func test_polena_waits_before_throwing() -> void:
+	var data := Db.enemy(&"polena")
+	for held_s: float in [0.0, 0.8]:
+		var c := _combat()
+		_arrive(c, c.spawn(&"polena", 0.0, 6.0))
+		var arrived := c.t
+		_advance(c, 0.5)
+		c.enemies[0].stun_t = held_s
+		var hits := _hit_times(c, 5.0)
+		near(hits[0] - arrived, data.attesa_s + held_s, 0.001, "ferma per %s s" % held_s)
+		near(hits[1] - hits[0], data.intervallo_s)
+	var born_there := _combat()
+	born_there.spawn(&"polena", 0.0, 5.0)
+	near(_hit_times(born_there, 2.0)[0], data.attesa_s, 0.001, "anche se compare già al suo posto")
+	var common := _combat()
+	common.spawn(&"naufrago", 0.0, 0.52)
+	near(_hit_times(common, 1.0)[0], TICK, 0.001, "un Naufrago no")
+
+
+## Spinta via o rimasta al buio, quando si ferma di nuovo aspetta da capo. Se la luce è cresciuta si ferma dov'è.
+func test_polena_waits_again_after_moving() -> void:
+	var wait: float = Db.enemy(&"polena").attesa_s
+	var moves := {
+		"spinta": func(c: Combat) -> void: c.push(c.enemies[0], 1.5),
+		"al buio": func(c: Combat) -> void: c.state.light_mode = &"stretta",
+		"spinta mentre la luce cresce": func(c: Combat) -> void:
+			c.push(c.enemies[0], 1.5)
+			c.state.light_mode = &"larga",
+	}
+	for why: String in moves:
+		var c := _combat()
+		var e := c.spawn(&"polena", 0.0, 6.0)
+		_arrive(c, e)
+		_advance(c, wait - 0.1)
+		moves[why].call(c)
+		c.step()
+		_step_until(c, func() -> bool: return e.push_left_m <= 0.0)
+		_arrive(c, e)
+		var stopped := c.t
+		near(_hit_times(c, 4.0)[0] - stopped, wait, 0.001, why)
+
+
+## Muoversi non le fa lanciare prima del solito: tra un lancio e l'altro passa sempre almeno il suo intervallo.
+func test_polena_keeps_her_rhythm() -> void:
+	var c := _combat()
+	var e := c.spawn(&"polena", 0.0, 6.0)
+	_step_until(c, func() -> bool: return not _events(c, &"tower_hit").is_empty())
+	var first := c.t
+	# Due Falene tolgono un metro di luce.
+	for i in 2:
+		c.spawn(&"falena", 0.0, 5.5).stun_t = 1000.0
+	near(_hit_times(c, 5.0)[0] - first, Db.enemy(&"polena").intervallo_s)
+	near(e.r, 4.0, 0.001, "si è spostata davvero")
 
 
 func test_falena_no_flicker() -> void:
@@ -219,7 +275,7 @@ func test_spawn_schedule() -> void:
 	var first: Array[StringName] = [&"naufrago", &"levriero", &"naufrago"]
 	var single: Array[StringName] = [&"naufrago"]
 	var sides: Array[float] = [1.0, 2.0, 3.0]
-	var round_def := {boss = &"banco", groups = [
+	var round_def := {bosses = [&"banco"], groups = [
 		{side = sides[0], enemies = first}, {side = sides[1], enemies = first},
 		{side = sides[2], enemies = single}]}
 	var c := _combat(5, round_def)
@@ -301,7 +357,7 @@ func test_same_seed_same_result() -> void:
 
 func test_angles_depend_on_seed() -> void:
 	var members: Array[StringName] = [&"naufrago"]
-	var round_def := {boss = &"", groups = [{side = 1.0, enemies = members}]}
+	var round_def := {bosses = [], groups = [{side = 1.0, enemies = members}]}
 	var angles := {}
 	for number_seed: int in [1, 2, 3]:
 		var c := Combat.new(_state(number_seed, 1), round_def)
@@ -311,7 +367,7 @@ func test_angles_depend_on_seed() -> void:
 
 
 ## Un combattimento vuoto, con i personaggi spenti: i nemici si aggiungono con spawn().
-func _combat(number := 1, round_def := {groups = [], boss = &""}) -> Combat:
+func _combat(number := 1, round_def := {groups = [], bosses = []}) -> Combat:
 	var c := Combat.new(_state(5, number), round_def)
 	c.attackers_enabled = false
 	return c
@@ -343,6 +399,11 @@ func _step_until(c: Combat, done: Callable) -> void:
 			return
 		c.step()
 	ok(false, "condizione mai raggiunta")
+
+
+## Avanza fino al passo in cui un nemico è al suo posto.
+func _arrive(c: Combat, e: Enemy) -> void:
+	_step_until(c, func() -> bool: return e.r <= c._stop_distance(e) + Combat.EPSILON)
 
 
 ## Gli istanti in cui il faro è stato colpito, avanzando di un certo tempo.

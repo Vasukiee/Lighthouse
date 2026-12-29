@@ -23,8 +23,8 @@ func test_creatures_of_every_round() -> void:
 		for group: Dictionary in drawn.groups:
 			for id: StringName in group.enemies:
 				expected[id] = true
-		if drawn.boss != &"":
-			expected[drawn.boss] = true
+		for boss: StringName in drawn.bosses:
+			expected[boss] = true
 		if &"grappolo" in expected or &"banco" in expected:
 			expected[&"larva"] = true
 		for id in Bestiary.ids():

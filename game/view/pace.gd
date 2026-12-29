@@ -6,8 +6,9 @@ extends RefCounted
 const FREE_SPEED := 2
 ## Per ciò che dipende da quanti nemici ci sono: colpi al faro, morti ed esplosioni.
 const CROWD_GAP_S := 0.5
-## Le onde della Risacca partono in posti diversi e dicono chi è stato spinto: se ne perdono meno.
-const WAVE_GAP_S := 0.2
+## Le onde della Risacca partono in posti diversi e dicono chi è stato spinto: se ne perdono meno. Quelle di un gruppo
+## partono insieme e contano per una.
+const WAVE_GAP_S := 0.3
 ## Oltre ×2, quanti suoni in tutto possono partire in un secondo vero prima di tacere quelli comuni.
 const SOUNDS_PER_S := 10
 ## Quanta parte dell'attesa tra due attacchi a ×2 si pretende: i fotogrammi non cadono mai precisi.

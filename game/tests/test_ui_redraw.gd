@@ -8,7 +8,7 @@ func test_redraw() -> void:
 	await _tap_on(_main.screen.get_node("%Free"))
 	await _choose_order()
 	var before := _offered()
-	eq(_button().text, "Cambia le carte\n(una volta per notte)")
+	eq(_button().text, "Cambia le carte (una volta per notte)")
 	eq(_button().theme_type_variation == _confirm().theme_type_variation, false, "si distingue da quello che conferma")
 	await _tap_on(_main.screen.entries[before[1]].get_node("%Tap"))
 	eq(_confirm().disabled, false)
@@ -46,13 +46,16 @@ func test_double_tap() -> void:
 	await _close()
 
 
-## Chi sbaglia mira di poco non cambia le carte invece di confermare: in mezzo c'è tutta la lista.
-func test_far_from_the_confirm() -> void:
+## Sta sotto le carte e sopra la conferma, largo uguale, con un po' di spazio in mezzo per chi sbaglia mira.
+func test_above_the_confirm() -> void:
 	for canvas in CANVASES:
 		await _open_alone(_cards_screen([&"presagio", &"epitaffio", &"debito"]), canvas)
 		var screen: CardsScreen = _viewport.get_child(0)
-		var gap: float = screen.get_node("%Confirm").get_global_rect().position.y - screen.get_node("%Redraw").get_global_rect().end.y
-		ok(gap > canvas.y / 2.0, "%s: %.0f" % [canvas, gap])
+		var button: Rect2 = screen.get_node("%Redraw").get_global_rect()
+		var confirm: Rect2 = screen.get_node("%Confirm").get_global_rect()
+		ok(_scroll_of(screen.get_node("%List")).get_global_rect().end.y <= button.position.y, "%s: sotto le carte" % canvas)
+		eq([button.position.x, button.size.x], [confirm.position.x, confirm.size.x], str(canvas))
+		ok(confirm.position.y - button.end.y >= 12.0, "%s: %.0f" % [canvas, confirm.position.y - button.end.y])
 		_viewport.free()
 
 

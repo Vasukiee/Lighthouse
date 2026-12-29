@@ -10,7 +10,7 @@ var data: Dictionary
 ## Lato da cui arriva, in radianti.
 var angle: float
 var r: float
-## Distanza al passo precedente: serve alla grafica per interpolare.
+## Distanza al passo precedente: serve alla grafica per interpolare, e dice se si è mosso.
 var prev_r: float
 var hp: float
 var max_hp: float
@@ -22,6 +22,8 @@ var entered: bool
 var bands_entered: Array[StringName] = []
 ## Vero da quando è entrato nel Centro. Se il Marchio è attivo lo dice Combat.is_marked().
 var marked: bool
+## Vero da quando la Risacca l'ha spinto, da solo o con chi gli era vicino: vale una volta sola. La Campana non conta.
+var was_pushed: bool
 ## Tempo di blocco rimasto.
 var stun_t: float
 ## Quanto la Risacca o la Campana deve ancora spingerlo verso il buio.

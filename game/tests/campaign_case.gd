@@ -20,6 +20,19 @@ func _progress(profile: Dictionary, won: int, aided: Array[int] = []) -> Diction
 	return profile
 
 
+## La campagna con le prime `count` notti e nessun'altra, fino a Db.reset(). Quelle che non ci sono ancora copiano le
+## altre, da capo.
+func _set_nights(count: int) -> void:
+	var nights := {}
+	for night in range(1, count + 1):
+		nights[str(night)] = Db.night((night - 1) % Nights.count() + 1)
+	nights.make_read_only()
+	var data := Db._data.duplicate()
+	data[&"notti"] = nights
+	data.make_read_only()
+	Db._data = data
+
+
 func _lose(profile: Dictionary, night: int, times: int) -> void:
 	profile.campagna.sconfitte[night] = times
 

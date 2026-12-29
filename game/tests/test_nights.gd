@@ -119,7 +119,7 @@ func test_bosses_are_those_of_the_night() -> void:
 			eq(s.boss_order, Nights.bosses(night))
 			for boss in s.boss_order.size():
 				s.round = (boss + 1) * 5
-				eq(RoundGen.generate(s).boss, Nights.bosses(night)[boss])
+				eq(RoundGen.generate(s).bosses, [Nights.bosses(night)[boss]])
 
 
 func test_pack() -> void:
@@ -307,7 +307,7 @@ func test_a_won_night_is_not_a_won_run() -> void:
 
 func test_unknown_rule_is_refused() -> void:
 	var mistakes := {
-		"notti.3.regole": [{luce_fissa = "media"}, "notti.3.regole: regola sconosciuta: luce_fissa"],
+		"notti.3.regole": [{luce_rossa = true}, "notti.3.regole: regola sconosciuta: luce_rossa"],
 		"notti.1.regole.niente_artefatti": [false, "notti.1.regole.niente_artefatti: può essere solo true"],
 		"notti.5.regole.branco": [["naufrago", "larva"], "notti.5.regole.branco: creature impossibili"],
 		"notti.5.regole": [{branco = ["levriero"]}, "notti.5.regole.branco: creature impossibili"],
@@ -370,8 +370,8 @@ func test_no_nights_at_all() -> void:
 ## La salute dei boss è scritta blocco per blocco: una notte non può averne di più.
 func test_no_more_bosses_than_health_multipliers() -> void:
 	var heroes := ["becchino", "veggente", "guardiano", "cerusico"]
-	var bosses := ["palombaro", "soffio", "banco", "palombaro"]
-	for count: int in [3, 4]:
+	var bosses := ["palombaro", "soffio", "banco", "palombaro", "soffio"]
+	for count: int in [4, 5]:
 		Db.override("notti.3", Db.night(3).merged({eroi = heroes.slice(0, count), boss = bosses.slice(0, count)}, true))
 		eq("notti.3: boss impossibili" in Db.validate(), count > Db.rules().boss.moltiplicatori_salute.size(), str(count))
 		Db.reset()
@@ -417,7 +417,7 @@ func _measure(number: int, round_number: int) -> Dictionary:
 	s.round = round_number
 	Artifacts.offer(s)
 	var result := RoundGen.generate(s)
-	var c := Combat.new(s, {groups = [], boss = &""})
+	var c := Combat.new(s, {groups = [], bosses = []})
 	var weight := 0
 	var latest := 0
 	for group: Dictionary in result.groups:
@@ -425,7 +425,7 @@ func _measure(number: int, round_number: int) -> Dictionary:
 			weight += Db.enemy(id).peso
 			latest = maxi(latest, Db.enemy(id).dal_round)
 	return {
-		same = [s.level_bonus(), c.spawn(&"soffio", 0.0, 9.0).max_hp, s.offered_artifacts, result.boss, s.max_hp(), s.oil],
+		same = [s.level_bonus(), c.spawn(&"soffio", 0.0, 9.0).max_hp, s.offered_artifacts, result.bosses, s.max_hp(), s.oil],
 		weight = weight, latest = latest, health = c.spawn(&"naufrago", 0.0, 9.0).max_hp,
 	}
 

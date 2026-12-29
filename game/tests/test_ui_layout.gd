@@ -1,9 +1,6 @@
 extends FlowCase
 ## La disposizione delle schermate, con i testi più lunghi.
 
-## Il boss di un quarto blocco non ha ancora la sua salute: ci si ferma al round prima.
-const LAST_TRIED := 19
-
 
 ## A ogni misura, con i testi più lunghi, ogni schermata sta dentro e si può toccare.
 func test_layout() -> void:
@@ -67,7 +64,7 @@ func test_any_number_of_heroes_fits() -> void:
 	_four_heroes()
 	for canvas in CANVASES:
 		for night: int in [1, 4, 2, 5, 6, 0, FOUR]:
-			var last := mini(Nights.rounds(night), LAST_TRIED)
+			var last := Nights.rounds(night)
 			var label := "notte %d" % night
 			if Nights.teams(night).size() > 1:
 				var order: OrderScreen = load("res://ui/order.tscn").instantiate()
