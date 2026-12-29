@@ -60,9 +60,9 @@ func test_menu_during_combat_keeps_it() -> void:
 	await _to_first_preparation()
 	_ignite()
 	for i in 200:
-		if _main.controller.state.hp == 80.0:
+		if _main.controller.state.hp == 70.0:
 			_run_play(Ticker.MAX_DELTA_S)
-	ok(_main.controller.state.hp < 80.0, "il faro è stato colpito")
+	ok(_main.controller.state.hp < 70.0, "il faro è stato colpito")
 	var left := [_main.controller.state.hp, _main.controller.combat.tick]
 	await _tap_on(_main.screen.get_node("%PauseButton"))
 	await _tap_on(_main.screen.get_node("%Menu"))
@@ -89,13 +89,29 @@ func test_leaving_after_the_last_round_shows_the_result() -> void:
 	await _close()
 
 
-## Un salvataggio con un acquisto che non si poteva pagare: il menu avvisa e non propone "Continua".
-func test_impossible_purchase_is_reported_in_the_menu() -> void:
+## Un acquisto che adesso non si potrebbe pagare: "Continua" c'è e il round riparte da "Accendi".
+func test_purchase_too_dear_restarts_the_round() -> void:
 	await _open()
 	await _to_first_preparation()
 	_main.controller.ignite()
 	var saved := _main.store.load_run()
 	saved.fight = {tick = 9, purchases = [{tick = 2, id = &"mura"}, {tick = 5, id = &"sale"}]}
+	_main.store.save_run(saved)
+	await _reopen()
+	eq(_main.screen.get_node("%Notice").visible, false)
+	await _tap_on(_main.screen.get_node("%Continue"))
+	eq([_main.controller.state.phase, _main.controller.combat.tick], [&"combat", 0])
+	eq(_main.controller.state.upgrades[&"mura"], 0)
+	await _close()
+
+
+## Un acquisto che nessuno può aver fatto: il menu avvisa e non propone "Continua".
+func test_impossible_purchase_is_reported_in_the_menu() -> void:
+	await _open()
+	await _to_first_preparation()
+	_main.controller.ignite()
+	var saved := _main.store.load_run()
+	saved.fight = {tick = 9, purchases = [{tick = 2, id = &"torre"}]}
 	_main.store.save_run(saved)
 	await _reopen()
 	eq(_main.screen.get_node("%Continue").visible, false)

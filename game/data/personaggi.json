@@ -18,9 +18,9 @@
 		"passiva": {"id": "risacca", "spinta_m": 1.5, "spinta_boss_m": 0.75}
 	},
 	"cerusico": {
-		"danno": 26, "colpi_s": 1.5, "bersaglio": "meno_salute", "fascia": "cuore",
-		"abilita": {"id": "sutura", "ripara": 1, "tetto": 20},
-		"crescita": {"id": "quiete", "al_secondo": 0.006, "bonus_danno": 0.5, "bonus_sutura": 1},
-		"passiva": {"id": "rattoppo", "al_secondo": 0.25, "tetto": 15}
+		"danno": 20, "colpi_s": 1.5, "bersaglio": "meno_salute", "fascia": "cuore",
+		"abilita": {"id": "sutura", "ripara": 2, "tetto": 30},
+		"crescita": {"id": "quiete", "al_secondo": 0.01, "bonus_danno": 0.5, "bonus_sutura": 1},
+		"passiva": {"id": "rattoppo", "al_secondo": 0.5, "tetto": 30}
 	}
 }

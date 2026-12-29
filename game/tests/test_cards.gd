@@ -59,7 +59,7 @@ func test_take() -> void:
 	eq(s.stats.cards_taken, [&"doppia_pala", &"faro_puntato"])
 	eq(s.oil, 20)
 	eq(s.debt_rounds, 0)
-	near(s.hp, 80.0)
+	near(s.hp, 70.0)
 
 
 func test_take_needs_an_offer() -> void:
@@ -403,9 +403,9 @@ func test_olio_nero() -> void:
 
 func test_notte_corta() -> void:
 	var c := _combat(&"becchino", [&"notte_corta"])
-	near(c.spawn(&"naufrago", 0.0, 9.0).max_hp, 20.8)
-	near(c.spawn(&"larva", 0.0, 9.0).hp, 8.0)
-	near(c.spawn(&"palombaro", 0.0, 9.0).hp, 464.0)
+	near(c.spawn(&"naufrago", 0.0, 9.0).max_hp, 22.1)
+	near(c.spawn(&"larva", 0.0, 9.0).hp, 8.5)
+	near(c.spawn(&"palombaro", 0.0, 9.0).hp, 493.0)
 	c.step()
 	for i in 3:
 		var e := c.enemies[i]
@@ -440,7 +440,7 @@ func test_occhi_chiusi() -> void:
 	c.state.hp = 79.5
 	for i in 2:
 		_kill(c, _dummy(c, 5.0))
-	near(c.state.hp, 80.0, 0.001, "entro il massimo")
+	near(c.state.hp, 70.0, 0.001, "entro il massimo")
 
 
 func test_occhi_chiusi_counts_from_when_taken() -> void:

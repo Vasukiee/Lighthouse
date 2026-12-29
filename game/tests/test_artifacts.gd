@@ -70,25 +70,25 @@ func test_campana_and_larvae() -> void:
 	eq(_events(c, &"wave").size(), 0)
 
 
-## Per 2 s si colpisce fino a 2 m oltre la luce, senza bonus e senza barra.
+## Per 4 s si colpisce fino a 1,5 m oltre la luce, senza bonus e senza barra.
 func test_razzo_reaches_the_dark() -> void:
 	for hero in HEROES:
 		var c := _with(&"razzo", hero, &"stretta")
-		var dark := _dummy(c, 5.9)
-		_dummy(c, 6.1, PI)
+		var dark := _dummy(c, 5.4)
+		_dummy(c, 5.6, PI)
 		eq(_hits(c), [], "%s: prima no" % hero)
 		eq(c.use_artifact(), true)
 		var hits := _hits(c)
 		eq(hits.map(func(e: Dictionary) -> int: return e.uid), [dark.uid], hero)
 		near(hits[0].amount, Db.character(hero).danno, 0.001, "%s: nessun bonus" % hero)
-		_advance(c, 1.9)
+		_advance(c, 3.9)
 		ok(c.is_artifact_on(&"razzo"))
 		ok(c.attacks.can_hit(dark))
 		_kill(c, dark)
 		near(c.state.growth[hero], 0.0, 0.001, "%s: nessuna barra" % hero)
 		_advance(c, TICK)
 		eq(c.is_artifact_on(&"razzo"), false)
-		_dummy(c, 5.9)
+		_dummy(c, 5.4)
 		_advance(c, 1.0)
 		eq(_events(c, &"hit").filter(func(e: Dictionary) -> bool: return e.uid > dark.uid), [], "finito")
 
@@ -104,7 +104,7 @@ func test_razzo_does_not_move_the_fossa() -> void:
 	ok(c.attacks.fossa_ready())
 
 
-## Con Occhio nel buio vale la distanza maggiore, non la somma.
+## Con Occhio nel buio le due distanze si sommano: il Razzo serve anche a chi ha la carta.
 func test_razzo_and_occhio_nel_buio() -> void:
 	var c := _with(&"razzo", &"veggente", &"stretta", [&"occhio_nel_buio"])
 	near(c.attacks.beyond_light_m(), 1.5)
@@ -112,11 +112,11 @@ func test_razzo_and_occhio_nel_buio() -> void:
 	c.step()
 	eq(c.use_artifact(), false, "chi è entro 1,5 m si colpisce già")
 	_kill(c, already)
-	var far := _dummy(c, 5.8)
+	var far := _dummy(c, 6.9)
 	eq(c.use_artifact(), true)
-	near(c.attacks.beyond_light_m(), 2.0)
+	near(c.attacks.beyond_light_m(), 3.0)
 	ok(c.attacks.can_hit(far))
-	far.r = 6.2
+	far.r = 7.1
 	eq(c.attacks.can_hit(far), false)
 
 
@@ -132,7 +132,7 @@ func test_razzo_follows_a_shorter_light() -> void:
 	var moths := range(4).map(func(i: int) -> Enemy: return _walker(c, 5.0, &"falena"))
 	_advance(c, 2.0 * TICK)
 	ok(c.light < 6.0, "le Falene la accorciano")
-	eq(c.attacks.can_hit(e), c.light + 2.0 >= e.r)
+	eq(c.attacks.can_hit(e), c.light + 1.5 >= e.r)
 	eq(moths.size(), 4)
 
 
@@ -225,7 +225,7 @@ func test_catrame() -> void:
 	eq(c.artifact_used, false)
 	c.state.hp -= 5.0
 	eq(c.use_artifact(), true)
-	near(c.state.hp, 80.0, 0.001, "mai oltre il massimo")
+	near(c.state.hp, 70.0, 0.001, "mai oltre il massimo")
 	c = _with(&"catrame", &"becchino", &"larga", [&"olio_nero"])
 	c.state.hp = 30.0
 	eq(c.use_artifact(), true)
@@ -323,11 +323,11 @@ func test_once_per_round() -> void:
 func test_automatic_use() -> void:
 	for id in Db.ids(&"artefatti"):
 		var c := _useful(id)
-		c.state.hp = 24.0
+		c.state.hp = 21.0
 		_advance(c, 0.5)
-		eq(_events(c, &"artifact"), [], "%s: 24 su 80 è il 30%%" % id)
+		eq(_events(c, &"artifact"), [], "%s: 21 su 70 è il 30%%" % id)
 		_crowd(c)
-		c.state.hp = 23.9
+		c.state.hp = 20.9
 		c.step()
 		eq(_events(c, &"artifact"), [{type = &"artifact", uid = 0, id = id, alone = true}])
 		eq(c.artifact_used, true)
@@ -355,12 +355,12 @@ func test_automatic_use_waits_until_it_works() -> void:
 func test_automatic_use_follows_the_highest_health() -> void:
 	var c := _with(&"catrame", &"veggente", &"larga", [&"vetro_incrinato"])
 	_dummy(c, 3.0)
-	c.state.hp = 17.0
+	c.state.hp = 15.0
 	c.step()
-	eq(c.artifact_used, false, "17 su 56")
-	c.state.hp = 16.0
+	eq(c.artifact_used, false, "15 su 49")
+	c.state.hp = 14.0
 	c.step()
-	near(c.state.hp, 36.0)
+	near(c.state.hp, 34.0)
 
 
 ## Se il faro cade nello stesso passo è finita.

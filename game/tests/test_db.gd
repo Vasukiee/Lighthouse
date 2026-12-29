@@ -12,7 +12,7 @@ func test_values() -> void:
 	eq(Db.upgrade(&"riserva").costi, [15, 25, 35, 45, 55])
 	eq(Db.ids(&"carte").size(), 30)
 	eq(typeof(Db.upgrade(&"mura").costi[0]), TYPE_INT)
-	eq(Db.achievement(&"mietitura"), {nascosto = false, uccisioni = 19, secondi = 10.0})
+	eq(Db.achievement(&"mietitura"), {nascosto = false, uccisioni = 18, secondi = 10.0})
 	eq(typeof(Db.ids(&"nemici")[0]), TYPE_STRING_NAME)
 
 
@@ -33,7 +33,7 @@ func test_ids() -> void:
 func test_rules() -> void:
 	eq(Db.rules(), {
 		partita = {round_totali = 15, round_per_blocco = 5},
-		faro = {salute = 80, recupero = 2},
+		faro = {salute = 70, recupero = 2},
 		olio = {iniziale = 20, fine_round = 15},
 		luce = {comparsa_m = 14.0, bordo_m = 0.5, effettiva_min_m = 3.0, modi = {
 			stretta = {raggio_m = 4.0, forza = 2.0},
@@ -43,8 +43,8 @@ func test_rules() -> void:
 		fasce = {cuore_m = 4.0, bordo_m = 2.0, bonus_danno = 0.3, spinta_m_s = 6.0},
 		crescita = {bonus_per_round = 0.02, passiva_piena = 1.5},
 		limiti = {moltiplicatore_colpo = 3.0, danno_subito = 0.5, rallentamento = 0.6, mani_s = 3.0,
-				risacca_m = 3.0, risacca_fino_a_m = 12.0, riparazione = 30.0},
-		nemici = {crescita_salute = 0.06, contatto_m = 0.5},
+				risacca_m = 3.0, risacca_fino_a_m = 12.0, riparazione = 60.0},
+		nemici = {crescita_salute = 0.09, contatto_m = 0.5},
 		boss = {moltiplicatori_salute = [1.0, 1.25, 1.7]},
 		composizione = {base = 9.0, per_round = 1.4, quota_con_boss = 0.5, gruppi = 3, pausa_gruppi_s = 12.0,
 				durata_gruppo_s = 2.0, ventaglio_gradi = 12.0, tipi_max = 3, nuovi_max = 3, quota_limitati = 0.25},
@@ -74,10 +74,10 @@ func test_characters() -> void:
 		passiva = {id = &"risacca", spinta_m = 1.5, spinta_boss_m = 0.75},
 	})
 	eq(Db.character(&"cerusico"), {
-		danno = 26, colpi_s = 1.5, bersaglio = &"meno_salute", fascia = &"cuore",
-		abilita = {id = &"sutura", ripara = 1.0, tetto = 20.0},
-		crescita = {id = &"quiete", al_secondo = 0.006, bonus_danno = 0.5, bonus_sutura = 1.0},
-		passiva = {id = &"rattoppo", al_secondo = 0.25, tetto = 15.0},
+		danno = 20, colpi_s = 1.5, bersaglio = &"meno_salute", fascia = &"cuore",
+		abilita = {id = &"sutura", ripara = 2.0, tetto = 30.0},
+		crescita = {id = &"quiete", al_secondo = 0.01, bonus_danno = 0.5, bonus_sutura = 1.0},
+		passiva = {id = &"rattoppo", al_secondo = 0.5, tetto = 30.0},
 	})
 
 
@@ -126,7 +126,7 @@ func test_bosses() -> void:
 
 func test_upgrades() -> void:
 	const COSTS := [20, 35, 50, 70, 90]
-	eq(Db.upgrade(&"mura"), {costi = COSTS, salute = 30})
+	eq(Db.upgrade(&"mura"), {costi = COSTS, salute = 35})
 	eq(Db.upgrade(&"riparazione"), {costi = COSTS, salute = 7})
 	eq(Db.upgrade(&"lente"), {costi = COSTS, raggio_m = 0.4})
 	eq(Db.upgrade(&"sale"), {costi = COSTS, rallentamento = 0.1, fascia_m = 2.0})
@@ -145,9 +145,9 @@ func test_hero_upgrades() -> void:
 		&"lampada_rovente": {eroe = &"guardiano", bonus_danno = 0.15},
 		&"raggio_lungo": {eroe = &"guardiano", nemici_extra = 1, mezza_larghezza_m = 0.1},
 		&"fuoco_vivo": {eroe = &"guardiano", per_nemico = 0.05},
-		&"bisturi_affilato": {eroe = &"cerusico", bonus_danno = 0.2},
-		&"filo_doppio": {eroe = &"cerusico", ripara = 0.5, tetto = 4.0},
-		&"sangue_freddo": {eroe = &"cerusico", al_secondo = 0.002},
+		&"bisturi_affilato": {eroe = &"cerusico", bonus_danno = 0.25},
+		&"filo_doppio": {eroe = &"cerusico", ripara = 1.0, tetto = 5.0},
+		&"sangue_freddo": {eroe = &"cerusico", al_secondo = 0.003},
 	}
 	eq(Db.ids(&"potenziamenti_eroe"), expected.keys())
 	for id: StringName in expected:
@@ -165,9 +165,9 @@ func test_cards() -> void:
 		cristallo = {nemici_extra = 3, moltiplicatore_larghezza = 2.0},
 		stoppino_corto = {anche = &"cuore"},
 		turno_di_notte = {moltiplicatore = 2.0},
-		emostasi = {moltiplicatore = 2.0, tetto_unico = 45.0},
+		emostasi = {moltiplicatore = 2.0, tetto_unico = 90.0},
 		ricucire = {anche = &"centro"},
-		mano_ferma = {nemici_extra = 1, quota_danno = 0.45},
+		mano_ferma = {nemici_extra = 1, quota_danno = 0.3},
 		epitaffio = {colpi_di_seguito = 2, danno = 20, raggio_m = 2.0},
 		nome_sulla_lapide = {colpi_di_seguito = 2, barra = 0.05},
 		fossa_luminosa = {danno_subito = 0.15},
@@ -180,9 +180,9 @@ func test_cards() -> void:
 		sangue_amaro = {sotto_salute = 0.5, danno_subito = 0.15},
 		marea_calma = {bonus_velocita = 0.15},
 		luce_pulita = {rallentamento = 0.15},
-		olio_nero = {bonus_danno = 0.4},
+		olio_nero = {bonus_danno = 0.3},
 		debito = {olio = 200, round_senza_olio = 2},
-		notte_corta = {meno_salute = 0.2, piu_velocita = 0.25},
+		notte_corta = {meno_salute = 0.15, piu_velocita = 0.25},
 		voci_nella_nebbia = {moltiplicatore_passive = 2.0, meno_danno = 0.15},
 		vetro_incrinato = {bonus_velocita = 0.15, meno_salute_max = 0.3},
 		occhi_chiusi = {salute = 1, ogni_uccisi = 3},
@@ -197,7 +197,7 @@ func test_cards() -> void:
 func test_artifacts() -> void:
 	var expected := {
 		campana = {spinta_m = 2.0, spinta_boss_m = 1.0},
-		razzo = {durata_s = 2.0, oltre_luce_m = 2.0},
+		razzo = {durata_s = 4.0, oltre_luce_m = 1.5},
 		cassa_di_sale = {durata_s = 5.0, rallentamento = 0.4},
 		lanterna_rossa = {durata_s = 6.0},
 		catrame = {salute = 20},
@@ -347,7 +347,7 @@ func test_pacts_have_a_price() -> void:
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/testi.json"))
 	for id in Db.ids(&"carte"):
 		eq("carte.%s.prezzo" % id in raw, Db.card(id).tipo == &"patto", id)
-	eq(Db.card_effect(&"notte_corta"), "Nemici con il 20% di salute in meno. Nemici il 25% più veloci.")
+	eq(Db.card_effect(&"notte_corta"), "Nemici con il 15% di salute in meno. Nemici il 25% più veloci.")
 	eq(Db.card_effect(&"cristallo"), Db.text("carte.cristallo.effetto"))
 
 

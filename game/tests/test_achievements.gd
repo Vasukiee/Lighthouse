@@ -38,7 +38,7 @@ func test_eighteen_with_texts() -> void:
 	eq(Achievements.ids().size(), 18)
 	var hidden := Achievements.ids().filter(func(id: StringName) -> bool: return Db.achievement(id).nascosto)
 	eq(hidden, [&"filo_di_fumo", &"colpo_alla_cieca"])
-	eq(Db.text("obiettivi.mietitura.come"), "Uccidi 19 nemici in 10 secondi.")
+	eq(Db.text("obiettivi.mietitura.come"), "Uccidi 18 nemici in 10 secondi.")
 	# Nessun testo svela una creatura a chi non l'ha ancora vista.
 	for id in Achievements.ids():
 		for creature in Bestiary.ids():

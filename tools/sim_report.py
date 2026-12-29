@@ -13,16 +13,16 @@ import sys
 from collections import defaultdict
 
 Z = 1.96
-KILLS_TARGET = 15
+KILLS_TARGET = 18  # come "Mietitura", game/data/obiettivi.json
 ROUNDS_PER_BLOCK = 5
 BLOCKS = 3
 # Prima di questo round nessuno deve aver visto tutte le creature comuni.
 LAST_NEW_ROUND = 14
 # Quanto può costare rinunciare a un potenziamento dell'eroe, o comprarlo sempre per primo.
 HERO_LIMIT = 0.15
-# Quanto possono distare in media le squadre con un eroe da quelle senza, e tra quali vittorie sta ogni squadra.
+# Quanto possono distare in media le squadre con un eroe da quelle senza, e tra quali vittorie sta ogni squadra (ragionato).
 TEAM_LIMIT = 0.1
-TEAM_RANGE = (0.25, 0.95)
+TEAM_RANGE = (0.4, 0.9)
 CHOICES = {"tower": "acquisti del faro", "hero": "acquisti dell'eroe", "light": "luce", "cards": "carte"}
 
 
@@ -119,12 +119,20 @@ def order_weight(table, orders, bosses):
     return statistics.mean(changes), math.hypot(*errors) / len(changes)
 
 
-def report_difficulty(reasoned, chance):
+def report_difficulty(reasoned, attentive, chance):
     title("Vittorie")
     if reasoned:
-        criterion("ragionato", rows_percent(reasoned), 0.4 <= rate(reasoned) <= 0.6, "tra 40% e 60%")
+        criterion("ragionato", rows_percent(reasoned), 0.65 <= rate(reasoned) <= 0.75, "tra 65% e 75%")
+    if attentive:
+        criterion("attento", rows_percent(attentive), 0.75 <= rate(attentive) <= 0.87, "tra 75% e 87%")
     if chance:
-        criterion("a caso", rows_percent(chance), rate(chance) < 0.15, "meno di 15%")
+        criterion("a caso", rows_percent(chance), rate(chance) < 0.4, "meno di 40%")
+    for rows, name in ((reasoned, "ragionato"), (attentive, "attento")):
+        lost = [row["round"] for row in rows if not row["won"]]
+        if lost:
+            between = sum(number % ROUNDS_PER_BLOCK != 0 for number in lost) / len(lost)
+            print(f"         {name}, sconfitte tra un boss e l'altro: {percent(between)}; per round: "
+                  + ", ".join(f"{number}: {percent(lost.count(number) / len(lost))}" for number in sorted(set(lost))))
 
 
 def report_table(reasoned, seeds):
@@ -143,7 +151,7 @@ def report_table(reasoned, seeds):
     means = {order: rate(rows) for order, rows in by_order.items()}
     error = max(margin(wins(rows), len(rows)) for rows in by_order.values())
     criterion("ogni ordine in media", f"da {percent(min(means.values()))} a {percent(max(means.values()))} ± {100 * error:.1f}",
-              all(0.3 <= mean <= 0.7 for mean in means.values()), "tra 30% e 70%")
+              all(TEAM_RANGE[0] <= mean <= TEAM_RANGE[1] for mean in means.values()), "tra 40% e 90%")
     best = {boss: max(orders, key=lambda order: rate(table[order, boss])) for boss in bosses}
     best_rows = [table[order, boss] for boss, order in best.items()]
     mean = statistics.mean(rate(rows) for rows in best_rows)
@@ -178,8 +186,12 @@ def report_teams(rows, name):
                   percent(change, error, sign=True), abs(change) <= TEAM_LIMIT, "entro 10 punti")
     teams = {team: rate(played) for team, played in group(rows, lambda row: short(row["order"])).items()}
     worst, best = min(teams, key=teams.get), max(teams, key=teams.get)
-    criterion("ogni squadra", f"da {percent(teams[worst])} ({worst}) a {percent(teams[best])} ({best})",
-              teams[worst] >= TEAM_RANGE[0] and teams[best] <= TEAM_RANGE[1], "tra 25% e 95%")
+    value = f"da {percent(teams[worst])} ({worst}) a {percent(teams[best])} ({best})"
+    # Il traguardo di ogni squadra vale per il ragionato: per gli altri è solo un'informazione.
+    if name == "ragionato":
+        criterion("ogni squadra", value, teams[worst] >= TEAM_RANGE[0] and teams[best] <= TEAM_RANGE[1], "tra 40% e 90%")
+    else:
+        print(f"         ogni squadra: {value}")
 
 
 def report_cards(rows):
@@ -250,7 +262,7 @@ def report_orders(reasoned, attentive):
     title("Ordini all'eroe: nessuno (ragionato) o dati con criterio (attento), stessi semi")
     print(f"  ragionato {rows_percent(reasoned)}, attento {rows_percent(attentive)}")
     change, error = paired(attentive, reasoned)
-    criterion("attento meno ragionato", percent(change, error, sign=True), 0.05 <= change <= 0.2, "da +5 a +20 punti")
+    criterion("attento meno ragionato", percent(change, error, sign=True), change >= 0.05, "almeno +5 punti")
 
 
 def report_eyes(reasoned, saving):
@@ -428,7 +440,7 @@ def main():
     reasoned = modes.get("reasoned", [])
     chance = modes.get("random", [])
     if reasoned or chance:
-        report_difficulty(reasoned, chance)
+        report_difficulty(reasoned, modes.get("attentive", []), chance)
     if reasoned:
         report_table(reasoned, args.seeds)
         report_teams(reasoned, "ragionato")

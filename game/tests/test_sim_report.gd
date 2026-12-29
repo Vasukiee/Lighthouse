@@ -13,11 +13,27 @@ const FIRST_ROUNDS := [1, 2, 4, 5, 6, 8, 14]
 func test_all_lost_and_empty_lists() -> void:
 	var output := _report(_rows("reasoned") + _rows("random"))
 	_has(output, "FUORI  ragionato: 0.0% ± 4.8")
+	_has(output, "OK     a caso: 0.0% ± 4.8")
+	_has(output, "ragionato, sconfitte tra un boss e l'altro: 100.0%; per round: 1: 100.0%")
 	_has(output, "OK     comuni viste tutte prima del round 14: 0 partite su 72")
 	_has(output, "N.D.   attesa più lunga senza novità: nessuna partita completa")
 	_has(output, "N.D.   comuni nuove in ogni blocco: nessun blocco completo")
 	_has(output, "N.D.   round diversi della comune più rara: nessuna partita completa")
 	_has(output, "falena       mai comparsa")
+
+
+## I traguardi delle vittorie, con il valore appena dentro e appena fuori, su 36 partite.
+func test_difficulty() -> void:
+	for case: Array in [["reasoned", "ragionato", 24, 27], ["attentive", "attento", 27, 31], ["random", "a caso", 0, 14]]:
+		for wins: int in [case[2] - 1, case[2], case[3], case[3] + 1]:
+			if wins < 0:
+				continue
+			var rows := _rows(case[0], 1, func(number: int) -> Dictionary: return {won = number < wins, round = 5 if number % 2 else 6})
+			var output := _report(rows + (_rows("reasoned") if case[0] == "attentive" else []))
+			var inside: bool = wins >= case[2] and wins <= case[3]
+			_has(output, "%s  %s: %.1f%% ±" % ["OK   " if inside else "FUORI", case[1], 100.0 * wins / 36.0])
+			if case[0] == "reasoned" and wins == 24:
+				_has(output, "ragionato, sconfitte tra un boss e l'altro: 50.0%; per round: 5: 50.0%, 6: 50.0%")
 
 
 func test_creatures() -> void:
@@ -187,6 +203,7 @@ func test_teams() -> void:
 	_has(output, "FUORI  cerusico: con 66.7% (1° 100.0%, 2° 100.0%, 3° 0.0%), senza 50.0%: +16.7%")
 	_has(output, "FUORI  ogni squadra: da 0.0% (")
 	_has(output, "Squadre (attento)")
+	_has(output, "\n         ogni squadra: da 0.0% (")
 	_has(output, "OK     cerusico: con 0.0% (1° 0.0%, 2° 0.0%, 3° 0.0%), senza 0.0%: +0.0%")
 	ok("Squadre" not in _report(_rows("reasoned")))
 

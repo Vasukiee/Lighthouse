@@ -32,6 +32,28 @@ func test_offered_three_times() -> void:
 		eq(seen.size(), 6)
 
 
+## La Conchiglia ripete solo Mani e Risacca: se chi aiuta adesso non le ha non arriva, nemmeno tra quelli già
+## visti. Con i primi tre eroi uno dei due c'è sempre, e le loro offerte restano quelle.
+func test_conchiglia_only_if_it_can_repeat() -> void:
+	var heroes := Db.ids(&"personaggi")
+	for active in heroes:
+		for absent in heroes:
+			if absent == active:
+				continue
+			var helpers := heroes.filter(func(id: StringName) -> bool: return id not in [active, absent])
+			var offered := 0
+			for number_seed in 40:
+				var s := RunState.new_run(number_seed)
+				s.char_order.assign([active] + helpers)
+				s.round = 3
+				if number_seed >= 20:
+					s.seen_artifacts.assign(Db.ids(&"artefatti"))
+				Artifacts.offer(s)
+				eq(s.offered_artifacts.size(), 2)
+				offered += s.offered_artifacts.count(&"conchiglia")
+			eq(offered > 0, &"becchino" in helpers or &"guardiano" in helpers, str([active, helpers]))
+
+
 ## Se i nuovi non bastano tornano quelli già visti, mai quello che si ha.
 func test_offer_when_all_were_seen() -> void:
 	var s := RunState.new_run(1)
@@ -103,7 +125,7 @@ func test_double_tap_and_refusal() -> void:
 	eq(c.state.artifact, pair[0])
 	c = _to_offer(4)
 	eq(c.choose_artifact(&""), true)
-	eq([c.state.artifact, c.state.seen_artifacts], [&"", pair], "rifiutati, non tornano")
+	eq([c.state.artifact, c.state.seen_artifacts], [&"", pair], "rifiutati, tornano solo se mancano i nuovi")
 	eq(c.choose_artifact(&""), false)
 
 
@@ -229,11 +251,12 @@ func test_use_is_an_action_of_the_fight() -> void:
 func test_runs_of_the_0_4_go_on() -> void:
 	var c := _resume_file(SAVES_0_4 % "preparazione")
 	eq([c.state.round, c.state.phase, c.state.artifact, c.state.offered_artifacts], [3, &"prep", &"", [] as Array[StringName]])
+	eq([c.state.hp, c.state.max_hp()], [80.0, 70.0], "il massimo di allora: lo tiene fino a fine round")
 	eq(c.ignite(), true)
 	c = _resume_file(SAVES_0_4 % "combattimento")
 	eq([c.state.round, c.combat.tick, c.state.hp, c.state.eyes, c.state.oil], [7, 390, 32.0, 35, 14])
 	_play(c)
-	eq([c.combat.won, c.combat.tick, c.state.hp], [true, 729, 32.0], "finisce come nella 0.4")
+	eq([c.combat.won, c.combat.tick, c.state.hp], [true, 729, 32.0], "qui finisce come nella 0.4")
 	c.finish_combat()
 	eq([c.state.round, c.state.offered_artifacts.size()], [8, 2])
 	var again := RunController.new(SaveStore.new(temp_dir()))

@@ -156,7 +156,7 @@ func test_upgrade_buttons_tell_everything() -> void:
 	s.upgrades = {&"mura": 1, &"riparazione": 0, &"lente": 1, &"sale": 2, &"riserva": 5}
 	play.controller.changed.emit()
 	var expected := {
-		&"mura": ["Mura", "Livello 1/5", "+30, poi +60 salute", "35 olio", false],
+		&"mura": ["Mura", "Livello 1/5", "+35, poi +70 salute", "35 olio", false],
 		&"riparazione": ["Riparazione", "Livello 0/5", "fine round +0, poi +7 salute", "20 olio", false],
 		&"lente": ["Lente", "Livello 1/5", "Larga 8,4 m, poi 8,8 m", "35 olio", false],
 		&"sale": ["Sale", "Livello 2/5", "frena 20%, poi 30%", "50 olio", true],
@@ -374,7 +374,7 @@ func test_tide_is_announced() -> void:
 func test_health_and_oil_round_up() -> void:
 	var play := await _play(1)
 	var s := play.controller.state
-	for shown: Array in [[72.3, "Salute 73/80"], [72.0 + 1e-9, "Salute 72/80"], [0.2, "Salute 1/80"]]:
+	for shown: Array in [[62.3, "Salute 63/70"], [62.0 + 1e-9, "Salute 62/70"], [0.2, "Salute 1/70"]]:
 		s.hp = shown[0]
 		play.controller.changed.emit()
 		eq(play.get_node("%Hud/%Health").text, shown[1])
@@ -419,7 +419,7 @@ func test_layout() -> void:
 			await _settle()
 			_check_layout(play, "%s preparazione %d" % [canvas, level])
 			centers.append(play.arena.position)
-		eq([play.get_node("%Hud/%Round").text, play.get_node("%Hud/%Health").text], ["Round 15/15", "Salute 230/230"])
+		eq([play.get_node("%Hud/%Round").text, play.get_node("%Hud/%Health").text], ["Round 15/15", "Salute 245/245"])
 		_ignite(play)
 		await _settle()
 		_check_layout(play, "%s combattimento" % canvas)

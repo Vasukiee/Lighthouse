@@ -224,8 +224,8 @@ func react(events: Array[Dictionary]) -> void:
 func sync(alpha: float) -> void:
 	set_light(_combat.light)
 	effects.lasting = _combat.state.artifact if _combat.artifact_ticks > 0 else &""
-	# Con Occhio nel buio da solo il raggio resta disegnato alla luce, come sempre.
 	effects.patching = _combat.patching
+	# Con Occhio nel buio da solo il raggio resta disegnato alla luce, come sempre.
 	effects.beyond_px = _combat.attacks.beyond_light_m() * PX_PER_M if _combat.is_artifact_on(&"razzo") else 0.0
 	var gone := views.duplicate()
 	effects.pits.clear()

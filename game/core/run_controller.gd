@@ -60,8 +60,10 @@ func resume() -> bool:
 
 
 ## Ricrea la partita da un salvataggio, senza salvare né avvisare. Un combattimento si rifà da
-## "Accendi", con gli stessi acquisti e ordini negli stessi passi, fino a quello raggiunto.
-## Falso se uno di questi non si poteva fare.
+## "Accendi", con gli stessi acquisti e ordini negli stessi passi, fino a quello raggiunto. Dopo un
+## bilanciamento può andare in un altro modo: se un'azione non torna più, o se il faro cade prima di quel passo,
+## il round riparte da "Accendi", con tutto ciò che si aveva allora.
+## Falso se un'azione è scritta male o non è di chi combatte: quella nessuno può averla fatta.
 func restore(saved: Dictionary) -> bool:
 	state = RunState.from_dict(saved)
 	combat = null
@@ -72,12 +74,18 @@ func restore(saved: Dictionary) -> bool:
 	var fight: Dictionary = saved.get("fight", {tick = 0, purchases = []})
 	combat.record_events = false
 	for action: Dictionary in fight.purchases:
+		if not _is_known(action):
+			return false
+	for action: Dictionary in fight.purchases:
 		_advance_to(action.tick)
 		if combat.finished or not _do_again(action):
-			return false
+			_restart(saved)
+			return true
 		_actions.append(action)
-	# Se con valori cambiati il round finisce prima, si riprende dalla sua fine.
+	# Se con valori cambiati il round si vince prima, si riprende dalla sua fine.
 	_advance_to(fight.tick)
+	if combat.finished and not combat.won:
+		_restart(saved)
 	combat.record_events = true
 	return true
 
@@ -257,6 +265,13 @@ func _begin_combat() -> void:
 	combat = Combat.new(state, RoundGen.generate(state))
 
 
+## Rimette il combattimento di un salvataggio al momento di "Accendi".
+func _restart(saved: Dictionary) -> void:
+	push_warning("Round %d: il combattimento salvato non torna più, si riparte da \"Accendi\"." % state.round)
+	state = RunState.from_dict(saved)
+	_begin_combat()
+
+
 func _advance_to(tick: int) -> void:
 	while combat.tick < tick and not combat.finished:
 		combat.step()
@@ -290,23 +305,34 @@ func _do_again(action: Dictionary) -> bool:
 		return _purchase(action.id)
 	if not is_same(action.kind, ARTIFACT):
 		return _order_again(action)
-	if state.artifact == &"" or action.size() != 2:
-		return false
 	# Come per gli ordini: se con valori cambiati adesso non serve più, non fa nulla.
 	combat.use_artifact()
 	return true
 
 
-## Ridà un ordine salvato. Se con valori cambiati il nemico indicato è già morto l'ordine non fa nulla,
-## ma un nemico mai comparso non lo può aver scelto nessuno.
+## Ridà un ordine salvato. Se con valori cambiati il nemico indicato è già morto l'ordine non fa nulla. Falso se
+## non è ancora comparso.
 func _order_again(action: Dictionary) -> bool:
-	var order := action.duplicate()
-	order.erase(&"tick")
-	if not Orders.is_possible(order, state.active()) \
-			or (order.kind == &"target" and not combat.has_appeared(order.uid)):
+	var order := _order_in(action)
+	if order.kind == &"target" and not combat.has_appeared(order.uid):
 		return false
 	combat.attacks.obey(order)
 	return true
+
+
+## Vero se un'azione salvata è scritta bene e chi combatte può farla: non dice se in quel momento si poteva.
+func _is_known(action: Dictionary) -> bool:
+	if "kind" not in action:
+		return action.id in state.upgrades or Db.hero_upgrade(action.id).eroe == state.active()
+	if is_same(action.kind, ARTIFACT):
+		return state.artifact != &"" and action.size() == 2
+	return Orders.is_possible(_order_in(action), state.active())
+
+
+static func _order_in(action: Dictionary) -> Dictionary:
+	var order := action.duplicate()
+	order.erase(&"tick")
+	return order
 
 
 func _commit() -> void:

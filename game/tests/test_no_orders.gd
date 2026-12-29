@@ -5,20 +5,21 @@ extends TestCase
 ## eventi, il passo finale e l'impronta di tutti gli eventi con lo stato alla fine. Dipendono dai valori dei
 ## dati: prima di cambiarli questo test deve passare, poi si ricopia ciò che dice di aver ottenuto.
 ## Ricopiate l'ultima volta con le fasce di luce, che hanno cambiato regole e valori: da allora il confronto è
-## con la prima versione delle fasce, non più con quel commit.
+## con la prima versione delle fasce, non più con quel commit. Poi con il bilanciamento della 0.5, che ha cambiato
+## solo la salute dei nemici: prima di cambiarla il test passava.
 const EXPECTED := {
-	"becchino ": [162, 715, "c09ead3c492614d4"],
-	"becchino palombaro": [139, 834, "8ce4a05c5cdb8fd9"],
-	"becchino soffio": [144, 834, "a3edd75ebd16dc52"],
-	"becchino banco": [233, 834, "e477b25890c72811"],
-	"veggente ": [119, 620, "7a354156cbb6f4b7"],
-	"veggente palombaro": [124, 723, "3be694917733bd83"],
-	"veggente soffio": [133, 723, "5eef34bf81727fee"],
-	"veggente banco": [201, 723, "8bf66967a7692e38"],
-	"guardiano ": [94, 642, "adb153a0397bb398"],
-	"guardiano palombaro": [109, 743, "e2fa9212cd185fda"],
-	"guardiano soffio": [112, 723, "62b4b561cea3f466"],
-	"guardiano banco": [165, 717, "dd04053a86bbc087"],
+	"becchino ": [167, 715, "8b2a96c3b72c4985"],
+	"becchino palombaro": [148, 866, "776a34e9bbcd4791"],
+	"becchino soffio": [150, 866, "7b54e517d877da44"],
+	"becchino banco": [238, 866, "248d48c1f23e4752"],
+	"veggente ": [144, 636, "2aa5f90cba55aa3c"],
+	"veggente palombaro": [140, 733, "174987fb3039bcb5"],
+	"veggente soffio": [155, 733, "2f308c17fcfe1aca"],
+	"veggente banco": [227, 733, "988a357feda92dba"],
+	"guardiano ": [102, 642, "3780600d35493a51"],
+	"guardiano palombaro": [115, 763, "56788f2829a1b8fb"],
+	"guardiano soffio": [114, 723, "03b9dca4b100f09b"],
+	"guardiano banco": [168, 723, "75752464cc2c056f"],
 }
 
 

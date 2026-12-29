@@ -27,7 +27,7 @@ func test_start() -> void:
 	eq(s.seed, 7)
 	eq(s.round, 1)
 	eq(s.phase, &"order")
-	near(s.hp, 80.0)
+	near(s.hp, 70.0)
 	eq(s.oil, 20)
 	eq(s.light_mode, &"larga")
 	near(s.light, 8.0)

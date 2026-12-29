@@ -7,7 +7,7 @@ const MODES: Array[StringName] = [&"stretta", &"media", &"larga"]
 const OTHERS: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 const START_HP := 10.0
 ## Un passo di Rattoppo con luce Larga e barra vuota.
-const PATCH := 0.25 * TICK
+const PATCH := 0.5 * TICK
 
 
 ## Chi ha meno salute, ovunque sia alla luce; a parità il primo comparso.
@@ -20,7 +20,7 @@ func test_hits_the_weakest() -> void:
 	_dummy(c, 9.0).hp = 100.0
 	var hits := _hits(c)
 	eq(hits.map(func(event: Dictionary) -> int: return event.uid), [weak.uid])
-	near(hits[0].amount, 26.0, 0.001, "sul Bordo niente bonus")
+	near(hits[0].amount, 20.0, 0.001, "sul Bordo niente bonus")
 	near(c.attacks.attack_rate(), 1.5)
 
 
@@ -28,7 +28,7 @@ func test_home_is_the_heart() -> void:
 	for mode in MODES:
 		var c := _alone(mode)
 		_dummy(c, 3.0)
-		near(_hits(c)[0].amount, 26.0 * (1.0 + 0.3 * Bands.strength(mode)), 0.001, mode)
+		near(_hits(c)[0].amount, 20.0 * (1.0 + 0.3 * Bands.strength(mode)), 0.001, mode)
 
 
 func test_ordered_target() -> void:
@@ -64,13 +64,13 @@ func test_suture() -> void:
 	var c := _alone()
 	c.state.hp = START_HP
 	_kill(c, _dummy(c, 5.0))
-	near(c.state.hp, START_HP + 1.0)
-	eq(_events(c, &"suture").map(func(event: Dictionary) -> float: return event.amount), [1.0])
+	near(c.state.hp, START_HP + 2.0)
+	eq(_events(c, &"suture").map(func(event: Dictionary) -> float: return event.amount), [2.0])
 	c.damage(_dummy(c, 5.0), 2.0 * HUGE_HP, &"becchino")
-	near(c.state.hp, START_HP + 1.0, 0.001, "non l'ha ucciso lui")
+	near(c.state.hp, START_HP + 2.0, 0.001, "non l'ha ucciso lui")
 	# Al buio, con il Razzo, è lo stesso una sua uccisione.
 	_kill(c, _dummy(c, 9.0))
-	near(c.state.hp, START_HP + 2.0)
+	near(c.state.hp, START_HP + 4.0)
 	for hero in OTHERS:
 		c = _with_team([hero, &"cerusico"] + _rest(hero))
 		c.state.hp = START_HP
@@ -80,7 +80,7 @@ func test_suture() -> void:
 
 func test_suture_cap() -> void:
 	# Livelli di Filo doppio, barra → quanto per uccisione, e in tutto.
-	for case: Array in [[0, 0.0, 1.0, 20.0], [0, 0.5, 1.5, 20.0], [0, 1.0, 2.0, 20.0], [1, 0.0, 1.5, 24.0], [2, 1.0, 4.0, 28.0]]:
+	for case: Array in [[0, 0.0, 2.0, 30.0], [0, 0.5, 3.0, 30.0], [0, 1.0, 4.0, 30.0], [1, 0.0, 3.0, 35.0], [2, 1.0, 8.0, 40.0]]:
 		var c := _alone()
 		c.state.hero_upgrades[&"filo_doppio"] = case[0]
 		c.state.growth[&"cerusico"] = case[1]
@@ -106,7 +106,7 @@ func test_repairs_stop_at_full_health() -> void:
 	c.state.hp = START_HP
 	for i in 30:
 		_kill(c, _dummy(c, 5.0))
-	near(c.state.hp, START_HP + 19.6)
+	near(c.state.hp, START_HP + 29.6)
 	c = _support(&"becchino")
 	c.state.hp = c.state.max_hp()
 	c.step()
@@ -121,7 +121,7 @@ func test_quiete() -> void:
 			c.state.hero_upgrades[&"sangue_freddo"] = level
 			var outside := _dummy(c, 4.5)
 			_advance(c, 10.0)
-			var gain := 10.0 * (0.006 + 0.002 * level) * Bands.strength(mode)
+			var gain := 10.0 * (0.01 + 0.003 * level) * Bands.strength(mode)
 			near(c.state.growth[&"cerusico"], gain, 0.0001, "%s, livello %d" % [mode, level])
 			outside.r = 4.0
 			_advance(c, 5.0)
@@ -149,7 +149,7 @@ func test_quiete_needs_someone_to_have_come() -> void:
 	near(c.state.hp, HUGE_HP)
 	c.events.clear()
 	c.attacks._attack_t = 0.0
-	near(_hits(c)[0].amount, 26.0 * 1.5, 0.001, "a barra piena +50%%, su %s" % dummy.kind)
+	near(_hits(c)[0].amount, 20.0 * 1.5, 0.001, "a barra piena +50%%, su %s" % dummy.kind)
 
 
 ## Di supporto Quiete non sale; quando combatte non c'è Rattoppo.
@@ -170,7 +170,7 @@ func test_rattoppo() -> void:
 			var c := _support(hero, mode)
 			c.state.growth[&"cerusico"] = 0.5
 			_advance(c, 4.0)
-			near(c.state.hp, START_HP + 4.0 * 0.25 * 1.25 * Bands.strength(mode), 0.001, "%s, %s" % [hero, mode])
+			near(c.state.hp, START_HP + 4.0 * 0.5 * 1.25 * Bands.strength(mode), 0.001, "%s, %s" % [hero, mode])
 			eq(c.patching, true)
 
 
@@ -207,16 +207,16 @@ func test_rattoppo_cap() -> void:
 	for voices: bool in [false, true]:
 		var c := _support(&"veggente", &"stretta", [&"voci_nella_nebbia"] if voices else [])
 		_advance(c, 4.0)
-		near(c.state.hp, START_HP + 4.0 * 0.5 * (2.0 if voices else 1.0), 0.001, "Voci: %s" % voices)
+		near(c.state.hp, START_HP + 4.0 * 1.0 * (2.0 if voices else 1.0), 0.001, "Voci: %s" % voices)
 		_advance(c, 60.0)
-		near(c.state.hp, START_HP + (30.0 if voices else 15.0), 0.001, "Voci: %s" % voices)
+		near(c.state.hp, START_HP + (60.0 if voices else 30.0), 0.001, "Voci: %s" % voices)
 		eq(c.patching, false, "arrivato al tetto si spegne")
 
 
 ## Tutte insieme, le riparazioni non passano mai il tetto unico. Catrame e Occhi chiusi non contano.
 func test_shared_cap() -> void:
 	# Con Emostasi il tetto della Sutura raddoppia e quello unico sale.
-	for case: Array in [[[], 3, 30.0], [[&"emostasi"], 0, 40.0], [[&"emostasi"], 3, 45.0]]:
+	for case: Array in [[[], 3, 45.0], [[&"emostasi"], 0, 60.0], [[&"emostasi"], 3, 90.0]]:
 		var c := _with_team([&"cerusico", &"becchino", &"veggente"], &"larga", case[0] + [&"occhi_chiusi"])
 		c.state.hero_upgrades[&"filo_doppio"] = case[1]
 		c.state.artifact = &"catrame"
@@ -229,24 +229,24 @@ func test_shared_cap() -> void:
 		near(c.total_repaired(), case[2], 0.001, str(case))
 		near(c.state.hp, START_HP + 20.0 + case[2] + 30.0, 0.001, str(case))
 	var c := _support(&"becchino", &"stretta", [&"terra_di_sutura"])
-	for i in 25:
+	for i in 45:
 		_kill_stuck(c)
-	near(c.state.hp, START_HP + 25.0)
+	near(c.state.hp, START_HP + 45.0)
 	_advance(c, 60.0)
-	near(c.state.hp, START_HP + 30.0, 0.001, "al Rattoppo restano solo 5")
+	near(c.state.hp, START_HP + 60.0, 0.001, "al Rattoppo restano solo 15 dei suoi 30")
 
 
 func test_ricucire() -> void:
 	var c := _with_team([&"cerusico", &"veggente", &"guardiano"], &"larga", [&"ricucire"])
 	eq(Abilities.home_bands(c.state, &"cerusico"), [&"cuore", &"centro"] as Array[StringName])
 	for place: StringName in PLACES:
-		var damage := 26.0 * (1.3 if place in [&"cuore", &"centro"] else 1.0)
+		var damage := 20.0 * (1.3 if place in [&"cuore", &"centro"] else 1.0)
 		if place != &"":
-			near(26.0 * (1.0 + Abilities.home_damage(c.state, place)), damage, 0.001, place)
+			near(20.0 * (1.0 + Abilities.home_damage(c.state, place)), damage, 0.001, place)
 	# Chi è nel Centro non ferma Quiete.
 	_dummy(c, PLACES.centro)
 	_advance(c, 1.0)
-	near(c.state.growth[&"cerusico"], 0.006, 0.0001)
+	near(c.state.growth[&"cerusico"], 0.01, 0.0001)
 
 
 func test_mano_ferma() -> void:
@@ -258,21 +258,21 @@ func test_mano_ferma() -> void:
 	first.hp = 500.0
 	var hits := _hits(c)
 	eq(hits.map(func(event: Dictionary) -> int: return event.uid), [first.uid, second.uid])
-	near(hits[1].amount, hits[0].amount * 0.45, 0.01, "tra i due è scattata un po' di Quiete")
+	near(hits[1].amount, hits[0].amount * 0.3, 0.01, "tra i due è scattata un po' di Quiete")
 	# Anche il secondo, se muore, è ucciso da lui.
 	c.state.hp = START_HP
 	second.hp = 1.0
 	first.hp = 0.5
 	c.attacks._attack_t = 0.0
 	c.step()
-	near(c.state.hp, START_HP + 2.0, 0.01)
+	near(c.state.hp, START_HP + 4.0, 0.01)
 
 
 ## Con il Becchino attivo a bloccare è la Fossa, con il Cerusico sono le Mani.
 func test_terra_di_sutura() -> void:
 	for active: StringName in [&"becchino", &"cerusico"]:
 		var c := _pair(active, &"becchino", [&"terra_di_sutura"])
-		var own := 1.0 if active == &"cerusico" else 0.0
+		var own := 2.0 if active == &"cerusico" else 0.0
 		c.attackers_enabled = true
 		var free := _dummy(c, 5.0)
 		_kill(c, free)
@@ -300,10 +300,27 @@ func test_ossa_e_filo() -> void:
 			eq(c.heart_calm, false, active)
 
 
+## Con Ossa e filo il Cuore vale come vuoto solo per Quiete e Rattoppo: non per le sincronie col Guardiano.
+func test_ossa_e_filo_does_not_help_the_other_cards() -> void:
+	var c := _with_team([&"cerusico", &"becchino", &"guardiano"], &"larga", [&"ossa_e_filo", &"marea_calma", &"luce_pulita"])
+	var stuck := _dummy(c, 3.0)
+	stuck.stun_t = 100.0
+	var far := _dummy(c, 7.0)
+	c.step()
+	eq([c.heart_empty, c.heart_calm], [false, true])
+	ok(c.state.growth[&"cerusico"] > 0.0, "Quiete sì")
+	near(far.slow, 0.0, 0.0001, "Luce pulita no")
+	near(c.attacks.attack_rate(), 1.5, 0.0001, "Marea calma no")
+	stuck.r = 5.0
+	c.step()
+	near(far.slow, 0.15)
+	near(c.attacks.attack_rate(), 1.5 * 1.15)
+
+
 func test_diagnosi() -> void:
 	for active: StringName in [&"veggente", &"cerusico"]:
 		var c := _pair(active, &"veggente", [&"diagnosi"])
-		var own := 1.0 if active == &"cerusico" else 0.0
+		var own := 2.0 if active == &"cerusico" else 0.0
 		_kill(c, _dummy(c, 5.0))
 		near(c.state.hp, START_HP + own, 0.001, "né Marchio né colpi, %s" % active)
 		var e := _dummy(c, 5.0, 0.0, false)
@@ -316,7 +333,8 @@ func test_diagnosi() -> void:
 			ok(e.hits_in_row >= 2)
 			c.state.hp = START_HP
 		_kill(c, e)
-		near(c.state.hp, START_HP + 2.0 * own + 1.0, 0.001, active)
+		# Un po' di Quiete rafforza già la seconda Sutura.
+		near(c.state.hp, START_HP + 2.0 * own + 1.0, 0.01, active)
 
 
 func test_sangue_amaro() -> void:
@@ -414,10 +432,10 @@ func test_with_lanterna() -> void:
 	c.state.artifact = &"lanterna_rossa"
 	var e := _dummy(c, 7.0)
 	eq(c.use_artifact(), true)
-	near(_hits(c)[0].amount, 26.0 * 1.3, 0.01)
+	near(_hits(c)[0].amount, 20.0 * 1.3, 0.01)
 	var before: float = c.state.growth[&"cerusico"]
 	_advance(c, 1.0)
-	near(c.state.growth[&"cerusico"] - before, 0.006, 0.0001, "sul Bordo non ferma Quiete")
+	near(c.state.growth[&"cerusico"] - before, 0.01, 0.0001, "sul Bordo non ferma Quiete")
 	e.r = 3.0
 	before = c.state.growth[&"cerusico"]
 	_advance(c, 1.0)
@@ -459,7 +477,7 @@ func test_with_catrame() -> void:
 	eq(c.use_artifact(), true)
 	near(c.state.hp, START_HP + 20.0)
 	_advance(c, 70.0)
-	near(c.state.hp, START_HP + 35.0, 0.001, "il Rattoppo ha ancora tutto il suo tetto")
+	near(c.state.hp, START_HP + 50.0, 0.001, "il Rattoppo ha ancora tutto il suo tetto")
 
 
 ## Un round intero con lui, attivo e di supporto: stesso esito a ogni velocità.

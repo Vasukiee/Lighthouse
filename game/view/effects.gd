@@ -58,9 +58,10 @@ const WAVE_RING_PX := Vector2(7.0, 12.0)
 ## Le colate di catrame sul faro: da che parte, e quanto scendono.
 const TAR_RUNS: Array[Vector2] = [Vector2(-8, 11), Vector2(-3, 16), Vector2(2, 9), Vector2(6, 13)]
 const TAR_PLUSES: Array[Vector2] = [Vector2(-19, -12), Vector2(0, -26), Vector2(19, -14)]
-## Le toppe del Rattoppo: dove stanno sul faro, da che altezza a che altezza salgono e in quanto tempo.
-const PATCHES_X: Array[float] = [-2.0, 3.0, 0.0]
-const PATCH_RISE_PX := Vector2(9.0, -7.0)
+## Le toppe del Rattoppo: dove stanno, ai lati del faro per non coprirlo, da che altezza a che altezza salgono
+## e in quanto tempo.
+const PATCHES_X: Array[float] = [-8.0, 8.0, -7.0]
+const PATCH_RISE_PX := Vector2(11.0, -11.0)
 const PATCH_RISE_S := 2.4
 ## La Sutura: quanto è lungo il pezzo di filo che corre verso il faro, sul tutto, e quanto si incurva.
 const THREAD_PART := 0.4
@@ -457,17 +458,25 @@ func _draw_thread(at: Vector2, progress: float) -> void:
 	draw_polyline(points, _tint(PALE, 1.0), 1.5)
 
 
-## Rattoppo: toppe di luce calda, ognuna con i suoi punti, che salgono sul faro. Con meno lampi stanno ferme.
-func _draw_patches() -> void:
+## A che punto della salita sono le toppe, da 0 a 1. Con meno lampi stanno ferme.
+func patch_rises() -> Array[float]:
+	var rises: Array[float] = []
 	for i in PATCHES_X.size():
 		var phase := (i + 0.5) / PATCHES_X.size()
-		var rise := phase if gentle else fmod(phase + _patch_time / PATCH_RISE_S, 1.0)
-		var alpha := _patch_alpha * (GENTLE_GLOW + 0.2 if gentle else minf(1.0, 2.5 * sin(rise * PI)))
-		var at := Vector2(PATCHES_X[i], lerpf(PATCH_RISE_PX.x, PATCH_RISE_PX.y, rise)).round()
+		rises.append(phase if gentle else fmod(phase + _patch_time / PATCH_RISE_S, 1.0))
+	return rises
+
+
+## Rattoppo: toppe di luce calda, ognuna con i suoi punti, che salgono sul faro.
+func _draw_patches() -> void:
+	var rises := patch_rises()
+	for i in rises.size():
+		var alpha := _patch_alpha * (1.0 if gentle else minf(1.0, 3.0 * sin(rises[i] * PI)))
+		var at := Vector2(PATCHES_X[i], lerpf(PATCH_RISE_PX.x, PATCH_RISE_PX.y, rises[i])).round()
 		# Il contorno scuro la stacca dalla luce, che è dello stesso colore.
-		draw_rect(Rect2(at - Vector2(4, 3), Vector2(8, 6)), Color(TAR, alpha))
-		draw_rect(Rect2(at - Vector2(3, 2), Vector2(6, 4)), Color(WARM, alpha))
-		draw_rect(Rect2(at - Vector2(2, 0), Vector2(4, 1)), Color(PALE, alpha))
+		draw_rect(Rect2(at - Vector2(5, 4), Vector2(10, 8)), Color(TAR, alpha))
+		draw_rect(Rect2(at - Vector2(4, 3), Vector2(8, 6)), Color(WARM, alpha))
+		draw_rect(Rect2(at - Vector2(3, 0), Vector2(6, 1)), Color(PALE, alpha))
 		draw_rect(Rect2(at - Vector2(0, 2), Vector2(1, 4)), Color(PALE, alpha))
 
 

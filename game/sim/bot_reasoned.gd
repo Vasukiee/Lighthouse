@@ -32,9 +32,9 @@ var last_reserve_round := 9
 ## Vero se il primo acquisto di ogni preparazione risponde agli occhi visti.
 var reads_preview := true
 ## Luce voluta quando un personaggio è attivo.
-var light_by_character := {&"becchino": &"media", &"veggente": &"larga", &"guardiano": &"media", &"cerusico": &"media"}
+var light_by_character := {&"becchino": &"media", &"veggente": &"larga", &"guardiano": &"media", &"cerusico": &"larga"}
 ## Carta → la luce che la sfrutta, al posto di quella di sopra. Vedi light() per quando vale.
-var light_by_card := {&"presagio": &"media", &"stoppino_corto": &"stretta", &"ricucire": &"larga"}
+var light_by_card := {&"presagio": &"media", &"stoppino_corto": &"stretta"}
 
 ## Gli artefatti dal preferito, vedi _artifact_rank() per quando uno scende in fondo.
 var artifact_ranking: Array[StringName] = [
@@ -115,7 +115,7 @@ func _artifact_rank(s: RunState, id: StringName) -> int:
 		&"lanterna_rossa" when Bands.lit_in(mode).size() == 1:
 			return rank + artifact_ranking.size()
 		&"conchiglia" when not s.supports().any(func(hero: StringName) -> bool:
-				return Db.character(hero).passiva.id in Artifacts.REPEATABLE and Db.character(hero).fascia in Bands.lit_in(mode)):
+				return Artifacts.is_repeatable(hero) and Db.character(hero).fascia in Bands.lit_in(mode)):
 			return rank + artifact_ranking.size()
 	return rank
 

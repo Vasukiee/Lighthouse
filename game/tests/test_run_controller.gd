@@ -156,7 +156,7 @@ func test_mura_with_vetro_incrinato() -> void:
 	c.state.hp = 60.0
 	c.state.oil = 20
 	eq(c.buy(&"mura", 0), true)
-	near(c.state.hp, 77.0, 0.001, "mai oltre il massimo")
+	near(c.state.hp, 73.5, 0.001, "mai oltre il massimo")
 
 
 func test_light_modes() -> void:
@@ -186,7 +186,7 @@ func test_end_of_round() -> void:
 	eq(c.state.round, 2)
 	c.state.hp = 77.0
 	_win_round(c)
-	near(c.state.hp, 80.0, 0.001, "mai oltre il massimo")
+	near(c.state.hp, 70.0, 0.001, "mai oltre il massimo")
 
 
 func test_debito_lasts_two_rounds() -> void:
@@ -216,7 +216,7 @@ func test_olio_nero_end_of_round() -> void:
 	near(c.state.hp, 50.0)
 	eq(c.state.oil, 35, "l'olio arriva lo stesso")
 	eq(c.buy(&"mura", 0), true)
-	near(c.state.hp, 80.0)
+	near(c.state.hp, 85.0)
 
 
 ## La luce scelta resta anche quando cambia chi combatte.

@@ -12,7 +12,7 @@
 	"filo_di_fumo": {"nascosto": true, "salute": 5},
 	"fila_indiana": {"nascosto": false, "nemici": 5},
 	"tutti_dentro": {"nascosto": false, "nemici": 4},
-	"mietitura": {"nascosto": false, "uccisioni": 19, "secondi": 10},
+	"mietitura": {"nascosto": false, "uccisioni": 18, "secondi": 10},
 	"barra_colma": {"nascosto": false},
 	"colpo_alla_cieca": {"nascosto": true},
 	"conoscenza": {"nascosto": false},

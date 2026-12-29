@@ -102,7 +102,7 @@ func test_banco_releases_larvae() -> void:
 		c.damage(boss, 1000.0, &"becchino")
 		eq(_larvae(c).size(), 12, "morendo non ne libera altre")
 		for larva in _larvae(c):
-			near(larva.max_hp, 10.0 * (1.0 + 0.06 * (number - 1)))
+			near(larva.max_hp, 10.0 * (1.0 + 0.09 * (number - 1)))
 			near(larva.r, 8.0, 0.4)
 			near(larva.angle, boss.angle, 0.2)
 

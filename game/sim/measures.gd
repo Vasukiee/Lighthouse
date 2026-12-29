@@ -10,6 +10,10 @@ var hits: Array[Array] = []
 ## I colpi dati nell'ultimo blocco con l'ultimo livello del potenziamento di danno: somma dei loro
 ## moltiplicatori, e quanto sarebbe con un livello in meno.
 var last_level: Array[float] = [0.0, 0.0]
+## Da cosa → quanta salute ha ridato al faro in combattimento, in tutta la partita.
+var repaired := {}
+## Per ogni round la salute del faro alla fine del combattimento, come parte della massima. 0 se è caduto.
+var health: Array[float] = []
 
 var _attacks: CountingAttacks
 
@@ -78,3 +82,6 @@ func end(c: Combat) -> void:
 	hits[block][1] += _attacks.at_cap
 	last_level[0] += _attacks.with_last
 	last_level[1] += _attacks.without_last
+	for source: StringName in c.repaired:
+		repaired[source] = repaired.get(source, 0.0) + c.repaired[source]
+	health.append(c.state.hp / c.state.max_hp())

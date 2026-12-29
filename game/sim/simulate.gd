@@ -146,6 +146,8 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		seen = measures.seen,
 		hits = measures.hits,
 		last_level = measures.last_level,
+		repaired = measures.repaired,
+		health = measures.health,
 	}
 
 

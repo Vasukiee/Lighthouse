@@ -49,7 +49,7 @@ func test_mura_and_sale_work_at_once() -> void:
 	c.state.oil = 40
 	c.state.hp = 50.0
 	c.buy(&"mura", 0)
-	eq([c.state.hp, c.state.max_hp()], [80.0, 110.0])
+	eq([c.state.hp, c.state.max_hp()], [85.0, 105.0])
 	c.combat.attackers_enabled = false
 	var e := c.combat.spawn(&"naufrago", 0.0, c.combat.light - 0.5)
 	_step(c, 1)
@@ -280,11 +280,7 @@ func test_impossible_fights() -> void:
 		"raggiunto di un altro tipo": ["90", []],
 		"non un acquisto": [90, [&"sale"]],
 		"non un elenco": [90, 4],
-		"troppo caro": [90, [buy.call(3, &"sale"), buy.call(3, &"lente")]],
-		"già al massimo": [90, [buy.call(3, &"mura")]],
-		"Occhi insufficienti": [90, [buy.call(3, &"sguardo_ardente"), buy.call(3, &"memoria")]],
 		"di un altro personaggio": [90, [buy.call(3, &"pala_affilata")]],
-		"a combattimento finito": [1 << 40, [buy.call(1 << 40, &"riserva")]],
 	}
 	for label: String in rejected:
 		store.save_run(_with_fight(good, rejected[label][0], rejected[label][1]))
@@ -306,7 +302,47 @@ func test_impossible_fights() -> void:
 	ok(not store.load_run().is_empty(), "Occhi sufficienti")
 
 
-## Se con valori nuovi il round finisce prima del passo salvato, la partita non si perde.
+## Un acquisto che adesso non si può pagare, o arrivato a round finito, è di un'altra versione: la partita non si
+## perde, e il round riparte da "Accendi" con tutto ciò che si aveva.
+func test_fight_that_does_not_fit_restarts() -> void:
+	var store := SaveStore.new(temp_dir())
+	var c := _in_prep(7, store)
+	c.ignite()
+	c.state.upgrades[&"mura"] = 5
+	var good := c.state.to_dict()
+	good.oil = 60
+	good.eyes = 39
+	for case: Array in [
+		[90, [[3, &"sale"], [3, &"lente"]], "troppo caro"], [90, [[3, &"mura"]], "già al massimo"],
+		[90, [[3, &"sguardo_ardente"], [3, &"memoria"]], "Occhi insufficienti"],
+		[1 << 40, [[1 << 40, &"riserva"]], "a combattimento finito"],
+	]:
+		store.save_run(_with_fight(good, case[0], case[1].map(func(buy: Array) -> Dictionary: return {tick = buy[0], id = buy[1]})))
+		for i in 2:
+			var again := _resumed(store)
+			eq([again.combat.tick, again.combat.finished, again.combat.record_events], [0, false, true], case[2])
+			eq(again.state.to_dict(), good, case[2])
+			_step(again, 5)
+			again.save_fight()
+			eq(store.load_run().fight, {tick = 5, purchases = []}, case[2])
+			store.save_run(_with_fight(good, case[0], case[1].map(func(buy: Array) -> Dictionary: return {tick = buy[0], id = buy[1]})))
+
+
+## Se con valori nuovi il faro cade prima del passo salvato non si riapre una partita già persa.
+func test_fight_lost_before_the_saved_step_restarts() -> void:
+	var store := SaveStore.new(temp_dir())
+	var c := _in_prep(14, store)
+	c.state.hp = 1.0
+	c.ignite()
+	store.save_run(_with_fight(c.state.to_dict(), 100000, []))
+	while not c.combat.finished:
+		_step(c, 1)
+	eq(c.combat.won, false, "così si perde")
+	var resumed := _resumed(store)
+	eq([resumed.combat.tick, resumed.combat.finished, resumed.state.hp], [0, false, 1.0])
+
+
+## Se con valori nuovi il round si vince prima del passo salvato, si riprende dalla sua fine.
 func test_fight_shorter_than_saved() -> void:
 	var store := SaveStore.new(temp_dir())
 	var c := _in_prep(1, store)
@@ -317,11 +353,12 @@ func test_fight_shorter_than_saved() -> void:
 	eq(resumed.finish_combat(), true)
 
 
-## Salvate con valori diversi da quelli di adesso, come dopo un bilanciamento. In preparazione si continua; a metà combattimento si riprende, o si
-## rifiuta con il solito avviso se ciò che era stato fatto non torna: gli acquisti dell'eroe costano di più.
+## Salvate con valori diversi da quelli di adesso, come dopo un bilanciamento. In preparazione si continua; a metà combattimento si riprende,
+## o si riparte da "Accendi" se ciò che era stato fatto non torna: gli acquisti dell'eroe costano di più.
 func test_saves_with_other_values() -> void:
 	var store := SaveStore.new(temp_dir())
-	var resumed := 0
+	var resumed := []
+	var restarted := []
 	for active: StringName in ORDER:
 		for number in range(11, 16):
 			for number_seed in range(1, 5):
@@ -333,14 +370,12 @@ func test_saves_with_other_values() -> void:
 				eq(c.ignite(), true, label)
 				_finish(c, label)
 				store.save_run(saved[1])
-				if store.load_run().is_empty():
-					eq(store.last_error, "fight: valore impossibile", label)
-					continue
-				resumed += 1
 				c = _resumed(store)
+				(restarted if c.combat.tick == 0 else resumed).append(label)
 				eq([c.state.phase, c.state.round], [&"combat", number], label)
 				_finish(c, label)
-	ok(resumed > 0, "nessun combattimento ripreso")
+	ok(resumed.size() > 0, "nessun combattimento ripreso")
+	ok(restarted.size() > 0, "nessun combattimento ricominciato")
 
 
 ## Una partita in preparazione e la stessa a metà combattimento, con acquisti e un ordine, salvate con OTHER_VALUES.

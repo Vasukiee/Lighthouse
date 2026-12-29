@@ -87,6 +87,19 @@ func test_nothing_is_dropped_up_to_double_speed() -> void:
 		eq(pace.allows(&"a", 1.0), true)
 
 
+## Tanti suoni diversi insieme: oltre ×2 quelli comuni tacciono, quelli importanti no.
+func test_many_sounds_together() -> void:
+	for speed: int in [2, 4]:
+		var pace := Pace.new()
+		pace.speed = speed
+		for i in Pace.SOUNDS_PER_S:
+			eq(pace.has_room(), true)
+			pace.count_sound()
+		eq(pace.has_room(), speed == 2, "×%d" % speed)
+		pace.advance(1.1)
+		eq(pace.has_room(), true)
+
+
 ## Il faro colpito di continuo: nei round provati qui sopra succede troppo di rado per accorgersene.
 func test_tower_hits_are_thinned() -> void:
 	for speed: int in [2, 4]:

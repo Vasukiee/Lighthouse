@@ -1,5 +1,5 @@
 {
-	"mura": {"costi": [20, 35, 50, 70, 90], "salute": 30},
+	"mura": {"costi": [20, 35, 50, 70, 90], "salute": 35},
 	"riparazione": {"costi": [20, 35, 50, 70, 90], "salute": 7},
 	"lente": {"costi": [20, 35, 50, 70, 90], "raggio_m": 0.4},
 	"sale": {"costi": [20, 35, 50, 70, 90], "rallentamento": 0.1, "fascia_m": 2},

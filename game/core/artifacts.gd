@@ -9,7 +9,8 @@ const REPEATABLE: Array[StringName] = [&"mani", &"risacca"]
 
 
 ## Mette in `s.offered_artifacts` le proposte del round, o nessuna se non è uno di quelli giusti. Mai quello
-## che si ha; quelli già proposti tornano solo se i nuovi non bastano.
+## che si ha, né la Conchiglia se nessuno di chi aiuta ha una passiva che si ripete; quelli già proposti tornano
+## solo se i nuovi non bastano.
 static func offer(s: RunState) -> void:
 	var rules: Dictionary = Db.rules().artefatti
 	s.offered_artifacts.clear()
@@ -20,7 +21,7 @@ static func offer(s: RunState) -> void:
 	var fresh: Array[StringName] = []
 	var seen: Array[StringName] = []
 	for id in Db.ids(&"artefatti"):
-		if id != s.artifact:
+		if id != s.artifact and (id != &"conchiglia" or s.supports().any(is_repeatable)):
 			(seen if id in s.seen_artifacts else fresh).append(id)
 	s.offered_artifacts = (RunState.shuffled(fresh, rng) + RunState.shuffled(seen, rng)).slice(0, rules.proposte)
 
@@ -54,7 +55,8 @@ static func touched(c: Combat) -> Array[Enemy]:
 			return c.enemies.filter(func(e: Enemy) -> bool: return c.band_of(e) == &"cuore")
 		&"razzo":
 			return c.enemies.filter(func(e: Enemy) -> bool:
-				return e.r > c.light and e.r <= c.light + Db.artifact(&"razzo").oltre_luce_m and not c.attacks.can_hit(e))
+				var reach: float = c.light + c.attacks.beyond_light_m() + Db.artifact(&"razzo").oltre_luce_m
+				return e.r > c.light and e.r <= reach and not c.attacks.can_hit(e))
 		&"cassa_di_sale":
 			return c.enemies.filter(c.can_slow)
 		&"lanterna_rossa":
@@ -95,6 +97,11 @@ static func apply(c: Combat) -> void:
 static func repeatable_bands(s: RunState) -> Array[StringName]:
 	var result: Array[StringName] = []
 	for id in s.supports():
-		if Abilities.is_passive_on(s, id) and Db.character(id).passiva.id in REPEATABLE:
+		if Abilities.is_passive_on(s, id) and is_repeatable(id):
 			result.append(Db.character(id).fascia)
 	return result
+
+
+## Vero se la passiva di questo personaggio può agire di nuovo su chi è già entrato.
+static func is_repeatable(hero: StringName) -> bool:
+	return Db.character(hero).passiva.id in REPEATABLE

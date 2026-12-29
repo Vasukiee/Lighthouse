@@ -294,8 +294,8 @@ static func _is_amount(value: Variant) -> bool:
 	return (value is float or value is int) and value >= 0
 
 
-## La partita con il combattimento rifatto, null se è impossibile. Se gli acquisti si potevano pagare, e se
-## gli ordini erano adatti, lo dice solo rifacendolo.
+## La partita con il combattimento rifatto, null se è impossibile. Se dopo un bilanciamento non torna, riparte da
+## "Accendi": vedi RunController.restore().
 static func _rebuild_fight(data: Dictionary) -> RunController:
 	var fight: Variant = data.fight
 	if data.phase != &"combat" or not fight is Dictionary or not fight.get("tick") is int \

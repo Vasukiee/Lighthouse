@@ -375,7 +375,6 @@ func test_impossible_saves() -> void:
 	rejected += [
 		[&"becchino", {kind = &"target", uid = 1}], [&"veggente", _fossa()],
 		[&"guardiano", _fossa()], [&"becchino", {kind = &"direction", angle = 1.0}],
-		[&"veggente", {kind = &"target", uid = 1000}], [&"veggente", {kind = &"target", uid = 0}],
 		[&"becchino", _fossa().merged({id = &"mura"})],
 	]
 	var store := SaveStore.new(temp_dir())
@@ -387,6 +386,12 @@ func test_impossible_saves() -> void:
 		eq(store.load_run(), {}, str(case))
 		ok(not store.last_error.is_empty(), str(case))
 		eq(c.state.standing_order, {})
+	# Un nemico non ancora comparso: con altri valori compariva prima. Il round riparte da "Accendi".
+	_fighting(&"veggente", store)
+	var early := store.load_run()
+	early.fight = {tick = 90, purchases = [{tick = 60, kind = &"target", uid = 1000}]}
+	store.save_run(early)
+	eq(_resumed(store).combat.tick, 0)
 	# Un nemico che c'è stato ma non si può più colpire non rovina la partita: l'ordine non fa nulla.
 	_fighting(&"veggente", store)
 	var late := store.load_run()

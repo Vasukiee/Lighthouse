@@ -62,7 +62,7 @@ func test_beam_beyond_the_light() -> void:
 	_show(arena, c)
 	arena.effects.beam_half_px = 6.0
 	var reached := _reach(arena.effects.beam_outline(Vector2(400, 0)))
-	near(reached, lit_px + 2.0 * Arena.PX_PER_M, 0.5)
+	near(reached, lit_px + 1.5 * Arena.PX_PER_M, 0.5)
 	while c.artifact_ticks > 0:
 		c.step()
 	_show(arena, c)

@@ -104,6 +104,23 @@ func test_record_has_the_measures() -> void:
 	eq(record.hits.size(), (record.round - 1) / 5 + 1)
 	ok(record.hits.all(func(block: Array) -> bool: return block[0] > block[1] and block[1] >= 0), str(record.hits))
 	eq(record.last_level.size(), 2)
+	eq(record.health.size(), record.round)
+	ok(record.health.all(func(part: float) -> bool: return part >= 0.0 and part <= 1.0), str(record.health))
+	eq(record.repaired, {}, "senza il Cerusico nessuno ripara")
+
+
+## Le riparazioni di tutti i round si sommano, ognuna alla sua voce.
+func test_repairs_and_health() -> void:
+	var measures := SimMeasures.new()
+	for number: int in [1, 2]:
+		var c := _fight(number)
+		measures.begin(c.combat)
+		c.state.hp = 17.0
+		c.combat.repair(3.0, &"sutura")
+		c.combat.repair(1.0, &"rattoppo")
+		measures.end(c.combat)
+	eq(measures.repaired, {&"sutura": 6.0, &"rattoppo": 2.0})
+	eq(measures.health, [0.3, 0.3] as Array[float])
 
 
 func _fight(number: int) -> RunController:

@@ -218,8 +218,9 @@ func _play_at(id: StringName, enemy: Enemy, started: Dictionary, gap_s := 0.0) -
 	if id in started:
 		return
 	started[id] = true
-	if not pace.allows(id, gap_s):
+	if not (_is_important(id) or pace.has_room()) or not pace.allows(id, gap_s):
 		return
+	pace.count_sound()
 	if enemy == null:
 		play(id)
 		return

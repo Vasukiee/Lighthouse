@@ -178,7 +178,7 @@ func test_use_in_combat() -> void:
 	play.get_node("%Sheet").close()
 	_run(play, Play.GUARD_S + 0.1)
 	_tap(_button(play).get_global_rect().get_center())
-	eq(s.hp, 80.0)
+	eq(s.hp, 70.0)
 	eq(_button(play).disabled, true)
 	eq(_button(play).theme_type_variation, &"", "usato è spento")
 	_win(play)

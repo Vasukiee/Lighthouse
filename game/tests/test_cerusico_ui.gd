@@ -9,10 +9,10 @@ const PATCH := "Cerusico: Rattoppo se è vuoto"
 func test_heart_row() -> void:
 	# Round, carta, luce → chi si legge accanto a Cuore, Centro e Bordo.
 	for case: Array in [
-		[1, &"", &"larga", ["Cerusico: +30%, barra se vuoto", "Becchino: Mani dalla terra"], [], ["Guardiano: Risacca"]],
-		[1, &"", &"stretta", ["Cerusico: +60%, barra se vuoto", "Becchino: Mani dalla terra"], [], ["Guardiano: niente Risacca"]],
-		[1, &"ricucire", &"larga", ["Cerusico: +30%, barra se vuoto", "Becchino: Mani dalla terra"], ["Cerusico: danno +30%"], ["Guardiano: Risacca"]],
-		[1, &"ricucire", &"media", ["Cerusico: +45%, barra se vuoto", "Becchino: Mani dalla terra"], ["Cerusico: niente bonus"], ["Guardiano: Risacca"]],
+		[1, &"", &"larga", ["Cerusico: +30% danno, barra se vuoto", "Becchino: Mani dalla terra"], [], ["Guardiano: Risacca"]],
+		[1, &"", &"stretta", ["Cerusico: +60% danno, barra se vuoto", "Becchino: Mani dalla terra"], [], ["Guardiano: niente Risacca"]],
+		[1, &"ricucire", &"larga", ["Cerusico: +30% danno, barra se vuoto", "Becchino: Mani dalla terra"], ["Cerusico: danno +30%"], ["Guardiano: Risacca"]],
+		[1, &"ricucire", &"media", ["Cerusico: +45% danno, barra se vuoto", "Becchino: Mani dalla terra"], ["Cerusico: niente bonus"], ["Guardiano: Risacca"]],
 		[6, &"", &"media", [PATCH, "Becchino: danno +45% e barra"], [], ["Guardiano: Risacca"]],
 		[11, &"stoppino_corto", &"stretta", [PATCH, "Becchino: Mani dalla terra", "Guardiano: danno +60% e barra"], [], ["Guardiano: barra ferma, no bonus"]],
 	]:
@@ -53,17 +53,17 @@ func test_sheet_values() -> void:
 	var s := play.controller.state
 	s.char_card = &""
 	s.light_mode = &"larga"
-	eq(_values(play), ["Ogni nemico che uccide ripara 1 salute, al massimo 20 a round.",
-			"+0,6% al secondo. Adesso dà +0% danno e +0% salute dalla Sutura.",
-			"Ripara 0,25 salute al secondo, al massimo 15 a round. Rafforzata da barra, carte e luce: ×1."])
+	eq(_values(play), ["Ogni nemico che uccide ripara 2 salute, al massimo 30 a round.",
+			"+1% al secondo. Adesso dà +0% danno e +0% salute dalla Sutura.",
+			"Ripara 0,5 salute al secondo, al massimo 30 a round. Rafforzata da barra, carte e luce: ×1."])
 	s.growth[&"cerusico"] = 0.5
 	s.light_mode = &"stretta"
 	s.char_card = &"emostasi"
 	s.hero_upgrades.merge({&"bisturi_affilato": 1, &"filo_doppio": 2, &"sangue_freddo": 1}, true)
-	eq(_values(play), ["Ogni nemico che uccide ripara 3 salute, al massimo 56 a round.",
-			"+1,6% al secondo. Adesso dà +25% danno e +50% salute dalla Sutura.",
-			"Ripara 0,62 salute al secondo, al massimo 15 a round. Rafforzata da barra, carte e luce: ×2,5."])
-	ok("Bisturi affilato: +20% danno." in _sheet(play).get_node("%Role").text)
+	eq(_values(play), ["Ogni nemico che uccide ripara 6 salute, al massimo 80 a round.",
+			"+2,6% al secondo. Adesso dà +25% danno e +50% salute dalla Sutura.",
+			"Ripara 1,25 salute al secondo, al massimo 30 a round. Rafforzata da barra, carte e luce: ×2,5."])
+	ok("Bisturi affilato: +25% danno." in _sheet(play).get_node("%Role").text)
 	_free()
 
 
@@ -85,7 +85,7 @@ func test_sheet_during_the_fight() -> void:
 		c.repair(2.0, &"sutura" if number == 1 else &"rattoppo")
 		c.repair(3.0, &"diagnosi")
 		_sheet(play).open(c.state, &"cerusico", c)
-		eq(live.text, "In questo round: 2 di %d. Con le altre riparazioni: 5 di 30." % (20 if number == 1 else 15))
+		eq(live.text, "In questo round: 2 di %d. Con le altre riparazioni: 5 di 60." % 30)
 		eq(part.get_node("%Status").text, "Attiva, ma il Cuore è occupato" if number == 1 else "Ferma: il Cuore è occupato")
 		e.r = 7.0
 		c.step()
@@ -154,8 +154,8 @@ func test_upgrades_page() -> void:
 	_panel(play).get_node("%HeroTab").button_pressed = true
 	await _settle()
 	var text := "\n".join(_texts(_panel(play).get_node("%HeroPage")))
-	for part: String in ["Bisturi affilato", "Filo doppio", "Sangue freddo", "Sutura +0, tetto +0; poi +0,5, tetto +4",
-			"Quiete, al secondo: +0% in più, poi +0,2% (× luce)"]:
+	for part: String in ["Bisturi affilato", "Filo doppio", "Sangue freddo", "Sutura +0, tetto +0; poi +1, tetto +5",
+			"Quiete, al secondo: +0% in più, poi +0,3% (× luce)"]:
 		ok(part in text, "%s manca: %s" % [part, text])
 	_check_controls(_panel(play), _panel(play).get_global_rect(), "potenziamenti")
 	for i in 3:
@@ -164,8 +164,8 @@ func test_upgrades_page() -> void:
 			button.pressed.emit()
 	await _settle()
 	text = "\n".join(_texts(_panel(play).get_node("%HeroPage")))
-	ok("Sutura +1,5, tetto +12" in text, text)
-	ok("Quiete, al secondo: +0,6% in più (× luce)" in text, text)
+	ok("Sutura +3, tetto +15" in text, text)
+	ok("Quiete, al secondo: +0,9% in più (× luce)" in text, text)
 	_check_controls(_panel(play), _panel(play).get_global_rect(), "potenziamenti al massimo")
 	_free()
 
@@ -214,6 +214,9 @@ func test_patches_on_the_tower() -> void:
 		_run(play, 1.0)
 		play.arena.advance(1.0)
 		eq(effects.shown_patches(), 1.0)
+		var before := effects.patch_rises()
+		play.arena.advance(0.3)
+		eq(effects.patch_rises() == before, gentle, "salgono, ma ferme con meno lampi")
 		e.r = 3.0
 		e.prev_r = 3.0
 		_run(play, 0.1)
