@@ -475,7 +475,7 @@ func _health_multiplier(is_boss: bool) -> float:
 	if is_boss:
 		@warning_ignore("integer_division")
 		return multiplier * Db.rules().boss.moltiplicatori_salute[(state.round - 1) / Db.rules().partita.round_per_blocco]
-	return multiplier * (1.0 + Db.rules().nemici.crescita_salute * (state.round - 1))
+	return multiplier * (1.0 + Db.rules().nemici.crescita_salute * (state.enemy_round() - 1))
 
 
 func _speed_multiplier() -> float:

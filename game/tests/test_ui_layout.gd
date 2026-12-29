@@ -56,6 +56,28 @@ func test_layout() -> void:
 		_viewport.free()
 
 
+## Ogni sincronia sta sullo schermo, con accanto le proposte più lunghe che può avere.
+func test_every_synergy_fits() -> void:
+	for id in Db.ids(&"carte"):
+		if Db.card(id).tipo != &"sincronia":
+			continue
+		for hero: StringName in Db.card(id).di:
+			var offered: Array[StringName] = [id]
+			for type: StringName in [&"personaggio", &"patto"]:
+				var others := Db.ids(&"carte").filter(func(other: StringName) -> bool:
+					return Db.card(other).tipo == type and (type == &"patto" or hero in Db.card(other).di))
+				others.sort_custom(func(a: StringName, b: StringName) -> bool:
+					return Db.card_effect(a).length() > Db.card_effect(b).length())
+				offered.append(others[0])
+			for canvas in [CANVASES[0], CANVASES[2]]:
+				var cards := _cards_screen(offered)
+				cards.state.round = 6
+				cards.state.eyes = 999
+				cards.state.eyes_back = 480
+				await _check_screen(cards, canvas, "carte %s" % [offered], false)
+				_viewport.free()
+
+
 ## `scrolls`: vero se la lista può essere più alta dello schermo.
 func _check_screen(screen: Control, canvas: Vector2i, name: String, scrolls: bool) -> void:
 	_open_viewport(canvas)

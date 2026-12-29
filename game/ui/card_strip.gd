@@ -7,9 +7,10 @@ signal opened(id: StringName)
 
 const IDLE_ALPHA := 0.45
 
-## Le carte mostrate, da sinistra, e chi è attivo: finché non cambiano non si tocca nulla.
+## Le carte mostrate, da sinistra, chi è attivo e la luce scelta: finché non cambiano non si tocca nulla.
 var _cards: Array[StringName] = []
 var _active := &""
+var _light := &""
 
 
 func _ready() -> void:
@@ -25,11 +26,12 @@ func show_state(s: RunState) -> void:
 	var cards: Array[StringName] = s.cards.duplicate()
 	if s.char_card != &"":
 		cards.push_front(s.char_card)
-	if cards == _cards and s.active() == _active:
+	if cards == _cards and s.active() == _active and s.light_mode == _light:
 		return
 	close()
 	_cards = cards
 	_active = s.active()
+	_light = s.light_mode
 	for i in get_child_count():
 		var button: Button = get_child(i)
 		button.visible = i < cards.size()
@@ -37,7 +39,7 @@ func show_state(s: RunState) -> void:
 			continue
 		var icon: TextureRect = button.get_node("Icon")
 		icon.texture = load("res://art/icona_%s.png" % cards[i])
-		# Una sincronia dorme quando nessuno dei suoi due è attivo.
+		# Una sincronia può dormire: dipende da chi combatte e dalla luce.
 		var works: bool = Db.card(cards[i]).tipo != &"sincronia" or s.synergy_on(cards[i])
 		icon.modulate.a = 1.0 if works else IDLE_ALPHA
 

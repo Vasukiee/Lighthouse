@@ -7,7 +7,8 @@ extends TestCase
 ## Ricopiate l'ultima volta con le fasce di luce, che hanno cambiato regole e valori: da allora il confronto è
 ## con la prima versione delle fasce, non più con quel commit. Poi con il bilanciamento della 0.5, che ha cambiato
 ## solo la salute dei nemici: prima di cambiarla il test passava. Nella 0.5.1 solo il Guardiano contro i boss, che
-## da allora guarda prima il Cuore.
+## da allora guarda prima il Cuore. Nella 0.6 solo quelli con il Guardiano, dove adesso vale l'Epitaffio: senza la
+## carta restano quelli di prima, vedi SLEEPING.
 const EXPECTED := {
 	"becchino ": [167, 715, "8b2a96c3b72c4985"],
 	"becchino palombaro": [148, 866, "776a34e9bbcd4791"],
@@ -17,10 +18,19 @@ const EXPECTED := {
 	"veggente palombaro": [140, 733, "174987fb3039bcb5"],
 	"veggente soffio": [155, 733, "2f308c17fcfe1aca"],
 	"veggente banco": [227, 733, "988a357feda92dba"],
-	"guardiano ": [102, 642, "3780600d35493a51"],
-	"guardiano palombaro": [117, 743, "9febcc197562bbf0"],
-	"guardiano soffio": [115, 743, "76d52e3a6af0a813"],
-	"guardiano banco": [168, 723, "4459bc0d2019d53d"],
+	"guardiano ": [104, 642, "7421621de328fab7"],
+	"guardiano palombaro": [129, 723, "4a54ac124ea64b06"],
+	"guardiano soffio": [129, 743, "c98fd3e4276fc702"],
+	"guardiano banco": [185, 723, "33bb3aa97a2a039b"],
+}
+
+
+## Quelli con il Guardiano nella 0.5.1, quando con lui l'Epitaffio dormiva.
+const SLEEPING := {
+	&"": [102, 642, "3780600d35493a51"],
+	&"palombaro": [117, 743, "9febcc197562bbf0"],
+	&"soffio": [115, 743, "76d52e3a6af0a813"],
+	&"banco": [168, 723, "4459bc0d2019d53d"],
 }
 
 
@@ -35,8 +45,13 @@ func test_every_event_is_the_same() -> void:
 			eq(_fight(hero, boss), EXPECTED.get(label), label)
 
 
+func test_only_the_card_changed() -> void:
+	for boss: StringName in SLEEPING:
+		eq(_fight(&"guardiano", boss, [&"occhio_nel_buio"]), SLEEPING[boss], boss)
+
+
 ## Un round intero, normale o con un boss, con carte e potenziamenti che toccano quasi tutte le regole.
-func _fight(hero: StringName, boss: StringName) -> Array:
+func _fight(hero: StringName, boss: StringName, cards: Array = [&"epitaffio", &"occhio_nel_buio"]) -> Array:
 	var s := RunState.new_run(11)
 	s.char_order.assign(HEROES.filter(func(id: StringName) -> bool: return id != hero))
 	s.char_order.insert(1, hero)
@@ -45,7 +60,7 @@ func _fight(hero: StringName, boss: StringName) -> Array:
 		s.boss_order.erase(boss)
 		s.boss_order.insert(1, boss)
 	s.phase = &"combat"
-	s.cards.assign([&"epitaffio", &"occhio_nel_buio"])
+	s.cards.assign(cards)
 	for id: StringName in s.upgrades:
 		s.upgrades[id] = 1
 	for id in Db.hero_upgrades_of(hero):

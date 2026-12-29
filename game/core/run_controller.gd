@@ -35,22 +35,29 @@ func _init(store: SaveStore = null) -> void:
 	_store = store
 
 
+## `night` e `aid` come in RunState. Se la squadra possibile è una sola si comincia già dalla sua carta. Prende il
+## posto della partita in corso dello stesso tipo, libera o notte: l'altra resta su disco com'è.
 @warning_ignore("shadowed_global_identifier")
-func start(seed: int) -> void:
-	_record_abandoned()
-	state = RunState.new_run(seed)
+func start(seed: int, night := 0, aid := false) -> void:
+	_record_abandoned(night != 0)
+	state = RunState.new_run(seed, night, aid)
 	combat = null
+	var teams := Nights.teams(night)
+	if teams.size() == 1:
+		state.char_order.assign(teams[0])
+		_enter_character()
 	_commit()
 	_forget_counted()
 
 
-## Riprende la partita salvata. Un combattimento interrotto riprende dal passo salvato.
-func resume() -> bool:
-	var saved := _store.load_run() if _store != null else {}
+## Riprende la partita libera salvata o, con `campaign`, la notte. Un combattimento interrotto riprende dal passo
+## salvato.
+func resume(campaign := false) -> bool:
+	var saved := _store.load_run(campaign) if _store != null else {}
 	if saved.is_empty():
 		return false
 	# La verifica del file ha già rifatto il combattimento: si continua da lì.
-	var rebuilt := _store.take_rebuilt()
+	var rebuilt := _store.take_rebuilt(campaign)
 	if rebuilt != null:
 		_adopt(rebuilt)
 	elif not restore(saved):
@@ -96,19 +103,9 @@ func save_fight() -> void:
 		_store.save_run(_saved())
 
 
-## Cancella la partita in corso, anche solo salvata. Non finisce nello storico.
-func abandon() -> void:
-	_record_abandoned()
-	state = null
-	combat = null
-	if _store != null:
-		_store.clear_run()
-	changed.emit()
-
-
-## `ids`: la squadra, nell'ordine in cui combatte. Vedi RunState.is_team().
+## `ids`: la squadra, nell'ordine in cui combatte. Vedi Nights.is_team().
 func choose_order(ids: Array[StringName]) -> bool:
-	if not _in_phase(&"order") or not RunState.is_team(ids):
+	if not _in_phase(&"order") or not Nights.is_team(ids, state.night):
 		return false
 	state.char_order = ids.duplicate()
 	_enter_character()
@@ -201,7 +198,7 @@ func check_achievements() -> void:
 		_known_profile = _store.profile()
 	# Su una copia: il bestiario si scrive solo a combattimento finito.
 	var trial := _known_profile.duplicate(true)
-	Bestiary.record(trial, combat.tally, state.seed, state.round)
+	Bestiary.record(trial, combat.tally, state.seed, state.round, state.night != 0)
 	var fresh := Achievements.record_fight(trial, combat)
 	if fresh.is_empty():
 		return
@@ -219,15 +216,20 @@ func finish_combat() -> bool:
 	var won := combat.won
 	if won:
 		state.lights_used.append(state.light_mode)
-	_record_fight(self, true)
+	# Prima di annotare: una notte finita va nel profilo insieme al suo ultimo combattimento.
+	if not won:
+		state.phase = &"lost"
+	elif state.is_last_round():
+		state.phase = &"won"
+	var recorded := _record_fight(self, true)
 	combat = null
 	if not won:
-		_end(&"lost")
+		_end(recorded)
 		return true
 	_add_round_oil()
 	_repair()
-	if state.round == Db.rules().partita.round_totali:
-		_end(&"won")
+	if state.phase == &"won":
+		_end(recorded)
 		return true
 	state.round += 1
 	if (state.round - 1) % Db.rules().partita.round_per_blocco == 0:
@@ -376,22 +378,28 @@ func _heal(amount: float) -> void:
 	state.hp = minf(state.max_hp(), state.hp + amount)
 
 
-## Scrive nel profilo chi si è visto e ucciso in un combattimento e gli obiettivi riusciti. `closed`: vero se
-## il round finisce qui, e non perché lo si abbandona. Va fatto prima di salvare la partita: se l'app si chiude
-## nel mezzo il round si rifà, e il profilo sa di averlo già contato.
-func _record_fight(fight: RunController, closed := false) -> void:
+## Scrive nel profilo chi si è visto e ucciso in un combattimento, gli obiettivi riusciti e, se è finita, la notte.
+## `closed`: vero se il round finisce qui, e non perché lo si abbandona. Tutto in una scrittura sola, e prima di
+## salvare o cancellare la partita: se l'app si chiude nel mezzo il round si rifà, e il profilo sa di averlo già
+## contato. Falso se il profilo non si è potuto scrivere.
+func _record_fight(fight: RunController, closed := false) -> bool:
 	if _store == null:
-		return
+		return true
 	var c := fight.combat
 	var profile := _store.profile()
-	Bestiary.record(profile, c.tally, c.state.seed, c.state.round)
+	Bestiary.record(profile, c.tally, c.state.seed, c.state.round, c.state.night != 0)
 	var fresh := Achievements.record_fight(profile, c)
 	if closed and c.won:
 		fresh += Achievements.record_round(profile, c)
-		if c.state.round == Db.rules().partita.round_totali:
-			fresh += Achievements.record_run(profile, _summary(&"won"), c.state.seed)
-	_store.save_profile(profile)
+		# Una notte vinta non è una partita vinta.
+		if c.state.night == 0 and c.state.is_last_round():
+			fresh += Achievements.record_run(profile, _summary(), c.state.seed)
+	if closed and c.state.night != 0 and c.state.phase in [&"won", &"lost"]:
+		Campaign.record_end(profile, c.state)
+	if not _store.save_profile(profile):
+		return false
 	_announce(fresh)
+	return true
 
 
 func _announce(ids: Array[StringName]) -> void:
@@ -399,38 +407,48 @@ func _announce(ids: Array[StringName]) -> void:
 		achieved.emit(id)
 
 
-## Il combattimento che si sta per buttare via conta per il bestiario, anche se è solo sul disco.
-func _record_abandoned() -> void:
-	if combat != null:
+## Il combattimento che si sta per buttare via conta per il bestiario, anche se è solo sul disco. Se in memoria c'è
+## una partita dell'altro tipo, quella non si butta.
+func _record_abandoned(campaign: bool) -> void:
+	if combat != null and (state.night != 0) == campaign:
 		_record_fight(self)
-	elif _store != null and not _store.load_run().is_empty():
-		var saved := _store.take_rebuilt()
+	elif _store != null and not _store.load_run(campaign).is_empty():
+		var saved := _store.take_rebuilt(campaign)
 		if saved != null:
 			_record_fight(saved)
 
 
-## Comincia un'altra partita, che può avere lo stesso seme: i suoi round non sono ancora contati.
+## Comincia un'altra partita, che può avere lo stesso seme: né i suoi round né la sua fine sono già contati. I segni
+## dell'altro tipo di partita restano. Va fatto dopo averla salvata: prima, chiudendo l'app, quella vecchia tornerebbe
+## senza segni.
 func _forget_counted() -> void:
 	if _store == null:
 		return
+	var campaign := state.night != 0
 	var profile := _store.profile()
-	if not profile.counted.is_empty():
-		profile.counted = {}
+	var before := profile.duplicate(true)
+	profile[Bestiary.mark(campaign)] = {}
+	if campaign:
+		profile.campagna.finita = Campaign.NO_SEED
+	if profile != before:
 		_store.save_profile(profile)
 
 
-func _end(outcome: StringName) -> void:
-	state.phase = outcome
-	if _store != null:
-		_store.clear_run()
-		_store.append_history(_summary(outcome))
+## La partita è finita. Se nel profilo non c'è (`recorded` falso, come con il disco pieno) resta salvata: riprendendola
+## se ne rifà l'ultimo round. Una notte non va nello storico: da lì si ricavano gli obiettivi di chi vince una partita
+## libera.
+func _end(recorded: bool) -> void:
+	if _store != null and recorded:
+		_store.clear_run(state.night != 0)
+		if state.night == 0:
+			_store.append_history(_summary())
 	changed.emit()
 
 
 ## La voce della partita nello storico.
-func _summary(outcome: StringName) -> Dictionary:
+func _summary() -> Dictionary:
 	return {
-		outcome = outcome,
+		outcome = state.phase,
 		order = state.char_order,
 		cards = state.stats.cards_taken,
 		lights = state.lights_used,

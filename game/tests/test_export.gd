@@ -34,6 +34,19 @@ func test_game_does_not_need_them() -> void:
 	ok(checked > 40, "%d file guardati" % checked)
 
 
+## Con "all_resources" parte ciò che Godot riconosce come risorsa: i dati devono esserlo tutti, storia compresa.
+func test_data_is_included() -> void:
+	var preset := ConfigFile.new()
+	eq(preset.load("res://export_presets.cfg"), OK)
+	eq(preset.get_value("preset.0", "export_filter"), "all_resources")
+	var files := _files(Db.DATA_DIR)
+	ok(Story.FILE in files)
+	for file in files:
+		ok(ResourceLoader.exists(file), file)
+		for filter: String in preset.get_value("preset.0", "exclude_filter").split(","):
+			ok(not file.trim_prefix("res://").match(filter), file)
+
+
 ## Il nome nuovo si vede ovunque, ma per il telefono è la stessa app: si installa sopra quella di prima.
 func test_name_and_identity() -> void:
 	var preset := ConfigFile.new()

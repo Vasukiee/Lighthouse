@@ -116,7 +116,49 @@ func test_synergy_needs_active_member() -> void:
 	s.round = 6
 	eq(s.synergy_on(&"epitaffio"), true, "veggente attiva")
 	s.round = 11
-	eq(s.synergy_on(&"epitaffio"), false, "guardiano attivo")
+	eq(s.synergy_on(&"epitaffio"), true, "guardiano attivo, e i due aiutano")
+	s.light_mode = &"media"
+	eq(s.synergy_on(&"epitaffio"), false, "guardiano attivo, e il Marchio è spento")
+
+
+## Con il terzo che combatte serve che aiutino tutti e due. Tre carte potenziano i colpi di chi dei due combatte: lì
+## restano spente.
+func test_synergy_with_the_third_fighting() -> void:
+	const FIGHTERS_ONLY: Array[StringName] = [&"faro_puntato", &"occhio_nel_buio", &"marea_calma"]
+	for card in _synergies():
+		var members: Array = Db.card(card).di
+		for third in Db.ids(&"personaggi"):
+			if third in members:
+				continue
+			for place in 3:
+				var s := RunState.new_run(7)
+				s.char_order.assign(members)
+				s.char_order.insert(place, third)
+				s.round = 1 + 5 * place
+				for mode in Db.LIGHT_MODES:
+					s.light_mode = mode
+					s.cards.clear()
+					eq(s.synergy_on(card), false, "%s non posseduta" % card)
+					s.cards.append(card)
+					var both := members.all(func(id: StringName) -> bool: return Db.character(id).fascia in Bands.lit_in(mode))
+					eq(s.synergy_on(card), both and card not in FIGHTERS_ONLY, "%s, %s, %s" % [card, third, mode])
+
+
+## Con due eroi soli combatte sempre uno dei due: la luce non conta.
+func test_synergy_in_a_pair_ignores_the_light() -> void:
+	for card in _synergies():
+		var s := RunState.new_run(7)
+		s.char_order.assign(Db.card(card).di)
+		s.cards.append(card)
+		for number: int in [1, 6]:
+			s.round = number
+			for mode in Db.LIGHT_MODES:
+				s.light_mode = mode
+				eq(s.synergy_on(card), true, "%s, round %d, %s" % [card, number, mode])
+
+
+func _synergies() -> Array[StringName]:
+	return Db.ids(&"carte").filter(func(id: StringName) -> bool: return Db.card(id).tipo == &"sincronia")
 
 
 func test_rng() -> void:
@@ -135,7 +177,7 @@ func test_roundtrip() -> void:
 	var saved: Dictionary = bytes_to_var(var_to_bytes(s.to_dict()))
 	var copy := RunState.from_dict(saved)
 	var fields := _fields(s)
-	eq(fields.size(), 25)
+	eq(fields.size(), 27)
 	for field in fields:
 		eq(copy.get(field), s.get(field), field)
 		ok(s.get(field) != RunState.new().get(field), "%s ha ancora il valore iniziale" % field)
@@ -173,6 +215,8 @@ func _state(number: int) -> RunState:
 ## Una partita in cui ogni campo è diverso dal valore iniziale.
 func _full_state() -> RunState:
 	var s := RunState.new_run(BIG_SEED)
+	s.night = 6
+	s.aid = true
 	s.phase = &"combat"
 	s.char_order = ORDER.duplicate()
 	s.lights_used = [&"larga", &"stretta"]

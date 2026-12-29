@@ -85,5 +85,5 @@ static func _numbers(page_name: String) -> Array:
 		"notte":
 			return [Db.rules().partita.round_totali]
 		"eroi":
-			return [RunState.team_size(), Db.ids(&"personaggi").size(), Db.rules().partita.round_per_blocco]
+			return [Nights.places(0), Db.ids(&"personaggi").size(), Db.rules().partita.round_per_blocco]
 	return []

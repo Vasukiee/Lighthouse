@@ -18,9 +18,9 @@ static func home_damage(s: RunState, band: StringName) -> float:
 
 
 ## Vero se la barra di chi combatte non può salire: nessuna delle sue fasce è tra quelle accese, e non c'è
-## Nome sulla lapide, che la riempie anche da fuori.
+## Nome sulla lapide, che ai suoi due la riempie anche da fuori.
 static func is_bar_still(s: RunState, lit: Array[StringName]) -> bool:
-	return not s.synergy_on(&"nome_sulla_lapide") \
+	return not (s.synergy_on(&"nome_sulla_lapide") and s.active() in Db.card(&"nome_sulla_lapide").di) \
 			and not home_bands(s, s.active()).any(func(band: StringName) -> bool: return band in lit)
 
 

@@ -29,7 +29,7 @@ func _ready() -> void:
 	%Confirm.text = Db.text("ordine.conferma")
 	%Confirm.pressed.connect(func() -> void: chosen.emit(places))
 	%Hint.text = Db.text("ordine.tocca")
-	for i in RunState.team_size():
+	for i in Nights.places(state.night):
 		places.append(&"")
 		slots.append(_add_tile(%Slots))
 		slots[i].pressed.connect(func() -> void: _toggle(places[i]))

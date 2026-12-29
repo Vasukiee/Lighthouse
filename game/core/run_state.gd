@@ -7,24 +7,29 @@ const FIELDS: Array[StringName] = [
 	&"seed", &"phase", &"boss_order", &"char_order", &"round", &"hp", &"oil", &"eyes", &"eyes_back", &"upgrades",
 	&"hero_upgrades", &"growth",
 	&"standing_order", &"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"closed_eyes_kills",
-	&"light_mode", &"lights_used", &"stats", &"artifact", &"offered_artifacts", &"seen_artifacts",
+	&"light_mode", &"lights_used", &"stats", &"artifact", &"offered_artifacts", &"seen_artifacts", &"night", &"aid",
 ]
 ## Quelli che le prime partite della versione 2 dei salvataggi non hanno, con il valore che prendono.
 const LATER_FIELDS := {
 	&"eyes_back": 0, &"lights_used": [] as Array[StringName], &"artifact": &"",
 	&"offered_artifacts": [] as Array[StringName], &"seen_artifacts": [] as Array[StringName],
+	&"night": 0, &"aid": false,
 }
 ## Gli eroi arrivati dopo quelle partite: a loro mancano la barra e i potenziamenti.
 const LATER_HEROES: Array[StringName] = [&"cerusico"]
 
 @warning_ignore("shadowed_global_identifier")
 var seed: int
+## La notte della campagna, 0 nella partita libera. Vedi Nights.
+var night := 0
+## Vero se in questa notte c'è la scorta: più salute massima, e più olio all'inizio.
+var aid := false
 ## order, card, prep, combat, won, lost.
 var phase := &"order"
 var boss_order: Array[StringName] = []
 ## Vuoto finché il giocatore non ha scelto.
 var char_order: Array[StringName] = []
-## Da 1 a 15.
+## Da 1 a total_rounds().
 @warning_ignore("shadowed_global_identifier")
 var round := 1
 var hp: float
@@ -79,31 +84,21 @@ var stats := {
 }
 
 
-@warning_ignore("shadowed_global_identifier")
-static func new_run(seed: int) -> RunState:
+@warning_ignore("shadowed_global_identifier", "shadowed_variable")
+static func new_run(seed: int, night := 0, aid := false) -> RunState:
 	var s := RunState.new()
 	s.seed = seed
+	s.night = night
+	s.aid = aid
 	for id in Db.ids(&"potenziamenti"):
 		s.upgrades[id] = 0
 	s.lose_hero_upgrades()
 	for id in Db.ids(&"personaggi"):
 		s.growth[id] = 0.0
-	s.boss_order = shuffled(Db.ids(&"boss"), s.rng("boss"))
-	s.oil = Db.rules().olio.iniziale
+	s.boss_order = shuffled(Db.ids(&"boss"), s.rng("boss")) if night == 0 else Nights.bosses(night).duplicate()
+	s.oil = Db.rules().olio.iniziale + (Db.rules().campagna.scorta.olio if aid else 0)
 	s.hp = s.max_hp()
 	return s
-
-
-## Quanti eroi si portano in una partita: uno per blocco di round.
-static func team_size() -> int:
-	var rules: Dictionary = Db.rules().partita
-	return rules.round_totali / rules.round_per_blocco
-
-
-## Vero se `ids` è una squadra: gli eroi giusti di numero, ognuno una volta sola.
-static func is_team(ids: Array[StringName]) -> bool:
-	return ids.size() == team_size() and ids.all(func(id: StringName) -> bool:
-		return id in Db.ids(&"personaggi") and ids.count(id) == 1)
 
 
 ## Aggiunge a una partita salvata prima ciò che allora non c'era.
@@ -115,6 +110,20 @@ static func fill_later(data: Dictionary) -> void:
 		if data.get(&"hero_upgrades") is Dictionary:
 			for upgrade in Db.hero_upgrades_of(id):
 				data.hero_upgrades.merge({upgrade: 0})
+
+
+func total_rounds() -> int:
+	return Nights.rounds(night)
+
+
+func is_last_round() -> bool:
+	return round == total_rounds()
+
+
+## Il round da cui arrivano i nemici comuni: decide quali sono, quanti e con quanta salute. Per tutto il resto
+## vale `round`.
+func enemy_round() -> int:
+	return round + Nights.ahead(night)
 
 
 ## Il personaggio attivo nel round, &"" se l'ordine non è ancora scelto.
@@ -142,13 +151,20 @@ func has_card(id: StringName) -> bool:
 	return id == char_card or id in cards
 
 
-## Vero se la sincronia è posseduta e uno dei suoi due personaggi è attivo.
+## Vero se la sincronia è posseduta e uno dei suoi due personaggi combatte, o se li aiutano tutti e due: per le
+## carte che potenziano i colpi di chi dei due combatte, segnate nei dati, il secondo caso non vale.
 func synergy_on(id: StringName) -> bool:
-	return has_card(id) and active() in Db.card(id).di
+	if not has_card(id):
+		return false
+	var card := Db.card(id)
+	return active() in card.di or (not card.get("solo_chi_combatte", false)
+			and card.di.all(func(hero: StringName) -> bool: return Abilities.is_passive_on(self, hero)))
 
 
 func max_hp() -> float:
 	var total: float = Db.rules().faro.salute + Db.upgrade(&"mura").salute * upgrades[&"mura"]
+	if aid:
+		total += Db.rules().campagna.scorta.salute
 	if has_card(&"vetro_incrinato"):
 		total *= 1.0 - Db.card(&"vetro_incrinato").meno_salute_max
 	return total

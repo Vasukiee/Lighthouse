@@ -6,9 +6,9 @@ extends FlowCase
 class CountingStore extends SaveStore:
 	var writes := 0
 
-	func save_profile(d: Dictionary) -> void:
+	func save_profile(d: Dictionary) -> bool:
 		writes += 1
-		super(d)
+		return super(d)
 
 
 func test_settings_are_saved() -> void:

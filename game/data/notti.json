@@ -1,0 +1,8 @@
+{
+	"1": {"eroi": ["becchino"], "boss": ["palombaro"], "avanti": 0, "lune": 1, "regole": {"niente_artefatti": true}},
+	"2": {"eroi": ["becchino", "veggente"], "boss": ["palombaro", "banco"], "avanti": 0, "lune": 1, "regole": {"niente_artefatti": true}},
+	"3": {"eroi": ["becchino", "veggente"], "boss": ["soffio", "palombaro"], "avanti": 0, "lune": 1, "regole": {}},
+	"4": {"eroi": ["veggente"], "boss": ["soffio"], "avanti": 0, "lune": 1, "regole": {}},
+	"5": {"eroi": ["becchino", "veggente"], "boss": ["banco", "soffio"], "avanti": 0, "lune": 1, "regole": {"branco": ["naufrago", "levriero"]}},
+	"6": {"eroi": ["becchino", "veggente"], "boss": ["palombaro", "banco"], "avanti": 0, "lune": 1, "regole": {"nebbia_fitta": true}}
+}

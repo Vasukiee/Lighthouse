@@ -401,10 +401,11 @@ func test_record_counts_earned_eyes() -> void:
 class CountingController extends RunController:
 	var earned: Array[int] = [0, 0, 0]
 
-	func _record_fight(fight: RunController, _closed := false) -> void:
+	func _record_fight(fight: RunController, _closed := false) -> bool:
 		for kind: StringName in fight.combat.tally:
 			var data := Db.boss(kind) if kind in Db.ids(&"boss") else Db.enemy(kind)
 			earned[floori((fight.state.round - 1) / 5.0)] += fight.combat.tally[kind].kills * data.valore_occhi
+		return true
 
 
 ## Sono proprio quelli dei nemici uccisi, blocco per blocco, anche se l'ultimo eroe non ha restituito i suoi.

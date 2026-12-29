@@ -1,0 +1,101 @@
+{
+	"capitoli": [
+		{"nome": "Chi scava", "notti": [1, 6]}
+	],
+	"notti": {
+		"1": {
+			"titolo": "La prima fossa",
+			"prima": [
+				{
+					"immagine": "becchino",
+					"testo": "Il Becchino ha scavato una fossa prima di cena. Sull'isola non è morto nessuno.\n«Arrivano dal mare», dice, e pulisce la pala con il pollice.\nNoi teniamo accesa la luce fino all'alba. Al resto pensa lui."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_fossa_comune",
+					"testo": "Quando non si muove più niente, il Becchino porta alle fosse quelli che sono arrivati e li copre di terra.\nAl mattino le fosse sono di nuovo vuote, le nuove e le vecchie. Intorno non c'è un'impronta.\nLui fa la faccia di chi trova il letto da rifare. Prende la pala e le riempie, una per una. Poi va più in là e misura il posto per le prossime."
+				}
+			]
+		},
+		"2": {
+			"titolo": "La donna alla finestra",
+			"prima": [
+				{
+					"immagine": "veggente",
+					"testo": "Alla finestra della casa del faro c'è una donna. Ieri c'eravamo solo noi.\nSul tavolo ha già messo due tazze. Dice che ci aspettava, e che questa notte sarà lunga il doppio.\nIl Becchino si siede. La Veggente lo lascia bere, poi gli chiede chi dei due comincia."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_nome_sulla_lapide",
+					"testo": "Il Becchino rientra con la terra sulle ginocchia e dice che per oggi ha finito.\n«Quarantuno», dice la Veggente, senza alzare gli occhi dalla tazza.\nLe fosse stanno dall'altra parte dell'isola. Lei non ci è mai andata.\nLui esce di nuovo e sta via un bel po'. Quando torna tiene il cappello in mano. Le ha contate tre volte, dice, perché le prime due non ci credeva."
+				}
+			]
+		},
+		"3": {
+			"titolo": "Cose dal mare",
+			"prima": [
+				{
+					"immagine": "icona_conchiglia",
+					"testo": "La marea ha lasciato della roba sulla riva: una cassa, una lanterna, una conchiglia grossa come una pagnotta.\nLa Veggente ci passa sopra la mano. È tutto asciutto, anche sotto.\nIl Becchino dice di tenere una cosa sola. Il resto, se nessuno lo tocca, il mare se lo riprende."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_pala_affilata",
+					"testo": "Tra la roba della riva c'era anche un cucchiaio d'argento. Sul manico sono incise due lettere: S. B.\nLa Veggente lo mette in tavola. Il Becchino lo gira, legge e smette di mangiare. Poi lo avvolge nel fazzoletto ed esce con la pala.\nScava una buca lunga una spanna. Ce lo posa dentro, la copre e batte la terra piano, come fa con gli altri."
+				}
+			]
+		},
+		"4": {
+			"titolo": "Ricordo della Veggente",
+			"prima": [
+				{
+					"immagine": "veggente",
+					"testo": "Il Becchino si è addormentato sulla sedia, con gli stivali ai piedi. La Veggente gli sfila la pala di mano e la appoggia al muro.\n«Stanotte ne arrivano pochi. Basto io.»\nNon si è affacciata a guardare."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_occhi_chiusi",
+					"testo": "La Veggente racconta una cosa al Becchino, a bassa voce. Lui dorme ancora.\nLei ha sette anni e dice a sua madre che il pozzo della piazza è vuoto. La madre cala il secchio e lo tira su pieno.\nNove giorni dopo il secchio torna su con la ghiaia. Nessuno le chiede come faceva a saperlo. Le chiedono che cosa ha fatto al pozzo. Sulla porta di casa scrivono «strega» con il carbone.\nDa allora, prima di dire una cosa, conta fino a cento. Di solito poi non la dice."
+				}
+			]
+		},
+		"5": {
+			"titolo": "La ciotola",
+			"prima": [
+				{
+					"immagine": "icona_voci_nella_nebbia",
+					"testo": "Qualche cane era già venuto, le altre notti. Stanotte è un branco. Nella nebbia si sentono le unghie sugli scogli, tutto intorno all'isola.\nNon abbaiano. Il Becchino prova a fischiare, come si fa con i cani di casa.\nLe unghie si fermano tutte insieme."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "occhi:levriero",
+					"testo": "Quando tutto è finito ne arriva ancora uno, al passo. Il Becchino alza la pala, poi la riabbassa.\nIl cane si ferma davanti alla porta. Guarda una ciotola smaltata, accanto allo scalino, sbeccata e asciutta. Ci passiamo davanti tutte le mattine.\nLa Veggente chiede al Becchino come si chiamava. Lui non ha mai avuto un cane, e nemmeno lei.\nIl cane aspetta ancora un po', poi torna verso l'acqua."
+				}
+			]
+		},
+		"6": {
+			"titolo": "Quattro letti",
+			"prima": [
+				{
+					"immagine": "faro",
+					"testo": "La nebbia non si è più alzata. Il Becchino allunga la pala fuori dalla porta e non ne vede la punta.\nLe altre sere, prima di accendere, contavamo gli occhi là fuori. Stasera non se ne vede nessuno.\nLa Veggente tiene chiusi i suoi. «Ci sono», dice."
+				}
+			],
+			"dopo": [
+				{
+					"immagine": "icona_lume_di_candela",
+					"testo": "Con questa nebbia non si arriva nemmeno alle fosse. Restiamo in casa, e la Veggente apre la porta in fondo al corridoio per cercare una coperta.\nCi sono quattro letti in fila. Sono rifatti tutti e quattro, con le lenzuola pulite.\nIl Becchino ha sempre dormito sulla sedia. La Veggente non l'abbiamo mai vista dormire. Loro sono in due, e qui non erano mai entrati."
+				},
+				{
+					"immagine": "icona_turno_di_notte",
+					"testo": "Il Becchino dice che saranno per chi viene di giorno a dare una mano. La Veggente gli chiede chi viene, di giorno.\nLui ci pensa. Non è mai venuto nessuno.\nAllora lei gli chiede che cosa ha mangiato ieri a pranzo. Proviamo a ricordarcelo tutti. Ci sono le fosse vuote, al mattino. Poi è già sera.\nLa candela è quasi finita, e fuori è buio. Qualcuno deve salire ad accendere."
+				}
+			]
+		}
+	}
+}

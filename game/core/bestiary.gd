@@ -2,7 +2,8 @@ class_name Bestiary
 extends RefCounted
 ## Cosa si sa delle creature, sommando tutte le partite. È solo conoscenza: non cambia nulla in partita.
 ## `bestiary` è id → {seen: quante sono entrate nella luce, kills: quante uccise, read: il livello che
-## aveva all'ultima apertura}. `profile` è il risultato di SaveStore.profile().
+## aveva all'ultima apertura}. `profile` è il risultato di SaveStore.profile(). L'ultimo combattimento contato
+## si segna a parte per la partita libera (`counted`) e per la notte (`counted_night`): così si possono alternare.
 
 ## I livelli di una voce, dal meno al più noto.
 const UNKNOWN := 0
@@ -57,10 +58,10 @@ static func mark_read(profile: Dictionary) -> bool:
 
 
 ## Aggiunge al profilo il conteggio di un combattimento (vedi Combat.tally), una volta sola: se l'app
-## si chiude prima di salvare la partita, quel round si rifà e arriva qui di nuovo.
+## si chiude prima di salvare la partita, quel round si rifà e arriva qui di nuovo. `campaign`: vero per una notte.
 @warning_ignore("shadowed_global_identifier")
-static func record(profile: Dictionary, tally: Dictionary, seed: int, round: int) -> void:
-	var counted: Dictionary = profile.counted
+static func record(profile: Dictionary, tally: Dictionary, seed: int, round: int, campaign := false) -> void:
+	var counted: Dictionary = profile[mark(campaign)]
 	var same_run: bool = counted.get("seed") == seed
 	if tally.is_empty() or same_run and counted.round == round:
 		return
@@ -72,15 +73,21 @@ static func record(profile: Dictionary, tally: Dictionary, seed: int, round: int
 		entry.kills += tally[id].kills
 		if level(profile.bestiary, id) > before and id not in discovered:
 			discovered.append(id)
-	profile.counted = {seed = seed, round = round, discovered = discovered}
+	profile[mark(campaign)] = {seed = seed, round = round, discovered = discovered}
 
 
 ## Le voci salite di livello nella partita con questo seme, nell'ordine del bestiario.
 @warning_ignore("shadowed_global_identifier")
-static func discoveries(profile: Dictionary, seed: int) -> Array[StringName]:
-	if profile.counted.get("seed") != seed:
+static func discoveries(profile: Dictionary, seed: int, campaign := false) -> Array[StringName]:
+	var counted: Dictionary = profile[mark(campaign)]
+	if counted.get("seed") != seed:
 		return []
-	return ids().filter(func(id: StringName) -> bool: return id in profile.counted.discovered)
+	return ids().filter(func(id: StringName) -> bool: return id in counted.discovered)
+
+
+## La voce del profilo con l'ultimo combattimento contato di quel tipo di partita.
+static func mark(campaign: bool) -> String:
+	return "counted_night" if campaign else "counted"
 
 
 ## Le voci valide di un profilo letto dal disco. Le prime versioni avevano solo `diary`, l'elenco di chi
@@ -100,8 +107,8 @@ static func read_entries(data: Dictionary) -> Dictionary:
 
 
 ## Il segno dell'ultimo combattimento contato, {} se manca o non è valido.
-static func read_counted(data: Dictionary) -> Dictionary:
-	var counted: Variant = data.get("counted")
+static func read_counted(data: Dictionary, campaign := false) -> Dictionary:
+	var counted: Variant = data.get(mark(campaign))
 	if counted is Dictionary and counted.get("seed") is int and counted.get("round") is int \
 			and counted.get("discovered") is Array and counted.discovered.all(_is_id):
 		return counted

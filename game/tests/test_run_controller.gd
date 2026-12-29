@@ -80,8 +80,6 @@ func test_wrong_phase_does_nothing() -> void:
 	c.finish_combat()
 	eq(c.state.phase, &"lost")
 	eq(_accepted(c, []), [], "lost")
-	c.abandon()
-	eq(_accepted(c, []), [], "abbandonata")
 
 
 func test_double_tap() -> void:
@@ -281,16 +279,14 @@ func test_resume_combat_same_result() -> void:
 	eq(resumed.state.to_dict(), c.state.to_dict())
 
 
-func test_abandon() -> void:
+func test_starting_over() -> void:
 	var store := SaveStore.new(temp_dir())
 	var c := _in_prep(ORDER, store)
 	c.ignite()
-	c.abandon()
-	eq(c.state, null)
+	c.start(5)
 	eq(c.combat, null)
-	eq(store.load_run(), {})
+	eq(store.load_run(), c.state.to_dict())
 	eq(store.history(), [], "una partita abbandonata non ha un esito")
-	eq(c.resume(), false)
 
 
 func test_changed_after_every_accepted_action() -> void:

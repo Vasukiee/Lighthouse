@@ -143,6 +143,20 @@ func test_pact_price_stands_out() -> void:
 		_viewport.free()
 
 
+## Quanto dura una sincronia lo dice la carta: tre valgono solo quando combatte uno dei suoi due.
+func test_synergy_says_when_it_works() -> void:
+	const BOTH := "Vale fino all'alba, se combatte uno dei due o se aiutano tutti e due."
+	const FIGHTER := "Vale fino all'alba, ma solo quando combatte uno dei due."
+	for id in Db.ids(&"carte"):
+		if Db.card(id).tipo != &"sincronia":
+			continue
+		var screen := _cards_screen([id])
+		await _open_alone(screen)
+		var only_fighters := id in [&"faro_puntato", &"occhio_nel_buio", &"marea_calma"]
+		eq([BOTH in _texts(screen), FIGHTER in _texts(screen)], [not only_fighters, only_fighters], id)
+		_viewport.free()
+
+
 func test_result_percentages() -> void:
 	eq(ResultScreen.percentages([1.0, 1.0, 1.0] as Array[float]), [34, 33, 33] as Array[int])
 	eq(ResultScreen.percentages([0.0, 0.0] as Array[float]), [0, 0] as Array[int])

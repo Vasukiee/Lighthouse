@@ -145,6 +145,26 @@ func test_card_icons() -> void:
 	_free()
 
 
+## Con il terzo che combatte una sincronia vale se la luce accende i suoi due: scegliendo un'altra luce l'icona lo dice
+## subito. Occhio nel buio aspetta che combatta uno dei suoi.
+func test_card_icons_follow_the_light() -> void:
+	for case: Array in [[11, &"epitaffio", [false, false, true]], [11, &"nome_sulla_lapide", [false, false, true]],
+			[6, &"ultimo_metro", [false, true, true]], [6, &"occhio_nel_buio", [true, true, true]],
+			[1, &"occhio_nel_buio", [false, false, false]]]:
+		var play := await _play(case[0])
+		var s := play.controller.state
+		s.char_card = &""
+		s.cards.assign([case[1]])
+		play.controller.changed.emit()
+		_run(play, Play.GUARD_S + 0.1)
+		var strip: CardStrip = play.get_node("%Panel").get_node("%Cards")
+		for i in Db.LIGHT_MODES.size():
+			play.get_node("%Panel").light_buttons[Db.LIGHT_MODES[i]].pressed.emit()
+			eq(s.light_mode, Db.LIGHT_MODES[i])
+			eq(strip.shown_buttons()[0].get_node("Icon").modulate.a == 1.0, case[2][i], "%s, %s" % [case[1], s.light_mode])
+		_free()
+
+
 ## I patti cambiano danno, salute e olio: si devono poter leggere anche mentre si compra.
 func test_cards_are_readable_in_preparation() -> void:
 	var play := await _play(11)

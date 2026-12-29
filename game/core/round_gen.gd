@@ -12,11 +12,12 @@ static func generate(s: RunState) -> Dictionary:
 	var rules: Dictionary = Db.rules().composizione
 	var rng := s.rng("round")
 	var boss := _boss(s)
-	var weight := roundi(rules.base + rules.per_round * s.round)
+	var number := s.enemy_round()
+	var weight := roundi(rules.base + rules.per_round * number)
 	if boss != &"":
 		weight = roundi(weight * rules.quota_con_boss)
-	var enemies := RunState.shuffled(_draw_enemies(_draw_kinds(s.round, rng), s.round, weight, rng), rng)
-	_show_guaranteed_debut(enemies, s.round)
+	var enemies := RunState.shuffled(_draw_enemies(_draw_kinds(s, rng), number, weight, rng), rng)
+	_show_guaranteed_debut(enemies, number)
 	var groups: Array[Dictionary] = []
 	for i: int in rules.gruppi:
 		var members: Array[StringName] = []
@@ -27,9 +28,9 @@ static func generate(s: RunState) -> Dictionary:
 
 
 ## Ciò che si vede in preparazione: {side, kinds: Array[StringName], boss} del primo gruppo,
-## senza quantità. Vuoto con la carta Occhi chiusi.
+## senza quantità. Vuoto con la carta Occhi chiusi e nelle notti di Nebbia fitta.
 static func preview(s: RunState) -> Dictionary:
-	if &"occhi_chiusi" in s.cards:
+	if &"occhi_chiusi" in s.cards or Nights.rule(s.night, &"nebbia_fitta"):
 		return {}
 	var result := generate(s)
 	var first: Dictionary = result.groups[0]
@@ -69,10 +70,13 @@ static func _show_guaranteed_debut(enemies: Array[StringName], number: int) -> v
 
 
 ## I tipi del round: quello nuovo, se c'è, quelli garantiti già comparsi e altri a caso tra i vecchi.
-static func _draw_kinds(number: int, rng: RandomNumberGenerator) -> Array[StringName]:
+## Se la notte ha un branco si sceglie solo lì.
+static func _draw_kinds(s: RunState, rng: RandomNumberGenerator) -> Array[StringName]:
+	var number := s.enemy_round()
+	var pack: Variant = Nights.rule(s.night, &"branco")
 	var kinds: Array[StringName] = []
 	var old: Array[StringName] = []
-	for id in Db.ids(&"nemici"):
+	for id: StringName in Db.ids(&"nemici") if pack == null else pack:
 		# Chi nasce solo da altri nemici, come la Larva, non ha un round di comparsa.
 		var first_round: int = Db.enemy(id).get("dal_round", number + 1)
 		if first_round == number or (first_round < number and Db.enemy(id).garantito):

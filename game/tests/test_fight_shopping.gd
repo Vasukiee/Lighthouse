@@ -333,6 +333,8 @@ func test_fight_lost_before_the_saved_step_restarts() -> void:
 	var store := SaveStore.new(temp_dir())
 	var c := _in_prep(14, store)
 	c.state.hp = 1.0
+	# Con l'Epitaffio, che vale anche con il Guardiano, si vince.
+	c.state.cards.erase(&"epitaffio")
 	c.ignite()
 	store.save_run(_with_fight(c.state.to_dict(), 100000, []))
 	while not c.combat.finished:
@@ -376,6 +378,42 @@ func test_saves_with_other_values() -> void:
 				_finish(c, label)
 	ok(resumed.size() > 0, "nessun combattimento ripreso")
 	ok(restarted.size() > 0, "nessun combattimento ricominciato")
+
+
+## Salvate davvero dalla 0.5.1 a metà combattimento, con una sincronia e il terzo che combatte: allora dormiva, adesso
+## vale. Si riprende dallo stesso passo con tutto ciò che si era fatto, e senza la carta tutto è com'era allora.
+func test_synergies_of_the_0_5_1() -> void:
+	# File → la carta, il passo e [salute, olio, Occhi, uccisi] che si vedevano nella 0.5.1.
+	var saves := {
+		"sincronia": [&"epitaffio", 665, [192.0, 8, 22, 22]],
+		"sincronia_ultimo_round": [&"fossa_luminosa", 499, [174.0, 68, 65, 22]],
+	}
+	var store := SaveStore.new(temp_dir())
+	for name: String in saves:
+		FileAccess.open(temp_dir().path_join(SaveStore.RUN_FILE), FileAccess.WRITE) \
+				.store_buffer(FileAccess.get_file_as_bytes("res://tests/salvataggi/versione_2_0.5.1_%s.dat" % name))
+		var card: StringName = saves[name][0]
+		var c := _resumed(store)
+		eq([c.state.synergy_on(card), c.state.active() in Db.card(card).di], [true, false], name)
+		eq([c.combat.tick, c.combat.finished], [saves[name][1], false], name)
+		var saved := store.load_run()
+		eq(c._actions, Array(saved.fight.purchases, TYPE_DICTIONARY, &"", null), name)
+		ok(_seen(c) != saves[name][2], "%s: la carta ha cambiato qualcosa" % name)
+		_step(c, 1)
+		c.save_fight()
+		eq(_differences(_picture(_resumed(store)), _picture(c)), [], "%s: da qui in poi torna uguale" % name)
+		var order := c.state.char_order.duplicate()
+		_finish(c, name)
+		ok(c.state.phase != &"lost", name)
+		eq(c.state.char_order, order, name)
+		saved.cards.erase(card)
+		saved.stats.cards_taken.erase(card)
+		store.save_run(saved)
+		eq(_seen(_resumed(store)), saves[name][2], "%s, senza la carta" % name)
+
+
+func _seen(c: RunController) -> Array:
+	return [c.state.hp, c.state.oil, c.state.eyes, c.state.stats.kill_times[c.state.round].size()]
 
 
 ## Una partita in preparazione e la stessa a metà combattimento, con acquisti e un ordine, salvate con OTHER_VALUES.

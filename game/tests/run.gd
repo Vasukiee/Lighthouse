@@ -51,6 +51,8 @@ var _mutex := Mutex.new()
 
 
 func _initialize() -> void:
+	# Il gioco si ferma a 60 fotogrammi al secondo: senza schermo sarebbe solo attesa.
+	Engine.max_fps = 0
 	OS.add_logger(_log)
 	var filter := ""
 	var only_file := ""

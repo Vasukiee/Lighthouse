@@ -8,13 +8,13 @@ extends RefCounted
 const REPEATABLE: Array[StringName] = [&"mani", &"risacca"]
 
 
-## Mette in `s.offered_artifacts` le proposte del round, o nessuna se non è uno di quelli giusti. Mai quello
-## che si ha, né la Conchiglia se nessuno di chi aiuta ha una passiva che si ripete; quelli già proposti tornano
-## solo se i nuovi non bastano.
+## Mette in `s.offered_artifacts` le proposte del round, o nessuna se non è uno di quelli giusti o se la notte non
+## ne ha. Mai quello che si ha, né la Conchiglia se nessuno di chi aiuta ha una passiva che si ripete; quelli già
+## proposti tornano solo se i nuovi non bastano.
 static func offer(s: RunState) -> void:
 	var rules: Dictionary = Db.rules().artefatti
 	s.offered_artifacts.clear()
-	if s.round not in rules.ai_round:
+	if s.round not in rules.ai_round or Nights.rule(s.night, &"niente_artefatti"):
 		return
 	# Un generatore suo: nemici, boss e carte dello stesso seme non cambiano.
 	var rng := s.rng("artifacts")

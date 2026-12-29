@@ -95,12 +95,12 @@ static func record_round(profile: Dictionary, c: Combat) -> Array[StringName]:
 	return award(profile, _where({
 		&"prima_campana": s.round >= Db.achievement(&"prima_campana").round,
 		&"lume_di_candela": with_boss and s.light_mode == &"stretta",
-		&"nemmeno_un_graffio": s.round == Db.rules().partita.round_totali and not c.tower_hurt,
+		&"nemmeno_un_graffio": s.night == 0 and s.is_last_round() and not c.tower_hurt,
 		&"filo_di_fumo": s.hp <= Db.achievement(&"filo_di_fumo").salute,
 	}), s.seed)
 
 
-## Assegna quelli di una partita finita. `run` è una voce dello storico, anche di una versione precedente:
+## Assegna quelli di una partita libera finita. `run` è una voce dello storico, anche di una versione precedente:
 ## conta solo ciò che si può dire con certezza.
 @warning_ignore("shadowed_global_identifier")
 static func record_run(profile: Dictionary, run: Variant, seed := NO_SEED) -> Array[StringName]:
@@ -110,7 +110,7 @@ static func record_run(profile: Dictionary, run: Variant, seed := NO_SEED) -> Ar
 	var passed: int = (run.cards.size() - 1) * Db.rules().partita.round_per_blocco
 	var won: bool = run.outcome == &"won"
 	if won:
-		passed = Db.rules().partita.round_totali
+		passed = Nights.rounds(0)
 		_add_part(profile.achievements.last_heroes, run.order[-1])
 	var pacts: int = run.cards.filter(func(id: StringName) -> bool: return Db.card(id).tipo == &"patto").size()
 	return award(profile, _completed(profile) + _where({
@@ -167,7 +167,7 @@ static func _add_part(parts: Array[StringName], id: StringName) -> void:
 
 ## Vero se di ogni round si sa che luce c'era, e non era mai la Larga.
 static func _never_wide(lights: Variant) -> bool:
-	return lights is Array and lights.size() == Db.rules().partita.round_totali and not _has(lights, &"larga")
+	return lights is Array and lights.size() == Nights.rounds(0) and not _has(lights, &"larga")
 
 
 ## Vero se di questa partita si conoscono esito, ordine, carte e acquisti. Con una carta che non c'è più non

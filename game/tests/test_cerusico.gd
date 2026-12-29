@@ -390,17 +390,43 @@ func test_luce_pulita() -> void:
 			near(edge.slow, Db.rules().limiti.rallentamento, 0.001, "entro il limite")
 
 
-## Le sincronie dormono se combatte il terzo.
-func test_synergies_sleep_with_the_third() -> void:
-	for card in Db.ids(&"carte"):
-		var members: Array = Db.card(card).di
-		if members.size() != 2 or &"cerusico" not in members:
-			continue
-		for third: StringName in OTHERS:
-			if third not in members:
-				eq(_with_team([third] + members, &"larga", [card]).state.synergy_on(card), false, card)
-		for member: StringName in members:
-			eq(_pair(member, members[0] if members[0] != &"cerusico" else members[1], [card]).state.synergy_on(card), true, card)
+## Combatte il terzo, e i due della carta aiutano: a bloccare sono le Mani, a marchiare è il Marchio.
+func test_synergies_with_the_third() -> void:
+	for third: StringName in [&"veggente", &"guardiano"]:
+		var c := _with_third(third, [&"terra_di_sutura"], &"stretta")
+		var stuck := _dummy(c, 3.0, 0.0, false)
+		c.step()
+		eq(c.is_stuck(stuck), true, third)
+		_kill(c, stuck)
+		near(c.state.hp, START_HP + 1.0, 0.001, third)
+		c = _with_third(third, [&"ossa_e_filo"], &"stretta")
+		_dummy(c, 3.0, 0.0, false)
+		_advance(c, 1.0)
+		near(c.state.hp, START_HP + 20.0 * PATCH * Bands.strength(&"stretta"), 0.001, "%s: ripara finché le Mani lo tengono" % third)
+	for third: StringName in [&"becchino", &"guardiano"]:
+		var c := _with_third(third, [&"diagnosi"])
+		var marked := _dummy(c, 5.0, 0.0, false)
+		_dummy(c, 3.0)
+		c.step()
+		_kill(c, marked)
+		near(c.state.hp, START_HP + 1.0, 0.001, third)
+		c = _with_third(third, [&"sangue_amaro"])
+		var boss := c.spawn(&"palombaro", 0.0, 7.0)
+		boss.hp = boss.max_hp * 0.4
+		near(c.attacks.vulnerability(boss), 0.15, 0.001, third)
+	for third: StringName in [&"becchino", &"veggente"]:
+		var c := _with_third(third, [&"luce_pulita", &"marea_calma"])
+		var edge := _dummy(c, 7.0)
+		c.step()
+		near(edge.slow, 0.15, 0.001, third)
+		near(c.attacks.attack_rate(), Db.character(third).colpi_s, 0.001, "%s: Marea calma è solo dei suoi due" % third)
+
+
+## Il faro ferito, con `third` che combatte e i due di `cards` che aiutano.
+func _with_third(third: StringName, cards: Array, mode := &"larga") -> Combat:
+	var c := _with_team([third] + Db.card(cards[0]).di, mode, cards)
+	c.state.hp = START_HP
+	return c
 
 
 ## Toglie la salute di fine round, non quella ricucita combattendo.

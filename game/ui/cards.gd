@@ -41,7 +41,7 @@ func _add_entry(id: StringName) -> void:
 	if card.tipo == &"patto":
 		var price := Db.text("carte.%s.prezzo" % id)
 		entry.add_line(Db.text("carta.prezzo") % (price[0].to_lower() + price.substr(1)), &"Price")
-	entry.add_line(Db.text("carta.%s.durata" % card.tipo))
+	entry.add_line(Db.text("carta.%s.durata%s" % [card.tipo, ".solo_chi_combatte" if card.get("solo_chi_combatte", false) else ""]))
 	entry.tappable = true
 	entry.tapped.connect(_select.bind(id))
 	entries[id] = entry

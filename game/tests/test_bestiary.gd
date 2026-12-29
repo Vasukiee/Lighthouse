@@ -10,18 +10,19 @@ class DyingStore extends SaveStore:
 	var dying := false
 	var _dead := false
 
-	func save_profile(d: Dictionary) -> void:
+	func save_profile(d: Dictionary) -> bool:
 		if not _dead:
 			super(d)
 			_dead = dying
+		return true
 
 	func save_run(d: Dictionary) -> void:
 		if not _dead:
 			super(d)
 
-	func clear_run() -> void:
+	func clear_run(campaign := false) -> void:
 		if not _dead:
-			super()
+			super(campaign)
 
 	func append_history(entry: Dictionary) -> void:
 		if not _dead:
@@ -201,7 +202,7 @@ func test_resumed_fight_counts_once() -> void:
 
 ## L'app muore tra la scrittura del profilo e quella della partita: il round si rifà, ma è già contato.
 func test_death_between_the_two_files() -> void:
-	for ending: String in ["vinto", "perso", "abbandonato", "partita nuova"]:
+	for ending: String in ["vinto", "perso", "partita nuova"]:
 		var store := DyingStore.new(temp_dir())
 		store.clear_run()
 		store.save_profile(_profile())
@@ -216,9 +217,7 @@ func test_death_between_the_two_files() -> void:
 			_advance(c.combat, 20.0)
 			c.save_fight()
 		store.dying = true
-		if ending == "abbandonato":
-			c.abandon()
-		elif ending == "partita nuova":
+		if ending == "partita nuova":
 			c.start(5)
 		else:
 			c.finish_combat()
@@ -231,19 +230,6 @@ func test_death_between_the_two_files() -> void:
 		_play(again)
 		again.finish_combat()
 		eq(_counts(store), counted, ending + ": non due volte")
-
-
-func test_abandon_is_recorded() -> void:
-	var store := SaveStore.new(temp_dir())
-	var c := _in_prep(store)
-	c.ignite()
-	_advance(c.combat, 20.0)
-	var tally: Dictionary = c.combat.tally.duplicate(true)
-	ok(not tally.is_empty())
-	c.abandon()
-	eq(_counts(store), tally)
-	c.abandon()
-	eq(_counts(store), tally, "una volta sola")
 
 
 ## "Nuova partita" dal menu, con l'app appena riaperta: il combattimento lasciato a metà si conta.
@@ -341,14 +327,14 @@ func test_without_store() -> void:
 	c.ignite()
 	_play(c)
 	eq(c.finish_combat(), true)
-	c.abandon()
 	c.start(1)
 	eq(c.state.phase, &"order")
 
 
 func _profile(bestiary := {}, settings := {}) -> Dictionary:
 	return {
-		bestiary = bestiary, counted = {}, achievements = Achievements.read({}), settings = settings, tutorial_seen = false,
+		bestiary = bestiary, counted = {}, counted_night = {}, achievements = Achievements.read({}),
+		campagna = Campaign.read({}), settings = settings, tutorial_seen = false,
 	}
 
 

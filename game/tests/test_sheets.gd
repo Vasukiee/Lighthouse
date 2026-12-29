@@ -424,7 +424,7 @@ func test_cards_in_play() -> void:
 	s.cards = [&"vetro_incrinato"] as Array[StringName]
 	eq(_cards(play, &"veggente"), [[], [&"vetro_incrinato"], []], "anche lui la fa attaccare più in fretta")
 	s.cards = [&"epitaffio"] as Array[StringName]
-	eq(_cards(play, &"becchino"), [[], [], []], "dormono: combatte chi non c'entra")
+	eq(_cards(play, &"becchino"), [[], [], []], "con le Mani l'Epitaffio non c'entra")
 	s.cards = [&"occhio_nel_buio"] as Array[StringName]
 	eq(_cards(play, &"veggente"), [[&"occhio_nel_buio"], [], []])
 	s.round = 11
@@ -433,8 +433,17 @@ func test_cards_in_play() -> void:
 	eq(_cards(play, &"becchino"), [[], [], [&"fossa_luminosa", &"ultimo_metro"]])
 	s.cards = [&"nome_sulla_lapide", &"faro_puntato", &"voci_nella_nebbia"] as Array[StringName]
 	s.char_card = &"cristallo"
-	eq(_cards(play, &"becchino"), [[], [], [&"voci_nella_nebbia"]], "la sincronia dorme")
+	eq(_cards(play, &"becchino"), [[], [&"nome_sulla_lapide"], [&"voci_nella_nebbia"]], "vale anche con il terzo")
+	eq(_cards(play, &"veggente"), [[], [&"nome_sulla_lapide"], [&"voci_nella_nebbia"]])
 	eq(_cards(play, &"guardiano"), [[&"cristallo", &"faro_puntato"], [], [&"voci_nella_nebbia"]])
+	s.light_mode = &"media"
+	eq(_cards(play, &"becchino"), [[], [], [&"voci_nella_nebbia"]], "senza il Marchio dorme")
+	s.round = 1
+	s.char_card = &""
+	s.light_mode = &"larga"
+	s.cards = [&"faro_puntato", &"occhio_nel_buio"] as Array[StringName]
+	eq(_cards(play, &"veggente"), [[], [], []], "queste dormono con ogni luce")
+	eq(_cards(play, &"guardiano"), [[], [], []])
 	_free()
 
 
@@ -520,6 +529,45 @@ func test_layout_veggente_stretta() -> void:
 
 func test_layout_guardiano_stretta() -> void:
 	await _check_every_hand(11, &"stretta")
+
+
+## Chi aiuta ha più carte da leggere da quando valgono anche le sincronie con l'altro che aiuta: ogni terna di quelle
+## che si leggono sulla sua scheda, in ogni squadra e con chiunque combatta.
+func test_layout_of_the_supports() -> void:
+	for canvas: Vector2i in [CANVASES[0], CANVASES[2]]:
+		for absent in Db.ids(&"personaggi"):
+			var team: Array[StringName] = Db.ids(&"personaggi").filter(func(id: StringName) -> bool: return id != absent)
+			for number: int in [1, 6, 11]:
+				await _check_supports(team, number, canvas)
+
+
+func _check_supports(team: Array[StringName], number: int, canvas: Vector2i) -> void:
+	var play := await _play_with(Play.debug_controller(number, team), canvas)
+	play.apply_safe_margins(PHONE_MARGINS)
+	_ignite(play)
+	_run(play, Play.START_S + 0.1)
+	var s := play.controller.state
+	s.light_mode = &"larga"
+	play.controller.combat.refresh_light()
+	s.char_card = &""
+	for id in team:
+		s.growth[id] = 0.985
+	var shared := Db.ids(&"carte").filter(func(id: StringName) -> bool:
+		return Db.card(id).tipo != &"personaggio" and Db.card(id).di.all(func(hero: StringName) -> bool: return hero in team))
+	var safe := Rect2(Vector2.ZERO, canvas).grow_individual(0, -PHONE_MARGINS.y, 0, -PHONE_MARGINS.w)
+	for id in s.supports():
+		s.cards.assign(shared)
+		var read: Array = _cards(play, id).reduce(func(all: Array, part: Array) -> Array: return all + part, [])
+		var hands := [read] if read.size() < 3 else []
+		for i in read.size():
+			for j in range(i + 1, read.size()):
+				for k in range(j + 1, read.size()):
+					hands.append([read[i], read[j], read[k]])
+		for hand: Array in hands:
+			s.cards.assign(hand)
+			_sheet(play).open(s, id, play.controller.combat)
+			await _check_sheet(play, safe, "%s %s, combatte %s, %s" % [canvas, id, s.active(), hand])
+	_free()
 
 
 ## Le mani più lunghe con una carta che dà una seconda fascia, anche quando la luce si accorcia e con un

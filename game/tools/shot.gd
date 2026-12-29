@@ -21,6 +21,8 @@ extends Node
 ##              le pagine del tutorial, sopra il menu
 ##   bestiario  la griglia con voci di ogni livello, alcune nuove
 ##   voce_studiata, voce_avvistata, voce_boss  le schede di tre voci del bestiario
+##   storia_NOTTE_PARTE[_PAGINA]  una pagina della storia, per esempio storia_6_dopo_2
+##   diario_vuoto, diario_meta, diario_pieno  il diario; con _fondo in più, l'ultima parte
 
 const PLAY: PackedScene = preload("res://ui/play.tscn")
 const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "carta_aperta", "pausa",
@@ -44,6 +46,10 @@ const BESTIARY := {
 	&"polena": [2, 0, 0], &"palombaro": [3, 2, 3], &"banco": [1, 0, 1],
 }
 const SHEETS := {"voce_studiata": &"naufrago", "voce_avvistata": &"polena", "voce_boss": &"palombaro"}
+const STORY: PackedScene = preload("res://ui/story.tscn")
+const DIARY: PackedScene = preload("res://ui/diary.tscn")
+## Fino a che notte è letto il diario.
+const DIARIES := {"vuoto": 0, "meta": 3, "pieno": 99}
 const LAST_ROUND := 15
 ## Il round delle altre immagini: gli altri casi sono all'ultimo.
 const ROUNDS := {"prima_preparazione": 1, "eroe": 12, "ordine_becchino": 4, "ordine_veggente": 9, "ordine_guardiano": 13}
@@ -125,6 +131,10 @@ func _shoot(case_name: String, size_text: String) -> Image:
 		return await _shoot_play(viewport, case_name)
 	if case_name in SCREENS:
 		return await _shoot_screen(viewport, case_name)
+	if case_name.begins_with("storia_"):
+		return await _shoot_story(viewport, case_name.split("_"))
+	if case_name.begins_with("diario_"):
+		return await _shoot_diary(viewport, case_name.split("_"))
 	var arena: Arena = ARENA.instantiate()
 	viewport.add_child(arena)
 	arena.set_process(false)
@@ -254,6 +264,43 @@ func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 		screen.tiles[&"veggente"].pressed.emit()
 	elif case_name == "carte":
 		screen.entries[&"fossa_luminosa"].tapped.emit()
+	for i in 4:
+		await get_tree().process_frame
+	var image := await _capture(viewport)
+	viewport.free()
+	return image
+
+
+## `parts`: "storia", notte, parte e, se non è la prima, pagina.
+func _shoot_story(viewport: SubViewport, parts: PackedStringArray) -> Image:
+	var screen: StoryScreen = STORY.instantiate()
+	screen.night = parts[1].to_int()
+	screen.part = StringName(parts[2])
+	screen.fewer_flashes = true
+	viewport.add_child(screen)
+	for i in (parts[3].to_int() - 1 if parts.size() > 3 else 0):
+		screen.get_node("%Tap").pressed.emit()
+	return await _shoot_settled(viewport)
+
+
+func _shoot_diary(viewport: SubViewport, parts: PackedStringArray) -> Image:
+	var screen: DiaryScreen = DIARY.instantiate()
+	var read := {}
+	for night in Story.nights():
+		if night <= DIARIES[parts[1]]:
+			read[night] = [&"prima", &"dopo"]
+		elif night == DIARIES[parts[1]] + 1 and night > 1:
+			read[night] = [&"prima"]
+	screen.profile = {campagna = {lette = read}}
+	viewport.add_child(screen)
+	if parts.size() > 2:
+		for i in 4:
+			await get_tree().process_frame
+		screen.get_node("%Scroll").scroll_vertical = 100000
+	return await _shoot_settled(viewport)
+
+
+func _shoot_settled(viewport: SubViewport) -> Image:
 	for i in 4:
 		await get_tree().process_frame
 	var image := await _capture(viewport)

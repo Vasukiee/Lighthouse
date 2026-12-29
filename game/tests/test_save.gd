@@ -11,6 +11,10 @@ const OLD_RUNS: Array[String] = ["ordine", "carta", "preparazione", "combattimen
 const NO_ACHIEVEMENTS := {
 	done = {}, last_heroes = [] as Array[StringName], full_bars = [] as Array[StringName],
 }
+const EMPTY_PROFILE := {
+	bestiary = {}, counted = {}, counted_night = {}, achievements = NO_ACHIEVEMENTS,
+	campagna = {vinte = {normale = {}}, sconfitte = {}, lette = {}, finita = -1}, settings = {}, tutorial_seen = false,
+}
 
 
 func test_run_roundtrip() -> void:
@@ -129,7 +133,8 @@ func test_corrupt_save() -> void:
 ## Partite vere salvate dalla 0.2, in ogni fase: non si continuano, ma non sono un guasto.
 func test_runs_of_the_previous_version() -> void:
 	var profile := {
-		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}}, counted = {}, achievements = NO_ACHIEVEMENTS,
+		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}}, counted = {}, counted_night = {},
+		achievements = NO_ACHIEVEMENTS, campagna = Campaign.read({}),
 		settings = {volume = 0.5}, tutorial_seen = true,
 	}
 	for name: String in OLD_RUNS:
@@ -286,10 +291,11 @@ func test_resume_reuses_the_checked_fight() -> void:
 	store = SaveStore.new(temp_dir())
 	# Il menu legge la partita per proporre "Continua".
 	var saved := store.load_run()
-	var checked := store._rebuilt
+	var checked: RunController = store._rebuilt.get(SaveStore.RUN_FILE)
 	ok(checked != null)
 	eq(store.load_run(), saved)
-	ok(store._rebuilt == checked, "lo stesso file non si rifà")
+	eq(store.load_run(true), {}, "leggere l'altra non la tocca")
+	ok(store._rebuilt[SaveStore.RUN_FILE] == checked, "lo stesso file non si rifà")
 	c = RunController.new(store)
 	eq(c.resume(), true)
 	ok(checked != null and c.combat == checked.combat, "il combattimento è quello della verifica")
@@ -322,14 +328,16 @@ func test_corrupt_content() -> void:
 
 func test_profile() -> void:
 	var store := SaveStore.new(temp_dir())
-	eq(store.profile(), {bestiary = {}, counted = {}, achievements = NO_ACHIEVEMENTS, settings = {}, tutorial_seen = false})
+	eq(store.profile(), EMPTY_PROFILE)
 	var profile := {
 		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}},
 		counted = {seed = 7, round = 3, discovered = [&"naufrago"]},
+		counted_night = {seed = 8, round = 2, discovered = []},
 		achievements = {
 			done = {&"alba": {seed = 7, read = true}}, last_heroes = [&"veggente"] as Array[StringName],
 			full_bars = [&"becchino", &"guardiano"] as Array[StringName],
 		},
+		campagna = {vinte = {normale = {1: false, 2: true}}, sconfitte = {3: 2}, lette = {1: [&"prima", &"dopo"]}, finita = 8},
 		settings = {volume = 0.5},
 		tutorial_seen = true,
 	}
@@ -342,7 +350,7 @@ func test_corrupt_profile() -> void:
 	for bytes: PackedByteArray in [PackedByteArray(), PackedByteArray([9, 9, 9, 9, 9]),
 			_packed({version = 1, data = {diary = 3, settings = [], tutorial_seen = "sì"}}), _packed({version = 1, data = 3})]:
 		_write_bytes(SaveStore.PROFILE_FILE, bytes)
-		eq(store.profile(), {bestiary = {}, counted = {}, achievements = NO_ACHIEVEMENTS, settings = {}, tutorial_seen = false})
+		eq(store.profile(), EMPTY_PROFILE)
 		eq(store.last_error, "", "last_error riguarda solo la partita")
 
 

@@ -76,7 +76,7 @@ static func choose_heroes(ids: PackedStringArray) -> bool:
 		if StringName(id) not in Db.ids(&"personaggi") or StringName(id) in chosen:
 			return false
 		chosen.append(StringName(id))
-	if chosen.size() < RunState.team_size():
+	if chosen.size() < Nights.places(0):
 		return false
 	heroes = chosen
 	return true
@@ -217,7 +217,7 @@ static func variant(seed: int, order: Array[StringName], number: int) -> Diction
 ## ognuna tutti gli ordini.
 static func teams() -> Array[Array]:
 	var result: Array[Array] = []
-	for trio in _choices(heroes, RunState.team_size()):
+	for trio in _choices(heroes, Nights.places(0)):
 		result.append_array(permutations(trio))
 	return result
 
@@ -270,7 +270,7 @@ static func _cell(number: int) -> Dictionary:
 @warning_ignore("integer_division")
 static func _seed(number: int, first_seed: int) -> int:
 	var bosses := permutations(Db.ids(&"boss")).size()
-	var trio_cells := permutations(heroes.slice(0, RunState.team_size())).size() * bosses
+	var trio_cells := permutations(heroes.slice(0, Nights.places(0))).size() * bosses
 	var cells := teams().size() * bosses
 	return first_seed + number / cells * trio_cells + number % trio_cells
 

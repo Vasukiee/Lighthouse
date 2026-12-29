@@ -51,6 +51,7 @@ func test_rules() -> void:
 		marea = {inizio_s = 90.0, danno_s = 2.0, aumento = 1.0, aumento_ogni_s = 5.0},
 		bestiario = {uccisioni = 15, uccisioni_boss = 2},
 		artefatti = {ai_round = [3, 8, 13], proposte = 2, sotto_salute = 0.3},
+		campagna = {notti = 30, scorta = {salute = 30, olio = 20, dopo_sconfitte = 3}},
 	})
 
 
@@ -172,13 +173,13 @@ func test_cards() -> void:
 		nome_sulla_lapide = {colpi_di_seguito = 2, barra = 0.05},
 		fossa_luminosa = {danno_subito = 0.15},
 		ultimo_metro = {rallentamento = 0.15},
-		faro_puntato = {colpi_fissare = 3, bonus_danno = 1.0},
-		occhio_nel_buio = {oltre_luce_m = 1.5},
+		faro_puntato = {colpi_fissare = 3, bonus_danno = 1.0, solo_chi_combatte = true},
+		occhio_nel_buio = {oltre_luce_m = 1.5, solo_chi_combatte = true},
 		terra_di_sutura = {ripara = 1.0},
 		ossa_e_filo = {},
 		diagnosi = {colpi_di_seguito = 2, ripara = 1.0},
 		sangue_amaro = {sotto_salute = 0.5, danno_subito = 0.15},
-		marea_calma = {bonus_velocita = 0.15},
+		marea_calma = {bonus_velocita = 0.15, solo_chi_combatte = true},
 		luce_pulita = {rallentamento = 0.15},
 		olio_nero = {bonus_danno = 0.3},
 		debito = {olio = 200, round_senza_olio = 2},
@@ -324,7 +325,7 @@ func test_texts_mention_every_number() -> void:
 		for id in Db.ids(kind):
 			var entry: Dictionary = Db._entry(kind, id)
 			for field: String in entry:
-				if field not in ["tipo", "di", "eroe", "costi", "anche"]:
+				if field not in ["tipo", "di", "eroe", "costi", "anche", "solo_chi_combatte"]:
 					expected["%s.%s" % [id, field]] = "%s.%s.effetto" % [kind, id]
 	for id in Db.ids(&"obiettivi"):
 		for field: String in Db.achievement(id):
@@ -428,6 +429,12 @@ func test_validate_finds_mistakes() -> void:
 		"regole.fasce": [{cuore_m = 4, bordo_m = 2, bonus_danno = 0.3}, "regole.fasce: manca spinta_m_s"],
 		"carte.epitaffio": [{tipo = "sincronia", di = ["becchino", "veggente"], danno = 10},
 				"carte.epitaffio: manca raggio_m"],
+		"carte.marea_calma": [{tipo = "sincronia", di = ["guardiano", "cerusico"], bonus_velocita = 0.1, solo_chi_combatte = 1},
+				"carte.marea_calma.solo_chi_combatte: vero o falso, e solo nelle sincronie"],
+		"carte.olio_nero": [{tipo = "patto", di = [], bonus_danno = 0.3, solo_chi_combatte = true},
+				"carte.olio_nero.solo_chi_combatte: vero o falso, e solo nelle sincronie"],
+		"carte.occhio_nel_buio": [{tipo = "sincronia", di = ["veggente", "guardiano"], oltre_luce_m = 1.5},
+				"carte.occhio_nel_buio: manca solo_chi_combatte"],
 		"carte.epitaffio.danno": [10.5, "carte.epitaffio.danno: deve essere intero"],
 		"personaggi.becchino.abilita.nemici": [2.5, "personaggi.becchino.abilita.nemici: deve essere intero"],
 		"regole.partita.round_totali": [15.5, "regole.partita.round_totali: deve essere intero"],

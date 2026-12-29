@@ -1,13 +1,15 @@
 class_name SaveStore
 extends RefCounted
-## Legge e scrive la partita in corso, il profilo e lo storico.
+## Legge e scrive le partite in corso, il profilo e lo storico. La partita libera e la notte della campagna stanno in
+## due file: `campaign` dice quale, vero per la notte.
 ## Ogni file contiene {version, data} e si sostituisce solo quando quello nuovo è completo.
 
 const RUN_FILE := "partita.dat"
+const NIGHT_FILE := "notte.dat"
 const PROFILE_FILE := "profilo.dat"
 const HISTORY_FILE := "storico.dat"
 ## La versione di ogni file. Cambia solo quando quelli di prima non si possono più usare.
-const VERSIONS := {RUN_FILE: 2, PROFILE_FILE: 1, HISTORY_FILE: 1}
+const VERSIONS := {RUN_FILE: 2, NIGHT_FILE: 1, PROFILE_FILE: 1, HISTORY_FILE: 1}
 const TEMP_SUFFIX := ".tmp"
 const HISTORY_MAX := 50
 ## Byte con cui store_var scrive la lunghezza del contenuto.
@@ -21,10 +23,10 @@ var last_error := ""
 var run_outdated := false
 
 var _dir: String
-## La partita che load_run() ha rifatto per verificarne il combattimento, e i dati da cui l'ha rifatta.
-## null se non serviva, o se take_rebuilt() l'ha già consegnata.
-var _rebuilt: RunController
-var _rebuilt_from := {}
+## File → la partita che load_run() ha rifatto per verificarne il combattimento, e i dati da cui l'ha rifatta.
+## Non c'è se non serviva, o se take_rebuilt() l'ha già consegnata.
+var _rebuilt: Dictionary[String, RunController] = {}
+var _rebuilt_from: Dictionary[String, Dictionary] = {}
 
 
 func _init(dir := "user://") -> void:
@@ -34,35 +36,40 @@ func _init(dir := "user://") -> void:
 ## `d` è il risultato di RunState.to_dict(). In combattimento è quello ad "Accendi", con in più
 ## fight = {tick: passo raggiunto, purchases: ciò che si è fatto fin lì, vedi RunController}.
 func save_run(d: Dictionary) -> void:
-	_write(RUN_FILE, d)
+	_write(_run_file(d.get(&"night", 0) != 0), d)
 
 
 ## La partita salvata, {} se manca o non è valida. Gli stessi dati non si verificano due volte.
-func load_run() -> Dictionary:
+func load_run(campaign := false) -> Dictionary:
 	last_error = ""
 	run_outdated = false
-	if not FileAccess.file_exists(_path(RUN_FILE)):
+	var file := _run_file(campaign)
+	if not FileAccess.file_exists(_path(file)):
 		return {}
-	var content := _read_content(RUN_FILE)
+	var content := _read_content(file)
 	var version: Variant = content.get("version")
-	var data: Variant = content.get("data") if is_same(version, VERSIONS[RUN_FILE]) else null
+	var data: Variant = content.get("data") if is_same(version, VERSIONS[file]) else null
 	if data == null:
-		run_outdated = version is int and version >= 1 and version < VERSIONS[RUN_FILE]
+		run_outdated = version is int and version >= 1 and version < VERSIONS[file]
 		if not run_outdated:
 			last_error = "file rovinato o di un'altra versione"
 		return {}
 	if data is Dictionary:
 		RunState.fill_later(data)
-	if _rebuilt != null and data is Dictionary and data == _rebuilt_from:
+	if file in _rebuilt and data is Dictionary and data == _rebuilt_from[file]:
 		return data
-	_rebuilt = null
+	_rebuilt.erase(file)
 	var problem := _run_problem(data)
+	# Ripresa dal file sbagliato, poi si salverebbe nell'altro.
+	if problem.is_empty() and (data.night != 0) != campaign:
+		problem = "night: valore impossibile"
 	if problem.is_empty() and "fight" in data:
-		_rebuilt = _rebuild_fight(data)
-		if _rebuilt == null:
+		var rebuilt := _rebuild_fight(data)
+		if rebuilt == null:
 			problem = "fight: valore impossibile"
 		else:
-			_rebuilt_from = data.duplicate(true)
+			_rebuilt[file] = rebuilt
+			_rebuilt_from[file] = data.duplicate(true)
 	if not problem.is_empty():
 		last_error = problem
 		return {}
@@ -71,20 +78,23 @@ func load_run() -> Dictionary:
 
 ## Consegna la partita rifatta dall'ultima load_run(), null se non c'è. Una volta sola: chi la prende
 ## la fa andare avanti.
-func take_rebuilt() -> RunController:
-	var result := _rebuilt
-	_rebuilt = null
+func take_rebuilt(campaign := false) -> RunController:
+	var file := _run_file(campaign)
+	var result: RunController = _rebuilt.get(file)
+	_rebuilt.erase(file)
 	return result
 
 
-func clear_run() -> void:
-	if FileAccess.file_exists(_path(RUN_FILE)):
-		DirAccess.remove_absolute(_path(RUN_FILE))
+func clear_run(campaign := false) -> void:
+	var path := _path(_run_file(campaign))
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
 
 
-## {bestiary, counted, achievements, settings, tutorial_seen}: le voci del bestiario, l'ultimo combattimento
-## contato (vedi Bestiary), gli obiettivi (vedi Achievements), le impostazioni e se il tutorial è già stato visto.
-## Ciò che manca o non si legge è vuoto o falso.
+## {bestiary, counted, counted_night, achievements, campagna, settings, tutorial_seen}: le voci del bestiario,
+## l'ultimo combattimento contato di ogni tipo di partita (vedi Bestiary), gli obiettivi (vedi Achievements), i
+## progressi della campagna (vedi Campaign), le impostazioni e se il tutorial è già stato visto. Ciò che manca o non
+## si legge è vuoto o falso.
 func profile() -> Dictionary:
 	var data: Variant = _read(PROFILE_FILE)
 	if not data is Dictionary:
@@ -93,17 +103,20 @@ func profile() -> Dictionary:
 	return {
 		bestiary = Bestiary.read_entries(data),
 		counted = Bestiary.read_counted(data),
+		counted_night = Bestiary.read_counted(data, true),
 		achievements = Achievements.read(data),
+		campagna = Campaign.read(data),
 		settings = saved_settings if saved_settings is Dictionary else {},
 		tutorial_seen = is_same(data.get("tutorial_seen"), true),
 	}
 
 
-func save_profile(d: Dictionary) -> void:
-	_write(PROFILE_FILE, d)
+## Falso se non si è potuto scrivere: resta quello di prima.
+func save_profile(d: Dictionary) -> bool:
+	return _write(PROFILE_FILE, d)
 
 
-## Le ultime partite finite, dalla più vecchia.
+## Le ultime partite libere finite, dalla più vecchia.
 func history() -> Array:
 	var data: Variant = _read(HISTORY_FILE)
 	return data if data is Array else []
@@ -115,20 +128,25 @@ func append_history(entry: Dictionary) -> void:
 	_write(HISTORY_FILE, entries.slice(-HISTORY_MAX))
 
 
+static func _run_file(campaign: bool) -> String:
+	return NIGHT_FILE if campaign else RUN_FILE
+
+
 func _path(file: String) -> String:
 	return _dir.path_join(file)
 
 
-func _write(file: String, data: Variant) -> void:
+## Falso se non si è potuto scrivere: resta il file di prima.
+func _write(file: String, data: Variant) -> bool:
 	var temp := _path(file + TEMP_SUFFIX)
 	var f := FileAccess.open(temp, FileAccess.WRITE)
 	if f == null:
 		push_error("%s: %s" % [temp, error_string(FileAccess.get_open_error())])
-		return
+		return false
 	var content := {version = VERSIONS[file], data = data}
 	f.store_var(content)
 	f.close()
-	_replace(file, content)
+	return _replace(file, content)
 
 
 ## Mette il temporaneo al posto del file solo se contiene davvero `content`.
@@ -191,14 +209,20 @@ static func _value_problem(data: Dictionary) -> String:
 	# Prima di tutto: con NAN ogni confronto è falso.
 	if not _is_finite(data):
 		return "un numero non è finito"
+	# Senza la sua notte di una partita non si sa più nulla.
+	if data.night < 0 or data.night > Nights.count():
+		return "night: valore impossibile"
 	var cards: Array = data.cards + data.seen_cards + data.offered + data.stats.cards_taken
 	if data.char_card != &"":
 		cards.append(data.char_card)
+	var no_artifacts: bool = Nights.rule(data.night, &"niente_artefatti") != null
 	var valid := {
-		round = data.round >= 1 and data.round <= Db.rules().partita.round_totali,
+		aid = data.night > 0 or not data.aid,
+		round = data.round >= 1 and data.round <= Nights.rounds(data.night),
 		phase = data.phase in PHASES,
-		char_order = data.phase == &"order" or RunState.is_team(data.char_order),
-		boss_order = _is_permutation(data.boss_order, Db.ids(&"boss")),
+		char_order = data.phase == &"order" or Nights.is_team(data.char_order, data.night),
+		boss_order = _is_permutation(data.boss_order, Db.ids(&"boss")) if data.night == 0 \
+				else data.boss_order == Nights.bosses(data.night),
 		cards = cards.all(func(id: Variant) -> bool:
 			# Una carta che riguarda chi non è in squadra non si può proporre, quindi nemmeno avere.
 			return id is StringName and id in Db.ids(&"carte") \
@@ -215,11 +239,12 @@ static func _value_problem(data: Dictionary) -> String:
 		eyes_back = data.eyes_back >= 0,
 		hero_upgrades = _are_hero_upgrades_possible(data),
 		standing_order = Orders.is_standing_possible(data.standing_order, _active_in(data)),
-		stats = _are_stats_possible(data.stats),
+		stats = _are_stats_possible(data.stats, Nights.rounds(data.night)),
 		light_mode = data.light_mode in Db.LIGHT_MODES,
-		artifact = data.artifact == &"" or data.artifact in Db.ids(&"artefatti"),
-		offered_artifacts = _is_artifact_offer_possible(data),
-		seen_artifacts = _are_different(data.seen_artifacts, Db.ids(&"artefatti")),
+		artifact = data.artifact == &"" or (not no_artifacts and data.artifact in Db.ids(&"artefatti")),
+		offered_artifacts = data.offered_artifacts.is_empty() or (not no_artifacts and _is_artifact_offer_possible(data)),
+		seen_artifacts = data.seen_artifacts.is_empty() \
+				or (not no_artifacts and _are_different(data.seen_artifacts, Db.ids(&"artefatti"))),
 		lights_used = data.lights_used.size() < maxi(1, data.round) \
 				and data.lights_used.all(func(mode: StringName) -> bool: return mode in Db.LIGHT_MODES),
 	}
@@ -229,12 +254,12 @@ static func _value_problem(data: Dictionary) -> String:
 	return ""
 
 
-## Vero se non c'è un'offerta di artefatti, o se è di quelle che il mare può fare.
+## Vero se l'offerta di artefatti è di quelle che il mare può fare.
 static func _is_artifact_offer_possible(data: Dictionary) -> bool:
 	var rules: Dictionary = Db.rules().artefatti
-	return data.offered_artifacts.is_empty() or (data.phase == &"prep" and data.round in rules.ai_round \
+	return data.phase == &"prep" and data.round in rules.ai_round \
 			and data.offered_artifacts.size() == rules.proposte and data.artifact not in data.offered_artifacts \
-			and _are_different(data.offered_artifacts, Db.ids(&"artefatti")))
+			and _are_different(data.offered_artifacts, Db.ids(&"artefatti"))
 
 
 ## Vero se `ids` sono tutti tra quelli ammessi, una volta ciascuno.
@@ -266,12 +291,12 @@ static func _are_hero_upgrades_possible(data: Dictionary) -> bool:
 
 ## Vero se dentro le statistiche ci sono solo id, round e numeri possibili. Combattendo ci si scrive
 ## sopra: anche un elenco vuoto, ma di un altro tipo, darebbe un errore di script.
-static func _are_stats_possible(stats: Dictionary) -> bool:
+static func _are_stats_possible(stats: Dictionary, rounds: int) -> bool:
 	var times: Dictionary = stats.kill_times
 	if stats.upgrades_bought.is_typed() or stats.cards_taken.is_typed() or times.is_typed():
 		return false
 	for number: Variant in times:
-		if not number is int or number < 1 or number > Db.rules().partita.round_totali \
+		if not number is int or number < 1 or number > rounds \
 				or not times[number] is Array or times[number].is_typed() or not times[number].all(_is_amount):
 			return false
 	return stats.upgrades_bought.all(func(id: Variant) -> bool:

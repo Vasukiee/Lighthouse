@@ -362,7 +362,7 @@ func test_bestiary_counts_once() -> void:
 				c = _resumed(store)
 			elif way == "abbandonato da disco":
 				c = RunController.new(store)
-			c.abandon()
+			c.start(9)
 			var counted: Dictionary = store.profile().bestiary
 			if expected.is_empty():
 				expected = counted

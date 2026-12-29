@@ -10,6 +10,8 @@ const PHONE_MARGINS := Vector4(0, 47, 0, 21)
 const MIN_TOUCH_PX := 48.0
 
 var _viewport: SubViewport
+## Vero se i messaggi devono dire il nome dei nodi e mai ciò che c'è scritto.
+var _hide_texts := false
 ## Dove il dito ha toccato per ultimo.
 var _finger_at := Vector2.ZERO
 
@@ -49,14 +51,14 @@ func _check_controls(root: Control, canvas: Rect2, label: String) -> void:
 				for line in control.text.split("\n"):
 					needed = maxf(needed, control.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1,
 							control.get_theme_font_size("font_size")).x)
-				ok(control.size.x >= needed - 0.5, "%s: %s tagliato, %.0f su %.0f" % [label, control.text, control.size.x, needed])
+				ok(control.size.x >= needed - 0.5, "%s: %s tagliato, %.0f su %.0f" % [label, _describe(control), control.size.x, needed])
 			else:
-				ok(control.size.y >= needed - 0.5, "%s: %s tagliato" % [label, control.text])
+				ok(control.size.y >= needed - 0.5, "%s: %s tagliato" % [label, _describe(control)])
 	ok(not shown.is_empty(), label)
 
 
 func _describe(control: Control) -> String:
-	return "'%s'" % control.text if control is Label else String(control.name)
+	return "'%s'" % control.text if control is Label and not _hide_texts else String(control.name)
 
 
 func _scroll_of(control: Control) -> ScrollContainer:

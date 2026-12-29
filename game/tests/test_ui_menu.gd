@@ -89,5 +89,5 @@ func _speed_survives(speed: int) -> void:
 	ok(_main.screen != first)
 	eq(_main.screen.ticker.speed, speed)
 	eq(_main.screen.get_node("%%Speed%d" % speed).button_pressed, true)
-	_main.controller.abandon()
+	_main.store.clear_run()
 	await _close()

@@ -1,0 +1,97 @@
+class_name Campaign
+extends RefCounted
+## I progressi della campagna: quali notti sono vinte, quante volte di fila si è perso e cosa si è già letto.
+## `profile` è il risultato di SaveStore.profile(). Sotto `campagna` tiene {vinte, sconfitte, lette, finita}:
+##   vinte      difficoltà → {notte: vero se si è vinta solo con la scorta}
+##   sconfitte  notte → quante di fila
+##   lette      notte → le parti della storia già lette, tra PARTS
+##   finita     il seme dell'ultima notte annotata: chiudendo l'app prima che la partita si cancelli il round si
+##              rifà, e senza questo segno una sconfitta conterebbe due volte
+
+const PARTS: Array[StringName] = [&"prima", &"dopo"]
+## L'unica difficoltà che c'è.
+const NORMAL := &"normale"
+## Il segno quando non c'è nessuna notte annotata: nessuna partita ha questo seme.
+const NO_SEED := -1
+
+
+## La parte valida di un profilo letto dal disco.
+static func read(data: Dictionary) -> Dictionary:
+	var saved := _dictionary(data.get("campagna"))
+	var won := _dictionary(_dictionary(saved.get("vinte")).get(NORMAL))
+	var defeats := _dictionary(saved.get("sconfitte"))
+	var parts := _dictionary(saved.get("lette"))
+	var result := {vinte = {NORMAL: {}}, sconfitte = {}, lette = {}, finita = NO_SEED}
+	for night in range(1, Nights.count() + 1):
+		if won.get(night) is bool:
+			result.vinte[NORMAL][night] = won[night]
+		if defeats.get(night) is int and defeats[night] > 0:
+			result.sconfitte[night] = defeats[night]
+		var known: Variant = parts.get(night)
+		var valid := PARTS.filter(func(part: StringName) -> bool:
+			return known is Array and known.any(func(value: Variant) -> bool: return is_same(value, part)))
+		if not valid.is_empty():
+			result.lette[night] = valid
+	if saved.get("finita") is int:
+		result.finita = saved.finita
+	return result
+
+
+## Annota una notte finita, vinta o persa. Chiamarla di nuovo per la stessa partita non aggiunge sconfitte.
+static func record_end(profile: Dictionary, s: RunState) -> void:
+	var progress: Dictionary = profile.campagna
+	if s.phase == &"won":
+		var won: Dictionary = progress.vinte[NORMAL]
+		# Vinta una volta senza scorta, il segno non torna più.
+		won[s.night] = s.aid and won.get(s.night, true)
+		progress.sconfitte.erase(s.night)
+	elif progress.finita != s.seed:
+		progress.sconfitte[s.night] = progress.sconfitte.get(s.night, 0) + 1
+	progress.finita = s.seed
+
+
+static func is_won(profile: Dictionary, night: int) -> bool:
+	return night in profile.campagna.vinte[NORMAL]
+
+
+## Le notti si aprono una alla volta, e quelle vinte restano aperte.
+static func is_open(profile: Dictionary, night: int) -> bool:
+	return night == 1 or is_won(profile, night) or (night <= Nights.count() and is_won(profile, night - 1))
+
+
+## La prima notte aperta non ancora vinta, Nights.count() + 1 se sono tutte vinte.
+static func current(profile: Dictionary) -> int:
+	var night := 1
+	while is_won(profile, night):
+		night += 1
+	return night
+
+
+## Vero se in questa notte si è perso abbastanza da poter chiedere la scorta.
+static func may_have_aid(profile: Dictionary, night: int) -> bool:
+	return profile.campagna.sconfitte.get(night, 0) >= Db.rules().campagna.scorta.dopo_sconfitte
+
+
+## Va bene anche un profilo a cui mancano pezzi: vale come niente di letto.
+static func is_read(profile: Dictionary, night: int, part: StringName) -> bool:
+	return part in read(profile).lette.get(night, [])
+
+
+## Segna come letta una parte della storia. Vero se qualcosa è cambiato.
+static func mark_read(profile: Dictionary, night: int, part: StringName) -> bool:
+	if is_read(profile, night, part):
+		return false
+	profile.campagna.lette.get_or_add(night, []).append(part)
+	return true
+
+
+## La prima notte vinta di cui non si è letto cosa succede dopo, 0 se non c'è.
+static func unread_fragment(profile: Dictionary) -> int:
+	for night in range(1, Nights.count() + 1):
+		if is_won(profile, night) and not is_read(profile, night, &"dopo"):
+			return night
+	return 0
+
+
+static func _dictionary(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}

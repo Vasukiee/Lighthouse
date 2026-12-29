@@ -16,18 +16,19 @@ class DyingStore extends SaveStore:
 	var dying := false
 	var _dead := false
 
-	func save_profile(d: Dictionary) -> void:
+	func save_profile(d: Dictionary) -> bool:
 		if not _dead:
 			super(d)
 			_dead = dying
+		return true
 
 	func save_run(d: Dictionary) -> void:
 		if not _dead:
 			super(d)
 
-	func clear_run() -> void:
+	func clear_run(campaign := false) -> void:
 		if not _dead:
-			super()
+			super(campaign)
 
 	func append_history(entry: Dictionary) -> void:
 		if not _dead:
@@ -182,7 +183,7 @@ func test_abandoned_round_is_not_passed() -> void:
 		_dummy(c.combat, 6.0)
 		c.combat.step()
 		eq(c.combat.finished, false)
-		c.abandon()
+		c.start(9)
 		eq([_announced, _done(store)], [[] as Array[StringName], []], str(values))
 
 
@@ -343,9 +344,9 @@ func test_bestiary_ones() -> void:
 
 # --- Quando si assegnano ---
 
-## A metà combattimento, subito su disco; poi resta anche perdendo o abbandonando.
+## A metà combattimento, subito su disco; poi resta anche perdendo o ricominciando.
 func test_awarded_during_the_fight() -> void:
-	for ending: String in ["perso", "abbandonato", "partita nuova", "app chiusa"]:
+	for ending: String in ["perso", "partita nuova", "app chiusa"]:
 		var store := _store()
 		var c := _in_prep(store, {})
 		_ignite_empty(c)
@@ -363,8 +364,6 @@ func test_awarded_during_the_fight() -> void:
 			"perso":
 				_lose(c)
 				c.finish_combat()
-			"abbandonato":
-				c.abandon()
 			"partita nuova":
 				c.start(99)
 			"app chiusa":

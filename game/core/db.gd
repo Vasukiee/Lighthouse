@@ -20,12 +20,12 @@ const INT_FIELDS: Array[String] = [
 	"round_totali", "round_per_blocco", "round_senza_olio", "dal_round", "dal_colpo", "peso", "numero",
 	"nemici", "nemici_extra", "figli", "gruppi", "tipi_max", "nuovi_max", "colpi_di_seguito",
 	"colpi_fissare", "ogni_uccisi", "ai_round", "proposte", "valore_occhi", "uccisioni", "uccisioni_boss",
-	"round", "patti",
+	"round", "patti", "notti", "dopo_sconfitte", "avanti", "lune",
 ]
 ## Campi che contengono id o nomi fissi: diventano StringName.
 const NAME_FIELDS: Array[String] = [
 	"id", "tipo", "di", "eroe", "figlio", "bersaglio", "fascia", "anche", "forma", "dimensione", "movimento",
-	"disposizione",
+	"disposizione", "eroi", "boss", "branco",
 ]
 
 const CREATURE_FIELDS: Array[String] = [
@@ -64,6 +64,7 @@ const RULE_FIELDS := {
 	"marea": ["inizio_s", "danno_s", "aumento", "aumento_ogni_s"],
 	"bestiario": ["uccisioni", "uccisioni_boss"],
 	"artefatti": ["ai_round", "proposte", "sotto_salute"],
+	"campagna": ["notti", "scorta"],
 }
 ## Le luci tra cui si sceglie, e cosa dice ognuna.
 const LIGHT_MODES: Array[StringName] = [&"stretta", &"media", &"larga"]
@@ -106,13 +107,13 @@ const CARD_FIELDS := {
 	&"nome_sulla_lapide": ["colpi_di_seguito", "barra"],
 	&"fossa_luminosa": ["danno_subito"],
 	&"ultimo_metro": ["rallentamento"],
-	&"faro_puntato": ["colpi_fissare", "bonus_danno"],
-	&"occhio_nel_buio": ["oltre_luce_m"],
+	&"faro_puntato": ["colpi_fissare", "bonus_danno", "solo_chi_combatte"],
+	&"occhio_nel_buio": ["oltre_luce_m", "solo_chi_combatte"],
 	&"terra_di_sutura": ["ripara"],
 	&"ossa_e_filo": [],
 	&"diagnosi": ["colpi_di_seguito", "ripara"],
 	&"sangue_amaro": ["sotto_salute", "danno_subito"],
-	&"marea_calma": ["bonus_velocita"],
+	&"marea_calma": ["bonus_velocita", "solo_chi_combatte"],
 	&"luce_pulita": ["rallentamento"],
 	&"olio_nero": ["bonus_danno"],
 	&"debito": ["olio", "round_senza_olio"],
@@ -151,6 +152,11 @@ const ACHIEVEMENT_FIELDS := {
 	&"tutti_dentro": ["nemici"],
 	&"mietitura": ["uccisioni", "secondi"],
 }
+const AID_FIELDS: Array[String] = ["salute", "olio", "dopo_sconfitte"]
+const NIGHT_FIELDS: Array[String] = ["eroi", "boss", "avanti", "lune", "regole"]
+## Le regole speciali di una notte. `branco` elenca creature, le altre valgono solo true.
+const NIGHT_RULES: Array[String] = ["niente_artefatti", "nebbia_fitta", "branco"]
+const MAX_MOONS := 5
 const TEXTS := {
 	&"personaggi": ["nome", "ruolo", "abilita", "crescita", "passiva"],
 	&"nemici": ["nome", "aspetto", "comportamento", "storia"],
@@ -214,6 +220,15 @@ static func achievement(id: StringName) -> Dictionary:
 	return _entry(&"obiettivi", id)
 
 
+## Una notte della campagna, da 1 in su. Si legge attraverso Nights.
+static func night(number: int) -> Dictionary:
+	return _entry(&"notti", StringName(str(number)))
+
+
+static func night_count() -> int:
+	return _data[&"notti"].size()
+
+
 ## Gli id di un gruppo di dati (vedi KINDS), nell'ordine del file.
 static func ids(kind: StringName) -> Array[StringName]:
 	return _ids[kind]
@@ -274,6 +289,7 @@ static func validate() -> PackedStringArray:
 	_check_costs(problems)
 	_check_cards(problems)
 	_check_artifacts(problems)
+	_check_nights(problems)
 	for id in ids(&"obiettivi"):
 		_check_fields(achievement(id), ACHIEVEMENT_FIELDS.get(id, []), "obiettivi.%s" % id, problems)
 	return problems
@@ -328,7 +344,7 @@ static func _entry(kind: StringName, id: StringName) -> Dictionary:
 
 static func _load_all() -> Dictionary:
 	var all := {}
-	for file: StringName in [&"regole", &"testi"] + KINDS:
+	for file: StringName in [&"regole", &"testi", &"notti"] + KINDS:
 		all[file] = _convert(_read(DATA_DIR.path_join(file + ".json")), "")
 	_freeze(all)
 	return all
@@ -488,6 +504,8 @@ static func _check_cards(problems: PackedStringArray) -> void:
 				problems.append("%s: personaggio sconosciuto: %s" % [path, member])
 		if "tipo" not in entry:
 			continue
+		if "solo_chi_combatte" in entry and (entry.solo_chi_combatte is not bool or entry.tipo != &"sincronia"):
+			problems.append("%s.solo_chi_combatte: vero o falso, e solo nelle sincronie" % path)
 		if entry.tipo == &"patto" and path + ".prezzo" not in _data[&"testi"]:
 			problems.append("testi: manca %s.prezzo" % path)
 		if entry.tipo not in CARD_MEMBERS:
@@ -507,3 +525,65 @@ static func _check_artifacts(problems: PackedStringArray) -> void:
 	if rounds is Array and "round_per_blocco" in rules and not rounds.all(func(number: Variant) -> bool:
 			return number is int and number > 1 and (number - 1) % rules.round_per_blocco != 0):
 		problems.append("regole.artefatti.ai_round: round impossibili")
+
+
+static func _check_nights(problems: PackedStringArray) -> void:
+	var campaign: Dictionary = rules().get("campagna", {})
+	_check_fields(campaign.get("scorta", {}), AID_FIELDS, "regole.campagna.scorta", problems)
+	var total: int = campaign.get("notti", 0)
+	if night_count() == 0:
+		problems.append("notti: nessuna notte")
+	if night_count() > total or not range(1, night_count() + 1).all(func(number: int) -> bool:
+			return str(number) in _data[&"notti"]):
+		problems.append("notti: devono andare da 1 a %d" % total)
+	for id: String in _data[&"notti"]:
+		_check_night(_data[&"notti"][id], "notti.%s" % id, problems)
+
+
+static func _check_night(entry: Variant, path: String, problems: PackedStringArray) -> void:
+	if not entry is Dictionary:
+		problems.append(path + ": non è un oggetto")
+		return
+	_check_fields(entry, NIGHT_FIELDS, path, problems)
+	_check_integers(entry, path, problems)
+	# La salute dei boss è scritta blocco per blocco.
+	var blocks: int = rules().get("boss", {}).get("moltiplicatori_salute", []).size()
+	var bosses: Variant = entry.get("boss")
+	if not _are_known(bosses, &"boss") or bosses.size() > blocks:
+		problems.append(path + ": boss impossibili")
+	# Ogni eroe combatte per un blocco, e un boss chiude ogni blocco.
+	var heroes: Variant = entry.get("eroi")
+	if not _are_known(heroes, &"personaggi") or (bosses is Array and heroes.size() < bosses.size()) \
+			or heroes.any(func(hero: StringName) -> bool: return heroes.count(hero) > 1):
+		problems.append(path + ": eroi impossibili")
+	if not entry.get("avanti") is int or entry.avanti < 0:
+		problems.append(path + ".avanti: valore impossibile")
+	if not entry.get("lune") is int or entry.lune < 1 or entry.lune > MAX_MOONS:
+		problems.append(path + ".lune: valore impossibile")
+	if entry.get("regole") is Dictionary:
+		_check_night_rules(entry.regole, path + ".regole", problems)
+	else:
+		problems.append(path + ".regole: non è un oggetto")
+
+
+## Vero se è un elenco, non vuoto, di id di questo gruppo.
+static func _are_known(list: Variant, kind: StringName) -> bool:
+	return list is Array and not list.is_empty() and list.all(func(id: Variant) -> bool:
+		return id is StringName and id in ids(kind))
+
+
+static func _check_night_rules(night_rules: Dictionary, path: String, problems: PackedStringArray) -> void:
+	for id: String in night_rules:
+		if id not in NIGHT_RULES:
+			problems.append("%s: regola sconosciuta: %s" % [path, id])
+		elif id == "branco":
+			if not _is_pack(night_rules[id]):
+				problems.append("%s.branco: creature impossibili" % path)
+		elif not is_same(night_rules[id], true):
+			problems.append("%s.%s: può essere solo true" % [path, id])
+
+
+## Vero se con queste creature si può riempire ogni round: serve chi c'è dal primo e non ha limiti.
+static func _is_pack(pack: Variant) -> bool:
+	return pack is Array and RoundGen.FALLBACK in pack and pack.all(func(id: Variant) -> bool:
+		return id is StringName and id in ids(&"nemici") and "dal_round" in enemy(id))

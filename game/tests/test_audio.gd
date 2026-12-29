@@ -629,7 +629,7 @@ func _combat(round_number: int, active: StringName = &"becchino") -> Combat:
 	state.round = round_number
 	state.char_order = [active] as Array[StringName]
 	for id: StringName in Db.ids(&"personaggi"):
-		if id != active and state.char_order.size() < RunState.team_size():
+		if id != active and state.char_order.size() < Nights.places(0):
 			state.char_order.append(id)
 	return Combat.new(state, RoundGen.generate(state))
 

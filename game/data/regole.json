@@ -25,5 +25,6 @@
 	},
 	"marea": {"inizio_s": 90, "danno_s": 2, "aumento": 1, "aumento_ogni_s": 5},
 	"bestiario": {"uccisioni": 15, "uccisioni_boss": 2},
-	"artefatti": {"ai_round": [3, 8, 13], "proposte": 2, "sotto_salute": 0.3}
+	"artefatti": {"ai_round": [3, 8, 13], "proposte": 2, "sotto_salute": 0.3},
+	"campagna": {"notti": 30, "scorta": {"salute": 30, "olio": 20, "dopo_sconfitte": 3}}
 }

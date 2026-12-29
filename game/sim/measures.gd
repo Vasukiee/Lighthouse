@@ -43,8 +43,7 @@ class CountingAttacks extends Attacks:
 
 	## Il bonus dato dall'ultimo livello del danno, 0 se non è comprato o non è l'ultimo blocco.
 	func _last_level_bonus() -> float:
-		var rules: Dictionary = Db.rules().partita
-		if _state.round <= rules.round_totali - rules.round_per_blocco:
+		if _state.round <= _state.total_rounds() - Db.rules().partita.round_per_blocco:
 			return 0.0
 		for id in Db.hero_upgrades_of(_state.active()):
 			var upgrade := Db.hero_upgrade(id)

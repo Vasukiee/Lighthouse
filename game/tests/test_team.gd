@@ -6,7 +6,7 @@ const LATER_UPGRADES: Array[StringName] = [&"bisturi_affilato", &"filo_doppio", 
 
 
 func test_any_three_in_any_order() -> void:
-	eq(RunState.team_size(), 3)
+	eq(Nights.places(0), 3)
 	var teams := {}
 	for first in Db.ids(&"personaggi"):
 		for second in Db.ids(&"personaggi"):

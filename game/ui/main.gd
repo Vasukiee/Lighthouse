@@ -116,7 +116,7 @@ func show_phase() -> void:
 		&"won", &"lost":
 			var result: ResultScreen = RESULT.instantiate()
 			result.state = controller.state
-			result.discoveries = Bestiary.discoveries(store.profile(), controller.state.seed)
+			result.discoveries = Bestiary.discoveries(store.profile(), controller.state.seed, controller.state.night != 0)
 			result.achievements = Achievements.of_run(store.profile(), controller.state.seed)
 			result.retry_requested.connect(_start)
 			result.menu_requested.connect(show_menu)

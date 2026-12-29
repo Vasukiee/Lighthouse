@@ -309,15 +309,17 @@ func test_fossa_luminosa() -> void:
 			"si somma al Marchio")
 	c = _with_dummy(&"becchino", [&"fossa_luminosa"])
 	near(_hits(c, TICK)[0].amount, Db.character(&"becchino").danno * (1.0 + extra))
-	near(_with_dummy(&"veggente", [&"fossa_luminosa"]).attacks.vulnerability(c.enemies[0]), 0.0)
+	near(_with_dummy(&"veggente", [&"fossa_luminosa"]).attacks.vulnerability(c.enemies[0]), extra, 0.001, "anche con il terzo")
+	near(_combat(&"veggente", [&"fossa_luminosa"], 1, &"stretta").attacks.vulnerability(c.enemies[0]), 0.0, 0.001,
+			"con la Stretta il Guardiano non aiuta")
 
 
 func test_ultimo_metro() -> void:
-	# Rallenta solo nel Cuore, e solo se combatte uno dei due.
+	# Rallenta solo nel Cuore. Con il terzo che combatte serve il Bordo acceso, dove aiuta il Guardiano.
 	for case: Array in [
 		[&"guardiano", &"stretta", 3.9, true], [&"guardiano", &"media", 3.9, true], [&"guardiano", &"larga", 3.9, true],
 		[&"becchino", &"stretta", 3.9, true], [&"becchino", &"media", 4.1, false], [&"becchino", &"larga", 4.1, false],
-		[&"veggente", &"stretta", 3.9, false],
+		[&"veggente", &"stretta", 3.9, false], [&"veggente", &"media", 3.9, true], [&"veggente", &"larga", 4.1, false],
 	]:
 		var c := _combat(case[0], [&"ultimo_metro"], 1, case[1])
 		var e := _walker(c, case[2])
@@ -372,7 +374,9 @@ func test_occhio_nel_buio() -> void:
 	near(e.hp, HUGE_HP, 0.001, "conta la luce effettiva")
 
 
-func test_every_synergy_works_both_ways() -> void:
+## Con ciascuno dei suoi due che combatte, e con il terzo se la luce accende tutti e due: allora ha un effetto vero.
+## Altrimenti il combattimento è lo stesso di chi non ha la carta.
+func test_every_synergy_works() -> void:
 	# Sangue amaro serve solo contro i boss: uno fragile, e la carta vale dal primo colpo invece che da metà salute.
 	Db.override("regole.boss.moltiplicatori_salute", [0.3, 0.3, 0.3])
 	Db.override("carte.sangue_amaro.sotto_salute", 1.0)
@@ -380,14 +384,54 @@ func test_every_synergy_works_both_ways() -> void:
 		if Db.card(card).tipo != &"sincronia":
 			continue
 		var members: Array = Db.card(card).di
-		var third: StringName = Db.ids(&"personaggi").filter(
-				func(id: StringName) -> bool: return id not in members)[0]
+		var others := Db.ids(&"personaggi").filter(func(id: StringName) -> bool: return id not in members)
 		for id: StringName in members:
-			ok([14, 15].any(func(number: int) -> bool:
-				return _outcomes(id, [card], members + [third], number) != _outcomes(id, [], members + [third], number)),
-				"%s con %s attivo" % [card, id])
-		eq(_outcomes(third, [card], members + [third]), _outcomes(third, [], members + [third]), "%s con %s attivo" % [card, third])
+			ok(_differences(id, card, members + [others[0]]).has(true), "%s con %s attivo" % [card, id])
+		for third: StringName in others:
+			var s := _state(third, 14, members + [third])
+			s.cards.append(card)
+			var expected := Db.LIGHT_MODES.map(func(mode: StringName) -> bool:
+				s.light_mode = mode
+				return s.synergy_on(card))
+			eq(_differences(third, card, members + [third]), expected, "%s con %s attivo" % [card, third])
 	Db.reset()
+
+
+## Per ogni luce, se con la carta uno dei combattimenti va in un altro modo.
+func _differences(id: StringName, card: StringName, team: Array) -> Array:
+	var result := [false, false, false]
+	for number: int in [14, 15]:
+		var with_card := _outcomes(id, [card], team, number)
+		var without := _outcomes(id, [], team, number)
+		for i in result.size():
+			result[i] = result[i] or with_card[i] != without[i]
+	return result
+
+
+## Con il terzo che combatte la carta riempie le barre dei suoi due, non quella di chi combatte.
+func test_nome_sulla_lapide_with_the_third() -> void:
+	var gain: float = Db.card(&"nome_sulla_lapide").barra
+	Db.override("personaggi.guardiano.crescita.per_morte", 0.0)
+	var c := _combat(&"guardiano", [&"nome_sulla_lapide"], 11, &"larga")
+	_kill(c, _marked(c, 4.0))
+	eq(c.state.growth, {&"becchino": gain, &"veggente": gain, &"guardiano": 0.0, &"cerusico": 0.0})
+	Db.reset()
+	for case: Array in [[&"becchino", false], [&"veggente", false], [&"guardiano", true]]:
+		c = _combat(case[0], [&"nome_sulla_lapide"], 1, &"larga")
+		eq(Abilities.is_bar_still(c.state, []), case[1], case[0])
+
+
+## I limiti del gioco valgono anche quando le carte si aggiungono alle passive di chi aiuta.
+func test_limits_with_the_third() -> void:
+	var limits: Dictionary = Db.rules().limiti
+	var c := _combat(&"guardiano", [&"fossa_luminosa", &"voci_nella_nebbia"], 11, &"larga")
+	c.state.growth[&"veggente"] = 1.0
+	near(c.attacks.vulnerability(_marked(c, 5.0)), limits.danno_subito)
+	c = _combat(&"veggente", [&"ultimo_metro"], 6)
+	c.state.artifact = &"cassa_di_sale"
+	var e := _walker(c, 3.9)
+	ok(c.use_artifact())
+	near(_speed(c, e), e.data.velocita * (1.0 - limits.rallentamento), 0.001, "entro il limite")
 
 
 func test_olio_nero() -> void:
