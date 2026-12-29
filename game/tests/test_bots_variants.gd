@@ -34,8 +34,8 @@ func test_never_buying_an_upgrade() -> void:
 ## Come per il faro: fino al massimo, e se gli Occhi non bastano si aspetta.
 func test_always_buying_an_upgrade_first() -> void:
 	for id in Db.ids(&"potenziamenti_eroe"):
-		eq(_bought_for_hero("hero_first:" + id, id, 34), [], id)
-		eq(_bought_for_hero("hero_first:" + id, id, 99), [id], "%s: aspetta il secondo livello" % id)
+		eq(_bought_for_hero("hero_first:" + id, id, 19), [], id)
+		eq(_bought_for_hero("hero_first:" + id, id, 69), [id], "%s: aspetta il secondo livello" % id)
 		var all := _bought_for_hero("hero_first:" + id, id, 600)
 		eq(all.slice(0, 3), [id, id, id])
 		eq(all.size(), 9, "%s: poi gli altri" % id)
@@ -60,7 +60,7 @@ func test_first_upgrade_that_stops_being_useful() -> void:
 	var c := _in_prep(6)
 	c.state.char_card = &"terzo_occhio"
 	c.state.oil = 0
-	c.state.eyes = 135
+	c.state.eyes = 90
 	Simulate._make_bot("hero_first:memoria", 1).shop(c)
 	eq(c.state.stats.upgrades_bought, [&"memoria", &"memoria", &"sguardo_ardente"])
 

@@ -20,7 +20,7 @@ func test_tap_buys_during_combat() -> void:
 	_tap_on(button)
 	eq([s.upgrades[&"mura"], s.oil], [2, 0])
 	eq(button.disabled, true)
-	eq(play.get_node("%Hud/%Oil").text, "Olio 0")
+	eq(play.get_node("%Hud/%Oil").text, "0")
 	eq(play.get_node("%Hud/%Health").text, "Salute 140/140")
 	s.oil = 500
 	_run(play, FRAME_S)
@@ -47,7 +47,7 @@ func test_same_places_as_in_preparation() -> void:
 		eq(panel.buttons.values().map(func(b: Button) -> Rect2: return b.get_global_rect()), places, str(canvas))
 		eq(ignite.is_visible_in_tree(), false)
 		eq(panel.light_buttons[&"media"].is_visible_in_tree(), false)
-		for name: String in ["%Speed1", "%Speed2", "%PauseButton"]:
+		for name: String in ["%Speed1", "%Speed2", "%Speed4", "%PauseButton"]:
 			var rect: Rect2 = play.get_node(name).get_global_rect()
 			ok(corner.grow(0.5).encloses(rect), "%s: %s al posto di Accendi" % [canvas, name])
 			ok(rect.size.x >= MIN_TOUCH_PX and rect.size.y >= MIN_TOUCH_PX, "%s: %s %s" % [canvas, name, rect.size])
@@ -241,6 +241,41 @@ func test_resumed_fight_shows_who_was_there() -> void:
 	_run(play, Play.START_S + 0.2)
 	ok(controller.combat.tick > c.tick)
 	_free()
+
+
+## A ×4 un tocco sul campo e un acquisto valgono subito; chiusa l'app, il combattimento riprende identico e
+## finisce uguale, a ×4 con fotogrammi irregolari e a ×1.
+func test_order_at_quadruple_speed_and_resume() -> void:
+	var store := SaveStore.new(temp_dir())
+	var play := await _saved_fight(store)
+	_run(play, Play.START_S + 0.1)
+	await _settle()
+	_tap_on(play.get_node("%Speed4"))
+	eq(play.ticker.speed, 4)
+	_run(play, 1.0)
+	_tap(play.arena.global_position + Vector2(60, 0))
+	eq(play.controller._actions.size(), 1, "l'ordine è arrivato")
+	eq(play.controller._actions[0].kind, &"fossa")
+	_run(play, 0.5)
+	_tap_on(play.get_node("%Panel").buttons[&"mura"])
+	eq(play.controller.state.upgrades[&"mura"], 1, "l'acquisto anche")
+	_run(play, 0.5)
+	play.pause()
+	var left := play.controller
+	_free()
+	var ends: Array[Dictionary] = []
+	for paces: Array in [[4, [0.25, 0.003, FRAME_S, 0.12]], [1, [FRAME_S]]]:
+		var again := RunController.new(SaveStore.new(temp_dir()))
+		eq(again.resume(), true)
+		eq([again.combat.tick, again.has_order()], [left.combat.tick, true])
+		var ticker := Ticker.new()
+		ticker.speed = paces[0]
+		var calls := 0
+		while not again.combat.finished:
+			ticker.advance(again.combat, paces[1][calls % paces[1].size()])
+			calls += 1
+		ends.append(again.state.to_dict())
+	eq(ends[0], ends[1])
 
 
 func _saved_fight(store: SaveStore) -> Play:

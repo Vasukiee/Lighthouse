@@ -161,7 +161,7 @@ func test_resume_is_exact_with_hero_upgrades() -> void:
 	for number: int in [3, 7, 12]:
 		var store := SaveStore.new(temp_dir())
 		var c := _in_prep(number, store)
-		c.state.eyes = 100
+		c.state.eyes = 50
 		c.state.oil = 200
 		var ids := Db.hero_upgrades_of(c.state.active())
 		eq(c.buy(ids[0], 0), true)
@@ -169,7 +169,7 @@ func test_resume_is_exact_with_hero_upgrades() -> void:
 		_step(c, 90)
 		eq(c.buy(ids[1], 0), true, "round %d" % number)
 		eq(c.buy(&"mura", c.state.upgrades[&"mura"]), true)
-		while c.state.eyes < 35 and not c.combat.finished:
+		while c.state.eyes < 20 and not c.combat.finished:
 			_step(c, 1)
 		eq(c.buy(ids[2], 0), true, "round %d: con gli Occhi appena presi" % number)
 		var bought := _picture(c)
@@ -266,7 +266,7 @@ func test_impossible_fights() -> void:
 	c.state.upgrades[&"mura"] = 5
 	var good := c.state.to_dict()
 	good.oil = 60
-	good.eyes = 69
+	good.eyes = 39
 	var buy := func(tick: Variant, id: Variant) -> Dictionary: return {tick = tick, id = id}
 	var rejected := {
 		"id sconosciuto": [90, [buy.call(3, &"torre")]],

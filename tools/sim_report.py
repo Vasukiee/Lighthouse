@@ -235,7 +235,8 @@ def report_eyes(reasoned, saving):
         title("Occhi: spesi subito (ragionato) o conservati per l'ultimo eroe, stessi semi")
         print(f"  spesi subito {rows_percent(reasoned)}, conservati {rows_percent(saving)}")
         change, error = paired(saving, reasoned)
-        criterion("conservare meno spendere subito", percent(change, error, sign=True), abs(change) <= 0.1, "entro ±10 punti")
+        # Solo un'informazione: gli Occhi spesi tornano, quindi spendere subito è sempre giusto.
+        print(f"  conservare meno spendere subito: {percent(change, error, sign=True)}")
     else:
         title("Occhi")
     print("  guadagnati per blocco (blocchi superati, ragionato)")

@@ -63,14 +63,13 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 	var durations: Array[float] = []
 	var growth: Array = []
 	var eyes: Array[int] = []
-	var spent := 0
 	var measures := SimMeasures.new()
 	var gives_orders := bot.has_method("order")
 	while c.state.phase not in [&"won", &"lost"]:
 		if c.state.phase == &"card":
 			offers.append(c.state.offered.duplicate())
 			c.choose_card(bot.pick_card(c.state, c.state.offered))
-		spent += _shop(c, bot)
+		bot.shop(c)
 		c.set_light(bot.light(c.state))
 		c.ignite()
 		c.combat.record_events = false
@@ -78,7 +77,7 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		while not c.combat.finished:
 			c.combat.step()
 			if c.combat.tick % SHOP_TICKS == 0 and not c.combat.finished:
-				spent += _shop(c, bot)
+				bot.shop(c)
 			if gives_orders and not c.combat.finished:
 				# Se intanto il nemico è morto l'ordine non fa nulla, come un tocco in ritardo.
 				c.give_order(bot.order(seen(c)))
@@ -92,8 +91,10 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		durations.append(duration)
 		if number % Db.rules().partita.round_per_blocco == 0:
 			growth.append([active, c.state.growth[active]])
-			# Guadagnati dall'inizio, meno quelli dei blocchi prima.
-			eyes.append(c.state.eyes + spent - eyes.reduce(func(sum: int, block: int) -> int: return sum + block, 0))
+			# Guadagnati dall'inizio, meno quelli dei blocchi prima. Quelli spesi da chi è uscito sono già
+			# tornati, quelli dell'ultimo eroe no.
+			var before: int = eyes.reduce(func(sum: int, block: int) -> int: return sum + block, 0)
+			eyes.append(c.state.eyes + c.state.hero_upgrades_value() - before)
 	return {
 		won = c.state.phase == &"won",
 		round = c.state.round,
@@ -124,13 +125,6 @@ static func seen(c: RunController) -> Dictionary:
 		fossa_ready = attacks.fossa_ready(),
 		half_width = Abilities.beam_half_width_m(c.state),
 	}
-
-
-## Fa comprare il giocatore automatico. Restituisce gli Occhi che ha speso.
-static func _shop(c: RunController, bot: RefCounted) -> int:
-	var before := c.state.eyes
-	bot.shop(c)
-	return before - c.state.eyes
 
 
 ## Il massimo di uccisioni in 10 secondi, contando ogni round per conto suo.

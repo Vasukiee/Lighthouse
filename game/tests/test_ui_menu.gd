@@ -67,10 +67,15 @@ func test_second_tap_does_not_reach_the_next_screen() -> void:
 
 
 func test_speed_survives_the_card_screen() -> void:
+	for speed: int in [2, 4]:
+		await _speed_survives(speed)
+
+
+func _speed_survives(speed: int) -> void:
 	_set_enemy_health(1)
 	await _open()
 	await _to_first_preparation()
-	await _tap_on(_main.screen.get_node("%Speed2"))
+	await _tap_on(_main.screen.get_node("%%Speed%d" % speed))
 	var first := _main.screen
 	while _main.screen is Play:
 		_ignite()
@@ -79,6 +84,7 @@ func test_speed_survives_the_card_screen() -> void:
 	await _ready_to_tap()
 	await _choose_card()
 	ok(_main.screen != first)
-	eq(_main.screen.ticker.speed, 2)
-	eq(_main.screen.get_node("%Speed2").button_pressed, true)
+	eq(_main.screen.ticker.speed, speed)
+	eq(_main.screen.get_node("%%Speed%d" % speed).button_pressed, true)
+	_main.controller.abandon()
 	await _close()

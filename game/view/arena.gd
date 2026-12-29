@@ -48,6 +48,9 @@ var gentle := false:
 		for view: EnemyView in views.values() + preview_views + _dying:
 			view.gentle = value
 
+## A ×4 dirada i lampi. La velocità gliela dà chi fa scorrere il tempo.
+var pace := Pace.new()
+
 var _combat: Combat
 ## Le fasce in cui dà il meglio chi combatte.
 var _home: Array[StringName] = []
@@ -158,24 +161,30 @@ func react(events: Array[Dictionary]) -> void:
 	# i colpi non sono attacchi.
 	var exploding: Array[int] = []
 	var pierced := PackedVector2Array()
+	# Ciò che si può mostrare in questo fotogramma: tutto, se il gioco non corre.
+	var shown := {}
 	for event in events:
 		var view: EnemyView = views.get(event.uid)
 		match event.type:
 			&"hit" when view != null:
-				view.hit()
 				if not exploding.is_empty():
+					if _is_shown(&"explosion", Pace.CROWD_GAP_S, shown):
+						view.hit()
 					continue
+				if not _is_shown(&"attack", Pace.attack_gap_s(_combat), shown):
+					continue
+				view.hit()
 				if event.source == &"guardiano":
 					pierced.append(view.position)
 				else:
 					_show_attack(event.source, view.position)
 			&"explosion":
 				exploding.append(event.uid)
-				if view != null:
+				if view != null and _is_shown(&"explosion", Pace.CROWD_GAP_S, shown):
 					effects.add(&"burst", view.position)
 			&"die":
 				exploding.erase(event.uid)
-			&"tower_hit" when view != null:
+			&"tower_hit" when view != null and _is_shown(&"tower", Pace.CROWD_GAP_S, shown):
 				_shake = 1.0
 				var far: bool = view.position.length() > 2.0 * Db.rules().nemici.contatto_m * PX_PER_M
 				effects.add(&"splinter" if far else &"impact", view.position)
@@ -189,7 +198,7 @@ func react(events: Array[Dictionary]) -> void:
 				effects.add(&"clods", _ground(view, Effects.CLODS_BOX))
 			&"mark" when _has_view(event.uid):
 				views[event.uid].stamp()
-			&"wave" when _has_view(event.uid):
+			&"wave" when _has_view(event.uid) and _is_shown(&"wave", Pace.WAVE_GAP_S, shown):
 				effects.add(&"wave", views[event.uid].position)
 	if not pierced.is_empty():
 		# Il primo è quello a cui si mira, non per forza il più vicino. Il raggio arriva fino al più lontano.
@@ -251,6 +260,7 @@ func show_orders() -> void:
 ## Fa scorrere nebbia, occhi e lampeggi. Lo chiama _process(): qui il tempo si può anche dare a mano.
 func advance(delta: float) -> void:
 	_time += delta
+	pace.advance(delta)
 	_fog_material.set_shader_parameter("time_s", _time)
 	for uid in views:
 		views[uid].recover(delta)
@@ -352,6 +362,14 @@ func _beam_angle(first: Vector2) -> float:
 		if along.x > 0.0 and absf(along.y) <= effects.beam_half_px + 1.0:
 			return order.angle
 	return first.angle()
+
+
+## Vero se in questo fotogramma i lampi di un certo tipo si vedono, vedi Pace. Quelli insieme vanno insieme:
+## la risposta resta in `shown`.
+func _is_shown(kind: StringName, gap_s: float, shown: Dictionary) -> bool:
+	if kind not in shown:
+		shown[kind] = pace.allows(kind, gap_s)
+	return shown[kind]
 
 
 func _show_attack(source: StringName, at: Vector2) -> void:

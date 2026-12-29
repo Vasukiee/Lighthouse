@@ -1,5 +1,6 @@
 extends TestCase
-## Occhi e potenziamenti dell'eroe. I valori attesi sono quelli decisi per il gioco.
+## Occhi e potenziamenti dell'eroe. I valori attesi sono quelli decisi per il gioco,
+## e per prezzi e rimborso quelli della 0.4.
 
 const ORDER: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 const TICK := Combat.TICK
@@ -38,7 +39,7 @@ func test_ids_and_costs() -> void:
 			for level in 4:
 				s.hero_upgrades[upgrade] = level
 				costs.append(s.upgrade_cost(upgrade))
-			eq(costs, [35, 65, 100, -1], upgrade)
+			eq(costs, [20, 50, 90, -1], upgrade)
 
 
 ## Il primo colpo a ogni livello: il bonus si somma agli altri.
@@ -196,9 +197,9 @@ func test_buy_rules() -> void:
 		if fighting:
 			c.ignite()
 		var oil := c.state.oil
-		c.state.eyes = 34
+		c.state.eyes = 19
 		eq(c.buy(&"pala_affilata", 0), false, "Occhi insufficienti")
-		c.state.eyes = 35
+		c.state.eyes = 20
 		eq(c.buy(&"pala_affilata", 1), false, "livello diverso da quello mostrato")
 		eq(c.buy(&"sguardo_ardente", 0), false, "di un altro personaggio")
 		eq(c.buy(&"pala_affilata", 0), true, "Occhi esatti")
@@ -208,7 +209,7 @@ func test_buy_rules() -> void:
 		c.state.eyes = 500
 		for level: int in [1, 2]:
 			eq(c.buy(&"pala_affilata", level), true)
-		eq(c.state.eyes, 335)
+		eq(c.state.eyes, 360)
 		eq(c.buy(&"pala_affilata", 3), false, "livello massimo")
 		if fighting:
 			c.combat.finished = true
@@ -222,32 +223,81 @@ func test_buy_rules() -> void:
 		c.choose_order(ORDER)
 
 
-## Quando esce si perdono i livelli; restano gli Occhi e le barre.
-func test_lost_when_the_hero_leaves() -> void:
+## Quando l'eroe esce perde i livelli e tutti gli Occhi spesi tornano, sommati a quelli conservati. Le barre restano.
+func test_refund_when_the_hero_leaves() -> void:
+	# Livelli da comprare per ciascuno dei suoi tre potenziamenti → Occhi che tornano.
+	var cases := {[0, 0, 0]: 0, [1, 0, 0]: 20, [0, 3, 0]: 160, [2, 1, 1]: 110, [3, 3, 3]: 480}
 	for number: int in [4, 5, 9, 10]:
-		var c := _in_prep(number)
-		var id := c.state.active()
-		c.state.growth[id] = 0.4
-		c.state.eyes = 87
-		var upgrade := Db.hero_upgrades_of(id)[0]
-		c.buy(upgrade, 0)
-		c.ignite()
-		c.combat.finished = true
-		c.combat.won = true
-		c.finish_combat()
-		var leaves := number % 5 == 0
-		eq(c.state.hero_upgrades[upgrade], 0 if leaves else 1, "round %d" % number)
-		eq(c.state.eyes, 52)
-		ok(c.state.growth[id] >= 0.4, "la barra resta")
-		if leaves:
-			eq(c.state.hero_upgrades.values().max(), 0)
+		for levels: Array in cases:
+			var label := "round %d, %s" % [number, levels]
+			var c := _in_prep(number)
+			var id := c.state.active()
+			c.state.growth[id] = 0.4
+			c.state.eyes = 500
+			_buy_levels(c, levels)
+			eq(c.state.eyes, 500 - cases[levels], label)
+			_win(c)
+			var leaves := number % 5 == 0
+			eq(c.state.eyes, 500 if leaves else 500 - cases[levels], label)
+			eq(c.state.eyes_back, cases[levels] if leaves else 0, label)
+			ok(c.state.growth[id] >= 0.4, "la barra resta")
+			if not leaves:
+				eq(Db.hero_upgrades_of(id).map(func(up: StringName) -> int: return c.state.hero_upgrades[up]), levels, label)
+				continue
+			eq(c.state.hero_upgrades.values().max(), 0, label + ": chi entra parte da zero")
 			c.choose_card(c.state.offered[0])
-			eq(c.state.eyes, 52, "e si spendono per chi entra")
-			eq(c.buy(Db.hero_upgrades_of(c.state.active())[0], 0), true)
+			eq(c.state.eyes, 500, label + ": la carta non cambia gli Occhi")
+			eq(c.buy(Db.hero_upgrades_of(c.state.active())[0], 0), true, "e si spendono per chi entra")
 	var c := _in_prep(15)
 	c.state.eyes = 57
 	c.start(2)
 	eq([c.state.eyes, c.state.hero_upgrades.values().max()], [0, 0], "una partita nuova riparte da zero")
+
+
+## Il secondo cambio rende solo ciò che ha speso il secondo eroe, anche comprato combattendo.
+func test_each_hero_gives_back_only_its_own() -> void:
+	var c := _in_prep(5)
+	c.state.eyes = 100
+	_buy_levels(c, [2, 0, 0])
+	_win(c)
+	eq([c.state.eyes, c.state.eyes_back], [100, 70])
+	c.choose_card(c.state.offered[0])
+	c.state.round = 10
+	eq(c.buy(&"memoria", 0), true)
+	c.ignite()
+	eq(c.buy(&"sguardo_ardente", 0), true)
+	c.combat.finished = true
+	c.combat.won = true
+	c.finish_combat()
+	eq([c.state.round, c.state.eyes, c.state.eyes_back], [11, 100, 40])
+
+
+## Dopo l'ultimo round, o se si perde, non entra nessuno e non torna nulla.
+func test_no_refund_when_the_run_ends() -> void:
+	for won: bool in [true, false]:
+		var c := _in_prep(15 if won else 5)
+		c.state.eyes = 100
+		_buy_levels(c, [1, 0, 0])
+		_win(c, won)
+		eq([c.state.phase, c.state.eyes, c.state.eyes_back], [&"won" if won else &"lost", 80, 0])
+
+
+## Chiusa l'app alla scelta della carta, gli Occhi tornati sono gli stessi e non tornano due volte.
+func test_refund_survives_a_restart() -> void:
+	for number: int in [5, 10]:
+		var store := SaveStore.new(temp_dir())
+		var c := _in_prep(number, store)
+		c.state.eyes = 80
+		_buy_levels(c, [2, 0, 0])
+		_win(c)
+		for i in 3:
+			c = RunController.new(SaveStore.new(temp_dir()))
+			eq(c.resume(), true)
+			eq([c.state.phase, c.state.eyes, c.state.eyes_back], [&"card", 80, 70], "ripresa %d" % i)
+		c.choose_card(c.state.offered[0])
+		c = RunController.new(SaveStore.new(temp_dir()))
+		c.resume()
+		eq([c.state.phase, c.state.eyes], [&"prep", 80])
 
 
 ## Un combattimento vuoto con `id` attivo, nel primo round del suo blocco.
@@ -264,14 +314,28 @@ func _state(id: StringName) -> RunState:
 	return s
 
 
-func _in_prep(number: int) -> RunController:
-	var c := RunController.new()
+func _in_prep(number: int, store: SaveStore = null) -> RunController:
+	var c := RunController.new(store)
 	c.start(4)
 	c.choose_order(ORDER)
 	c.choose_card(c.state.offered[0])
 	c.state.char_card = &""
 	c.state.round = number
 	return c
+
+
+## Compra per chi è attivo tanti livelli di ciascuno dei suoi tre potenziamenti.
+func _buy_levels(c: RunController, levels: Array) -> void:
+	for i in 3:
+		for level: int in levels[i]:
+			eq(c.buy(Db.hero_upgrades_of(c.state.active())[i], level), true)
+
+
+func _win(c: RunController, won := true) -> void:
+	c.ignite()
+	c.combat.finished = true
+	c.combat.won = won
+	c.finish_combat()
 
 
 ## Un nemico fermo che non muore.

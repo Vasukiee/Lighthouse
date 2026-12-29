@@ -45,8 +45,10 @@ func _check_controls(root: Control, canvas: Rect2, label: String) -> void:
 		if control is Label:
 			var needed: float = control.get_combined_minimum_size().y
 			if control.autowrap_mode == TextServer.AUTOWRAP_OFF:
-				needed = control.get_theme_font("font").get_string_size(control.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-						control.get_theme_font_size("font_size")).x
+				needed = 0.0
+				for line in control.text.split("\n"):
+					needed = maxf(needed, control.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1,
+							control.get_theme_font_size("font_size")).x)
 				ok(control.size.x >= needed - 0.5, "%s: %s tagliato, %.0f su %.0f" % [label, control.text, control.size.x, needed])
 			else:
 				ok(control.size.y >= needed - 0.5, "%s: %s tagliato" % [label, control.text])

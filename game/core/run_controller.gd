@@ -248,9 +248,11 @@ func _saved() -> Dictionary:
 	return _at_ignite.merged({fight = {tick = combat.tick, purchases = _actions}})
 
 
-## Entra un personaggio: carta, potenziamenti e ordini di chi esce decadono. Restano gli Occhi non spesi e
-## l'ultima luce scelta.
+## Entra un personaggio: carta, potenziamenti e ordini di chi esce decadono. Gli Occhi spesi per i potenziamenti
+## tornano. Restano gli Occhi non spesi e l'ultima luce scelta.
 func _enter_character() -> void:
+	state.eyes_back = state.hero_upgrades_value()
+	state.eyes += state.eyes_back
 	state.lose_hero_upgrades()
 	state.char_card = &""
 	state.standing_order = {}

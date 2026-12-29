@@ -71,6 +71,19 @@ func test_upgrade_cost() -> void:
 	eq(s.upgrade_cost(&"mura"), 20)
 
 
+## Ciò che torna quando l'eroe esce: i prezzi di tutti i livelli che ha.
+func test_eyes_spent_on_the_hero() -> void:
+	var s := _state(1)
+	eq(s.hero_upgrades_value(), 0)
+	s.hero_upgrades[&"pala_affilata"] = 1
+	eq(s.hero_upgrades_value(), 20)
+	s.hero_upgrades[&"pala_affilata"] = 3
+	eq(s.hero_upgrades_value(), 160)
+	s.hero_upgrades[&"fossa_profonda"] = 2
+	s.hero_upgrades[&"anime_inquiete"] = 1
+	eq(s.hero_upgrades_value(), 250)
+
+
 func test_level_bonus() -> void:
 	near(_state(1).level_bonus(), 0.0)
 	near(_state(15).level_bonus(), 0.28)
@@ -122,7 +135,7 @@ func test_roundtrip() -> void:
 	var saved: Dictionary = bytes_to_var(var_to_bytes(s.to_dict()))
 	var copy := RunState.from_dict(saved)
 	var fields := _fields(s)
-	eq(fields.size(), 20)
+	eq(fields.size(), 21)
 	for field in fields:
 		eq(copy.get(field), s.get(field), field)
 		ok(s.get(field) != RunState.new().get(field), "%s ha ancora il valore iniziale" % field)
@@ -168,6 +181,7 @@ func _full_state() -> RunState:
 	s.upgrades[&"mura"] = 2
 	s.growth[&"becchino"] = 0.35
 	s.eyes = 23
+	s.eyes_back = 20
 	s.hero_upgrades[&"memoria"] = 2
 	s.standing_order = {kind = &"direction", angle = 1.5}
 	s.cards.assign([&"epitaffio", &"debito"])

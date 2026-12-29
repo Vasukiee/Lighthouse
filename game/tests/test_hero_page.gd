@@ -42,7 +42,7 @@ func test_tabs() -> void:
 				await _settle()
 				eq([_tower_shown(play), _hero_shown(play)], [page == "%TowerTab", page == "%HeroTab"], page)
 				eq(tab.button_pressed, true)
-				var commands: Array = ["%Speed1", "%Speed2", "%PauseButton"].map(play.get_node) if fighting \
+				var commands: Array = ["%Speed1", "%Speed2", "%Speed4", "%PauseButton"].map(play.get_node) if fighting \
 						else [_panel(play).get_node("%Ignite")]
 				places.append(commands.map(func(b: Button) -> Rect2: return b.get_global_rect()))
 				for command: Button in commands:
@@ -75,7 +75,7 @@ func test_taps_buy() -> void:
 	for fighting: bool in [false, true]:
 		var play := await _hero_play(7, fighting)
 		var s := play.controller.state
-		s.eyes = 34
+		s.eyes = 19
 		s.oil = 0
 		play.controller.changed.emit()
 		var button := _button(play, &"sguardo_ardente")
@@ -86,8 +86,8 @@ func test_taps_buy() -> void:
 		play.controller.changed.emit()
 		_tap_on(button)
 		_tap_on(button)
-		eq([s.hero_upgrades[&"sguardo_ardente"], s.eyes, s.oil], [1, 165, 0])
-		eq(play.get_node("%Hud/%Eyes").text, "Occhi 165")
+		eq([s.hero_upgrades[&"sguardo_ardente"], s.eyes, s.oil], [1, 180, 0])
+		eq(play.get_node("%Hud/%Eyes").text, "180")
 		eq(button.get_node("%Level").text, "Livello 1/3")
 		var tick := play.controller.combat.tick if fighting else 0
 		_run(play, 0.5)
@@ -105,14 +105,14 @@ func test_buttons_tell_everything() -> void:
 		var play := await _hero_play(number, false)
 		var s := play.controller.state
 		s.char_card = &""
-		s.eyes = 65
+		s.eyes = 50
 		for id in Db.hero_upgrades_of(s.active()):
 			for i in 3:
 				s.hero_upgrades[id] = [0, 1, 3][i]
 				play.controller.changed.emit()
 				var button := _button(play, id)
 				eq(_texts(button), [Db.text("potenziamenti_eroe.%s.nome" % id), "Livello %d/3" % s.hero_upgrades[id],
-						["35 occhi", "65 occhi", "massimo"][i], EFFECTS[id][i]], id)
+						["20 occhi", "50 occhi", "massimo"][i], EFFECTS[id][i]], id)
 				eq(button.disabled, i == 2)
 				eq(button.get_node("%Icon").texture.resource_path, "res://art/icona_%s.png" % id)
 		_free()
@@ -139,8 +139,8 @@ func test_mark_on_the_other_tab() -> void:
 		await _settle()
 		var s := play.controller.state
 		# Olio, Occhi, pagina Eroe aperta → segno sul Faro, segno sull'Eroe.
-		for case: Array in [[0, 0, false, false, false], [0, 35, false, false, true], [999, 35, false, false, true],
-				[999, 0, false, false, false], [999, 35, true, true, false], [0, 35, true, false, false]]:
+		for case: Array in [[0, 0, false, false, false], [0, 20, false, false, true], [999, 20, false, false, true],
+				[999, 0, false, false, false], [999, 20, true, true, false], [0, 20, true, false, false]]:
 			s.oil = case[0]
 			s.eyes = case[1]
 			play.controller.changed.emit()
@@ -151,7 +151,7 @@ func test_mark_on_the_other_tab() -> void:
 				s.oil = case[0]
 				play.advance(FRAME_S / 4.0)
 		if fighting:
-			s.eyes = 35
+			s.eyes = 20
 			_run(play, FRAME_S)
 			_win(play)
 			_tap_on(_panel(play).get_node("%TowerTab"))
@@ -159,15 +159,20 @@ func test_mark_on_the_other_tab() -> void:
 		_free()
 
 
-## Ricorda che si perdono, e nell'ultimo round del blocco lo mette in evidenza.
+## Dice che gli Occhi spesi tornano, e nell'ultimo round del blocco lo mette in evidenza. L'ultimo eroe resta fino
+## in fondo: dopo di lui gli Occhi non servono.
 func test_reminder() -> void:
 	for number in range(1, 16):
 		var play := await _hero_play(number, false)
 		var note: Label = _panel(play).get_node("%Note")
 		var last := number % 5 == 0
-		eq(note.text, "Ultimo round: poi questi potenziamenti si perdono." if last
-				else "Si perdono quando esce, dopo il round %d." % (ceili(number / 5.0) * 5))
-		eq(note.theme_type_variation, &"Price" if last else &"Small")
+		if number > 10:
+			eq(note.text, "Valgono fino all'alba: non serve conservare Occhi.")
+		elif last:
+			eq(note.text, "Ultimo round: poi gli Occhi spesi tornano tutti.")
+		else:
+			eq(note.text, "Valgono fino al round %d, poi gli Occhi spesi tornano." % (ceili(number / 5.0) * 5))
+		eq(note.theme_type_variation, &"Warm" if last and number < 15 else &"Small")
 		ok(note.is_visible_in_tree())
 		_free()
 
@@ -191,7 +196,7 @@ func test_no_purchases_while_the_round_ends() -> void:
 		_free()
 
 
-## Entra un altro personaggio: la stessa schermata mostra i suoi potenziamenti, a zero.
+## Entra un altro personaggio: la stessa schermata mostra i suoi potenziamenti, a zero, e gli Occhi tornati.
 func test_next_hero_has_his_own() -> void:
 	var play := await _hero_play(10, true)
 	play.left.connect(func(_phase: StringName) -> void:
@@ -205,7 +210,7 @@ func test_next_hero_has_his_own() -> void:
 	eq(_panel(play).hero_buttons.map(func(b: UpgradeButton) -> StringName: return b.id), Db.hero_upgrades_of(&"guardiano"))
 	for button in _panel(play).hero_buttons:
 		eq(button.get_node("%Level").text, "Livello 0/3")
-	eq(play.get_node("%Hud/%Eyes").text, "Occhi 15")
+	eq(play.get_node("%Hud/%Eyes").text, "50")
 	_free()
 
 
@@ -227,8 +232,8 @@ func test_hud_shows_both() -> void:
 	play.controller.state.eyes = 1200
 	play.controller.state.oil = 46
 	play.controller.changed.emit()
-	eq(play.get_node("%Hud/%Oil").text, "Olio 46")
-	eq(play.get_node("%Hud/%Eyes").text, "Occhi 999")
+	eq(play.get_node("%Hud/%Oil").text, "46")
+	eq(play.get_node("%Hud/%Eyes").text, "999")
 	var icons := [play.get_node("%Hud/%OilIcon"), play.get_node("%Hud/%EyesIcon")]
 	eq(icons.map(func(i: TextureRect) -> String: return i.texture.resource_path),
 			["res://art/icona_olio.png", "res://art/icona_occhi.png"])
@@ -278,9 +283,23 @@ func test_layout() -> void:
 								var content: Control = button.get_node("%Content")
 								ok(content.size.x <= button.size.x + 0.5, "%s %s %d: %s largo %.0f in %.0f"
 										% [canvas, page, level, button.id, content.size.x, button.size.x])
+						if page == "%HeroTab":
+							_check_note(play, "%s round %d %d" % [canvas, number, level])
 						centers.append(play.arena.position)
 			eq(centers.count(centers[0]), centers.size(), "il faro resta fermo")
 			_free()
+
+
+## La nota in fondo si legge intera: sta tra l'ultimo potenziamento e la barra. Dove la tela si rimpicciolisce,
+## come a 360x640, senza filtro alle lettere mancherebbero delle righe.
+func _check_note(play: Play, label: String) -> void:
+	var note: Label = _panel(play).get_node("%Note")
+	var rect := note.get_global_rect()
+	ok(note.is_visible_in_tree(), label)
+	ok(rect.size.y >= note.get_combined_minimum_size().y, "%s: nota alta %.0f" % [label, rect.size.y])
+	ok(rect.position.y >= _panel(play).hero_buttons[-1].get_global_rect().end.y, label + ": nota sotto i pulsanti")
+	ok(rect.end.y <= _panel(play).get_node("%HeroTab").get_global_rect().position.y, label + ": nota sotto la barra")
+	eq(note.texture_filter, CanvasItem.TEXTURE_FILTER_LINEAR, label)
 
 
 func _hero_play(number: int, fighting: bool) -> Play:

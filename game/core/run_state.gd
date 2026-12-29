@@ -4,7 +4,7 @@ extends RefCounted
 
 ## I campi salvati: tutti quelli dello stato.
 const FIELDS: Array[StringName] = [
-	&"seed", &"phase", &"boss_order", &"char_order", &"round", &"hp", &"oil", &"eyes", &"upgrades",
+	&"seed", &"phase", &"boss_order", &"char_order", &"round", &"hp", &"oil", &"eyes", &"eyes_back", &"upgrades",
 	&"hero_upgrades", &"growth",
 	&"standing_order", &"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"closed_eyes_kills",
 	&"light_mode", &"stats",
@@ -24,6 +24,8 @@ var hp: float
 var oil: int
 ## Occhi: li danno i nemici uccisi e potenziano l'eroe attivo.
 var eyes: int
+## Quanti Occhi ha reso l'ultimo eroe uscito: sono già in `eyes`, alla scelta della carta si leggono.
+var eyes_back: int
 ## Id del potenziamento → livello, da 0 a 5.
 var upgrades := {}
 ## Id del potenziamento dell'eroe → livello, da 0 a 3. Solo quelli di chi è attivo possono superare lo 0.
@@ -150,6 +152,15 @@ func can_buy(id: StringName) -> bool:
 ## Il livello che vale adesso di un potenziamento dell'eroe: 0 se il suo personaggio non è attivo.
 func hero_level(id: StringName) -> int:
 	return hero_upgrades[id] if Db.hero_upgrade(id).eroe == active() else 0
+
+
+## Quanti Occhi valgono i potenziamenti dell'eroe comprati finora: la somma dei prezzi dei livelli.
+func hero_upgrades_value() -> int:
+	var total := 0
+	for id: StringName in hero_upgrades:
+		for cost: int in Db.hero_upgrade(id).costi.slice(0, hero_upgrades[id]):
+			total += cost
+	return total
 
 
 func lose_hero_upgrades() -> void:

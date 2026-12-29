@@ -124,7 +124,7 @@ func test_upgrades() -> void:
 
 
 func test_hero_upgrades() -> void:
-	const COSTS := [35, 65, 100]
+	const COSTS := [20, 50, 90]
 	var expected := {
 		&"pala_affilata": {eroe = &"becchino", bonus_danno = 0.25},
 		&"fossa_profonda": {eroe = &"becchino", durata_s = 0.5, nemici = 1},

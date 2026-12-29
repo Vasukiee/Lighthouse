@@ -146,7 +146,7 @@ func _all_buttons() -> Array[UpgradeButton]:
 	return buttons.values() + hero_buttons
 
 
-## I potenziamenti di chi è attivo e quando li perderà.
+## I potenziamenti di chi è attivo, fino a quando valgono e se poi gli Occhi spesi tornano.
 func _show_hero(s: RunState) -> void:
 	if _hero != s.active():
 		_hero = s.active()
@@ -154,9 +154,12 @@ func _show_hero(s: RunState) -> void:
 		for i in hero_buttons.size():
 			hero_buttons[i].setup(ids[i])
 	var last := s.rounds_of(_hero).y
-	var leaving := s.round == last
-	%Note.text = Db.text("gioco.eroe.ultimo") if leaving else Db.text("gioco.eroe.perde") % last
-	%Note.theme_type_variation = &"Price" if leaving else &"Small"
+	# Dopo l'ultimo eroe non entra nessuno: non c'è a chi rendere gli Occhi.
+	var final: bool = last == Db.rules().partita.round_totali
+	var leaving := s.round == last and not final
+	%Note.text = Db.text("gioco.eroe.alba") if final else Db.text("gioco.eroe.ultimo") if leaving \
+			else Db.text("gioco.eroe.fino") % last
+	%Note.theme_type_variation = &"Warm" if leaving else &"Small"
 
 
 func _choose_light(mode: StringName) -> void:

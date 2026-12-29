@@ -51,6 +51,9 @@ func load_run() -> Dictionary:
 		if not run_outdated:
 			last_error = "file rovinato o di un'altra versione"
 		return {}
+	# Le partite della 0.3 si continuano: gli Occhi non tornavano ancora.
+	if data is Dictionary and &"eyes_back" not in data:
+		data[&"eyes_back"] = 0
 	if _rebuilt != null and data is Dictionary and data == _rebuilt_from:
 		return data
 	_rebuilt = null
@@ -205,6 +208,7 @@ static func _value_problem(data: Dictionary) -> String:
 		hp = data.hp > 0.0 or data.phase in [&"won", &"lost"],
 		oil = data.oil >= 0,
 		eyes = data.eyes >= 0,
+		eyes_back = data.eyes_back >= 0,
 		hero_upgrades = _are_hero_upgrades_possible(data),
 		standing_order = Orders.is_standing_possible(data.standing_order, _active_in(data)),
 		stats = _are_stats_possible(data.stats),

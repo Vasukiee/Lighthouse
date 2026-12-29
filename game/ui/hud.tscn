@@ -5,20 +5,25 @@
 [ext_resource type="Texture2D" path="res://art/icona_occhi.png" id="3"]
 
 [node name="Hud" type="HBoxContainer"]
-custom_minimum_size = Vector2(0, 48)
-theme_override_constants/separation = 8
+custom_minimum_size = Vector2(0, 51)
+theme_override_constants/separation = 6
 script = ExtResource("1")
 
 [node name="Info" type="VBoxContainer" parent="."]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 2
+theme_override_constants/separation = 0
 
-[node name="Row" type="HBoxContainer" parent="Info"]
+[node name="Row" type="HFlowContainer" parent="Info"]
 layout_mode = 2
-theme_override_constants/separation = 3
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 0
 
-[node name="OilIcon" type="TextureRect" parent="Info/Row"]
+[node name="OilBox" type="HBoxContainer" parent="Info/Row"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="OilIcon" type="TextureRect" parent="Info/Row/OilBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
@@ -26,14 +31,17 @@ size_flags_vertical = 4
 mouse_filter = 2
 texture = ExtResource("2")
 
-[node name="Oil" type="Label" parent="Info/Row"]
+[node name="Oil" type="Label" parent="Info/Row/OilBox"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
 theme_type_variation = &"Warm"
 theme_override_font_sizes/font_size = 13
 
-[node name="EyesIcon" type="TextureRect" parent="Info/Row"]
+[node name="EyesBox" type="HBoxContainer" parent="Info/Row"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="EyesIcon" type="TextureRect" parent="Info/Row/EyesBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
@@ -41,16 +49,21 @@ size_flags_vertical = 4
 mouse_filter = 2
 texture = ExtResource("3")
 
-[node name="Eyes" type="Label" parent="Info/Row"]
+[node name="Eyes" type="Label" parent="Info/Row/EyesBox"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 13
+
+[node name="Round" type="Label" parent="Info/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
 
 [node name="Lost" type="ProgressBar" parent="Info"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 24)
+custom_minimum_size = Vector2(0, 16)
 layout_mode = 2
+size_flags_vertical = 3
 theme_type_variation = &"HealthLost"
 step = 0.01
 show_percentage = false
@@ -65,30 +78,14 @@ theme_type_variation = &"Health"
 step = 0.01
 show_percentage = false
 
-[node name="Texts" type="HBoxContainer" parent="Info/Lost"]
+[node name="Health" type="Label" parent="Info/Lost"]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 5.0
 offset_right = -5.0
-mouse_filter = 2
-
-[node name="Round" type="Label" parent="Info/Lost/Texts"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 1
-size_flags_horizontal = 3
-theme_override_colors/font_color = Color(1, 0.97, 0.9, 1)
-theme_override_colors/font_outline_color = Color(0.039, 0.055, 0.078, 1)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 12
-vertical_alignment = 1
-
-[node name="Health" type="Label" parent="Info/Lost/Texts"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 1
 theme_override_colors/font_color = Color(1, 0.97, 0.9, 1)
 theme_override_colors/font_outline_color = Color(0.039, 0.055, 0.078, 1)
 theme_override_constants/outline_size = 4

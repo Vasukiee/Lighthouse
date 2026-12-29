@@ -50,6 +50,9 @@ var paused := false:
 ## Come si vibra, in millisecondi. Le prove ne mettono uno loro.
 var vibrate := func(ms: int) -> void: Input.vibrate_handheld(ms)
 
+## A ×4 dirada i suoni che si ripetono. La velocità gliela dà chi fa scorrere il tempo.
+var pace := Pace.new()
+
 var _in_background := false
 var _streams: Dictionary[StringName, AudioStream] = {}
 var _ambience: Array[AudioStreamPlayer] = []
@@ -105,6 +108,7 @@ func _notification(what: int) -> void:
 ## Fa scorrere il tempo vero, non quello della partita. Lo chiama _process().
 func advance(delta: float) -> void:
 	_vibration_left = maxf(0.0, _vibration_left - delta)
+	pace.advance(delta)
 
 
 func start_ambience() -> void:
@@ -170,21 +174,21 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 		var enemy: Enemy = _known.get(event.uid)
 		match event.type:
 			&"spawn":
-				_play_at("verso_" + enemy.kind, enemy, started)
+				_play_at("verso_" + enemy.kind, enemy, started, Pace.CROWD_GAP_S)
 			&"hit" when exploding.is_empty():
-				_play_at("colpo_" + event.source, enemy, started)
+				_play_at("colpo_" + event.source, enemy, started, Pace.attack_gap_s(combat))
 			&"explosion":
 				exploding.append(event.uid)
-				_play_at(&"esplosione", enemy, started)
+				_play_at(&"esplosione", enemy, started, Pace.CROWD_GAP_S)
 			&"die":
-				_play_at(&"morte", enemy, started)
+				_play_at(&"morte", enemy, started, Pace.CROWD_GAP_S)
 				exploding.erase(event.uid)
 				_known.erase(event.uid)
 			&"fossa":
 				_play_at(&"fossa", _known.get(event.uids[0]), started)
 			&"tower_hit":
 				# Il faro è al centro, da qualunque lato arrivi il colpo.
-				_play_at(&"faro_colpito", null, started)
+				_play_at(&"faro_colpito", null, started, Pace.CROWD_GAP_S)
 				_vibrate()
 			&"tide":
 				_play_at(&"marea", null, started)
@@ -195,11 +199,13 @@ func voices_of(id: StringName) -> Array[Voice]:
 	return _voices.filter(func(voice: Voice) -> bool: return voice.id == id and voice.player.playing)
 
 
-## Suona dal punto in cui sta `enemy`, o dal centro se non c'è.
-func _play_at(id: StringName, enemy: Enemy, started: Dictionary) -> void:
+## Suona dal punto in cui sta `enemy`, o dal centro se non c'è. A ×4 non si ripete prima di `gap_s`.
+func _play_at(id: StringName, enemy: Enemy, started: Dictionary, gap_s := 0.0) -> void:
 	if id in started:
 		return
 	started[id] = true
+	if not pace.allows(id, gap_s):
+		return
 	if enemy == null:
 		play(id)
 		return

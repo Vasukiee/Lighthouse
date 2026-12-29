@@ -1,6 +1,7 @@
 class_name Hud
 extends HBoxContainer
-## La barra in alto: olio, Occhi, round e salute. In Slot vanno i comandi durante la preparazione.
+## La barra in alto: olio, Occhi, round e salute. In Slot vanno i comandi durante la preparazione: allora il round
+## va a capo. Olio e Occhi hanno solo l'icona, perché con quattro pulsanti accanto le parole non ci stanno.
 
 const MAX_SHOWN := 999
 ## Quanto in fretta la parte di salute appena persa sparisce dalla barra, in salute al secondo.
@@ -14,8 +15,8 @@ func show_state(s: RunState) -> void:
 
 ## Solo olio, Occhi e salute.
 func show_totals(s: RunState) -> void:
-	%Oil.text = Db.text("gioco.olio") % shown(s.oil)
-	%Eyes.text = Db.text("gioco.occhi") % shown(s.eyes)
+	%Oil.text = str(shown(s.oil))
+	%Eyes.text = str(shown(s.eyes))
 	%Health.text = Db.text("gioco.salute") % [shown(s.hp), shown(s.max_hp())]
 	for bar: ProgressBar in [%Lost, %Bar]:
 		bar.max_value = s.max_hp()

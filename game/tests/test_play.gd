@@ -75,7 +75,7 @@ func test_speed_buttons() -> void:
 	_ignite(play)
 	_run(play, Play.START_S + 0.1)
 	var c := play.controller.combat
-	for speed: int in [2, 1]:
+	for speed: int in [2, 4, 1]:
 		play.get_node("%%Speed%d" % speed).pressed.emit()
 		eq(play.ticker.speed, speed)
 		var before := c.t
@@ -90,7 +90,7 @@ func test_scenes_have_no_text() -> void:
 		if file.ends_with(".tscn"):
 			ok(not "\ntext = " in FileAccess.get_file_as_string("res://ui".path_join(file)), file)
 	var play := await _play(1)
-	for speed: int in [1, 2]:
+	for speed: int in [1, 2, 4]:
 		eq(play.get_node("%%Speed%d" % speed).text, Db.text("gioco.velocita") % speed)
 		eq(play.get_node("%%Speed%d" % speed).text, "×%d" % speed)
 	_free()
@@ -185,7 +185,7 @@ func test_double_tap_buys_once() -> void:
 	_buy(play, &"mura")
 	eq(s.upgrades[&"mura"], 2)
 	eq(s.oil, 500 - 20 - 20 - 35)
-	eq(play.get_node("%Hud/%Oil").text, "Olio 425")
+	eq(play.get_node("%Hud/%Oil").text, "425")
 	_free()
 
 
@@ -238,6 +238,39 @@ func test_round_start_and_end() -> void:
 	_free()
 
 
+## Quando esce un eroe il numero degli Occhi in alto sale subito: il riquadro dice perché. Solo se ne tornano.
+func test_end_banner_tells_the_eyes_back() -> void:
+	for canvas in CANVASES:
+		for number: int in [5, 10]:
+			for level: int in [0, 1, 3]:
+				var play := await _play(number, canvas)
+				var s := play.controller.state
+				for id in Db.hero_upgrades_of(s.active()):
+					s.hero_upgrades[id] = level
+				var back := s.hero_upgrades_value()
+				_ignite(play)
+				_run(play, Play.START_S + 0.1)
+				s.hp = 50.0
+				_win(play)
+				var detail: Label = play.get_node("%Detail")
+				var lines := detail.text.split("\n")
+				eq(lines.size(), 1 if level == 0 else 2, detail.text)
+				ok(lines[0].contains("olio") and lines[0].contains("salute"), detail.text)
+				if level > 0:
+					eq(lines[1], "%d Occhi tornati da chi è uscito" % back)
+				await _settle()
+				_check_controls(play.get_node("%BannerBox"), Rect2(Vector2.ZERO, canvas), "%s round %d" % [canvas, number])
+				_free()
+	# Il conto dell'ultima uscita resta nella partita, ma nei round dopo non se ne parla più.
+	var play := await _play(7)
+	play.controller.state.eyes_back = 110
+	_ignite(play)
+	_run(play, Play.START_S + 0.1)
+	_win(play)
+	ok(not play.get_node("%Detail").text.contains("Occhi"))
+	_free()
+
+
 ## Finché si legge com'è andato un round, il resto dello schermo parla ancora di quello.
 func test_end_banner_keeps_the_old_round() -> void:
 	for round_number: int in [5, 9]:
@@ -252,7 +285,7 @@ func test_end_banner_keeps_the_old_round() -> void:
 		play.controller.state.oil = 0
 		_win(play)
 		eq(play.get_node("%Hud/%Round").text, "Round %d/15" % round_number)
-		eq(play.get_node("%Hud/%Oil").text, "Olio %d" % play.controller.state.oil, "i guadagni si vedono subito")
+		eq(play.get_node("%Hud/%Oil").text, str(play.controller.state.oil), "i guadagni si vedono subito")
 		eq(play.get_node("%Crew").cells[active].theme_type_variation, &"ActiveCell")
 		eq(play.get_node("%Panel").get_node("%Cards").shown_buttons()[0].get_node("Icon").texture.resource_path, card,
 				"la carta di chi esce")
@@ -380,10 +413,12 @@ func test_layout() -> void:
 				s.upgrades[id] = level
 			s.hp = s.max_hp()
 			s.oil = 999
+			s.eyes = 999
 			play.controller.changed.emit()
 			await _settle()
 			_check_layout(play, "%s preparazione %d" % [canvas, level])
 			centers.append(play.arena.position)
+		eq([play.get_node("%Hud/%Round").text, play.get_node("%Hud/%Health").text], ["Round 15/15", "Salute 230/230"])
 		_ignite(play)
 		await _settle()
 		_check_layout(play, "%s combattimento" % canvas)

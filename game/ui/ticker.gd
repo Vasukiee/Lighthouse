@@ -3,10 +3,11 @@ extends RefCounted
 ## Trasforma il tempo reale in passi di combattimento. Velocità e fotogrammi non cambiano l'esito:
 ## decidono solo quando si fa ogni passo.
 
+const SPEEDS: Array[int] = [1, 2, 4]
 ## Tempo reale massimo per chiamata: dopo uno scatto il resto si scarta.
 const MAX_DELTA_S := 0.25
 
-## 1 o 2.
+## Una di SPEEDS.
 var speed := 1
 var paused := false
 

@@ -59,12 +59,12 @@ func _ready() -> void:
 	%Resume.text = Db.text("gioco.riprendi")
 	%Settings.text = Db.text("gioco.impostazioni")
 	%Menu.text = Db.text("gioco.menu")
-	%Speed1.text = Db.text("gioco.velocita") % 1
-	%Speed2.text = Db.text("gioco.velocita") % 2
 	%PauseButton.pressed.connect(pause)
-	%Speed2.button_pressed = ticker.speed == 2
-	%Speed1.pressed.connect(func() -> void: ticker.speed = 1)
-	%Speed2.pressed.connect(func() -> void: ticker.speed = 2)
+	for speed in Ticker.SPEEDS:
+		var button: Button = get_node("%%Speed%d" % speed)
+		button.text = Db.text("gioco.velocita") % speed
+		button.button_pressed = ticker.speed == speed
+		button.pressed.connect(func() -> void: ticker.speed = speed)
 	%Resume.pressed.connect(_resume)
 	%Settings.pressed.connect(settings_requested.emit)
 	%Menu.pressed.connect(menu_requested.emit)
@@ -227,8 +227,10 @@ func _fight(delta: float) -> void:
 	var alpha := ticker.advance(_combat, delta)
 	var events := _combat.events.duplicate()
 	_combat.events.clear()
+	arena.pace.speed = ticker.speed
 	arena.react(events)
 	if sfx != null:
+		sfx.pace.speed = ticker.speed
 		sfx.react(events, _combat)
 	for event in events:
 		match event.type:
@@ -346,7 +348,11 @@ func _end_round() -> void:
 	if Hud.shown(s.hp) > hp:
 		gains.append(Db.text("gioco.guadagno.salute") % (Hud.shown(s.hp) - hp))
 	var title := Db.text("gioco.vinta") if s.phase == &"won" else Db.text("gioco.superato") % number
-	_say(title, ", ".join(gains), END_S)
+	var detail := ", ".join(gains)
+	# In alto il numero degli Occhi è già salito: qui si legge perché.
+	if s.phase == &"card" and s.eyes_back > 0:
+		detail += "\n" + Db.text("gioco.guadagno.occhi") % s.eyes_back
+	_say(title, detail.strip_edges(), END_S)
 
 
 func _leave_round() -> void:

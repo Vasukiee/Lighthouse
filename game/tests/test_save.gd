@@ -3,6 +3,9 @@ extends TestCase
 
 ## Partite scritte dalla 0.2, che aveva altre regole per la luce.
 const OLD_SAVES := "res://tests/salvataggi/versione_1_%s.dat"
+## Partite scritte dalla 0.3 prima degli Occhi rimborsati, con seme 11: a metà del round 10, con un acquisto
+## della Veggente fatto dopo "Accendi", e la stessa alla scelta della carta dopo quel round.
+const LAST_SAVES := "res://tests/salvataggi/versione_2_%s.dat"
 const OLD_RUNS: Array[String] = ["ordine", "carta", "preparazione", "combattimento", "acquisti", "occhi"]
 
 
@@ -145,6 +148,37 @@ func test_runs_of_the_previous_version() -> void:
 	eq(store.run_outdated, false, "cancellata, non c'è più niente da dire")
 
 
+## Una partita della 0.3 a metà combattimento riprende, e gli Occhi spesi tornano ai prezzi nuovi.
+func test_fight_of_the_0_3_goes_on() -> void:
+	_write_bytes(SaveStore.RUN_FILE, FileAccess.get_file_as_bytes(LAST_SAVES % "combattimento"))
+	var store := SaveStore.new(temp_dir())
+	var c := RunController.new(store)
+	eq(c.resume(), true, store.last_error)
+	eq([c.state.phase, c.state.round, c.combat.tick, c.state.hp], [&"combat", 10, 295, 170.0])
+	eq(Db.hero_upgrades_of(&"veggente").map(func(id: StringName) -> int: return c.state.hero_upgrades[id]), [2, 1, 1])
+	# Ne restavano 5: l'acquisto rifatto adesso costa 50 e non 65.
+	eq(c.state.eyes, 20)
+	eq(c.state.eyes_back, 0)
+	while not c.combat.finished:
+		c.combat.step()
+	var left := c.state.eyes
+	eq(c.finish_combat(), true)
+	eq([c.state.phase, c.state.round], [&"card", 11])
+	eq([c.state.eyes_back, c.state.eyes], [110, left + 110])
+	c = RunController.new(SaveStore.new(temp_dir()))
+	eq(c.resume(), true)
+	eq([c.state.eyes_back, c.state.eyes], [110, left + 110], "salvata di nuovo")
+
+
+## Alla scelta della carta la 0.3 aveva già tolto i potenziamenti senza rendere nulla: non si dice il contrario.
+func test_card_choice_of_the_0_3_goes_on() -> void:
+	_write_bytes(SaveStore.RUN_FILE, FileAccess.get_file_as_bytes(LAST_SAVES % "carta"))
+	var c := RunController.new(SaveStore.new(temp_dir()))
+	eq(c.resume(), true)
+	eq([c.state.phase, c.state.round, c.state.eyes, c.state.eyes_back], [&"card", 11, 25, 0])
+	eq(c.choose_card(c.state.offered[0]), true)
+
+
 ## Tipi giusti e valori che una partita non può avere.
 func test_impossible_values() -> void:
 	var good := RunState.new_run(1)
@@ -156,7 +190,7 @@ func test_impossible_values() -> void:
 		light_mode = [&"stretta", &"media", &"larga"],
 		upgrades = [_with(good.upgrades, &"lente", 5)], growth = [_with(good.growth, &"veggente", 1.0)],
 		cards = [_names([&"debito"])], char_card = [&"presagio"],
-		eyes = [0, 400], hero_upgrades = [_with(good.hero_upgrades, &"pala_affilata", 3)],
+		eyes = [0, 400], eyes_back = [0, 480], hero_upgrades = [_with(good.hero_upgrades, &"pala_affilata", 3)],
 		stats = [_with(good.stats, "upgrades_bought", [&"mura", &"pala_affilata"])],
 	}
 	var rejected := {
@@ -170,7 +204,7 @@ func test_impossible_values() -> void:
 		offered = [_names([&"asso"])],
 		upgrades = [_with(good.upgrades, &"mura", 6), _with(good.upgrades, &"mura", -1),
 				_with(good.upgrades, &"mura", 1.5), _with(good.upgrades, &"mura", "due")],
-		eyes = [-1, 2.5, "tanti"],
+		eyes = [-1, 2.5, "tanti"], eyes_back = [-1, 2.5, "tanti"],
 		hero_upgrades = [_with(good.hero_upgrades, &"pala_affilata", 4), _with(good.hero_upgrades, &"pala_affilata", -1),
 				_with(good.hero_upgrades, &"pala_affilata", 1.0), _with(good.hero_upgrades, &"memoria", 1),
 				_with(good.hero_upgrades, &"mura", 1), {}, {&"pala_affilata": 1}],

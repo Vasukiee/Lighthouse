@@ -19,7 +19,8 @@ func _ready() -> void:
 	%Title.text = Db.text("carta.titolo") % _name(state.active())
 	# Al primo round non ce ne sono ancora: la riga serve a chi entra dopo.
 	%Eyes.visible = state.round > 1
-	%EyesLeft.text = Db.text("carta.occhi") % Hud.shown(state.eyes)
+	%EyesLeft.text = Db.text("carta.occhi") % Hud.shown(state.eyes) if state.eyes_back == 0 \
+			else Db.text("carta.occhi.tornati") % [Hud.shown(state.eyes), state.eyes_back]
 	%Guide.text = Db.text("carta.guida")
 	%Confirm.text = Db.text("carta.conferma")
 	%Confirm.disabled = true

@@ -174,27 +174,27 @@ func test_reasoned_buys_for_the_hero() -> void:
 	}
 	for number: int in expected:
 		var c := _in_prep(number)
-		c.state.eyes = 600
+		c.state.eyes = 480
 		eq(_bought(c, 0), expected[number], "round %d" % number)
 		eq(c.state.eyes, 0)
 		c = _in_prep(number)
 		c.state.eyes = 99
-		eq(_bought(c, 0), expected[number].slice(0, 2), "non aspetta di avere più Occhi")
-		eq(c.state.eyes, 29)
+		eq(_bought(c, 0), expected[number].slice(0, 3), "non aspetta di avere più Occhi")
+		eq(c.state.eyes, 39)
 	# Con Terzo occhio al terzo livello Memoria non aggiunge nulla.
 	var c := _in_prep(6)
 	c.state.char_card = &"terzo_occhio"
-	c.state.eyes = 600
+	c.state.eyes = 480
 	eq(_bought(c, 0).count(&"memoria"), 2)
-	eq(c.state.eyes, 100)
+	eq(c.state.eyes, 90)
 
 
 func test_saving_mode_waits_for_the_last_hero() -> void:
 	for number: int in [1, 10, 11, 15]:
 		var c := _in_prep(number)
-		c.state.eyes = 35
+		c.state.eyes = 20
 		Simulate._make_bot("saving", 1).shop(c)
-		eq(c.state.eyes, 35 if number < 11 else 0, "round %d" % number)
+		eq(c.state.eyes, 20 if number < 11 else 0, "round %d" % number)
 
 
 ## Gli acquisti per l'eroe hanno un caso tutto loro: quelli del faro restano com'erano.
@@ -320,7 +320,7 @@ func test_play_record() -> void:
 	eq(record.damage, c.state.stats.damage_to_tower_by_enemy)
 
 
-## Gli Occhi guadagnati non dipendono da quanti se ne spendono.
+## Gli Occhi guadagnati non dipendono da quanti se ne spendono, né da quelli che tornano quando un eroe esce.
 func test_record_counts_earned_eyes() -> void:
 	Db.override("regole.faro.salute", 100000)
 	var records := ["saving", "reasoned"].map(func(mode: String) -> Dictionary:
@@ -333,8 +333,30 @@ func test_record_counts_earned_eyes() -> void:
 		return record)
 	Db.reset()
 	eq(records[0].eyes.size(), 3)
-	# I due arrivano a uccidere in momenti diversi, ma le creature del primo blocco sono le stesse.
-	near(records[0].eyes[0], records[1].eyes[0], 10.0)
+	# I due arrivano a uccidere in momenti diversi, ma le creature sono le stesse.
+	for block in 3:
+		near(records[0].eyes[block], records[1].eyes[block], 10.0, "blocco %d" % (block + 1))
+
+
+## Conta gli Occhi dei nemici uccisi, blocco per blocco.
+class CountingController extends RunController:
+	var earned: Array[int] = [0, 0, 0]
+
+	func _record_fight(fight: RunController) -> void:
+		for kind: StringName in fight.combat.tally:
+			var data := Db.boss(kind) if kind in Db.ids(&"boss") else Db.enemy(kind)
+			earned[floori((fight.state.round - 1) / 5.0)] += fight.combat.tally[kind].kills * data.valore_occhi
+
+
+## Sono proprio quelli dei nemici uccisi, blocco per blocco, anche se l'ultimo eroe non ha restituito i suoi.
+func test_earned_eyes_are_those_of_the_kills() -> void:
+	Db.override("regole.faro.salute", 100000)
+	var c := CountingController.new()
+	var record: Dictionary = Simulate.play(c, 5, ORDER, [&"soffio", &"banco", &"palombaro"] as Array[StringName],
+			Simulate._make_bot("reasoned", 5))
+	Db.reset()
+	ok(c.state.hero_upgrades_value() > 0, "l'ultimo eroe ha speso")
+	eq(record.eyes, c.earned)
 
 
 func test_most_kills_in_window() -> void:

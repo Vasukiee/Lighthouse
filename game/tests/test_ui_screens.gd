@@ -85,6 +85,18 @@ func test_card_screen_shows_the_eyes_left() -> void:
 		_viewport.free()
 
 
+## Se l'eroe uscito aveva speso, si legge anche quanti ne sono tornati.
+func test_card_screen_shows_the_eyes_back() -> void:
+	for number: int in [6, 11]:
+		var screen := _cards_screen([&"presagio", &"epitaffio", &"debito"])
+		screen.state.round = number
+		screen.state.eyes = 150
+		screen.state.eyes_back = 110
+		await _open_alone(screen)
+		ok("Occhi: 150 (110 tornati da chi è uscito)" in _texts(screen), str(_texts(screen)))
+		_viewport.free()
+
+
 func test_pact_price_stands_out() -> void:
 	for id in Db.ids(&"carte"):
 		var screen := _cards_screen([id])

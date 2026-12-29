@@ -135,6 +135,13 @@ func test_hits_at_the_cap() -> void:
 	ok("tetto" not in _report(_rows("reasoned")), "senza colpi la parte non c'è")
 
 
+## Gli Occhi spesi tornano: conservarli può perdere anche di molto, e non è un difetto.
+func test_saving_eyes_is_only_information() -> void:
+	var output := _report(_rows("reasoned", 1, func(_number: int) -> Dictionary: return {won = true}) + _rows("saving"))
+	_has(output, "\n  conservare meno spendere subito: -100.0%")
+	ok("±10 punti" not in output, output)
+
+
 ## Ogni parte c'è solo se ci sono i modi che confronta.
 func test_only_the_parts_it_has() -> void:
 	# [titolo o criterio, modi che servono, ne basta uno]

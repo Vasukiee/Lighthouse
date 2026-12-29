@@ -14,6 +14,10 @@ func test_same_result_at_any_pace() -> void:
 			"1/20": [1, [1.0 / 20.0]],
 			"scatti di 0,5 s": [1, [FRAME_S, FRAME_S, 0.5]],
 			"scatti di 0,5 s a x2": [2, [0.5, FRAME_S]],
+			"1/60 a x4": [4, [FRAME_S]],
+			"0,25 s a x4": [4, [0.25]],
+			"scatti di 0,5 s a x4": [4, [0.5, FRAME_S]],
+			"fotogrammi irregolari a x4": [4, [0.25, 0.001, FRAME_S, 0.11, 0.0, 0.049, 0.2, 0.008]],
 		}
 		for label: String in paces:
 			eq(_outcome(round_number, paces[label][0], paces[label][1]), expected,
@@ -21,7 +25,7 @@ func test_same_result_at_any_pace() -> void:
 
 
 func test_speed() -> void:
-	for speed: int in [1, 2]:
+	for speed: int in [1, 2, 4]:
 		var c := _combat(1)
 		var ticker := Ticker.new()
 		ticker.speed = speed
@@ -32,7 +36,7 @@ func test_speed() -> void:
 
 ## Oltre 0,25 s per chiamata il tempo si scarta: dopo uno scatto il gioco non corre per recuperare.
 func test_long_frame_is_cut() -> void:
-	for speed: int in [1, 2]:
+	for speed: int in [1, 2, 4]:
 		var c := _combat(1)
 		var ticker := Ticker.new()
 		ticker.speed = speed

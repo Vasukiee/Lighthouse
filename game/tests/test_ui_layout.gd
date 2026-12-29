@@ -35,6 +35,7 @@ func test_layout() -> void:
 		var cards := _cards_screen(longest.slice(0, 3))
 		cards.state.round = 6
 		cards.state.eyes = 999
+		cards.state.eyes_back = 480
 		await _check_screen(cards, canvas, "carte", false)
 		_viewport.free()
 		var result := _result_screen({&"levriero": 100.0})
