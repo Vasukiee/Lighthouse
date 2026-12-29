@@ -359,7 +359,7 @@
 	"scheda.marchio.valore": "+%s%% danni",
 	"scheda.marchio.adesso": "I nemici segnati subiscono %s. %s",
 	"scheda.lama_di_luce.nome": "Lama di luce",
-	"scheda.lama_di_luce.spiega": "Più nemici colpisce in fila, più fa male a tutta la fila.",
+	"scheda.lama_di_luce.spiega": "Più nemici colpisce in fila, più fa male a tutta la fila. Sceglie prima chi è nel Cuore, poi chi è sul Bordo.",
 	"scheda.lama_di_luce.adesso": "+%s%% danno per ogni nemico in fila oltre al primo.",
 	"scheda.veglia.nome": "Veglia",
 	"scheda.veglia.spiega": "La barra sale quando un nemico muore dove la luce finisce. Più è piena, più crescono il danno e i nemici colpiti insieme.",

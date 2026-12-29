@@ -135,7 +135,7 @@ func test_home_damage_is_for_each_enemy() -> void:
 	near(hits[0].amount, Db.character(&"becchino").danno * (1.0 + bonus))
 	near(hits[1].amount, Db.character(&"becchino").danno * Db.card(&"doppia_pala").quota_danno)
 	c = _combat(&"guardiano")
-	_dummy(c, PLACES.cuore)
+	_dummy(c, PLACES.centro)
 	_dummy(c, PLACES.bordo)
 	hits = _hits(c)
 	var blade := Abilities.blade_damage(c.state, 2)

@@ -2,9 +2,26 @@ extends BandsCase
 ## Il Guardiano: chi sceglie, Lama di luce e la larghezza del raggio.
 
 
-func test_prefers_the_edge() -> void:
+## Prima chi minaccia il faro, poi il Bordo, dove colpisce meglio.
+func test_the_heart_comes_first() -> void:
+	for mode: StringName in [&"media", &"larga"]:
+		var c := _combat(&"guardiano", mode)
+		var edge := _dummy(c, c.light - 0.5, 0.0)
+		c.step()
+		eq(c.attacks.targets()[0], edge, "nessuno nel Cuore")
+		var close := _dummy(c, 3.5, 2.0)
+		var closest := _dummy(c, 0.5, 4.0)
+		c.step()
+		eq(c.attacks.targets()[0], closest, mode)
+		_kill(c, closest)
+		eq(c.attacks.targets()[0], close, mode)
+		_kill(c, close)
+		eq(c.attacks.targets()[0], edge, "il Cuore è di nuovo vuoto")
+
+
+func test_prefers_the_edge_to_the_middle() -> void:
 	var c := _combat(&"guardiano")
-	var near_one := _dummy(c, PLACES.cuore, 0.0)
+	var near_one := _dummy(c, PLACES.centro, 0.0)
 	var far_on_edge := _dummy(c, 7.5, 2.0)
 	c.step()
 	eq(c.attacks.targets()[0], far_on_edge, "anche se c'è uno più vicino")
@@ -14,26 +31,14 @@ func test_prefers_the_edge() -> void:
 	for e: Enemy in [far_on_edge, about_to_pass]:
 		_kill(c, e)
 	eq(c.attacks.targets()[0], near_one, "nessuno sul Bordo")
-	_dummy(c, PLACES.centro, 2.0)
-	c.step()
-	eq(c.attacks.targets()[0], near_one, "il Centro non è suo")
-
-
-## Con Stoppino corto anche il Cuore è suo: torna a guardare chi è più vicino.
-func test_short_wick_changes_the_target() -> void:
-	var c := _combat(&"guardiano", &"larga", [&"stoppino_corto"])
-	var close := _dummy(c, PLACES.cuore, 0.0)
-	_dummy(c, PLACES.bordo, 2.0)
-	c.step()
-	eq(c.attacks.targets()[0], close)
 
 
 ## Il raggio puntato sul Bordo attraversa anche chi sta davanti. Chi ha scelto viene per primo.
 func test_beam_crosses_those_in_front() -> void:
 	var c := _combat(&"guardiano")
-	var front := _dummy(c, 2.0)
+	var front := _dummy(c, 4.5)
 	var edge := _dummy(c, PLACES.bordo)
-	_dummy(c, 1.0, PI)
+	_dummy(c, 4.2, PI)
 	c.step()
 	eq(c.attacks.targets(), [edge, front])
 
@@ -44,7 +49,7 @@ func test_the_chosen_one_is_always_hit() -> void:
 	var most := Abilities.beam_targets(c.state)
 	var front: Array[Enemy] = []
 	for i in most:
-		front.append(_dummy(c, 1.0 + i))
+		front.append(_dummy(c, 4.2 + 0.2 * i))
 	var edge := _dummy(c, PLACES.bordo)
 	var expected := [edge.uid] + front.slice(0, most - 1).map(func(e: Enemy) -> int: return e.uid)
 	eq(_hits(c).map(func(hit: Dictionary) -> int: return hit.uid), expected)

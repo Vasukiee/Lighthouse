@@ -180,8 +180,6 @@ func test_guardiano_pierces_line() -> void:
 		# Creati dal più lontano: conta la distanza, non l'ordine di arrivo.
 		for r: float in [5.5, 5.0, 4.5, 4.0, 3.5, 3.0]:
 			line.push_front(_dummy(c, r))
-		# Il più vicino sul Bordo è quello che sceglie: viene per primo.
-		line.push_front(line.pop_at(3))
 		var hits := _hits(c, TICK)
 		eq(hits.map(func(h: Dictionary) -> int: return h.uid),
 				line.slice(0, hero.nemici + case[1]).map(func(e: Enemy) -> int: return e.uid), "crescita %s" % case[0])

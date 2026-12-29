@@ -6,7 +6,8 @@ extends TestCase
 ## dati: prima di cambiarli questo test deve passare, poi si ricopia ciò che dice di aver ottenuto.
 ## Ricopiate l'ultima volta con le fasce di luce, che hanno cambiato regole e valori: da allora il confronto è
 ## con la prima versione delle fasce, non più con quel commit. Poi con il bilanciamento della 0.5, che ha cambiato
-## solo la salute dei nemici: prima di cambiarla il test passava.
+## solo la salute dei nemici: prima di cambiarla il test passava. Nella 0.5.1 solo il Guardiano contro i boss, che
+## da allora guarda prima il Cuore.
 const EXPECTED := {
 	"becchino ": [167, 715, "8b2a96c3b72c4985"],
 	"becchino palombaro": [148, 866, "776a34e9bbcd4791"],
@@ -17,9 +18,9 @@ const EXPECTED := {
 	"veggente soffio": [155, 733, "2f308c17fcfe1aca"],
 	"veggente banco": [227, 733, "988a357feda92dba"],
 	"guardiano ": [102, 642, "3780600d35493a51"],
-	"guardiano palombaro": [115, 763, "56788f2829a1b8fb"],
-	"guardiano soffio": [114, 723, "03b9dca4b100f09b"],
-	"guardiano banco": [168, 723, "75752464cc2c056f"],
+	"guardiano palombaro": [117, 743, "9febcc197562bbf0"],
+	"guardiano soffio": [115, 743, "76d52e3a6af0a813"],
+	"guardiano banco": [168, 723, "4459bc0d2019d53d"],
 }
 
 

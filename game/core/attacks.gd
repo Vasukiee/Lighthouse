@@ -143,7 +143,7 @@ func targets() -> Array[Enemy]:
 		&"meno_salute":
 			main = _least_healthy()
 		&"bordo":
-			main = _nearest_at_home()
+			main = _nearest_threat()
 		_:
 			main = _nearest()
 	if main == null:
@@ -350,9 +350,12 @@ func _fills_bar(e: Enemy) -> bool:
 	return _bonus_band(e) in Abilities.home_bands(_c().state, _c().state.active())
 
 
-## Il più vicino tra chi è nelle fasce di chi combatte, altrimenti tra tutti.
-func _nearest_at_home() -> Enemy:
-	var best := _nearest(_is_at_home)
+## Il più vicino nel Cuore, altrimenti nelle fasce di chi combatte, altrimenti tra tutti: chi sta per colpire il
+## faro viene prima di chi si colpisce meglio.
+func _nearest_threat() -> Enemy:
+	var best := _nearest(func(e: Enemy) -> bool: return _c().band_of(e) == &"cuore")
+	if best == null:
+		best = _nearest(_is_at_home)
 	return best if best != null else _nearest()
 
 
