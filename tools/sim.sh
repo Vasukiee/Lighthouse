@@ -9,8 +9,14 @@
 #                 (first per quelli del faro, never e hero_first per quelli dell'eroe; vedi simulate.gd)
 #   --seeds       semi per casella: ogni modo di giocare fa 144×N partite, 24 squadre per 6 ordini dei boss
 #   --heroes      solo le squadre di questi eroi, separati da virgole: tre fanno 36×N partite
-#   --night       una notte della campagna, con le sue squadre: 192 semi per squadra se manca --seeds, solo
-#                 reasoned, attentive e random se manca --modes. Non va con --heroes, --full o defeats
+#   --night       una o più notti della campagna, separate da virgole, con le loro squadre: una riga per notte, dentro o
+#                 fuori dai traguardi, poi i dettagli. Solo reasoned, attentive e random se manca --modes. Non va con
+#                 --heroes, --full o defeats
+#   --games       con --night, quante partite per notte e per modo: 480 se mancano sia questo sia --seeds, che lì sono le
+#                 partite per squadra. Si arrotonda per eccesso, perché ogni squadra ne giochi tante uguali. Ogni partita
+#                 ha un seme suo: due giri sono indipendenti se i --first-seed distano almeno quante sono le partite
+#   --nights      un file con altre notti, per quelle non ancora in notti.json: game/tests/dati/notti_intere.json
+#   --processes   quante partite insieme, da 1 a 20. Se manca al massimo 12, e due meno dei processori
 #   --first-seed  il primo seme, 1 se manca
 #   --artifact    none, o un artefatto da avere sempre dalla prima offerta: per confrontarli a parità di semi
 #   --set         valori da provare al posto di quelli dei dati, scritti in JSON
@@ -19,17 +25,19 @@ cd "$(dirname "$0")/.."
 # Le partite di una terna: i suoi 6 ordini per i 6 dei boss. Con quattro eroi le terne sono 4.
 TRIO_CELLS=36
 TRIOS=4
-# Le partite di un lavoro di --night.
-NIGHT_JOB=12
+# I round di un lavoro di --night, pochi secondi: così anche una notte sola occupa tutti i processi.
+NIGHT_JOB_ROUNDS=120
+NIGHT_GAMES=480
+MAX_PROCESSES=20
 DEFEATS=200
 DEFEATS_PER_JOB=2
 
 usage() {
-	sed -n '3,16s/^# //p' "$0" >&2
+	sed -n '3,23s/^# //p' "$0" >&2
 	exit 2
 }
 
-all_modes=(reasoned attentive random saving cards)
+all_modes=(reasoned attentive random saving cards idle)
 for id in mura riparazione lente sale riserva; do all_modes+=("first:$id"); done
 for part in tower hero light cards; do all_modes+=("random:$part"); done
 for id in pala_affilata fossa_profonda anime_inquiete sguardo_ardente pupilla_fissa memoria \
@@ -62,7 +70,11 @@ seeds=""
 first_seed=1
 artifact=""
 heroes=""
-night=""
+nights=""
+nights_file=""
+games=""
+processes=$(($(nproc) - 2))
+processes=$((processes > 12 ? 12 : processes < 1 ? 1 : processes))
 overrides=()
 while [[ $# -gt 0 ]]; do
 	case $1 in
@@ -77,7 +89,13 @@ while [[ $# -gt 0 ]]; do
 			[[ $heroes =~ ^[a-z_]+(,[a-z_]+){2,3}$ ]] || usage
 			[[ $heroes == *,*,*,* ]] || TRIOS=1
 			shift 2 ;;
-		--night) night=${2:-}; [[ $night =~ ^[1-9][0-9]*$ ]] || usage; shift 2 ;;
+		--night) nights=${2:-}; [[ $nights =~ ^[1-9][0-9]*(,[1-9][0-9]*)*$ ]] || usage; shift 2 ;;
+		--nights) nights_file=${2:-}; [[ -f $nights_file ]] || usage; nights_file=$(realpath "$nights_file"); shift 2 ;;
+		--games) games=${2:-}; [[ $games =~ ^[1-9][0-9]*$ ]] || usage; shift 2 ;;
+		--processes)
+			processes=${2:-}
+			[[ $processes =~ ^[1-9][0-9]?$ && $processes -le $MAX_PROCESSES ]] || usage
+			shift 2 ;;
 		--set)
 			shift
 			[[ ${1:-} == *=* ]] || usage
@@ -86,23 +104,15 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 cells=$((TRIO_CELLS * TRIOS))
-per_job=$TRIO_CELLS
-if [[ -n $night ]]; then
-	[[ -z $heroes ]] && ! has_mode defeats || usage
-	# Le squadre sono gli eroi della notte in ogni ordine, uno per boss.
-	cells=$(python3 -c '
-import json, math, sys
-night = json.load(open("game/data/notti.json")).get(sys.argv[1])
-print(math.perm(len(night["eroi"]), len(night["boss"])) if night else 0)' "$night")
-	[[ $cells -gt 0 ]] || usage
-	per_job=$NIGHT_JOB
-	default_seeds=192
+if [[ -n $nights ]]; then
+	[[ -z $heroes && (-z $games || -z $seeds) ]] && ! has_mode defeats || usage
+	[[ -n $games || -n $seeds ]] || games=$NIGHT_GAMES
 	[[ ${#modes[@]} -gt 0 ]] || modes=(reasoned attentive random)
+else
+	[[ -z $games && -z $nights_file ]] || usage
 fi
 [[ ${#modes[@]} -gt 0 ]] || modes=(reasoned attentive random saving)
-[[ -n $seeds ]] || seeds=$default_seeds
-processes=$(($(nproc) - 2))
-processes=$((processes > 12 ? 12 : processes < 1 ? 1 : processes))
+[[ -n $seeds || -n $nights ]] || seeds=$default_seeds
 
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
@@ -111,7 +121,7 @@ printf -- '--set=%s\n' "${overrides[@]}" > "$out/overrides"
 [[ ${#overrides[@]} -gt 0 ]] || : > "$out/overrides"
 [[ -z $artifact ]] || echo "--artifact=$artifact" >> "$out/overrides"
 [[ -z $heroes ]] || echo "--heroes=$heroes" >> "$out/overrides"
-[[ -z $night ]] || echo "--night=$night" >> "$out/overrides"
+[[ -z $nights_file ]] || echo "--nights=$nights_file" >> "$out/overrides"
 
 # Un lavoro: scrive le sue partite in $out/NUMERO.rows. Godot esce con 0 anche dopo un errore
 # di script, quindi si guarda ciò che ha scritto. Il codice 255 ferma anche gli altri lavori.
@@ -136,20 +146,43 @@ if ! timeout 180 godot --headless --path game --import > "$out/import" 2>&1; the
 	cat "$out/import" >&2
 	exit 1
 fi
+changed="Valori cambiati: ${overrides[*]:-nessuno}"
+
+# I lavori di un modo: NOME, quante partite in tutto, quante per lavoro e le altre opzioni.
+mode_jobs() {
+	local from to
+	for ((from = 0; from < $2; from += $3)); do
+		to=$((from + $3))
+		echo "$1-$from --from=$from --to=$((to < $2 ? to : $2)) ${*:4}"
+	done
+}
+
+if [[ -n $nights ]]; then
+	# Le squadre le conta il gioco. Senza una di queste notti ci si ferma qui.
+	nights=$(tr , '\n' <<< "$nights" | awk '!seen[$0]++' | paste -sd ,)
+	(run_job teams "--teams=$nights") || exit 2
+	while read -r night teams rounds; do
+		night_seeds=${seeds:-$(((games + teams - 1) / teams))}
+		echo "night $night $teams $night_seeds" > "$out/night-$night"
+		for mode in "${modes[@]}"; do
+			mode_jobs "$night-$mode" $((teams * night_seeds)) $((NIGHT_JOB_ROUNDS / rounds)) "--mode=$mode --night=$night"
+		done
+	done < "$out/teams.rows" | run_jobs
+	echo "${games:+Partite per notte: almeno $games}${seeds:+Partite per squadra: $seeds}, dal seme $first_seed. $changed${artifact:+ Artefatto: $artifact} Notte: $nights"
+	while read -r night _; do
+		cat "$out/night-$night" "$out/$night"-*.rows
+	done < "$out/teams.rows" | python3 tools/sim_report.py
+	exit
+fi
+
 # Un giro senza partite: con un valore sbagliato ci si ferma subito.
 (run_job check)
 
-total=$((cells * seeds))
 for mode in "${modes[@]}"; do
-	[[ $mode != defeats ]] || continue
-	for ((from = 0; from < total; from += per_job)); do
-		to=$((from + per_job))
-		echo "$mode-$from --mode=$mode --from=$from --to=$((to < total ? to : total))"
-	done
+	[[ $mode == defeats ]] || mode_jobs "$mode" $((cells * seeds)) "$TRIO_CELLS" "--mode=$mode"
 done | run_jobs
 
 report_options=(--seeds "$seeds" --cells "$cells")
-[[ -z $night ]] || report_options+=(--night "$night")
 if has_mode defeats; then
 	report_options+=(--defeats)
 	cat "$out"/reasoned-*.rows | python3 tools/sim_report.py --pick-defeats "$DEFEATS" \
@@ -158,5 +191,5 @@ if has_mode defeats; then
 		done | run_jobs
 fi
 
-echo "Semi per casella: $seeds, dal $first_seed. Valori cambiati: ${overrides[*]:-nessuno}${artifact:+ Artefatto: $artifact}${heroes:+ Eroi: $heroes}${night:+ Notte: $night}"
+echo "Semi per casella: $seeds, dal $first_seed. $changed${artifact:+ Artefatto: $artifact}${heroes:+ Eroi: $heroes}"
 cat "$out"/*.rows | python3 tools/sim_report.py "${report_options[@]}"

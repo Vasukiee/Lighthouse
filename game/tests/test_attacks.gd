@@ -165,9 +165,74 @@ func test_visioni() -> void:
 	c.damage(e, 2.0 * HUGE_HP, &"veggente")
 	_dummy(c, 5.0)
 	_hits(c, 0.5)
-	near(c.state.growth[&"veggente"], 2.0 * per_hit, 0.0001, "il primo sul bersaglio nuovo")
+	near(c.state.growth[&"veggente"], 2.0 * per_hit + Abilities.visioni_per_death(c.state), 0.0001,
+			"la morte, e il primo sul bersaglio nuovo che non conta")
 	_hits(c, 60.0)
 	eq(c.state.growth[&"veggente"], 1.0)
+
+
+## A barra piena il premio è quello degli altri eroi, a metà è metà, e attacca al ritmo di sempre.
+func test_visioni_reward() -> void:
+	var hero := Db.character(&"veggente")
+	for id in Db.ids(&"personaggi"):
+		eq(hero.crescita.bonus_danno, Db.character(id).crescita.bonus_danno, id)
+	for bar: float in [0.0, 0.5, 1.0]:
+		var c := _combat(&"veggente")
+		c.state.growth[&"veggente"] = bar
+		_dummy(c, 5.0)
+		near(c.attacks.attack_rate(), hero.colpi_s)
+		near(_hits(c, TICK)[0].amount, hero.danno * (1.0 + bar * hero.crescita.bonus_danno), 0.001, "barra %s" % bar)
+
+
+## Chi lei ha colpito e muore nella sua fascia vale anche se è morto subito, chiunque l'abbia finito.
+func test_visioni_from_deaths() -> void:
+	# Un altro valore da quello dei colpi, così non si confondono.
+	Db.override("personaggi.veggente.crescita.per_morte", 0.07)
+	# Metri, colpito da lei, chi lo finisce → se la barra sale.
+	for case: Array in [[5.0, true, &"veggente", true], [5.0, true, &"becchino", true], [5.0, false, &"veggente", false],
+			[5.0, false, &"becchino", false], [3.0, true, &"veggente", false], [7.0, true, &"veggente", false]]:
+		var c := _combat(&"veggente")
+		c.state.light_mode = &"larga"
+		# Chi non riceve colpi non fa avanzare il tempo: senza, la luce sarebbe ancora Media.
+		c.refresh_light()
+		var e := _dummy(c, case[0])
+		if case[1]:
+			eq(_hits(c, TICK).size(), 1)
+		c.damage(e, 2.0 * HUGE_HP, case[2])
+		near(c.state.growth[&"veggente"], Abilities.visioni_per_death(c.state) if case[3] else 0.0, 0.0001, str(case))
+	# Il colpo che uccide è anche il primo.
+	var c := _combat(&"veggente")
+	c.state.light_mode = &"larga"
+	_dummy(c, 5.0).hp = 1.0
+	_hits(c, TICK)
+	near(c.state.growth[&"veggente"], 0.07, 0.0001, "morto al primo colpo")
+	c = _combat(&"veggente")
+	c.state.light_mode = &"larga"
+	var boss := _dummy(c, 5.0, 0.0, &"palombaro")
+	_hits(c, TICK)
+	c.damage(boss, 2.0 * HUGE_HP, &"veggente")
+	near(c.state.growth[&"veggente"], 0.07, 0.0001, "i boss contano come gli altri")
+	# Colpito prima, poi lei ne ha fissato un altro.
+	c = _combat(&"veggente")
+	c.state.light_mode = &"larga"
+	var left := _dummy(c, 5.0)
+	_hits(c, 1.0)
+	var before: float = c.state.growth[&"veggente"]
+	c.attacks._set_focus(null)
+	c.damage(left, 2.0 * HUGE_HP, &"veggente")
+	near(c.state.growth[&"veggente"] - before, 0.07, 0.0001, "la serie è finita, il colpo resta")
+	# Presagio le dà anche il Bordo, con la forza della luce.
+	c = _combat(&"veggente")
+	c.state.char_card = &"presagio"
+	_dummy(c, 5.0).hp = 1.0
+	_hits(c, TICK)
+	near(c.state.growth[&"veggente"], 0.07 * Bands.strength(&"media"), 0.0001, "sul Bordo con Presagio")
+	c = _combat(&"becchino")
+	c.state.light_mode = &"larga"
+	_dummy(c, 5.0).hp = 1.0
+	_hits(c, TICK)
+	eq(c.state.growth[&"veggente"], 0.0, "solo mentre combatte")
+	Db.reset()
 
 
 func test_guardiano_pierces_line() -> void:
@@ -219,10 +284,9 @@ func test_guardiano_growth() -> void:
 
 func test_attack_speed_not_rounded() -> void:
 	var c := _combat(&"veggente")
-	c.state.growth[&"veggente"] = 1.0
+	c.state.cards.append(&"vetro_incrinato")
 	_dummy(c, 5.0)
-	var hero := Db.character(&"veggente")
-	var rate: float = hero.colpi_s * (1.0 + hero.crescita.bonus_velocita)
+	var rate: float = Db.character(&"veggente").colpi_s * (1.0 + Db.card(&"vetro_incrinato").bonus_velocita)
 	near(c.attacks.attack_rate(), rate)
 	near(_hits(c, 60.0).size(), 60.0 * rate, 1.0)
 

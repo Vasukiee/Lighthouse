@@ -8,7 +8,7 @@ const VALUES := {
 	"personaggi.becchino.crescita": {id = "anime", per_morte = 0.02, bonus_danno = 0.5, attesa_s = 6},
 	"personaggi.becchino.passiva": {id = "mani", durata_s = 1, durata_boss_s = 0.5},
 	"personaggi.veggente.abilita": {id = "fissare", per_colpo = 0.1, bonus_max = 1},
-	"personaggi.veggente.crescita": {id = "visioni", per_colpo = 0.015, dal_colpo = 2, bonus_velocita = 0.1},
+	"personaggi.veggente.crescita": {id = "visioni", per_colpo = 0.015, dal_colpo = 2, per_morte = 0.03, bonus_danno = 0.5},
 	"personaggi.veggente.passiva": {id = "marchio", danno_subito = 0.2},
 	"personaggi.guardiano.nemici": 3, "personaggi.guardiano.mezza_larghezza_m": 0.5,
 	"personaggi.guardiano.abilita": {id = "lama_di_luce", per_nemico = 0.15},
@@ -48,12 +48,13 @@ func test_veggente() -> void:
 	near(Abilities.focus_per_hit(s), 0.1)
 	near(Abilities.focus_kept(s), 0.0)
 	near(Abilities.visioni_per_hit(s), 0.015)
+	near(Abilities.visioni_per_death(s), 0.03)
 	s.light_mode = &"media"
 	near(Abilities.visioni_per_hit(s), 0.0225)
+	near(Abilities.visioni_per_death(s), 0.045)
 	near(Abilities.focus_per_hit(s), 0.1, 0.001, "la forza non tocca le abilità")
 	s.growth[&"veggente"] = 0.5
-	near(Abilities.growth_speed(s, &"veggente"), 0.05)
-	near(Abilities.growth_damage(s, &"veggente"), 0.0)
+	near(Abilities.growth_damage(s, &"veggente"), 0.25)
 	s.char_card = &"sguardo_lungo"
 	near(Abilities.focus_per_hit(s), 0.2)
 	s.char_card = &"terzo_occhio"

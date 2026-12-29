@@ -24,10 +24,16 @@ var _views: Array[Dictionary] = []
 var _last_order := -ORDER_TICKS
 
 
+## Vero se ciò che si vede a questo passo potrà servire: se allora si starà ancora aspettando dopo l'ultimo ordine
+## no, e a order() basta il passo.
+func looks(tick: int) -> bool:
+	return _is_another_round(tick) or tick + REACTION_TICKS - _last_order >= ORDER_TICKS
+
+
 ## Va chiamato a ogni passo. `view` è ciò che si vede: {tick, hero, enemies, order, fossa_ready,
 ## half_width, artifact, touched, health}, con i soli nemici che si possono colpire. Restituisce l'ordine da dare, {} se nessuno.
 func order(view: Dictionary) -> Dictionary:
-	if not _views.is_empty() and view.tick <= _views[-1].tick:
+	if _is_another_round(view.tick):
 		_views.clear()
 		_last_order = -ORDER_TICKS
 	_views.append(view)
@@ -52,6 +58,10 @@ func order(view: Dictionary) -> Dictionary:
 	return result
 
 
+func _is_another_round(tick: int) -> bool:
+	return not _views.is_empty() and tick <= _views[-1].tick
+
+
 func _wants_artifact(view: Dictionary) -> bool:
 	if view.artifact == &"catrame":
 		return view.health < TAR_HEALTH
@@ -70,7 +80,9 @@ func _fossa(view: Dictionary) -> Dictionary:
 		var bosses: Array = view.enemies.filter(func(e: Dictionary) -> bool:
 			return e.kind in Db.ids(&"boss") and e.r <= BOSS_NEAR_M)
 		if not bosses.is_empty():
-			at = Vector2.from_angle(bosses[0].angle) * bosses[0].r
+			var nearest: Dictionary = bosses.reduce(func(best: Dictionary, e: Dictionary) -> Dictionary:
+				return e if e.r < best.r else best)
+			at = Vector2.from_angle(nearest.angle) * nearest.r
 		elif view.enemies.size() < FOSSA_ENEMIES:
 			return {}
 	return {kind = &"fossa", x = at.x, y = at.y}

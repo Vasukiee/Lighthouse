@@ -210,27 +210,99 @@ func test_teams() -> void:
 
 ## Una notte: vittorie per modo e per squadra, e le lune che ne vengono. Il resto del rapporto è della partita libera.
 func test_night() -> void:
-	# [partite vinte su 100 da ognuna delle due squadre, ragionato dentro, ogni squadra dentro, lune]
-	for case: Array in [[100, 90, true, true, 1], [94, 94, true, true, 2], [90, 90, true, true, 2], [100, 39, false, false, 4],
-			[80, 80, false, true, 3], [85, 85, false, true, 2], [75, 75, false, true, 3], [60, 60, false, true, 5]]:
+	# [partite vinte su 100 da ognuna delle due squadre, ragionato dentro, ogni squadra dentro, lune, esito]
+	for case: Array in [[100, 90, true, true, 1, "dentro"], [94, 94, true, true, 2, "dentro"], [90, 90, true, true, 2, "dentro"],
+			[100, 39, false, false, 4, "FUORI: ragionato, squadra peggiore?"], [80, 80, false, true, 3, "FUORI: ragionato"],
+			[85, 85, false, true, 2, "FUORI: ragionato"], [88, 88, false, true, 2, "FUORI: ragionato?"],
+			[75, 75, false, true, 3, "FUORI: ragionato"], [60, 60, false, true, 5, "FUORI: ragionato"]]:
 		var output := _night_report([["reasoned", case[0], case[1]], ["random", 50, 30]])
 		var mean: float = (case[0] + case[1]) / 2.0
 		_has(output, "Notte 3, vittorie")
 		_has(output, "%s  ragionato: %.1f%% ±" % ["OK   " if case[2] else "FUORI", mean])
 		_has(output, "a caso: 40.0% ±")
-		_has(output, "%s  ogni squadra, ragionato: Bec-Veg %.1f%% ±" % ["OK   " if case[3] else "FUORI", case[0]])
+		_has(output, "%s  squadra peggiore: %s %.1f%% ±" % ["OK   " if case[3] else "FUORI", "Veg-Bec" if case[1] < case[0] else "Bec-Veg", case[1]])
+		_has(output, "ogni squadra: Bec-Veg %.1f%% ±" % case[0])
 		_has(output, ", Veg-Bec %.1f%% ±" % case[1])
-		_has(output, "a caso: Bec-Veg 50.0% ±")
+		_has(output, "ogni squadra: Bec-Veg 50.0% ±")
+		_has(_line(output, 3), " %d  %s" % [case[4], case[5]], str(case))
 		_has(output, "lune: %d" % case[4], str(case))
 		for part: String in ["Tabella", "Creature", "Tetto", "tra 65% e 75%"]:
 			ok(part not in output, output)
 	_has(_night_report([["reasoned", 90, 100]]), "ragionato, sconfitte tra un boss e l'altro: 0.0%; per round: 5: 100.0%")
-	ok("lune" not in _night_report([["random", 50, 30]]), "le lune vengono dal ragionato")
+	ok("lune:" not in _night_report([["random", 50, 30]]), "le lune vengono dal ragionato")
 
 
-## 200 partite della notte 3 per ogni [modo, vittorie della prima squadra, della seconda]. Le altre perse al round 5.
-func _night_report(modes: Array) -> String:
-	var rows: Array = []
+## I traguardi di ogni notte, appena dentro e appena fuori. Con 200 partite la soglia vicina è sempre in dubbio.
+func test_targets_of_every_night() -> void:
+	for case: Array in [
+		# [notte, vittorie su 100 del ragionato, dell'attento, del caso, esito]
+		[6, 90, 90, 90, "dentro"], [7, 80, 85, 90, "dentro"], [7, 79, 85, 90, "FUORI: ragionato?"], [14, 92, 97, 90, "dentro"],
+		[14, 93, 98, 90, "FUORI: ragionato?"], [14, 98, 98, 90, "FUORI: ragionato"], [14, 92, 95, 90, "dentro"], [14, 90, 94, 90, "FUORI: attento?"],
+		[14, 90, 80, 90, "FUORI: attento"], [15, 72, 77, 44, "dentro"], [15, 72, 77, 45, "FUORI: a caso?"], [22, 85, 90, 60, "FUORI: a caso"],
+		[22, 86, 91, 0, "FUORI: ragionato?"], [23, 65, 70, 0, "dentro"], [27, 78, 83, 0, "dentro"], [27, 79, 84, 0, "FUORI: ragionato?"],
+		[28, 58, 63, 0, "dentro"], [29, 71, 76, 0, "FUORI: ragionato?"], [30, 55, 60, 0, "dentro"], [30, 66, 71, 0, "FUORI: ragionato?"],
+		[7, 85, 80, 90, "FUORI: attento"], [15, 71, 76, 0, "FUORI: ragionato?"], [22, 71, 76, 0, "FUORI: ragionato?"],
+		[23, 64, 69, 0, "FUORI: ragionato?"], [27, 64, 69, 0, "FUORI: ragionato?"], [28, 57, 62, 0, "FUORI: ragionato?"],
+		[29, 57, 62, 0, "FUORI: ragionato?"], [29, 70, 75, 0, "dentro"], [30, 54, 59, 0, "FUORI: ragionato?"],
+	]:
+		var output := _night_report([["reasoned", case[1], case[1]], ["attentive", case[2], case[2]], ["random", case[3], case[3]]], case[0])
+		ok(_line(output, case[0]).ends_with("  " + case[4]), "%s\n%s" % [case, output])
+	# Nelle ultime tre notti a una squadra basta il 30%.
+	for case: Array in [[27, 39, "squadra peggiore?"], [27, 30, "squadra peggiore"], [28, 30, ""], [28, 29, "squadra peggiore?"]]:
+		var line := _line(_night_report([["reasoned", 90, case[1]]], case[0]), case[0])
+		eq("squadra peggiore" in line, case[2] != "", line)
+		ok(line.ends_with(case[2]), line)
+
+
+## Con poche partite uguali per tutti e due non si sa se l'attento guadagna, e una sola non ferma il rapporto.
+func test_few_games_are_doubtful() -> void:
+	# [partite, vittorie su 100, se è in dubbio]
+	for case: Array in [[1, 0, true], [12, 4, true], [200, 85, false]]:
+		var rows := _night_rows([["reasoned", case[1], case[1]], ["attentive", case[1], case[1]]], 14).filter(func(row: Variant) -> bool:
+			return row is String or row.number < case[0])
+		rows[0] = "night 14 1 %d" % case[0]
+		var result := _run_report(rows, 1)
+		eq(result.code, 0, result.output)
+		var line := _line(result.output, 14)
+		eq([line.ends_with("attento"), line.ends_with("attento?")], [not case[2], case[2]], result.output)
+
+
+## Più notti in una volta: prima una riga l'una, nell'ordine dato, poi i dettagli.
+func test_many_nights() -> void:
+	var rows := _night_rows([["reasoned", 85, 85]], 12) + _night_rows([["reasoned", 95, 95]], 3)
+	var result := _run_report(rows, 1)
+	eq(result.code, 0, result.output)
+	var lines := Array(result.output.split("\n"))
+	var found := [_line(result.output, 12), _line(result.output, 3), "Notte 12, vittorie", "Notte 3, vittorie"].map(
+			func(line: String) -> int: return lines.find(line))
+	var sorted := found.duplicate()
+	sorted.sort()
+	eq(found, sorted)
+	ok(-1 not in found, result.output)
+	# Ne manca una: ci si ferma.
+	rows.pop_back()
+	result = _run_report(rows, 1)
+	ok(result.code != 0 and "199 partite, attese 200" in result.output, result.output)
+
+
+## La riga di una notte nel riassunto.
+func _line(output: String, night: int) -> String:
+	for line in output.split("\n"):
+		if line.begins_with("%5d " % night):
+			return line
+	return ""
+
+
+func _night_report(modes: Array, night := 3) -> String:
+	var result := _run_report(_night_rows(modes, night), 1)
+	eq(result.code, 0, result.output)
+	return result.output
+
+
+## 200 partite di una notte per ogni [modo, vittorie della prima squadra, della seconda], con le squadre della 3. Le
+## altre perse al round 5.
+func _night_rows(modes: Array, night: int) -> Array:
+	var rows: Array = ["night %d 2 100" % night]
 	Simulate.choose_night(3)
 	for mode: Array in modes:
 		for number in 200:
@@ -238,9 +310,7 @@ func _night_report(modes: Array) -> String:
 			var won: bool = number / 2 < mode[1 + number % 2]
 			rows.append({mode = mode[0], number = number, won = won, round = 10 if won else 5}.merged(Simulate._cell(number)))
 	Simulate.choose_night(0)
-	var result := _run_report(rows, 100, 2, 3)
-	eq(result.code, 0, result.output)
-	return result.output
+	return rows
 
 
 ## `cells` partite per seme, dei tre eroi di sempre o di tutti e quattro, perse al primo round salvo ciò che dice `make`.
@@ -288,10 +358,14 @@ func _report(rows: Array, seeds := 1, cells := 36) -> String:
 	return result.output
 
 
-func _run_report(rows: Array, seeds: int, cells := 36, night := 0) -> Dictionary:
+## Le righe che non sono partite passano come sono.
+func _run_report(rows: Array, seeds: int, cells := 36) -> Dictionary:
 	var path := ProjectSettings.globalize_path(temp_dir()).path_join("rows")
 	var file := FileAccess.open(path, FileAccess.WRITE)
-	for row: Dictionary in rows:
+	for row: Variant in rows:
+		if row is String:
+			file.store_line(row)
+			continue
 		if row.get("bosses_appear", false):
 			for i in 3:
 				row.appeared[row.bosses[i]] = [5 * (i + 1)]
@@ -299,9 +373,8 @@ func _run_report(rows: Array, seeds: int, cells := 36, night := 0) -> Dictionary
 		file.store_line(JSON.stringify(row))
 	file.close()
 	# OS.execute passa da una shell, che leggerebbe i $: il comando sta in un file.
-	FileAccess.open(path + ".sh", FileAccess.WRITE).store_string('timeout 30 python3 "$1" --seeds "$2" --cells "$4" ${5:+--night "$5"} < "$3"')
+	FileAccess.open(path + ".sh", FileAccess.WRITE).store_string('timeout 30 python3 "$1" --seeds "$2" --cells "$4" < "$3"')
 	var output := []
 	var code := OS.execute("bash", [path + ".sh",
-			ProjectSettings.globalize_path("res://").path_join("../tools/sim_report.py"), str(seeds), path, str(cells),
-			str(night) if night > 0 else ""], output, true)
+			ProjectSettings.globalize_path("res://").path_join("../tools/sim_report.py"), str(seeds), path, str(cells)], output, true)
 	return {code = code, output = output[0]}

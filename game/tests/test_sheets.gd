@@ -205,14 +205,17 @@ func test_values_of_now() -> void:
 	s.round = 6
 	s.char_card = &""
 	eq(_values(play, &"veggente"), ["+10% danno a ogni colpo di seguito, fino a +100%. Cambiando nemico riparte da zero.",
-			"+1,5% a ogni colpo di seguito dal 2°, se il nemico è nel Centro. Adesso dà +5% velocità d'attacco.",
+			"+1,5% per colpo di seguito dal 2°, +3% se muore chi è colpito, nel Centro. Adesso dà +25% danno.",
 			"I nemici segnati subiscono +25% danni. Rafforzata da barra, carte e luce: ×1,25."])
 	s.char_card = &"sguardo_lungo"
 	ok("+20% danno a ogni colpo" in _values(play, &"veggente")[0])
 	s.char_card = &"terzo_occhio"
 	ok("Cambiando nemico ne resta il 50%." in _values(play, &"veggente")[0])
 	s.char_card = &"presagio"
-	ok("se il nemico è nel Centro o sul Bordo." in _values(play, &"veggente")[1])
+	ok("chi è colpito, nel Centro o sul Bordo." in _values(play, &"veggente")[1])
+	s.light_mode = &"media"
+	ok("+4,5% se muore chi è colpito" in _values(play, &"veggente")[1], "la forza della luce vale anche per le morti")
+	s.light_mode = &"larga"
 	s.round = 11
 	s.char_card = &""
 	eq(_values(play, &"guardiano"), ["+15% danno per ogni nemico in fila oltre al primo.",
@@ -422,7 +425,7 @@ func test_cards_in_play() -> void:
 	s.char_card = &""
 	eq(_cards(play, &"veggente"), [[&"epitaffio"], [], []])
 	s.cards = [&"vetro_incrinato"] as Array[StringName]
-	eq(_cards(play, &"veggente"), [[], [&"vetro_incrinato"], []], "anche lui la fa attaccare più in fretta")
+	eq(_cards(play, &"veggente"), [[], [], []], "Visioni non tocca più la velocità")
 	s.cards = [&"epitaffio"] as Array[StringName]
 	eq(_cards(play, &"becchino"), [[], [], []], "con le Mani l'Epitaffio non c'entra")
 	s.cards = [&"occhio_nel_buio"] as Array[StringName]

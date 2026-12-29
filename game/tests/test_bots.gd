@@ -243,6 +243,8 @@ func test_attentive_fossa() -> void:
 		eq(_answer(&"becchino", case[2], case[0], case[1]), case[3], str(case))
 	var at := Vector2.from_angle(1.0) * 3.5
 	eq(_answer(&"becchino", [near_boss], by_hand, true), {kind = &"fossa", x = at.x, y = at.y})
+	var other := _seen(3, 3.8, 2.0, &"soffio")
+	eq(_answer(&"becchino", [other, near_boss], by_hand, true), {kind = &"fossa", x = at.x, y = at.y}, "il boss più vicino")
 
 
 ## Aperta quella chiesta, la Fossa torna automatica: l'attento la riprende in mano prima che si ricarichi, ogni volta e

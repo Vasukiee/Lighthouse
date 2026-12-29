@@ -17,7 +17,7 @@ func test_free_run_is_the_same() -> void:
 
 
 func test_first_chapter() -> void:
-	eq([Nights.count(), Nights.total()], [6, 30])
+	eq([Nights.count(), Nights.total()], [30, 30])
 	var rounds := [5, 10, 10, 5, 10, 10]
 	var heroes := [[&"becchino"], [&"becchino", &"veggente"], [&"becchino", &"veggente"], [&"veggente"],
 			[&"becchino", &"veggente"], [&"becchino", &"veggente"]]
@@ -316,7 +316,7 @@ func test_unknown_rule_is_refused() -> void:
 		"notti.4.eroi": [["nessuno"], "notti.4: eroi impossibili"],
 		"notti.4.boss": [["soffio", "banco"], "notti.4: eroi impossibili"],
 		"notti.6.boss": [["palombaro", "larva"], "notti.6: boss impossibili"],
-		"notti.3.avanti": [-1, "notti.3.avanti: valore impossibile"],
+		"notti.3.avanti": [-6, "notti.3.avanti: valore impossibile"],
 		"notti.3.lune": [6, "notti.3.lune: valore impossibile"],
 		"regole.campagna": [{notti = 30}, "regole.campagna: manca scorta"],
 		"regole.campagna.scorta": [{salute = 30}, "regole.campagna.scorta: manca olio"],

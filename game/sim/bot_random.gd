@@ -33,7 +33,7 @@ func shop(c: RunController) -> void:
 
 
 func shop_for_tower(c: RunController) -> void:
-	_shop_among(c, Db.ids(&"potenziamenti"), _rng)
+	_shop_among(c, Nights.upgrades(c.state.night), _rng)
 
 
 func shop_for_hero(c: RunController) -> void:
@@ -49,13 +49,19 @@ func _shop_among(c: RunController, ids: Array[StringName], rng: RandomNumberGene
 		c.buy(id, c.state.upgrade_level(id))
 
 
-func light(_s: RunState) -> StringName:
-	return Db.LIGHT_MODES[_rng.randi_range(0, Db.LIGHT_MODES.size() - 1)]
+func light(s: RunState) -> StringName:
+	var modes := Nights.light_modes(s.night)
+	return modes[_rng.randi_range(0, modes.size() - 1)]
 
 
 ## Una delle proposte, o &"" per lasciarle.
 func pick_artifact(s: RunState) -> StringName:
 	return (s.offered_artifacts + [&""])[_artifact_rng.randi_range(0, s.offered_artifacts.size())]
+
+
+## Non guarda il campo, vedi BotAttentive.looks().
+func looks(_tick: int) -> bool:
+	return false
 
 
 ## Non comanda l'eroe: usa solo l'artefatto, quando capita. Vedi BotAttentive.order().

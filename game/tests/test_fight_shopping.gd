@@ -448,6 +448,36 @@ func test_runs_of_the_0_6_go_on() -> void:
 		ok(c.state.phase != &"lost", name)
 
 
+## Salvate davvero dalla 0.6.1 mentre combatte la Veggente. Adesso la sua barra sale anche con le morti e dà danno: il
+## combattimento va un poco in un altro modo, ma riprende dallo stesso passo con ciò che si era fatto.
+func test_runs_of_the_0_6_1_go_on() -> void:
+	# File → la notte, il round, il passo, la barra e [salute, olio, Occhi, uccisi] che si vedevano nella 0.6.1.
+	var saves := {
+		"versione_2_0.6.1_visioni_combattimento": [0, 7, 380, 0.24, [140.0, 14, 38, 10]],
+		"notte_versione_1_0.6.1_visioni_combattimento": [4, 2, 460, 0.2925, [105.0, 21, 11, 12]],
+	}
+	for name: String in saves:
+		var campaign: bool = saves[name][0] != 0
+		var file := SaveStore.NIGHT_FILE if campaign else SaveStore.RUN_FILE
+		FileAccess.open(temp_dir().path_join(file), FileAccess.WRITE) \
+				.store_buffer(FileAccess.get_file_as_bytes("res://tests/salvataggi/%s.dat" % name))
+		var store := SaveStore.new(temp_dir())
+		var saved := store.load_run(campaign)
+		var c := _resumed(store, campaign)
+		eq([c.state.night, c.state.round, c.state.phase, c.state.active()], [saves[name][0], saves[name][1], &"combat", &"veggente"], name)
+		eq([c.combat.tick, c._actions], [saves[name][2], saved.fight.purchases], name)
+		ok(not c._actions.is_empty(), name)
+		ok(c.state.growth[&"veggente"] > saves[name][3], "%s: la barra adesso è più piena" % name)
+		var was: Array = saves[name][4]
+		var now := _seen(c)
+		ok(range(was.size()).all(func(i: int) -> bool: return now[i] >= was[i]), "%s: niente di meno di prima, %s" % [name, now])
+		_step(c, 1)
+		c.save_fight()
+		eq(_differences(_picture(_resumed(store, campaign)), _picture(c)), [], "%s: da qui in poi torna uguale" % name)
+		_finish(c, name)
+		ok(c.state.phase != &"lost", name)
+
+
 ## Le due regole della 0.6.1 che cambiano come va un combattimento non ci sono. Poi serve Db.reset().
 func _as_before_0_6_1() -> void:
 	Db.override("personaggi.guardiano.passiva.vicino_m", 0)

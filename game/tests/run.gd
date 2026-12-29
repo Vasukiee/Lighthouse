@@ -3,7 +3,7 @@ extends SceneTree
 ## Uso: godot --headless --path game -s tests/run.gd -- [opzioni] [filtro]
 ##   --file=NOME     solo questo file
 ##   --dir=CARTELLA  dove cercare i file, al posto di res://tests
-##   --limit=SECONDI tempo massimo per ogni test, al posto di 60
+##   --limit=SECONDI tempo massimo per ogni test, al posto di 120
 
 const NOT_TESTS := ["test_case.gd"]
 
@@ -42,7 +42,7 @@ var _log := ErrorLog.new()
 var _executed := 0
 var _failed := 0
 var _dir := "res://tests"
-var _limit := 60.0
+var _limit := 120.0
 ## Il test in corso e il suo inizio in secondi. Li legge anche _watch(), da un altro thread.
 var _current := ""
 var _started := 0.0

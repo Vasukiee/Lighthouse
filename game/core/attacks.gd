@@ -20,7 +20,7 @@ var _ordered: Enemy
 var _focus: Enemy
 ## Bonus di Fissare conservato dai bersagli precedenti (Terzo occhio, Memoria).
 var _kept_bonus := 0.0
-## uid di chi ha già ricevuto un attacco (Faro puntato).
+## uid di chi ha già ricevuto un attacco (Faro puntato, Visioni).
 var _already_hit := {}
 
 
@@ -124,7 +124,7 @@ func vulnerability(e: Enemy) -> float:
 ## Attacchi al secondo.
 func attack_rate() -> float:
 	var data := _active_data()
-	var bonus: float = Abilities.growth_speed(_c().state, _c().state.active())
+	var bonus := 0.0
 	if _has_card(&"vetro_incrinato"):
 		bonus += Db.card(&"vetro_incrinato").bonus_velocita
 	if _c().heart_empty and _synergy_on(&"marea_calma"):
@@ -175,6 +175,8 @@ func on_death(e: Enemy, source: StringName) -> void:
 				_grow(state.active(), Abilities.anime_per_death(state))
 			&"veglia":
 				_grow(state.active(), Abilities.veglia_per_death(state))
+			&"visioni" when e.uid in _already_hit:
+				_grow(state.active(), Abilities.visioni_per_death(state))
 	if _triggers(&"nome_sulla_lapide", e) and _c().band_of(e) == &"cuore":
 		for id: StringName in Db.card(&"nome_sulla_lapide").di:
 			_grow(id, Db.card(&"nome_sulla_lapide").barra)

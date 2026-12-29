@@ -113,7 +113,7 @@ func test_buttons_tell_everything() -> void:
 				play.controller.changed.emit()
 				var button := _button(play, id)
 				eq(_texts(button), [Db.text("potenziamenti_eroe.%s.nome" % id), "Livello %d/3" % s.hero_upgrades[id],
-						["20 Occhi", "50 Occhi", "massimo"][i], EFFECTS[id][i]], id)
+						["20 Occhi", "50 Occhi", "max"][i], EFFECTS[id][i]], id)
 				eq(button.disabled, i == 2)
 				eq(button.get_node("%Icon").texture.resource_path, "res://art/icona_%s.png" % id)
 		_free()

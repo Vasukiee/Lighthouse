@@ -28,6 +28,6 @@
 	"artefatti": {"ai_round": [3, 8, 13], "proposte": 2, "sotto_salute": 0.3},
 	"campagna": {
 		"notti": 30, "scorta": {"salute": 30, "olio": 20, "dopo_sconfitte": 3},
-		"boss_insieme": {"2": 0.6, "3": 0.45}
+		"boss_insieme": {"2": 0.42, "3": 0.3}
 	}
 }

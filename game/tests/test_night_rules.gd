@@ -49,7 +49,7 @@ func test_the_table() -> void:
 		eq(Nights.places(night), TABLE[night][2].size(), "notte %d" % night)
 	eq([Nights.rule(12, &"luce_fissa"), Nights.rule(20, &"luce_fissa"), Nights.rule(27, &"luce_fissa")],
 			[[&"media"], [&"stretta"], [&"stretta", &"media"]])
-	eq([Nights.rule(11, &"dispensa"), Nights.rule(16, &"faro_ferito"), Nights.rule(19, &"tutti_insieme")], [100, 0.5, 3.0])
+	eq([Nights.rule(11, &"dispensa"), Nights.rule(16, &"faro_ferito"), Nights.rule(19, &"tutti_insieme")], [100, 0.5, 9.0])
 	eq(Nights.rule(23, &"branco"), [&"polena", &"granchio", &"naufrago"])
 
 
@@ -117,8 +117,9 @@ func test_they_come_from_different_sides() -> void:
 
 
 func test_each_has_a_part_of_the_health() -> void:
+	var shares: Dictionary = Db.rules().campagna.boss_insieme
 	# [notte, la quota]: il terzo e il quarto blocco moltiplicano per 1,7.
-	for case: Array in [[14, 0.6], [22, 0.6], [30, 0.45], [28, 1.0], [8, 1.0]]:
+	for case: Array in [[14, shares["2"]], [22, shares["2"]], [30, shares["3"]], [28, 1.0], [8, 1.0]]:
 		var c := _last_fight(case[0])
 		c.combat.step()
 		for e in _bosses(c):
@@ -288,9 +289,9 @@ func test_one_side_for_the_bosses_too() -> void:
 	eq(_bosses(c).map(func(e: Enemy) -> float: return e.angle), [side, side, side])
 
 
-## Cambia solo la pausa tra i gruppi: l'ultimo comincia dopo 6 secondi e non dopo 24. La marea resta al suo tempo.
+## Cambia solo la pausa tra i gruppi: l'ultimo comincia dopo 18 secondi e non dopo 24. La marea resta al suo tempo.
 func test_all_together() -> void:
-	for case: Array in [[19, 3.0], [25, 3.0], [8, 12.0]]:
+	for case: Array in [[19, Nights.rule(19, &"tutti_insieme")], [25, Nights.rule(25, &"tutti_insieme")], [8, 12.0]]:
 		var c := _in_prep(case[0], 4)
 		var groups: Array = RoundGen.generate(c.state).groups
 		c.state.hp = HUGE_HP
@@ -382,7 +383,7 @@ func test_impossible_nights_are_refused() -> void:
 		[{faro_ferito = true}, "faro_ferito: valore impossibile"],
 		# Più corta della durata di un gruppo, chi arriva dopo resterebbe in coda dietro agli ultimi di quello prima.
 		[{tutti_insieme = 1.5}, "tutti_insieme: valore impossibile"], [{tutti_insieme = true}, "tutti_insieme: valore impossibile"],
-		[{niente_mura = 1}, "niente_mura: può essere solo true"], [{senza_patti = false}, "senza_patti: può essere solo true"],
+		[{niente_mura = true}, "niente_mura: valore impossibile"], [{niente_mura = 0}, "niente_mura: valore impossibile"], [{senza_patti = false}, "senza_patti: può essere solo true"],
 		[{un_solo_lato = "sì"}, "un_solo_lato: può essere solo true"],
 	]
 	for rule: Array in rules:
@@ -406,3 +407,24 @@ func _kill_common(c: RunController) -> void:
 		for e: Enemy in c.combat.enemies.duplicate():
 			if not e.is_boss:
 				c.combat.damage(e, 1e5, B)
+
+
+## Con `avanti` negativo i nemici comuni sono quelli di qualche round prima, ma mai di prima del primo.
+func test_enemies_can_lag_behind() -> void:
+	Db.override("notti.3.avanti", -2)
+	var seen: Array[int] = []
+	for number in [1, 2, 3, 4, 10]:
+		var s := RunState.new_run(5, 3)
+		s.round = number
+		seen.append(s.enemy_round())
+	eq(seen, [1, 1, 1, 2, 8] as Array[int])
+	Db.reset()
+
+
+## Senza Mura il faro è più robusto dall'inizio, e si ripara fino a lì.
+func test_sturdier_without_walls() -> void:
+	var extra := float(Nights.rule(17, &"niente_mura"))
+	ok(extra > 0)
+	var s := RunState.new_run(5, 17)
+	eq([s.max_hp(), s.hp], [Db.rules().faro.salute + extra, Db.rules().faro.salute + extra])
+	eq(RunState.new_run(5, 16).max_hp(), float(Db.rules().faro.salute), "solo in quella notte")

@@ -51,7 +51,7 @@ func test_rules() -> void:
 		marea = {inizio_s = 90.0, danno_s = 2.0, aumento = 1.0, aumento_ogni_s = 5.0},
 		bestiario = {uccisioni = 15, uccisioni_boss = 2},
 		artefatti = {ai_round = [3, 8, 13], proposte = 2, sotto_salute = 0.3},
-		campagna = {notti = 30, scorta = {salute = 30, olio = 20, dopo_sconfitte = 3}, boss_insieme = {"2": 0.6, "3": 0.45}},
+		campagna = {notti = 30, scorta = {salute = 30, olio = 20, dopo_sconfitte = 3}, boss_insieme = {"2": 0.42, "3": 0.3}},
 	})
 
 
@@ -65,7 +65,7 @@ func test_characters() -> void:
 	eq(Db.character(&"veggente"), {
 		danno = 22, colpi_s = 2.0, bersaglio = &"piu_salute", fascia = &"centro",
 		abilita = {id = &"fissare", per_colpo = 0.1, bonus_max = 1.0},
-		crescita = {id = &"visioni", per_colpo = 0.015, dal_colpo = 2, bonus_velocita = 0.1},
+		crescita = {id = &"visioni", per_colpo = 0.015, dal_colpo = 2, per_morte = 0.03, bonus_danno = 0.5},
 		passiva = {id = &"marchio", danno_subito = 0.2},
 	})
 	eq(Db.character(&"guardiano"), {
@@ -285,6 +285,10 @@ func test_text_numbers_come_from_data() -> void:
 	Db.override("potenziamenti.sale.rallentamento", 0.12)
 	ok(Db.text("carte.epitaffio.effetto").ends_with("esplodono: 14 danni entro 2,25\u00a0m."), Db.text("carte.epitaffio.effetto"))
 	ok("+2,5% per ogni colpo" in Db.text("personaggi.veggente.crescita"), Db.text("personaggi.veggente.crescita"))
+	Db.override("personaggi.veggente.crescita.per_morte", 0.07)
+	Db.override("personaggi.veggente.crescita.bonus_danno", 0.6)
+	ok(Db.text("personaggi.veggente.crescita").ends_with("e +7% per ogni nemico colpito da lei che muore. A barra piena: +60% danno."),
+			Db.text("personaggi.veggente.crescita"))
 	ok("(i boss per 1,5\u00a0s)" in Db.text("personaggi.becchino.abilita"), Db.text("personaggi.becchino.abilita"))
 	ok(Db.text("potenziamenti.sale.effetto").begins_with("-12% velocità"), Db.text("potenziamenti.sale.effetto"))
 	# Una carta che cita il valore di un altro.

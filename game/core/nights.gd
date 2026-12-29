@@ -88,7 +88,7 @@ static func upgrades(night: int) -> Array[StringName]:
 		return true)
 
 
-## Di quanti round sono più avanti i nemici comuni, vedi RunState.enemy_round().
+## Di quanti round sono più avanti i nemici comuni, o più indietro se è negativo: vedi RunState.enemy_round().
 static func ahead(night: int) -> int:
 	return 0 if night == 0 else Db.night(night).avanti
 

@@ -18,17 +18,39 @@ var health: Array[float] = []
 var _attacks: CountingAttacks
 
 
-## Gli attacchi di sempre, che annotano ogni colpo.
+## Gli attacchi di sempre, che annotano ogni colpo. Ciò che in un combattimento non cambia, perché dipende da chi
+## combatte, dalle carte e dalla luce scelta, lo chiedono una volta sola invece che per ogni nemico a ogni passo.
 class CountingAttacks extends Attacks:
 	var count := 0
 	var at_cap := 0
 	var with_last := 0.0
 	var without_last := 0.0
 	var _state: RunState
+	var _hero: Dictionary
+	var _synergies := {}
+	## Fin dove colpisce oltre la luce senza artefatti, negativo finché non si è chiesto.
+	var _beyond_m := -1.0
 
 	func _init(c: Combat) -> void:
 		super(c)
 		_state = c.state
+		_hero = super._active_data()
+
+	func _active_data() -> Dictionary:
+		return _hero
+
+	func _synergy_on(id: StringName) -> bool:
+		if id not in _synergies:
+			_synergies[id] = super(id)
+		return _synergies[id]
+
+	## Oltre alla carta c'è solo il Razzo.
+	func beyond_light_m() -> float:
+		if _c().artifact_ticks > 0:
+			return super()
+		if _beyond_m < 0.0:
+			_beyond_m = super()
+		return _beyond_m
 
 	func multiplier(bonus: float) -> float:
 		var result := super(bonus)

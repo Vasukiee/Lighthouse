@@ -189,6 +189,8 @@ func test_cassa_on_someone_standing() -> void:
 
 ## Ogni fascia accesa dà il danno e la barra di quella di chi combatte.
 func test_lanterna_rossa() -> void:
+	# Le Visioni salgono mentre si misura.
+	Db.override("personaggi.veggente.crescita.bonus_danno", 0.0)
 	for hero in HEROES:
 		for mode in Db.LIGHT_MODES:
 			var c := _with(&"lanterna_rossa", hero, mode)
@@ -210,10 +212,13 @@ func test_lanterna_rossa() -> void:
 					ok(c.state.growth[hero] > 0.0, "%s %s %s: barra" % [hero, mode, band])
 				else:
 					ok(c.state.growth[hero] > 0.0, "Visioni %s %s" % [mode, band])
+					c.state.growth[hero] = 0.0
 					_kill(c, e)
+					near(c.state.growth[hero], Abilities.visioni_per_death(c.state), 0.0001, "Visioni %s %s: morte" % [mode, band])
 				c.artifact_ticks = 0
 				c.state.growth[hero] = 0.0
 				c.attacks._attack_t = 0.0
+	Db.reset()
 
 
 ## Al buio non c'è fascia da accendere, e chi è già nella fascia giusta non ne ha bisogno.

@@ -57,21 +57,38 @@ func test_only_some_heroes() -> void:
 		eq(_sim(["--heroes", heroes]).code, 2, heroes)
 
 
-## Tutte le squadre di una notte, 192 semi l'una se non si dice altro, in lavori da 12 partite.
+## Tutte le squadre di una notte, contate dal gioco, in lavori da 120 round.
 func test_a_night() -> void:
 	var result := _sim(["--night", "2", "--modes", "reasoned,random", "--seeds", "9"])
 	eq(result.code, 0, result.output)
 	eq(_played(), {"reasoned notte 2": 2, "random notte 2": 2})
-	ok("Notte: 2" in result.output and "Notte 2, vittorie" in result.output, result.output)
+	ok("Partite per squadra: 9, dal seme 1." in result.output and "Notte: 2" in result.output, result.output)
+	ok("Notte 2, vittorie" in result.output, result.output)
 	ok("Tabella" not in result.output, result.output)
 	eq(_sim(["--night", "4"]).code, 0)
-	eq(_played(), {"reasoned notte 4": 16, "attentive notte 4": 16, "random notte 4": 16})
+	eq(_played(), {"reasoned notte 4": 20, "attentive notte 4": 20, "random notte 4": 20}, "480 partite da 5 round")
+
+
+## Più notti insieme, anche di quelle non ancora in notti.json. Chi è obbligato c'è sempre, con i turni decisi la
+## squadra è una, e le partite si arrotondano per farne tante a squadra.
+func test_many_nights() -> void:
+	var result := _sim(["--night", "7,16,26,30,7", "--nights", "game/tests/dati/notti_intere.json", "--games", "50",
+			"--modes", "reasoned", "--processes", "20", "--set", "notti.7.avanti=1"])
+	eq(result.code, 0, result.output)
+	# 52 partite da 10 round, 72 e 50 da 15, 72 da 20.
+	eq(_played(), {"reasoned notte 7": 5, "reasoned notte 16": 9, "reasoned notte 26": 7, "reasoned notte 30": 12})
+	ok("Partite per notte: almeno 50, dal seme 1. Valori cambiati: notti.7.avanti=1 Notte: 7,16,26,30\n" in result.output, result.output)
+	for line: String in ["    7       4      52", "   16      24      72", "   26       1      50", "   30      24      72"]:
+		ok("\n" + line in result.output, result.output)
 
 
 func test_wrong_nights() -> void:
-	for args: Array in [["--night", "0"], ["--night", str(Nights.count() + 1)], ["--night", "x"], ["--night"],
+	for args: Array in [["--night", "0"], ["--night", "31"], ["--night", "x"], ["--night"], ["--night", "2,"], ["--night", "2,31"],
 			["--night", "2", "--heroes", "becchino,veggente,guardiano"],
 			["--heroes", "becchino,veggente,guardiano", "--night", "2"],
+			["--night", "2", "--games", "10", "--seeds", "2"], ["--games", "10"], ["--night", "2", "--games", "0"],
+			["--night", "2", "--nights", "manca.json"], ["--nights", "game/tests/dati/notti_intere.json"],
+			["--processes", "21"], ["--processes", "0"], ["--processes"],
 			["--night", "2", "--modes", "reasoned,defeats"], ["--full", "--night", "2"]]:
 		eq(_sim(args).code, 2, str(args))
 		eq(_played(), {}, str(args))
@@ -85,7 +102,7 @@ func test_simulator_options() -> void:
 	eq(rows.map(func(row: Dictionary) -> Array: return [row.order, row.bosses]),
 			[[["becchino", "veggente"], ["palombaro", "banco"]], [["veggente", "becchino"], ["palombaro", "banco"]]])
 	for args: Array in [["--night=2", "--heroes=becchino,veggente,guardiano"], ["--heroes=becchino,veggente,guardiano", "--night=2"],
-			["--night=0"], ["--night=99"], ["--night=due"], ["--night="], ["--night=2", "--mode=defeats", "--runs=0"]]:
+			["--night=0"], ["--night=99"], ["--night=due"], ["--night="], ["--teams=2,99"], ["--night=2", "--mode=defeats", "--runs=0"]]:
 		var output := _simulate(["--mode=random", "--from=0", "--to=1"] + args)
 		ok("ERROR" in output, "%s: %s" % [args, output])
 		ok("{" not in output, "%s: %s" % [args, output])
@@ -93,7 +110,8 @@ func test_simulator_options() -> void:
 
 func test_usage_tells_every_option() -> void:
 	var usage: String = _sim(["--aiuto"]).output
-	for option: String in ["--quick", "--full", "--modes", "--seeds", "--first-seed", "--artifact", "--heroes", "--night", "--set", "minuti"]:
+	for option: String in ["--quick", "--full", "--modes", "--seeds", "--first-seed", "--artifact", "--heroes", "--night", "--games", "--nights",
+			"--processes", "--set", "minuti"]:
 		ok(option in usage, usage)
 
 
@@ -201,7 +219,10 @@ func _try(args: Array, before := "true", limit := ["60"]) -> Dictionary:
 func _run(tool: String, args: Array, before := "true", limit := ["60"]) -> Dictionary:
 	var fake := _dir().path_join("godot")
 	FileAccess.open(fake, FileAccess.WRITE).store_string("""#!/usr/bin/env bash
-case "$*" in *--import*) exit;; esac
+case "$*" in
+	*--import*) exit ;;
+	*--teams=*) exec "%s" "$@" ;;
+esac
 for arg in "$@"; do
 	case $arg in
 		--mode=*) mode=${arg#--mode=} ;;
@@ -217,7 +238,7 @@ echo "$mode${night:+ notte $night}" >> "%s/played"
 for n in ${runs//,/ }; do echo "{\\"mode\\":\\"defeats\\",\\"number\\":$n,\\"winner\\":3}"; done
 [[ -z ${runs:-} ]] || exit 0
 for ((n = from; n < to; n++)); do echo "%s"; done
-""" % [_dir(), before, ROW.replace('"', '\\"')])
+""" % [OS.get_executable_path(), _dir(), before, ROW.replace('"', '\\"')])
 	FileAccess.set_unix_permissions(fake, 0b111101101)
 	var output := []
 	var code := OS.execute("env", ["PATH=%s:%s" % [_dir(), OS.get_environment("PATH")], "timeout"] + limit

@@ -60,6 +60,11 @@ static func visioni_per_hit(s: RunState) -> float:
 	return s.light_strength() * Db.character(&"veggente").crescita.per_colpo
 
 
+## Quanto la riempie ogni morte nella fascia della Veggente di un nemico che lei ha colpito.
+static func visioni_per_death(s: RunState) -> float:
+	return s.light_strength() * Db.character(&"veggente").crescita.per_morte
+
+
 ## Quanto riempie la barra di Veglia ogni morte nella fascia del Guardiano.
 static func veglia_per_death(s: RunState) -> float:
 	var by_card: float = Db.card(&"turno_di_notte").moltiplicatore if s.has_card(&"turno_di_notte") else 1.0
@@ -112,12 +117,7 @@ static func hero_damage(s: RunState) -> float:
 
 ## Bonus al danno dato dalla barra: 0.2 = +20%.
 static func growth_damage(s: RunState, id: StringName) -> float:
-	return Db.character(id).crescita.get("bonus_danno", 0.0) * s.growth[id]
-
-
-## Bonus alla velocità d'attacco dato dalla barra.
-static func growth_speed(s: RunState, id: StringName) -> float:
-	return Db.character(id).crescita.get("bonus_velocita", 0.0) * s.growth[id]
+	return Db.character(id).crescita.bonus_danno * s.growth[id]
 
 
 ## Bonus al danno per ogni colpo di seguito di Fissare.

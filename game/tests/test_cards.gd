@@ -549,9 +549,9 @@ func _state(id: StringName, number: int, team: Array = [&"becchino", &"veggente"
 	return s
 
 
-## Le Visioni cambierebbero il ritmo mentre lo si misura.
+## Le Visioni cambierebbero il danno mentre lo si misura.
 func _stop_veggente_growth() -> void:
-	Db.override("personaggi.veggente.crescita.bonus_velocita", 0.0)
+	Db.override("personaggi.veggente.crescita.bonus_danno", 0.0)
 
 
 ## Prende una carta come se fosse stata proposta.

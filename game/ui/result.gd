@@ -27,7 +27,9 @@ func _ready() -> void:
 	var won := state.phase == &"won"
 	var rounds := state.total_rounds()
 	%Title.text = Db.text("gioco.vinta" if won else "gioco.persa")
-	%Round.text = Db.text("fine.vinta") % rounds if won else Db.text("fine.round") % [state.round, rounds]
+	# Dopo l'ultima notte della campagna la riga è un'altra.
+	var victory := "fine.vinta.ultima" if state.night == Nights.total() else "fine.vinta"
+	%Round.text = Db.text(victory) % rounds if won else Db.text("fine.round") % [state.round, rounds]
 	%Aid.text = Db.text("fine.scorta")
 	%Aid.visible = aid_available
 	%Discoveries.text = _discoveries_line()

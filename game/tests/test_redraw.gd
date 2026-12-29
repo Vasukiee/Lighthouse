@@ -32,10 +32,10 @@ func test_first_offers_are_the_same() -> void:
 		eq(offers, case[2], "seme %d, notte %d" % [case[0], case[1]])
 
 
-## Tutte le squadre di tutte le notti e della partita libera, a ogni scelta: con il cambio usato in una sola, e per
+## Tutte le squadre della partita libera e delle notti 1-6 (alle altre pensa test_night_offers), a ogni scelta: con il cambio usato in una sola, e per
 ## controllo in tutte. Prendendo la prima carta, la seconda o la terza.
 func test_every_team_at_every_choice() -> void:
-	for night in Nights.count() + 1:
+	for night in 7:
 		for team: Array[StringName] in Nights.teams(night):
 			for number in 12:
 				for at in range(-1, Nights.places(night)):

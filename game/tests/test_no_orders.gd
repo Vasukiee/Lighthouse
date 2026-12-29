@@ -10,15 +10,16 @@ extends TestCase
 ## da allora guarda prima il Cuore. Nella 0.6 solo quelli con il Guardiano, dove adesso vale l'Epitaffio: senza la
 ## carta restano quelli di prima, vedi SLEEPING. Nella 0.6.1 tutti quelli in cui il Guardiano aiuta, per la Risacca
 ## condivisa, e quelli con una Polena, che aspetta prima di lanciare: con `vicino_m` e `attesa_s` a zero il test passava.
+## Nella 0.7 solo quelli in cui combatte la Veggente, per le Visioni: con `per_morte` a zero e il premio di prima il test passava.
 const EXPECTED := {
 	"becchino ": [141, 715, "89a6de15ae689757"],
 	"becchino palombaro": [136, 866, "29f80a7599176756"],
 	"becchino soffio": [138, 866, "8c18896ace403fdc"],
 	"becchino banco": [226, 866, "1b3616112cf6bb42"],
-	"veggente ": [135, 656, "b5a0d2489f08ccff"],
-	"veggente palombaro": [132, 733, "fb61fe3ec5b964e8"],
-	"veggente soffio": [136, 733, "3d5b5d5ef3190f5c"],
-	"veggente banco": [212, 733, "1cf77178b36d50cb"],
+	"veggente ": [132, 648, "590ad430e7259d09"],
+	"veggente palombaro": [116, 723, "b16e704a68fd6747"],
+	"veggente soffio": [124, 723, "ac9d354eb50f4351"],
+	"veggente banco": [182, 723, "59047a6873eac8e6"],
 	"guardiano ": [103, 642, "b6b152795db6050d"],
 	"guardiano palombaro": [129, 723, "4a54ac124ea64b06"],
 	"guardiano soffio": [129, 743, "c98fd3e4276fc702"],

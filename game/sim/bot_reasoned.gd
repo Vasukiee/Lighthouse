@@ -89,9 +89,18 @@ func _shop_for_hero(c: RunController) -> void:
 
 ## Presagio dà il Bordo alla Veggente, ma con un Centro allargato dalla Lente la Larga resta meglio.
 func light(s: RunState) -> StringName:
-	if s.char_card in light_by_card and not (s.char_card == &"presagio" and s.upgrades[&"lente"] > 0):
+	if s.char_card in light_by_card and light_by_card[s.char_card] in Nights.light_modes(s.night) \
+			and not (s.char_card == &"presagio" and s.upgrades[&"lente"] > 0):
 		return light_by_card[s.char_card]
-	return light_by_character[s.active()]
+	return _hero_light(s, s.active())
+
+
+## La luce voluta per un personaggio, o la più larga permessa se la notte la vieta.
+func _hero_light(s: RunState, hero: StringName) -> StringName:
+	var allowed := Nights.light_modes(s.night)
+	if light_by_character[hero] in allowed:
+		return light_by_character[hero]
+	return Db.LIGHT_MODES.filter(func(mode: StringName) -> bool: return mode in allowed)[-1]
 
 
 ## La migliore delle proposte se vale più dell'artefatto che ha, altrimenti &"". Poi lascia che scatti da solo.
@@ -103,14 +112,17 @@ func pick_artifact(s: RunState) -> StringName:
 	return &"" if best == s.artifact else best
 
 
-## Il posto in graduatoria con chi combatte adesso, la sua luce e il prossimo boss: più è basso, meglio è.
+## Il posto in graduatoria con chi combatte adesso, la sua luce e i boss di fine blocco: più è basso, meglio è.
 func _artifact_rank(s: RunState, id: StringName) -> int:
 	var mode := light(s)
 	@warning_ignore("integer_division")
-	var boss := s.boss_order[(s.round - 1) / Db.rules().partita.round_per_blocco]
+	var block: int = (s.round - 1) / Db.rules().partita.round_per_blocco
+	var bosses: Array[StringName] = [s.boss_order[block]]
+	if block == s.boss_order.size() - 1:
+		bosses.append_array(Nights.together(s.night))
 	var rank := artifact_ranking.find(id)
 	match id:
-		&"razzo" when mode == &"stretta" or boss == &"soffio":
+		&"razzo" when mode == &"stretta" or &"soffio" in bosses:
 			return -1
 		&"lanterna_rossa" when Bands.lit_in(mode).size() == 1:
 			return rank + artifact_ranking.size()
@@ -177,5 +189,5 @@ func _is_wasted(s: RunState, id: StringName) -> bool:
 			return s.is_last_round()
 		&"lente":
 			var still_to_fight := s.char_order.slice(s.char_order.find(s.active()))
-			return not still_to_fight.any(func(hero: StringName) -> bool: return light_by_character[hero] == &"larga")
+			return not still_to_fight.any(func(hero: StringName) -> bool: return _hero_light(s, hero) == &"larga")
 	return false

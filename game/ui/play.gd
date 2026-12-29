@@ -253,7 +253,7 @@ static func _rule_effect(night: int, id: StringName) -> String:
 			return effect % listed(value.map(func(mode: StringName) -> String: return Db.text("luce.%s" % mode)), "o")
 		&"turni_decisi":
 			return effect % listed(value.map(func(hero: StringName) -> String: return Db.text("personaggi.%s.breve" % hero)))
-		&"dispensa":
+		&"dispensa", &"niente_mura":
 			return effect % Db.number(value)
 		&"faro_ferito":
 			return effect % Db.number(value * 100.0)

@@ -127,7 +127,7 @@ func is_last_round() -> bool:
 ## Il round da cui arrivano i nemici comuni: decide quali sono, quanti e con quanta salute. Per tutto il resto
 ## vale `round`.
 func enemy_round() -> int:
-	return round + Nights.ahead(night)
+	return maxi(1, round + Nights.ahead(night))
 
 
 ## Il personaggio attivo nel round, &"" se l'ordine non è ancora scelto.
@@ -174,6 +174,8 @@ func max_hp() -> float:
 	var total: float = Db.rules().faro.salute + Db.upgrade(&"mura").salute * upgrades[&"mura"]
 	if aid:
 		total += Db.rules().campagna.scorta.salute
+	# Chi non può comprare le Mura comincia con un faro più robusto.
+	total += Nights.rule(night, &"niente_mura", 0)
 	if has_card(&"vetro_incrinato"):
 		total *= 1.0 - Db.card(&"vetro_incrinato").meno_salute_max
 	return total

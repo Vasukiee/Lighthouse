@@ -20,7 +20,7 @@ const INT_FIELDS: Array[String] = [
 	"round_totali", "round_per_blocco", "round_senza_olio", "dal_round", "dal_colpo", "peso", "numero",
 	"nemici", "nemici_extra", "figli", "gruppi", "tipi_max", "nuovi_max", "colpi_di_seguito",
 	"colpi_fissare", "ogni_uccisi", "ai_round", "proposte", "valore_occhi", "uccisioni", "uccisioni_boss",
-	"round", "patti", "notti", "dopo_sconfitte", "avanti", "lune", "dispensa",
+	"round", "patti", "notti", "dopo_sconfitte", "avanti", "lune", "dispensa", "niente_mura",
 ]
 ## Campi che contengono id o nomi fissi: diventano StringName.
 const NAME_FIELDS: Array[String] = [
@@ -79,7 +79,7 @@ const TRAIT_FIELDS := {
 	},
 	"crescita": {
 		&"anime": ["per_morte", "bonus_danno", "attesa_s"],
-		&"visioni": ["per_colpo", "dal_colpo", "bonus_velocita"],
+		&"visioni": ["per_colpo", "dal_colpo", "per_morte", "bonus_danno"],
 		&"veglia": ["per_morte", "bonus_danno", "nemici_extra"],
 		&"quiete": ["al_secondo", "bonus_danno", "bonus_sutura"],
 	},
@@ -157,12 +157,14 @@ const NIGHT_FIELDS: Array[String] = ["eroi", "boss", "avanti", "lune", "regole"]
 ## Le regole speciali di una notte che ci sono o non ci sono: valgono solo true. Quelle con un valore le conosce
 ## _is_rule_possible().
 const NIGHT_FLAGS: Array[String] = [
-	"niente_artefatti", "nebbia_fitta", "niente_mura", "senza_patti", "un_solo_lato",
+	"niente_artefatti", "nebbia_fitta", "senza_patti", "un_solo_lato",
 ]
 const NIGHT_RULES: Array[String] = [
-	"branco", "luce_fissa", "dispensa", "faro_ferito", "turni_decisi", "tutti_insieme",
+	"branco", "luce_fissa", "niente_mura", "dispensa", "faro_ferito", "turni_decisi", "tutti_insieme",
 ]
 const MAX_MOONS := 5
+## Quanto possono essere più indietro i nemici di una notte.
+const MIN_AHEAD := -5
 const TEXTS := {
 	&"personaggi": ["nome", "ruolo", "abilita", "crescita", "passiva"],
 	&"nemici": ["nome", "aspetto", "comportamento", "storia"],
@@ -582,7 +584,7 @@ static func _check_night(entry: Variant, path: String, problems: PackedStringArr
 		problems.append(path + ": eroi impossibili")
 	elif are_bosses:
 		_check_team(entry, path, problems)
-	if not entry.get("avanti") is int or entry.avanti < 0:
+	if not entry.get("avanti") is int or entry.avanti < MIN_AHEAD:
 		problems.append(path + ".avanti: valore impossibile")
 	if not entry.get("lune") is int or entry.lune < 1 or entry.lune > MAX_MOONS:
 		problems.append(path + ".lune: valore impossibile")
@@ -642,7 +644,7 @@ static func _is_rule_possible(id: String, value: Variant) -> bool:
 			return _are_different(value, LIGHT_MODES)
 		"turni_decisi":
 			return _are_different(value, ids(&"personaggi"))
-		"dispensa":
+		"dispensa", "niente_mura":
 			return value is int and value > 0
 		"faro_ferito":
 			return value is float and value > 0.0 and value < 1.0

@@ -12,7 +12,7 @@ const CARDS := {
 	&"mani": [&"fossa_luminosa", &"ultimo_metro", &"terra_di_sutura", &"ossa_e_filo", &"voci_nella_nebbia"],
 	&"fissare": [&"terzo_occhio", &"sguardo_lungo", &"epitaffio", &"faro_puntato", &"occhio_nel_buio",
 			&"diagnosi", &"sangue_amaro"],
-	&"visioni": [&"presagio", &"nome_sulla_lapide", &"vetro_incrinato"],
+	&"visioni": [&"presagio", &"nome_sulla_lapide"],
 	&"marchio": [&"epitaffio", &"diagnosi", &"sangue_amaro", &"voci_nella_nebbia"],
 	&"lama_di_luce": [&"cristallo", &"faro_puntato", &"occhio_nel_buio", &"marea_calma", &"luce_pulita"],
 	&"veglia": [&"turno_di_notte", &"stoppino_corto"],
@@ -164,8 +164,8 @@ func _now(part_id: StringName) -> String:
 			var change := Db.text("scheda.fissare.resta") % _percent(kept) if kept > 0.0 else Db.text("scheda.fissare.zero")
 			return text % [_percent(Abilities.focus_per_hit(s)), _percent(data.abilita.bonus_max), change]
 		&"visioni":
-			return text % [_percent(Abilities.visioni_per_hit(s)), data.crescita.dal_colpo, _where(),
-					_percent(Abilities.growth_speed(s, shown_id))]
+			return text % [_percent(Abilities.visioni_per_hit(s)), data.crescita.dal_colpo,
+					_percent(Abilities.visioni_per_death(s)), _where(), roundi(Abilities.growth_damage(s, shown_id) * 100.0)]
 		&"marchio":
 			return (text % _limited(part_id, [Abilities.passive_vulnerability(s, shown_id) * 100.0])).strip_edges()
 		&"lama_di_luce":

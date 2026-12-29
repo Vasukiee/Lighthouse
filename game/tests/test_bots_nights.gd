@@ -1,49 +1,24 @@
 extends BotsCase
 ## I giocatori automatici e il simulatore nelle notti della campagna.
 
-const NIGHT_MODES: Array[String] = ["reasoned", "attentive", "random"]
-
-
-## Ogni notte, ogni squadra: nessuna azione rifiutata, e niente che la notte non abbia.
+## Ogni notte del primo capitolo, ogni squadra. Delle altre, che ne hanno fino a 24, ne gioca qualcuna _check_nights().
 func test_nights_are_played_by_their_rules() -> void:
-	for night in range(1, Nights.count() + 1):
-		eq(Simulate.choose_night(night), true)
+	for night in range(1, 7):
 		var orders := {}
 		for mode in NIGHT_MODES:
-			for number in Simulate.teams().size():
-				var cell: Dictionary = Simulate._cell(number)
-				var c := CountingController.new()
-				var record: Dictionary = Simulate.play(c, 11, cell.order, cell.bosses, Simulate._make_bot(mode, 11), night)
-				var name := "notte %d, %s, %s" % [night, mode, cell.order]
-				var s := c.state
-				orders[s.char_order] = true
-				eq([s.night, s.char_order, s.boss_order], [night, cell.order, Nights.bosses(night)], name)
-				ok(s.phase == &"won" or s.phase == &"lost", name)
-				eq(record.durations.size(), Nights.rounds(night) if record.won else s.round - 1, name)
-				eq(c.refused, 0, name)
-				_check_choices(s, record, name)
+			for team in Nights.teams(night):
+				_check_night(night, mode, team)
+				orders[team] = true
 		eq(orders.size(), Nights.teams(night).size(), "notte %d: giocano tutte le squadre" % night)
-	Simulate.choose_night(0)
 
 
-func _check_choices(s: RunState, record: Dictionary, name: String) -> void:
-	for offered: Array in record.offers:
-		for id: StringName in offered:
-			ok(Db.card(id).di.all(func(hero: StringName) -> bool: return hero in s.char_order), "%s: %s" % [name, id])
-			ok(id != &"occhi_chiusi" or Nights.rule(s.night, &"nebbia_fitta") == null, name)
-	if Nights.rule(s.night, &"niente_artefatti"):
-		eq([s.artifact, s.seen_artifacts], [&"", []], name)
-	for id: StringName in s.stats.upgrades_bought:
-		ok(id in s.upgrades or Db.hero_upgrade(id).eroe in s.char_order, "%s: %s" % [name, id])
-
-
-## Le squadre di una notte giocano gli stessi semi, una partita dopo l'altra, contro i boss di quella notte.
-func test_teams_share_the_seeds() -> void:
+## In una notte ogni partita ha un seme suo e le squadre si alternano, contro i boss di quella notte: con semi in
+## comune le vittorie si somiglierebbero, e il margine del rapporto sarebbe troppo stretto.
+func test_every_night_game_has_its_seed() -> void:
 	Simulate.choose_night(2)
 	eq(Simulate.teams(), Nights.teams(2))
 	for number in 6:
-		@warning_ignore("integer_division")
-		eq(Simulate._seed(number, 100), 100 + number / 2)
+		eq(Simulate._seed(number, 100), 100 + number)
 		eq(Simulate._cell(number).order, Nights.teams(2)[number % 2])
 		eq(Simulate._cell(number).bosses, Nights.bosses(2))
 	Simulate.choose_night(4)
@@ -121,6 +96,71 @@ func test_saving_mode_in_a_night() -> void:
 		Simulate._make_bot("saving", 1).shop(c)
 		eq(c.state.eyes, 20 if round_number == 5 else 0, "round %d" % round_number)
 	Simulate.choose_night(0)
+
+
+## Dove la luce è fissa si usa quella voluta se si può, altrimenti la più larga permessa. Nemmeno una carta la cambia.
+func test_bots_use_only_the_lights_of_the_night() -> void:
+	# [luci permesse, eroe, carta, luce del ragionato]
+	for case: Array in [
+		[["media"], &"veggente", &"", &"media"], [["media"], &"becchino", &"", &"media"],
+		[["stretta"], &"becchino", &"", &"stretta"], [["stretta"], &"veggente", &"presagio", &"stretta"],
+		[["stretta", "media"], &"veggente", &"", &"media"], [["stretta", "media"], &"becchino", &"stoppino_corto", &"stretta"],
+		[["media", "larga"], &"becchino", &"stoppino_corto", &"media"],
+	]:
+		Db.override("notti.6.regole", {luce_fissa = case[0]})
+		var c := _in_prep(6, [case[1]], 1)
+		c.state.char_card = case[2]
+		eq(BotReasoned.new().light(c.state), case[3], str(case))
+		var seen := {}
+		var bot := BotRandom.new(3)
+		for i in 60:
+			seen[String(bot.light(c.state))] = true
+		var allowed: Array = case[0].duplicate()
+		allowed.sort()
+		var used := seen.keys()
+		used.sort()
+		eq(used, allowed, str(case))
+	Db.reset()
+
+
+## Ciò che la notte non vende non si compra, nemmeno per rispondere agli occhi visti, e non ferma gli altri acquisti.
+func test_bots_buy_only_what_is_for_sale() -> void:
+	# [regole, potenziamento vietato]
+	for case: Array in [
+		[{niente_mura = 80}, &"mura"], [{dispensa = 100}, &"riserva"], [{luce_fissa = ["media"]}, &"lente"],
+	]:
+		Db.override("notti.3.regole", case[0])
+		ok(case[1] not in Nights.upgrades(3), str(case))
+		var bought_at_random := 0
+		for number in range(1, 30):
+			for bot: RefCounted in [BotReasoned.new(), BotRandom.new(number)]:
+				var c := CountingController.new()
+				c.start(number, 3)
+				c.state.char_order.assign([&"becchino", &"veggente"])
+				c.state.round = 4
+				c.state.phase = &"prep"
+				c.state.oil = 900
+				bot.shop(c)
+				var bought: Array = c.state.stats.upgrades_bought
+				eq([bought.count(case[1]), c.refused], [0, 0], "%s, seme %d" % [case, number])
+				if bot is BotReasoned:
+					ok(bought.count(&"riparazione") == 5, str(bought))
+				else:
+					bought_at_random += bought.filter(func(id: StringName) -> bool: return id in c.state.upgrades).size()
+		# Se pescasse anche ciò che è vietato si fermerebbe prima.
+		ok(bought_at_random >= 80, "%s: a caso %d acquisti" % [case, bought_at_random])
+	Db.reset()
+
+
+## Con più boss nell'ultimo round si sceglie l'artefatto guardandoli tutti.
+func test_reasoned_picks_an_artifact_for_every_boss() -> void:
+	for together: Array in [[], ["soffio"]]:
+		Db.override("notti.6", Db.night(6).merged({insieme = together}, true))
+		for case: Array in [[3, &"campana"], [8, &"razzo" if together else &"campana"]]:
+			var c := _in_prep(6, [&"becchino", &"veggente"], case[0])
+			c.state.offered_artifacts = [&"campana", &"razzo"] as Array[StringName]
+			eq(BotReasoned.new().pick_artifact(c.state), case[1], "%s, round %d" % [together, case[0]])
+	Db.reset()
 
 
 ## In preparazione nel round dato di una notte, senza carte.

@@ -128,3 +128,16 @@ func _in_prep(number: int, seed := 1) -> RunController:
 	c.state.round = number
 	c.state.phase = &"prep"
 	return c
+
+
+## Chi non tocca niente non compra e non cambia la luce, ma la partita va avanti fino in fondo.
+func test_idle_touches_nothing() -> void:
+	var record: Dictionary = Simulate.run_record("idle", 3, 1)
+	eq([record.won, record.taken.size() > 0], [false, true])
+	var c := RunController.new()
+	c.start(1, 1)
+	var bot := BotIdle.new()
+	c.choose_card(bot.pick_card(c.state, c.state.offered))
+	c.state.oil = 500
+	bot.shop(c)
+	eq([c.state.oil, bot.light(c.state), bot.pick_artifact(c.state)], [500, c.state.light_mode, &""])

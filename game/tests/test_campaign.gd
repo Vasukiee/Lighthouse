@@ -115,9 +115,9 @@ func test_damaged_progress() -> void:
 	var store := SaveStore.new(temp_dir())
 	var rest := {settings = {volume = 0.5}, tutorial_seen = true, bestiary = {&"larva": {seen = 1, kills = 1, read = 0}}}
 	for value: Variant in [null, 3, [], {}, {vinte = 3, sconfitte = [], lette = "tutte", finita = "ieri"},
-			{vinte = {normale = [1]}}, {vinte = {normale = {1: 1, 0: true, 7: true, "2": true}}, finita = 2.0},
-			{vinte = {esperto = {1: true}}}, {sconfitte = {1: -1, 2: "3", 7: 3, 3: 1.0, 4: 0}},
-			{lette = {1: &"prima", 2: {prima = true}, 7: [&"prima"], 3: [null, 3, "prima", &"durante"]}}]:
+			{vinte = {normale = [1]}}, {vinte = {normale = {1: 1, 0: true, 31: true, "2": true}}, finita = 2.0},
+			{vinte = {esperto = {1: true}}}, {sconfitte = {1: -1, 2: "3", 31: 3, 3: 1.0, 4: 0}},
+			{lette = {1: &"prima", 2: {prima = true}, 31: [&"prima"], 3: [null, 3, "prima", &"durante"]}}]:
 		store.save_profile(rest.merged({campagna = value}))
 		var profile := store.profile()
 		eq(profile.campagna, EMPTY, str(value))

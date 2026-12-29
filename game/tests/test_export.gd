@@ -55,8 +55,8 @@ func test_name_and_identity() -> void:
 			preset.get_value("preset.0.options", "package/name")]:
 		eq(name, "Lighthouse")
 	eq(preset.get_value("preset.0.options", "package/unique_name"), "it.faronellanebbia.gioco")
-	eq(preset.get_value("preset.0.options", "version/code"), 8)
-	eq(preset.get_value("preset.0.options", "version/name"), "0.6.1")
+	eq(preset.get_value("preset.0.options", "version/code"), 10)
+	eq(preset.get_value("preset.0.options", "version/name"), "0.7.1")
 
 
 func _files(dir: String) -> Array[String]:

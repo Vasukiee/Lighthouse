@@ -288,7 +288,8 @@ func test_result_buttons() -> void:
 			_tap(button.get_global_rect().get_center())
 		eq(said, case[2].map(func(text: String) -> String: return SIGNALS[text]), where)
 		if case[1] == &"won":
-			ok("Hai tenuto acceso il faro per tutti i %d round." % Nights.rounds(case[0]) in _texts(_viewport), where)
+			var line := "%d round, fino all'alba." if case[0] == Nights.total() else "Hai tenuto acceso il faro per tutti i %d round."
+			ok(line % Nights.rounds(case[0]) in _texts(_viewport), where)
 		_viewport.free()
 
 

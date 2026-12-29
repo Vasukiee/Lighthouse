@@ -125,6 +125,8 @@ func test_memoria() -> void:
 	Db.override("potenziamenti_eroe.memoria.quota_mantenuta", 0.15)
 	Db.override("potenziamenti_eroe.memoria.quota_max", 0.75)
 	Db.override("carte.terzo_occhio.quota_mantenuta", 0.5)
+	# Le Visioni salgono mentre si misura.
+	Db.override("personaggi.veggente.crescita.bonus_danno", 0.0)
 	var hero := Db.character(&"veggente")
 	var expected := {&"": [0.0, 0.15, 0.3, 0.45], &"terzo_occhio": [0.5, 0.65, 0.75, 0.75]}
 	for card: StringName in expected:

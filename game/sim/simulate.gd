@@ -1,15 +1,16 @@
 extends SceneTree
 ## Gioca partite senza schermo e scrive una riga JSON per ognuna. Lo lancia tools/sim.sh.
 ## Uso: godot --headless --path game -s sim/simulate.gd -- --mode=MODO [opzioni]
-##   --mode=reasoned|attentive|random|saving|cards|defeats
+##   --mode=reasoned|attentive|random|saving|cards|defeats|idle   idle non tocca niente
 ##   --mode=first:ID           il ragionato che compra sempre per primo quel potenziamento del faro
 ##   --mode=random:PARTE       il ragionato che sceglie a caso solo tower, hero, light o cards
 ##   --mode=never:ID           il ragionato che non compra mai quel potenziamento dell'eroe
 ##   --mode=hero_first:ID      il ragionato che compra sempre per primo quel potenziamento dell'eroe
 ##   --heroes=ID,ID,...        gli eroi tra cui si formano le squadre, tutti se manca
 ##   --night=N                 la notte N della campagna, con le sue regole e tutte le sue squadre. Non va con
-##                             --heroes né con defeats. Le partite sono una per squadra con lo stesso seme, poi il
-##                             seme dopo
+##                             --heroes né con defeats. Le squadre si alternano e ogni partita ha un seme suo
+##   --nights=FILE             aggiunge le notti di quel file, le stesse di Db.load_nights()
+##   --teams=N,N,...           non gioca: di ognuna di queste notti scrive numero, squadre e round
 ##   --from=A --to=B           partite da A a B-1. Ogni 36 una terna di eroi: i suoi 6 ordini per i 6 dei boss.
 ##                             Finite le terne si ricomincia con altri semi
 ##   --first-seed=K            il seme della prima partita. Le terne usano tutte gli stessi, casella per casella:
@@ -33,19 +34,24 @@ static var night := 0
 
 
 func _initialize() -> void:
-	var options := {"mode": "reasoned", "from": "0", "to": "0", "first-seed": "1", "runs": "", "artifact": "", "heroes": "", "night": ""}
+	var options := {"mode": "reasoned", "from": "0", "to": "0", "first-seed": "1", "runs": "", "artifact": "", "heroes": "", "night": "", "nights": "", "teams": ""}
 	var given: Array[String] = []
+	var changes: Array[PackedStringArray] = []
 	for arg in OS.get_cmdline_user_args():
 		var parts := arg.trim_prefix("--").split("=", true, 1)
 		if parts.size() != 2 or (parts[0] != "set" and parts[0] not in options):
 			push_error("opzione sconosciuta: " + arg)
 			return
 		if parts[0] == "set":
-			var change := parts[1].split("=", true, 1)
-			Db.override(change[0], JSON.parse_string(change[1]) if change.size() == 2 else null)
+			changes.append(parts[1].split("=", true, 1))
 		else:
 			options[parts[0]] = parts[1]
 			given.append(parts[0])
+	# Prima le notti: --set può cambiarne i valori.
+	if options.nights != "":
+		Db.load_nights(options.nights)
+	for change in changes:
+		Db.override(change[0], JSON.parse_string(change[1]) if change.size() == 2 else null)
 	var problems := Db.validate()
 	if not problems.is_empty():
 		push_error("dati non validi: " + "; ".join(problems))
@@ -60,12 +66,17 @@ func _initialize() -> void:
 	if options.heroes != "" and not choose_heroes(options.heroes.split(",")):
 		push_error("eroi sbagliati: " + options.heroes)
 		return
+	for number: String in options.teams.split(",", false):
+		if not _choose_written_night(number):
+			return
+		print("%d %d %d" % [night, teams().size(), Nights.rounds(night)])
+	if "teams" in given:
+		return
 	if "night" in given:
 		if "heroes" in given or options.mode == "defeats":
 			push_error("--night non va con --heroes né con defeats")
 			return
-		if not options.night.is_valid_int() or options.night.to_int() == 0 or not choose_night(options.night.to_int()):
-			push_error("notte sconosciuta: " + options.night)
+		if not _choose_written_night(options.night):
 			return
 	var first_seed: int = options["first-seed"].to_int()
 	if options.mode == "defeats":
@@ -104,6 +115,14 @@ static func choose_night(number: int) -> bool:
 	return true
 
 
+## Lo stesso per una notte scritta tra le opzioni: lì la partita libera non vale. Se è sbagliata lo segnala.
+static func _choose_written_night(number: String) -> bool:
+	if number.is_valid_int() and number.to_int() > 0 and choose_night(number.to_int()):
+		return true
+	push_error("notte sconosciuta: " + number)
+	return false
+
+
 ## Una partita intera. I boss arrivano nell'ordine dato, non in quello del seme.
 @warning_ignore("shadowed_global_identifier", "shadowed_variable")
 static func play(c: RunController, seed: int, order: Array[StringName], bosses: Array[StringName],
@@ -136,10 +155,10 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 				bot.shop(c)
 			if gives_orders and not c.combat.finished:
 				# Se intanto il nemico è morto l'ordine non fa nulla, come un tocco in ritardo.
-				var action: Dictionary = bot.order(seen(c))
+				var action: Dictionary = bot.order(seen(c) if bot.looks(c.combat.tick) else glimpsed(c))
 				if action.get("kind") == RunController.ARTIFACT:
 					c.use_artifact()
-				else:
+				elif not action.is_empty():
 					c.give_order(action)
 		measures.end(c.combat)
 		var duration := c.combat.t
@@ -181,6 +200,11 @@ static func _pick_artifact(s: RunState, bot: RefCounted) -> StringName:
 	if artifact_choice != NO_ARTIFACT:
 		s.artifact = artifact_choice
 	return &""
+
+
+## Ciò che sa anche chi in questo passo non guarda il campo.
+static func glimpsed(c: RunController) -> Dictionary:
+	return {tick = c.combat.tick, artifact = &"" if c.combat.artifact_used else c.state.artifact}
 
 
 ## Ciò che del combattimento vede chi gioca, per chi dà ordini: dei nemici al buio non c'è traccia, tranne quanti
@@ -294,12 +318,13 @@ static func _cell(number: int) -> Dictionary:
 	}
 
 
-## Il seme della partita numero `number`: lo stesso per tutte le terne, nella stessa casella. In una notte lo
-## stesso per tutte le squadre.
+## Il seme della partita numero `number`: lo stesso per tutte le terne, nella stessa casella. In una notte
+## ognuna ha il suo: con pochi semi giocati da molte squadre le vittorie si somiglierebbero, e il margine del
+## rapporto, che conta le partite come indipendenti, sarebbe troppo stretto.
 @warning_ignore("integer_division")
 static func _seed(number: int, first_seed: int) -> int:
 	if night != 0:
-		return first_seed + number / teams().size()
+		return first_seed + number
 	var bosses := permutations(Db.ids(&"boss")).size()
 	var trio_cells := permutations(heroes.slice(0, Nights.places(0))).size() * bosses
 	var cells := teams().size() * bosses
@@ -309,7 +334,7 @@ static func _seed(number: int, first_seed: int) -> int:
 ## Vero se il simulatore sa giocare così, vedi l'inizio del file.
 static func is_mode(mode: String) -> bool:
 	if ":" not in mode:
-		return mode in ["reasoned", "attentive", "random", "saving", "cards", "defeats"]
+		return mode in ["reasoned", "attentive", "random", "saving", "cards", "defeats", "idle"]
 	var id := StringName(mode.get_slice(":", 1))
 	match mode.get_slice(":", 0):
 		"first":
@@ -325,6 +350,8 @@ static func is_mode(mode: String) -> bool:
 static func _make_bot(mode: String, seed: int) -> RefCounted:
 	if mode == "random":
 		return BotRandom.new(seed)
+	if mode == "idle":
+		return BotIdle.new()
 	if mode == "attentive":
 		return BotAttentive.new()
 	if mode.begins_with("random:"):
@@ -352,7 +379,7 @@ static func run_record(mode: String, number: int, first_seed: int) -> Dictionary
 	var cell := _cell(number)
 	@warning_ignore("shadowed_global_identifier")
 	var seed := _seed(number, first_seed)
-	var record := play(RunController.new(), seed, cell.order, cell.bosses, _make_bot(mode, seed), night)
+	var record := play(FastController.new(), seed, cell.order, cell.bosses, _make_bot(mode, seed), night)
 	record.merge({mode = mode, number = number, order = cell.order, bosses = cell.bosses})
 	return record
 
@@ -365,7 +392,7 @@ static func _print_defeat(number: int, first_seed: int) -> void:
 	var winner := -1
 	for i in VARIANTS:
 		var other := variant(seed, cell.order, i)
-		if play(RunController.new(), seed, other.order, cell.bosses, other.bot).won:
+		if play(FastController.new(), seed, other.order, cell.bosses, other.bot).won:
 			winner = i
 			break
 	print(JSON.stringify({mode = "defeats", number = number, winner = winner}))

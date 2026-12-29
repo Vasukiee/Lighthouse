@@ -160,7 +160,7 @@ func test_upgrade_buttons_tell_everything() -> void:
 		&"riparazione": ["Riparazione", "Livello 0/5", "fine round +0, poi +7 salute", "20 olio", false],
 		&"lente": ["Lente", "Livello 1/5", "Larga 8,4 m, poi 8,8 m", "35 olio", false],
 		&"sale": ["Sale", "Livello 2/5", "frena 20%, poi 30%", "50 olio", true],
-		&"riserva": ["Riserva", "Livello 5/5", "a fine round +30 olio", "massimo", true],
+		&"riserva": ["Riserva", "Livello 5/5", "a fine round +30 olio", "max", true],
 	}
 	for id: StringName in expected:
 		var button: Button = play.get_node("%Panel").buttons[id]
