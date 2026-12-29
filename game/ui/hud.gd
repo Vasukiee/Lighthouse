@@ -9,7 +9,7 @@ const LOST_PER_S := 25.0
 
 
 func show_state(s: RunState) -> void:
-	%Round.text = Db.text("gioco.round") % [s.round, Db.rules().partita.round_totali]
+	%Round.text = Db.text("gioco.round" if s.night == 0 else "campagna.round") % [s.round, s.total_rounds()]
 	show_totals(s)
 
 

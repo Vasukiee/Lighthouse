@@ -187,7 +187,7 @@ func test_earned_in_a_real_fight() -> void:
 	play.pause()
 	await _reopen()
 	eq(_main.screen.get_node("%Achievements").text, "Obiettivi · 1 di 18")
-	await _tap_on(_main.screen.get_node("%Continue"))
+	await _continue_free()
 	play = _main.screen
 	for i in 200:
 		play.advance(FRAME_S)
@@ -204,7 +204,7 @@ func test_cut_notice_comes_back_only_if_unread() -> void:
 		_frames(_main.screen, case[0])
 		_main.show_menu()
 		await _ready_to_tap()
-		await _tap_on(_main.screen.get_node("%Continue"))
+		await _continue_free()
 		ok(_main.screen is Play)
 		var shown: Array[String] = []
 		for i in 500:

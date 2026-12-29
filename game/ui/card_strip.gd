@@ -6,6 +6,8 @@ extends HBoxContainer
 signal opened(id: StringName)
 
 const IDLE_ALPHA := 0.45
+## Lo spazio tra due icone. Quando ci sono tutte e quattro non ce n'è.
+const GAP_PX := 6
 
 ## Le carte mostrate, da sinistra, chi è attivo e la luce scelta: finché non cambiano non si tocca nulla.
 var _cards: Array[StringName] = []
@@ -32,6 +34,7 @@ func show_state(s: RunState) -> void:
 	_cards = cards
 	_active = s.active()
 	_light = s.light_mode
+	add_theme_constant_override("separation", GAP_PX if cards.size() < get_child_count() else 0)
 	for i in get_child_count():
 		var button: Button = get_child(i)
 		button.visible = i < cards.size()

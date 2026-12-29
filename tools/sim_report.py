@@ -23,6 +23,12 @@ HERO_LIMIT = 0.15
 # Quanto possono distare in media le squadre con un eroe da quelle senza, e tra quali vittorie sta ogni squadra (ragionato).
 TEAM_LIMIT = 0.1
 TEAM_RANGE = (0.4, 0.9)
+# Le notti della campagna: quanto deve vincere il ragionato nel primo capitolo, quanto almeno ogni squadra, e
+# da quale vittoria in su una notte ha 1, 2, 3 o 4 lune. Sotto ne ha 5.
+NIGHT_TARGET = 0.9
+NIGHT_TEAM = 0.4
+MOONS = (0.95, 0.85, 0.75, 0.62)
+NAMES = {"reasoned": "ragionato", "attentive": "attento", "random": "a caso"}
 CHOICES = {"tower": "acquisti del faro", "hero": "acquisti dell'eroe", "light": "luce", "cards": "carte"}
 
 
@@ -127,12 +133,43 @@ def report_difficulty(reasoned, attentive, chance):
         criterion("attento", rows_percent(attentive), 0.75 <= rate(attentive) <= 0.87, "tra 75% e 87%")
     if chance:
         criterion("a caso", rows_percent(chance), rate(chance) < 0.4, "meno di 40%")
-    for rows, name in ((reasoned, "ragionato"), (attentive, "attento")):
-        lost = [row["round"] for row in rows if not row["won"]]
-        if lost:
-            between = sum(number % ROUNDS_PER_BLOCK != 0 for number in lost) / len(lost)
-            print(f"         {name}, sconfitte tra un boss e l'altro: {percent(between)}; per round: "
-                  + ", ".join(f"{number}: {percent(lost.count(number) / len(lost))}" for number in sorted(set(lost))))
+    report_lost(reasoned, "ragionato")
+    report_lost(attentive, "attento")
+
+
+def report_lost(rows, name):
+    """In quali round si perde."""
+    lost = [row["round"] for row in rows if not row["won"]]
+    if lost:
+        between = sum(number % ROUNDS_PER_BLOCK != 0 for number in lost) / len(lost)
+        print(f"         {name}, sconfitte tra un boss e l'altro: {percent(between)}; per round: "
+              + ", ".join(f"{number}: {percent(lost.count(number) / len(lost))}" for number in sorted(set(lost))))
+
+
+def report_night(modes, night):
+    """Una notte della campagna: vittorie per modo e per squadra. I traguardi valgono per il ragionato, gli altri
+    modi sono solo un'informazione."""
+    ordered = [mode for mode in NAMES if mode in modes] + [mode for mode in modes if mode not in NAMES]
+    title(f"Notte {night}, vittorie")
+    for mode in ordered:
+        rows, name = modes[mode], NAMES.get(mode, mode)
+        if mode == "reasoned":
+            criterion(name, rows_percent(rows), rate(rows) >= NIGHT_TARGET, "almeno 90%")
+        else:
+            print(f"         {name}: {rows_percent(rows)}")
+    for mode in ordered:
+        teams = group(modes[mode], lambda row: short(row["order"]))
+        value = ", ".join(f"{team} {rows_percent(rows)}" for team, rows in teams.items())
+        name = f"ogni squadra, {NAMES.get(mode, mode)}"
+        if mode == "reasoned":
+            criterion(name, value, all(rate(rows) >= NIGHT_TEAM for rows in teams.values()), "almeno 40%")
+        else:
+            print(f"         {name}: {value}")
+    if "reasoned" in modes:
+        value = rate(modes["reasoned"])
+        print(f"         lune: {1 + sum(value < step for step in MOONS)}")
+    for mode in ordered:
+        report_lost(modes[mode], NAMES.get(mode, mode))
 
 
 def report_table(reasoned, seeds):
@@ -420,6 +457,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", type=int, help="semi per casella della tabella")
     parser.add_argument("--cells", type=int, default=36, help="caselle della tabella: squadre per ordini dei boss")
+    parser.add_argument("--night", type=int, help="le partite sono di questa notte della campagna")
     parser.add_argument("--defeats", action="store_true", help="le sconfitte sono state rigiocate")
     parser.add_argument("--pick-defeats", type=int, metavar="N", help="stampa solo i numeri di N partite perse")
     args = parser.parse_args()
@@ -437,6 +475,9 @@ def main():
             cell = (row["order"], row["bosses"])
             if cells.setdefault(row["number"], cell) != cell:
                 sys.exit(f"ERRORE: {mode}: la partita {row['number']} non ha gli stessi ordini degli altri modi")
+    if args.night:
+        report_night(modes, args.night)
+        return
     reasoned = modes.get("reasoned", [])
     chance = modes.get("random", [])
     if reasoned or chance:

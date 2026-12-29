@@ -21,9 +21,12 @@ var entries: Dictionary[StringName, Entry] = {}
 
 func _ready() -> void:
 	var per_block: int = Db.rules().partita.round_per_blocco
-	%BossTitle.text = Db.text("ordine.boss")
-	for i in state.boss_order.size():
-		var cell := %Bosses.get_child(i)
+	%BossTitle.text = Db.text("ordine.boss" if state.night == 0 else "campagna.boss")
+	for i in %Bosses.get_child_count():
+		var cell: Control = %Bosses.get_child(i)
+		cell.visible = i < state.boss_order.size()
+		if not cell.visible:
+			continue
 		cell.get_node("Eyes").texture = EnemyView.eyes_texture(state.boss_order[i])
 		cell.get_node("Round").text = Db.text("ordine.round") % ((i + 1) * per_block)
 	%Confirm.text = Db.text("ordine.conferma")
@@ -33,7 +36,7 @@ func _ready() -> void:
 		places.append(&"")
 		slots.append(_add_tile(%Slots))
 		slots[i].pressed.connect(func() -> void: _toggle(places[i]))
-	for id in Db.ids(&"personaggi"):
+	for id in Nights.heroes(state.night):
 		tiles[id] = _add_tile(%Heroes)
 		tiles[id].pressed.connect(_toggle.bind(id))
 		_add_entry(id)
@@ -87,10 +90,17 @@ func _read(id: StringName) -> void:
 ## `refused`: si è toccato un eroe di troppo.
 func _refresh(refused := false) -> void:
 	var per_block: int = Db.rules().partita.round_per_blocco
-	%Guide.text = Db.text("ordine.pieno") if refused else Db.text("ordine.guida") % [places.size(), tiles.size()]
+	# Se vengono tutti si decide solo l'ordine.
+	var usual := Db.text("campagna.ordine") if places.size() == tiles.size() \
+			else Db.text("ordine.guida") % [places.size(), tiles.size()]
+	%Guide.text = Db.text("ordine.pieno") if refused else usual
 	%Guide.theme_type_variation = &"Warm" if refused else &""
 	for i in slots.size():
-		slots[i].show_hero(places[i], Db.text("ordine.turno") % [i + 1, i * per_block + 1, (i + 1) * per_block], "", places[i] != &"")
+		var rounds := [i * per_block + 1, (i + 1) * per_block]
+		# In quattro i posti sono stretti: il numero lo dice già la fila.
+		var caption := Db.text("ordine.turno") % ([i + 1] + rounds) if slots.size() <= Crew.WIDE \
+				else Db.text("campagna.turno") % rounds
+		slots[i].show_hero(places[i], caption, "", places[i] != &"")
 		slots[i].disabled = places[i] == &""
 	for id in tiles:
 		tiles[id].show_hero(id, "", Db.text("personaggi.%s.breve" % id), id in places)

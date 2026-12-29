@@ -57,9 +57,43 @@ func test_only_some_heroes() -> void:
 		eq(_sim(["--heroes", heroes]).code, 2, heroes)
 
 
+## Tutte le squadre di una notte, 192 semi l'una se non si dice altro, in lavori da 12 partite.
+func test_a_night() -> void:
+	var result := _sim(["--night", "2", "--modes", "reasoned,random", "--seeds", "9"])
+	eq(result.code, 0, result.output)
+	eq(_played(), {"reasoned notte 2": 2, "random notte 2": 2})
+	ok("Notte: 2" in result.output and "Notte 2, vittorie" in result.output, result.output)
+	ok("Tabella" not in result.output, result.output)
+	eq(_sim(["--night", "4"]).code, 0)
+	eq(_played(), {"reasoned notte 4": 16, "attentive notte 4": 16, "random notte 4": 16})
+
+
+func test_wrong_nights() -> void:
+	for args: Array in [["--night", "0"], ["--night", str(Nights.count() + 1)], ["--night", "x"], ["--night"],
+			["--night", "2", "--heroes", "becchino,veggente,guardiano"],
+			["--heroes", "becchino,veggente,guardiano", "--night", "2"],
+			["--night", "2", "--modes", "reasoned,defeats"], ["--full", "--night", "2"]]:
+		eq(_sim(args).code, 2, str(args))
+		eq(_played(), {}, str(args))
+
+
+## Il simulatore vero: le opzioni che non vanno insieme sono un errore, e non si gioca niente.
+func test_simulator_options() -> void:
+	var played := _simulate(["--night=2", "--mode=random", "--from=0", "--to=2", "--first-seed=5"])
+	var rows: Array = Array(played.split("\n", false)).filter(func(line: String) -> bool: return line.begins_with("{")) \
+			.map(func(line: String) -> Variant: return JSON.parse_string(line))
+	eq(rows.map(func(row: Dictionary) -> Array: return [row.order, row.bosses]),
+			[[["becchino", "veggente"], ["palombaro", "banco"]], [["veggente", "becchino"], ["palombaro", "banco"]]])
+	for args: Array in [["--night=2", "--heroes=becchino,veggente,guardiano"], ["--heroes=becchino,veggente,guardiano", "--night=2"],
+			["--night=0"], ["--night=99"], ["--night=due"], ["--night="], ["--night=2", "--mode=defeats", "--runs=0"]]:
+		var output := _simulate(["--mode=random", "--from=0", "--to=1"] + args)
+		ok("ERROR" in output, "%s: %s" % [args, output])
+		ok("{" not in output, "%s: %s" % [args, output])
+
+
 func test_usage_tells_every_option() -> void:
 	var usage: String = _sim(["--aiuto"]).output
-	for option: String in ["--quick", "--full", "--modes", "--seeds", "--first-seed", "--artifact", "--heroes", "--set", "minuti"]:
+	for option: String in ["--quick", "--full", "--modes", "--seeds", "--first-seed", "--artifact", "--heroes", "--night", "--set", "minuti"]:
 		ok(option in usage, usage)
 
 
@@ -151,6 +185,14 @@ func _sim(args: Array) -> Dictionary:
 	return _run("sim.sh", args)
 
 
+## Ciò che scrive simulate.gd, errori compresi, giocando davvero.
+func _simulate(args: Array) -> String:
+	var output := []
+	OS.execute("timeout", ["30", OS.get_executable_path(), "--headless", "--no-header", "--path",
+			ProjectSettings.globalize_path("res://"), "-s", "sim/simulate.gd", "--"] + args, output, true)
+	return output[0]
+
+
 ## `before` è ciò che il finto godot fa prima di giocare, `limit` le opzioni di timeout.
 func _try(args: Array, before := "true", limit := ["60"]) -> Dictionary:
 	return _run("sim_try.sh", args, before, limit)
@@ -166,10 +208,11 @@ for arg in "$@"; do
 		--from=*) from=${arg#--from=} ;;
 		--to=*) to=${arg#--to=} ;;
 		--runs=*) runs=${arg#--runs=} ;;
+		--night=*) night=${arg#--night=} ;;
 	esac
 done
 [[ -n ${mode:-} ]] || exit 0
-echo "$mode" >> "%s/played"
+echo "$mode${night:+ notte $night}" >> "%s/played"
 %s
 for n in ${runs//,/ }; do echo "{\\"mode\\":\\"defeats\\",\\"number\\":$n,\\"winner\\":3}"; done
 [[ -z ${runs:-} ]] || exit 0

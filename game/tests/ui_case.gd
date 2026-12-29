@@ -8,6 +8,8 @@ const CANVASES: Array[Vector2i] = [Vector2i(360, 800), Vector2i(360, 808), Vecto
 ## Fotocamera del Pixel 9 e barra in basso, in unità della tela.
 const PHONE_MARGINS := Vector4(0, 47, 0, 21)
 const MIN_TOUCH_PX := 48.0
+## La notte che _four_heroes() cambia.
+const FOUR := 3
 
 var _viewport: SubViewport
 ## Vero se i messaggi devono dire il nome dei nodi e mai ciò che c'è scritto.
@@ -55,6 +57,27 @@ func _check_controls(root: Control, canvas: Rect2, label: String) -> void:
 			else:
 				ok(control.size.y >= needed - 0.5, "%s: %s tagliato" % [label, _describe(control)])
 	ok(not shown.is_empty(), label)
+
+
+## Notti con quattro eroi ancora non ce ne sono: la terza lo diventa, fino a Db.reset().
+func _four_heroes() -> void:
+	Db.override("notti.%d" % FOUR, Db.night(FOUR).merged({eroi = ["cerusico", "becchino", "veggente", "guardiano"],
+			boss = ["palombaro", "soffio", "banco", "palombaro"]}, true))
+
+
+## Una partita in preparazione, nella partita libera o in una notte, con la prima squadra possibile.
+func _night_controller(night: int, round_number: int) -> RunController:
+	return Play.debug_controller(round_number, Nights.teams(night)[0], night)
+
+
+func _shown_children(root: Node) -> Array[Node]:
+	return root.get_children().filter(func(child: Control) -> bool: return child.visible)
+
+
+## I comandi non chiedono più larghezza dello schermo, che altrimenti si allarga e mangia i margini.
+func _check_width(play: Play, label: String) -> void:
+	var needed: float = play.get_node("%Safe").get_combined_minimum_size().x
+	ok(needed <= play.size.x, "%s: servono %.0f unità su %.0f" % [label, needed, play.size.x])
 
 
 func _describe(control: Control) -> String:

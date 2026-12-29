@@ -4,16 +4,15 @@ extends FlowCase
 const LAST := 5
 
 
-## Titoli e testi approvati. I due numeri vengono dalle regole.
+## Titoli e testi approvati. L'unico numero viene dalle regole.
 func _pages() -> Array:
-	var rules: Dictionary = Db.rules().partita
 	return [
-		["La notte", "Le creature vengono verso il faro. Resisti %d round, fino all'alba. Se la salute del faro finisce, la luce si spegne." % rules.round_totali],
+		["La notte", "Le creature vengono verso il faro. Resisti fino all'alba. Se la salute del faro finisce, la luce si spegne."],
 		["Gli occhi", "Nel buio vedi solo gli occhi. Forma, numero e colore dicono chi arriva: impara a riconoscerli. Gli eroi colpiscono chi è alla luce."],
 		["La luce", "Prima di ogni round scegli la luce. Stretta accende solo il Cuore, Media anche il Bordo, Larga anche il Centro. Meno fasce accendi, più ognuna è forte."],
-		["Gli eroi", "Ne porti 3 su 4, nell'ordine che vuoi. Ognuno combatte per %d round e dà il meglio nella sua fascia. Gli altri due aiutano con la passiva, se la loro fascia è accesa." % rules.round_per_blocco],
+		["Gli eroi", "Ogni eroe combatte per %d round e dà il meglio nella sua fascia. Chi aspetta aiuta con la passiva, se la sua fascia è accesa." % Db.rules().partita.round_per_blocco],
 		["Olio, Occhi e carte", "L'olio migliora il faro. Gli Occhi migliorano chi combatte: quando esce, quelli spesi tornano tutti. Puoi comprare anche durante il round. Quando entra un eroe, scegli una carta."],
-		["Gli ordini", "Gli eroi fanno da soli. Se vuoi, tocca il campo per dare un ordine a chi combatte. \"Auto\" gli ridà il comando. A volte il mare porta un artefatto: si usa una volta per round."],
+		["Gli ordini", "Gli eroi fanno da soli. Se vuoi, tocca il campo per dare un ordine a chi combatte. Finisce con il round, o con \"Auto\". A volte il mare porta un artefatto: si usa una volta per round."],
 	]
 
 
@@ -36,6 +35,14 @@ func test_pages() -> void:
 				_press(popup, "%Next")
 		_viewport.free()
 	Db.reset()
+
+
+## Il tutorial vale per la partita libera e per ogni notte: niente numeri di una sola delle due.
+func test_true_in_both_modes() -> void:
+	for page in TutorialPopup.PAGES:
+		var text := Db.text("tutorial.%s.testo" % page)
+		for wrong: String in ["15", "3 su 4", "altri due"]:
+			ok(wrong not in text, "%s: %s" % [page, wrong])
 
 
 func test_back_and_reopening() -> void:
@@ -87,7 +94,7 @@ func test_double_tap_turns_one_page() -> void:
 	_viewport.free()
 
 
-## Chi tocca due volte "Nuova partita" o "Come si gioca" trova la prima pagina, non la seconda.
+## Chi tocca due volte "Partita libera" o "Come si gioca" trova la prima pagina, non la seconda.
 func test_tap_just_after_opening_turns_nothing() -> void:
 	var popup := await _open_popup()
 	var next: Vector2 = popup.get_node("%Next").get_global_rect().get_center()
@@ -104,7 +111,7 @@ func test_tap_just_after_opening_turns_nothing() -> void:
 func test_first_new_run_waits_for_it() -> void:
 	_tutorial_seen = false
 	await _open()
-	await _tap_on(_main.screen.get_node("%New"))
+	await _tap_on(_main.screen.get_node("%Free"))
 	ok(_main.screen is MenuScreen and _popup().visible, "prima si legge")
 	eq(_main.store.load_run(), {}, "niente è ancora cominciato")
 	for i in LAST:
@@ -115,8 +122,7 @@ func test_first_new_run_waits_for_it() -> void:
 	eq(_main.store.load_run().phase, &"order")
 	eq(_main.store.profile().tutorial_seen, true)
 	await _back()
-	await _tap_on(_main.screen.get_node("%New"))
-	await _tap_on(_main.screen.get_node("%Yes"))
+	await _restart_free()
 	ok(_main.screen is OrderScreen, "la seconda volta si comincia subito")
 	await _close()
 
@@ -124,7 +130,7 @@ func test_first_new_run_waits_for_it() -> void:
 func test_skipping_counts_as_seen() -> void:
 	_tutorial_seen = false
 	await _open()
-	await _tap_on(_main.screen.get_node("%New"))
+	await _tap_on(_main.screen.get_node("%Free"))
 	await _tap_in_popup("%Skip")
 	ok(_main.screen is OrderScreen)
 	eq(_main.store.profile().tutorial_seen, true)
@@ -138,13 +144,12 @@ func test_dismissing_keeps_the_run() -> void:
 	_forget_tutorial()
 	await _reopen()
 	var before := _main.store.load_run()
-	await _tap_on(_main.screen.get_node("%New"))
-	await _tap_on(_main.screen.get_node("%Yes"))
+	await _restart_free()
 	ok(_popup().visible)
 	eq(_main.store.load_run(), before, "aperto, la partita c'è ancora")
 	await _back_in_popup()
 	ok(_main.screen is MenuScreen and not _popup().visible)
-	eq([_main.screen.get_node("%Confirm").visible, _main.screen.get_node("%Continue").is_visible_in_tree()], [false, true])
+	eq([_main.screen.get_node("%Confirm").visible, _has_free_run()], [false, true])
 	eq(_main.store.load_run(), before)
 	eq(_main.store.profile().tutorial_seen, false)
 	# Aperto dal menu, finirlo non comincia nulla: la richiesta di prima è dimenticata.
@@ -153,8 +158,7 @@ func test_dismissing_keeps_the_run() -> void:
 	ok(_main.screen is MenuScreen and not _popup().visible)
 	eq(_main.store.load_run(), before)
 	eq(_main.store.profile().tutorial_seen, true, "vale come visto")
-	await _tap_on(_main.screen.get_node("%New"))
-	await _tap_on(_main.screen.get_node("%Yes"))
+	await _restart_free()
 	ok(_main.screen is OrderScreen, "senza riaprire il menu")
 	await _close()
 
@@ -193,7 +197,7 @@ func test_back_gesture_never_quits() -> void:
 	await _open()
 	var quits := [0]
 	_main.quit = func() -> void: quits[0] += 1
-	for button: String in ["%New", "%HowTo"]:
+	for button: String in ["%Free", "%Campaign", "%HowTo"]:
 		await _tap_on(_main.screen.get_node(button))
 		for i in LAST:
 			await _tap_in_popup("%Next")
@@ -219,7 +223,7 @@ func test_back_gesture_never_quits() -> void:
 func test_taps_do_not_reach_the_menu() -> void:
 	await _open()
 	var menu := _main.screen
-	for place: String in ["%HowTo", "%Bestiary", "%Settings", "%New"]:
+	for place: String in ["%HowTo", "%Bestiary", "%Settings", "%Free", "%Campaign"]:
 		await _tap_on(menu.get_node("%HowTo"))
 		_popup()._process(TutorialPopup.GUARD_S)
 		# La prima e l'ultima riga dello schermo sono fuori dal riquadro.

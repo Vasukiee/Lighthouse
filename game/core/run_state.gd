@@ -44,7 +44,7 @@ var upgrades := {}
 var hero_upgrades := {}
 ## Id del personaggio → barra di crescita, da 0.0 a 1.0.
 var growth := {}
-## L'ordine del giocatore che resta da un round all'altro, vedi Orders. {} se l'eroe fa da solo.
+## L'ordine in corso del giocatore, vedi Orders. {} se l'eroe fa da solo. "Accendi" lo toglie.
 var standing_order := {}
 ## Sincronie e patti: valgono fino a fine partita.
 var cards: Array[StringName] = []

@@ -166,6 +166,7 @@ func test_ahead_changes_only_enemies() -> void:
 	for number in SEEDS:
 		for i in 10:
 			var where := "seme %d, round %d" % [number, i + 1]
+			Db.override("notti.3.avanti", 0)
 			var before := _measure(number, i + 1)
 			Db.override("notti.3.avanti", AHEAD)
 			var after := _measure(number, i + 1)

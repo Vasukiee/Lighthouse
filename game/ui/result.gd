@@ -1,10 +1,14 @@
 class_name ResultScreen
 extends Control
-## La fine della partita: fin dove si è arrivati e perché. Chi la usa imposta `state`,
+## La fine della partita, o di una notte: fin dove si è arrivati e perché. Chi la usa imposta `state`,
 ## `discoveries` e `achievements` prima di aggiungerla.
 
 signal retry_requested
 signal menu_requested
+## Solo dopo una notte.
+signal campaign_requested
+## Solo dopo una notte vinta, se ce n'è un'altra.
+signal next_requested
 
 const ENTRY: PackedScene = preload("res://ui/entry.tscn")
 ## Oltre questo numero di scoperte si dicono solo le prime due e quante sono le altre.
@@ -15,13 +19,17 @@ var state: RunState
 var discoveries: Array[StringName] = []
 ## Gli obiettivi riusciti in questa partita.
 var achievements: Array[StringName] = []
+## Vero se questa notte, persa senza scorta, adesso la permette: una riga lo dice a chi ricomincia sempre da qui.
+var aid_available := false
 
 
 func _ready() -> void:
 	var won := state.phase == &"won"
-	var rounds: int = Db.rules().partita.round_totali
+	var rounds := state.total_rounds()
 	%Title.text = Db.text("gioco.vinta" if won else "gioco.persa")
 	%Round.text = Db.text("fine.vinta") % rounds if won else Db.text("fine.round") % [state.round, rounds]
+	%Aid.text = Db.text("fine.scorta")
+	%Aid.visible = aid_available
 	%Discoveries.text = _discoveries_line()
 	%Discoveries.visible = not discoveries.is_empty()
 	%AchievementsTitle.text = Db.text("fine.obiettivi")
@@ -36,10 +44,7 @@ func _ready() -> void:
 	%DamageTitle.text = Db.text("fine.danno")
 	%EnemyTitle.text = Db.text("fine.nemico")
 	%CardsTitle.text = Db.text("fine.carte" if state.artifact == &"" else "fine.carte.artefatto")
-	%Retry.text = Db.text("fine.riprova")
-	%Menu.text = Db.text("fine.menu")
-	%Retry.pressed.connect(retry_requested.emit)
-	%Menu.pressed.connect(menu_requested.emit)
+	_show_buttons(won)
 	_show_damage()
 	_show_enemy()
 	if state.artifact != &"":
@@ -47,6 +52,24 @@ func _ready() -> void:
 				Db.text("artefatti.%s.effetto" % state.artifact))
 	for id: StringName in state.stats.cards_taken:
 		_add_entry(id, Db.text("carte.%s.nome" % id), "", Db.card_effect(id))
+
+
+func _show_buttons(won: bool) -> void:
+	var is_night := state.night != 0
+	%Menu.text = Db.text("fine.menu")
+	%Campaign.text = Db.text("campagna.torna")
+	%Retry.text = Db.text("fine.riprova")
+	%Next.text = Db.text("campagna.successiva")
+	%Menu.visible = not is_night
+	%Campaign.visible = is_night
+	%Retry.visible = not (is_night and won)
+	%Next.visible = is_night and won and state.night < Nights.count()
+	if not (%Retry.visible or %Next.visible):
+		%Campaign.theme_type_variation = &"Primary"
+	%Menu.pressed.connect(menu_requested.emit)
+	%Campaign.pressed.connect(campaign_requested.emit)
+	%Retry.pressed.connect(retry_requested.emit)
+	%Next.pressed.connect(next_requested.emit)
 
 
 func _add_entry(id: StringName, title: String, tag: String, effect: String) -> void:
@@ -91,8 +114,11 @@ func _show_damage() -> void:
 	for id in state.char_order:
 		amounts.append(state.stats.damage_by_char.get(id, 0.0))
 	var parts := percentages(amounts)
-	for i in parts.size():
-		var row := %Damage.get_child(i)
+	for i in %Damage.get_child_count():
+		var row: Control = %Damage.get_child(i)
+		row.visible = i < parts.size()
+		if not row.visible:
+			continue
 		row.get_node("Portrait").texture = load("res://art/%s.png" % state.char_order[i])
 		row.get_node("Name").text = Db.text("personaggi.%s.nome" % state.char_order[i])
 		row.get_node("Bar").value = parts[i]

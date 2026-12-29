@@ -182,6 +182,8 @@ func ignite() -> bool:
 	if not _is_preparing():
 		return false
 	state.phase = &"combat"
+	# Ogni round comincia in automatico. Non in _begin_combat(): un combattimento salvato si rifà da ciò che aveva.
+	state.standing_order = {}
 	_begin_combat()
 	_commit()
 	return true

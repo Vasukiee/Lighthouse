@@ -6,7 +6,7 @@ const ORDER: Array[StringName] = [&"guardiano", &"becchino", &"veggente"]
 const PHONE := Vector2i(360, 808)
 
 var _main: Main
-## Falso per provare il tutorial: altrimenti "Nuova partita" comincia subito.
+## Falso per provare il tutorial: altrimenti si comincia subito.
 var _tutorial_seen := true
 ## I nomi delle creature che non si devono ancora leggere si cercano a ogni schermata.
 var _seen_screens: Dictionary[String, bool] = {}
@@ -73,7 +73,24 @@ func _free_app() -> void:
 
 func _reopen_and_continue() -> void:
 	await _reopen()
+	await _continue_free()
+
+
+## Dal menu, riprende la partita libera in corso.
+func _continue_free() -> void:
+	await _tap_on(_main.screen.get_node("%Free"))
 	await _tap_on(_main.screen.get_node("%Continue"))
+
+
+## Dal menu, ne comincia una da capo al posto di quella in corso.
+func _restart_free() -> void:
+	await _tap_on(_main.screen.get_node("%Free"))
+	await _tap_on(_main.screen.get_node("%New"))
+
+
+## Vero se il menu propone di continuare una partita libera.
+func _has_free_run() -> bool:
+	return _main.screen.get_node("%Free").text != Db.text("menu.libera")
 
 
 func _open_alone(screen: Control, canvas := PHONE) -> void:
@@ -90,6 +107,8 @@ func _ready_to_tap() -> void:
 		_main.screen.set_process(false)
 		if not _main.screen.ticker.paused:
 			_main.screen.advance(Play.GUARD_S)
+	elif _main.screen is StoryScreen:
+		_main.screen._process(StoryScreen.GUARD_S)
 	_check_texts()
 
 
@@ -116,7 +135,7 @@ func _back() -> void:
 
 
 func _to_first_preparation() -> void:
-	await _tap_on(_main.screen.get_node("%New"))
+	await _tap_on(_main.screen.get_node("%Free"))
 	await _choose_order()
 	await _choose_card()
 
@@ -159,10 +178,10 @@ func _run_play(seconds: float) -> void:
 		(_main.screen as Play).advance(Ticker.MAX_DELTA_S)
 
 
-## Gioca fino all'ultima schermata, controllando i testi a ogni passo.
+## Gioca fino all'ultima schermata, controllando i testi a ogni passo. Una notte vinta si ferma alla sua storia.
 func _play_until_end(shopping := false) -> void:
 	for i in 20000:
-		if _main.screen is ResultScreen:
+		if _main.screen is ResultScreen or _main.screen is StoryScreen:
 			break
 		if _main.screen is CardsScreen:
 			await _ready_to_tap()
@@ -183,7 +202,8 @@ func _play_until_end(shopping := false) -> void:
 
 
 ## In nessun testo, nemmeno nascosto, c'è un numero oltre 999 o il nome di una creatura non ancora
-## svelata. Dopo la sconfitta si legge chi ha colpito il faro: il round è finito.
+## svelata. Dopo la sconfitta si legge chi ha colpito il faro: il round è finito. Con `_hide_texts` i messaggi non
+## dicono cosa c'è scritto.
 func _check_texts() -> void:
 	_seen_screens[String(_main.screen.name)] = true
 	var bestiary: Dictionary = _main.store.profile().bestiary
@@ -196,11 +216,12 @@ func _check_texts() -> void:
 	for node in _main.find_children("*", "Control", true, false):
 		if not (node is Label or node is Button):
 			continue
+		var written: String = node.name if _hide_texts else node.text
 		if number.search(node.text) != null:
-			ok(false, "%s: numero troppo grande: %s" % [_main.screen.name, node.text])
+			ok(false, "%s: numero troppo grande: %s" % [_main.screen.name, written])
 		for name in hidden:
 			if name in node.text.to_lower():
-				ok(false, "%s: si legge già %s: %s" % [_main.screen.name, name, node.text])
+				ok(false, "%s: si legge già %s: %s" % [_main.screen.name, name, written])
 
 
 func _cards_screen(offered: Array) -> CardsScreen:

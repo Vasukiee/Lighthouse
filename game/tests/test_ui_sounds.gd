@@ -53,7 +53,7 @@ func _make_sfx() -> Sfx:
 func test_each_moment_sounds_once() -> void:
 	await _open()
 	ok(_spy.has_sea(), "mare e vento dal menu")
-	await _tap_on(_main.screen.get_node("%New"))
+	await _tap_on(_main.screen.get_node("%Free"))
 	await _choose_order()
 	eq(_spy.take(), [], "menu e ordine tacciono")
 	await _tap_on(_main.screen.entries.values()[0].get_node("%Tap"))
@@ -115,7 +115,7 @@ func test_every_event_of_a_fight() -> void:
 	Db.override("regole.marea.inizio_s", 20)
 	_set_enemy_health(240)
 	await _open()
-	await _tap_on(_main.screen.get_node("%New"))
+	await _tap_on(_main.screen.get_node("%Free"))
 	for id: StringName in [&"becchino", &"veggente", &"guardiano"]:
 		await _tap_on(_main.screen.tiles[id])
 	await _tap_on(_main.screen.get_node("%Confirm"))

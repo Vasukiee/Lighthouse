@@ -103,6 +103,14 @@ theme_override_font_sizes/font_size = 12
 toggle_mode = true
 button_group = SubResource("tabs")
 
+[node name="Tab4" type="Button" parent="Safe/Panel/Rows/Tabs"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+toggle_mode = true
+button_group = SubResource("tabs")
+
 [node name="Close" type="Button" parent="Safe/Panel/Rows"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)

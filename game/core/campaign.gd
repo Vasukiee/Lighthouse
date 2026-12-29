@@ -54,6 +54,11 @@ static func is_won(profile: Dictionary, night: int) -> bool:
 	return night in profile.campagna.vinte[NORMAL]
 
 
+## Vero se finora si è vinta solo con la scorta.
+static func has_aid_mark(profile: Dictionary, night: int) -> bool:
+	return profile.campagna.vinte[NORMAL].get(night, false)
+
+
 ## Le notti si aprono una alla volta, e quelle vinte restano aperte.
 static func is_open(profile: Dictionary, night: int) -> bool:
 	return night == 1 or is_won(profile, night) or (night <= Nights.count() and is_won(profile, night - 1))

@@ -68,7 +68,7 @@ func _show_page(number: int) -> void:
 	var is_last := page == PAGES.size() - 1
 	var path := "tutorial.%s." % PAGES[page]
 	%Title.text = Db.text(path + "titolo")
-	%Text.text = Db.text(path + "testo") % _numbers(PAGES[page])
+	%Text.text = Db.text(path + "testo") % ([Db.rules().partita.round_per_blocco] if PAGES[page] == "eroi" else [])
 	%Picture.page = page
 	%Back.visible = page > 0
 	%Skip.visible = not is_last
@@ -77,13 +77,3 @@ func _show_page(number: int) -> void:
 		%Dots.get_child(i).color = DOT_ON if i == page else DOT_OFF
 	_guard_left = GUARD_S
 	%Guard.visible = true
-
-
-## I numeri da scrivere nel testo di una pagina.
-static func _numbers(page_name: String) -> Array:
-	match page_name:
-		"notte":
-			return [Db.rules().partita.round_totali]
-		"eroi":
-			return [Nights.places(0), Db.ids(&"personaggi").size(), Db.rules().partita.round_per_blocco]
-	return []

@@ -5,6 +5,9 @@ extends Control
 ## Cambiata schermata, per un attimo non si tocca nulla: sotto il dito c'è un altro pulsante.
 const GUARD_S := 0.35
 const MENU: PackedScene = preload("res://ui/menu.tscn")
+const CAMPAIGN: PackedScene = preload("res://ui/campaign.tscn")
+const STORY: PackedScene = preload("res://ui/story.tscn")
+const DIARY: PackedScene = preload("res://ui/diary.tscn")
 const ORDER: PackedScene = preload("res://ui/order.tscn")
 const CARDS: PackedScene = preload("res://ui/cards.tscn")
 const PLAY: PackedScene = preload("res://ui/play.tscn")
@@ -70,11 +73,14 @@ func show_menu() -> void:
 	menu.run = store.load_run()
 	menu.unreadable = not store.last_error.is_empty()
 	menu.outdated = store.run_outdated
+	menu.night = Campaign.current(store.profile())
+	menu.night_run = store.load_run(true)
 	menu.discovered = Bestiary.discovered_count(store.profile().bestiary)
 	menu.achieved = Achievements.done_count(store.profile())
 	menu.tutorial_seen = store.profile().tutorial_seen
 	menu.fewer_flashes = settings.fewer_flashes
 	menu.tutorial_closed.connect(_leave_tutorial)
+	menu.campaign_requested.connect(_open_campaign)
 	menu.continue_requested.connect(_continue)
 	menu.new_requested.connect(_start)
 	menu.bestiary_requested.connect(_show_bestiary)
@@ -113,28 +119,91 @@ func show_phase() -> void:
 			play.arena.gentle = settings.fewer_flashes
 			play.notice.waiting.assign(_notices)
 			_notices.clear()
+		&"won" when controller.state.night != 0:
+			_tell(controller.state.night, &"dopo", _show_result)
 		&"won", &"lost":
-			var result: ResultScreen = RESULT.instantiate()
-			result.state = controller.state
-			result.discoveries = Bestiary.discoveries(store.profile(), controller.state.seed, controller.state.night != 0)
-			result.achievements = Achievements.of_run(store.profile(), controller.state.seed)
-			result.retry_requested.connect(_start)
-			result.menu_requested.connect(show_menu)
-			_show(result)
+			_show_result()
 
 
-## Si riparte sempre dal salvataggio: a metà combattimento lo stato in memoria è già cambiato.
-func _continue() -> void:
-	if controller.resume():
+func _show_result() -> void:
+	var state := controller.state
+	var result: ResultScreen = RESULT.instantiate()
+	result.state = state
+	result.discoveries = Bestiary.discoveries(store.profile(), state.seed, state.night != 0)
+	result.achievements = Achievements.of_run(store.profile(), state.seed)
+	result.aid_available = state.phase == &"lost" and not state.aid and Campaign.may_have_aid(store.profile(), state.night)
+	# Di una notte si ripete tutto, anche la scorta.
+	result.retry_requested.connect(_start.bind(state.night, state.aid))
+	result.next_requested.connect(_begin_night.bind(state.night + 1, false))
+	result.campaign_requested.connect(_show_campaign)
+	result.menu_requested.connect(show_menu)
+	_show(result)
+
+
+## Chi aveva chiuso l'app prima di leggere com'è finita una notte lo legge adesso.
+func _open_campaign() -> void:
+	_tell(Campaign.unread_fragment(store.profile()), &"dopo", _show_campaign)
+
+
+func _show_campaign() -> void:
+	var page: CampaignScreen = CAMPAIGN.instantiate()
+	page.profile = store.profile()
+	page.run = store.load_run(true)
+	page.unreadable = not store.last_error.is_empty()
+	page.outdated = store.run_outdated
+	page.night_requested.connect(_begin_night)
+	page.continue_requested.connect(_continue.bind(true))
+	page.diary_requested.connect(_show_diary)
+	page.page_changed.connect(_guard)
+	page.closed.connect(show_menu)
+	_show(page)
+
+
+func _show_diary() -> void:
+	var diary: DiaryScreen = DIARY.instantiate()
+	diary.profile = store.profile()
+	diary.closed.connect(_show_campaign)
+	_show(diary)
+
+
+## La storia viene prima: chi chiude l'app mentre legge ritrova la notte che stava per lasciare.
+func _begin_night(night: int, aid: bool) -> void:
+	_tell(night, &"prima", _start.bind(night, aid))
+
+
+## Fa leggere un pezzo di storia, se c'è e non si è ancora letto, poi chiama `then`. Anche saltato vale come letto.
+func _tell(night: int, part: StringName, then: Callable) -> void:
+	if Story.pages(night, part).is_empty() or Campaign.is_read(store.profile(), night, part):
+		then.call()
+		return
+	var story: StoryScreen = STORY.instantiate()
+	story.night = night
+	story.part = part
+	story.fewer_flashes = settings.fewer_flashes
+	story.finished.connect(func() -> void:
+		var profile := store.profile()
+		if Campaign.mark_read(profile, night, part):
+			store.save_profile(profile)
+		then.call())
+	_show(story)
+
+
+## Riprende la partita libera o, con `campaign`, la notte. Si riparte sempre dal salvataggio: a metà combattimento
+## lo stato in memoria è già cambiato.
+func _continue(campaign := false) -> void:
+	if controller.resume(campaign):
 		show_phase()
+	elif campaign:
+		_show_campaign()
 	else:
 		show_menu()
 
 
-func _start() -> void:
+## `night` e `aid` come in RunController.start().
+func _start(night := 0, aid := false) -> void:
 	# Quelli di prima si sono già letti alla fine della partita.
 	_notices.clear()
-	controller.start(randi())
+	controller.start(randi(), night, aid)
 	show_phase()
 
 
@@ -247,14 +316,28 @@ func _apply_settings() -> void:
 
 ## Il gesto "indietro". In partita ci pensa Play, che va in pausa.
 func _go_back() -> void:
+	# Un secondo gesto nello stesso momento non vale: la schermata è appena cambiata.
+	var is_new := _guard_left > 0.0
 	if screen is SettingsScreen:
 		_close_settings()
 	elif screen is MenuScreen:
-		# Appena aperto il menu, un gesto cominciato sulla schermata di prima non deve chiudere l'app.
-		if not screen.go_back() and _guard_left <= 0.0:
+		if not screen.go_back() and not is_new:
 			quit.call()
+	elif screen is StoryScreen:
+		screen.go_back()
+	elif screen is CampaignScreen:
+		if not is_new and not screen.close_confirm():
+			show_menu()
+	elif screen is DiaryScreen or _is_in_night():
+		if not is_new:
+			_show_campaign()
 	elif not screen is Play and not (screen is BestiaryScreen and screen.close_sheet()):
 		show_menu()
+
+
+## Vero nelle schermate di una notte in cui non si combatte.
+func _is_in_night() -> bool:
+	return (screen is OrderScreen or screen is CardsScreen or screen is ResultScreen) and controller.state.night != 0
 
 
 func _show(new_screen: Control) -> void:

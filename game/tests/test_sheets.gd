@@ -124,7 +124,7 @@ func test_double_taps() -> void:
 func test_changes_character_from_the_sheet() -> void:
 	var play := await _ready_play(7, false)
 	await _open(play, &"becchino")
-	var tabs: Array = _sheet(play).get_node("%Tabs").get_children()
+	var tabs := _shown_children(_sheet(play).get_node("%Tabs"))
 	eq(tabs.map(func(b: Button) -> String: return b.text), ["Il Becchino", "La Veggente", "Il Guardiano"])
 	for i: int in [2, 1, 0]:
 		_tap(tabs[i].get_global_rect().get_center())

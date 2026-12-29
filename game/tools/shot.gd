@@ -16,11 +16,17 @@ extends Node
 ##   ordine_becchino, ordine_veggente, ordine_guardiano  il combattimento appena dato un ordine
 ##   scheda_eroe  la scheda di chi combatte con dei potenziamenti comprati
 ##   prima_preparazione  la stessa al round 1
-##   menu, conferma, ordine, carte, fine, impostazioni  le altre schermate, senza salvataggi
+##   menu_prima, menu, menu_notte, menu_finita, conferma  il menu la prima volta, con una partita libera in corso, con
+##              una notte in corso, con tutte le notti vinte, e la scelta tra continuare e ricominciare
+##   campagna_CASO  la pagina della campagna, vedi CAMPAIGNS; con _cima o _fondo in più, i due estremi della scala
+##   fine_scorta  una notte persa quando si può accendere la scorta: va usato come notte_NOTTE_fine_scorta
+##   ordine, carte, fine, fine_vinta, impostazioni  le altre schermate, senza salvataggi
 ##   tutorial_notte, tutorial_occhi, tutorial_luce, tutorial_eroi, tutorial_risorse, tutorial_ordini
 ##              le pagine del tutorial, sopra il menu
 ##   bestiario  la griglia con voci di ogni livello, alcune nuove
 ##   voce_studiata, voce_avvistata, voce_boss  le schede di tre voci del bestiario
+##   notte_NOTTE_CASO  la schermata di gioco, o una tra ordine, carte e fine, in quella notte: per esempio
+##              notte_6_pausa. Con "quattro" al posto del numero, una notte di prova con tutti gli eroi
 ##   storia_NOTTE_PARTE[_PAGINA]  una pagina della storia, per esempio storia_6_dopo_2
 ##   diario_vuoto, diario_meta, diario_pieno  il diario; con _fondo in più, l'ultima parte
 
@@ -30,9 +36,13 @@ const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "carta_apert
 		"eroe", "eroe_combattimento", "scheda_eroe",
 		"ordine_becchino", "ordine_veggente", "ordine_guardiano"]
 const SCREENS := {
-	"menu": preload("res://ui/menu.tscn"), "conferma": preload("res://ui/menu.tscn"),
+	"menu": preload("res://ui/menu.tscn"), "menu_prima": preload("res://ui/menu.tscn"),
+	"menu_notte": preload("res://ui/menu.tscn"),
+	"menu_finita": preload("res://ui/menu.tscn"), "conferma": preload("res://ui/menu.tscn"),
 	"ordine": preload("res://ui/order.tscn"), "carte": preload("res://ui/cards.tscn"),
-	"fine": preload("res://ui/result.tscn"), "bestiario": preload("res://ui/bestiary.tscn"),
+	"fine_scorta": preload("res://ui/result.tscn"),
+	"fine": preload("res://ui/result.tscn"), "fine_vinta": preload("res://ui/result.tscn"),
+	"bestiario": preload("res://ui/bestiary.tscn"),
 	"voce_studiata": preload("res://ui/bestiary.tscn"), "voce_avvistata": preload("res://ui/bestiary.tscn"),
 	"voce_boss": preload("res://ui/bestiary.tscn"),
 	"impostazioni": preload("res://ui/settings.tscn"),
@@ -48,9 +58,22 @@ const BESTIARY := {
 const SHEETS := {"voce_studiata": &"naufrago", "voce_avvistata": &"polena", "voce_boss": &"palombaro"}
 const STORY: PackedScene = preload("res://ui/story.tscn")
 const DIARY: PackedScene = preload("res://ui/diary.tscn")
+const CAMPAIGN: PackedScene = preload("res://ui/campaign.tscn")
+const PHONE_FROM_PX := 800.0
+const PHONE_MARGINS := Vector4(0, 47, 0, 21)
+## Caso → quante notti sono vinte, quali con la scorta, quale è in corso e in quale si è perso tre volte. `ask`: si è
+## chiesto di cominciarne un'altra.
+const CAMPAIGNS := {
+	"inizio": {won = 0}, "meta": {won = 3}, "finita": {won = 99}, "segno": {won = 4, aided = [2, 4]},
+	"scorta": {won = 2, lost = 3}, "corso": {won = 4, run = 5}, "corsoscorta": {won = 5, run = 6, lost = 6},
+	"conferma": {won = 4, run = 5, ask = 2}, "nebbia": {won = 5},
+}
 ## Fino a che notte è letto il diario.
 const DIARIES := {"vuoto": 0, "meta": 3, "pieno": 99}
 const LAST_ROUND := 15
+## La notte che diventa quella di prova, e il suo round: il quarto boss non ha ancora la sua salute.
+const FOUR_NIGHT := 3
+const FOUR_ROUND := 19
 ## Il round delle altre immagini: gli altri casi sono all'ultimo.
 const ROUNDS := {"prima_preparazione": 1, "eroe": 12, "ordine_becchino": 4, "ordine_veggente": 9, "ordine_guardiano": 13}
 const HERO_LEVELS := {&"lampada_rovente": 2, &"raggio_lungo": 1, &"fuoco_vivo": 3}
@@ -92,6 +115,8 @@ const SEA_STEP_S := 0.1
 const SEA_STILL_S := 1.5
 
 var _failed := false
+## La notte del caso, 0 per la partita libera.
+var _night := 0
 
 
 func _ready() -> void:
@@ -127,12 +152,18 @@ func _shoot(case_name: String, size_text: String) -> Image:
 	var viewport := _viewport(size_text)
 	if viewport == null:
 		return null
+	_night = 0
+	Db.reset()
+	if case_name.begins_with("notte_"):
+		case_name = _begin_night(case_name.trim_prefix("notte_"))
 	if case_name in PLAY_CASES:
 		return await _shoot_play(viewport, case_name)
 	if case_name in SCREENS:
 		return await _shoot_screen(viewport, case_name)
 	if case_name.begins_with("storia_"):
 		return await _shoot_story(viewport, case_name.split("_"))
+	if case_name.begins_with("campagna_"):
+		return await _shoot_campaign(viewport, case_name.split("_"))
 	if case_name.begins_with("diario_"):
 		return await _shoot_diary(viewport, case_name.split("_"))
 	var arena: Arena = ARENA.instantiate()
@@ -173,11 +204,37 @@ func _shoot(case_name: String, size_text: String) -> Image:
 	return image
 
 
+## Sceglie la notte di un caso e ne restituisce il resto del nome.
+func _begin_night(text: String) -> String:
+	var parts := text.split("_", true, 1)
+	_night = parts[0].to_int()
+	if parts[0] == "quattro":
+		_night = FOUR_NIGHT
+		Db.override("notti.%d" % _night, Db.night(_night).merged({
+				eroi = ["cerusico", "becchino", "veggente", "guardiano"],
+				boss = ["palombaro", "soffio", "banco", "palombaro"]}, true))
+	return parts[-1]
+
+
+## La partita di un caso, al round dato o all'ultimo che la notte permette.
+func _controller(round_number: int) -> RunController:
+	if _night == 0:
+		return Play.debug_controller(round_number)
+	var last := mini(Nights.rounds(_night), FOUR_ROUND)
+	return Play.debug_controller(last if round_number == LAST_ROUND else mini(round_number, last),
+			Nights.teams(_night)[0], _night)
+
+
 ## La schermata di gioco, fatta avanzare a mano: la finestrella può perdere il primo piano, e la pausa
 ## che ne segue non deve entrare nelle altre immagini.
 func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
 	var play: Play = PLAY.instantiate()
-	play.controller = Play.debug_controller(ROUNDS.get(case_name, LAST_ROUND))
+	play.controller = _controller(ROUNDS.get(case_name, LAST_ROUND))
+	if case_name == "scheda_supporto" and play.controller.state.supports().is_empty():
+		_fail("notte %d: con un eroe solo non aiuta nessuno" % _night)
+		play.free()
+		viewport.free()
+		return null
 	if "eroe" in case_name:
 		play.controller.state.eyes = 38
 		play.controller.state.hero_upgrades.merge(HERO_LEVELS, true)
@@ -195,13 +252,14 @@ func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
 	elif case_name == "pausa":
 		play.pause()
 	elif case_name == "carta_aperta":
-		play.get_node("%Panel").get_node("%Cards").shown_buttons()[1].button_pressed = true
+		var buttons: Array[Button] = play.get_node("%Panel").get_node("%Cards").shown_buttons()
+		buttons[mini(1, buttons.size() - 1)].button_pressed = true
 	elif case_name in ["eroe", "eroe_combattimento"]:
 		play.get_node("%Panel").get_node("%HeroTab").button_pressed = true
 	elif case_name in ["scheda", "scheda_eroe"]:
-		play.get_node("%Crew").opened.emit(&"guardiano")
+		play.get_node("%Crew").opened.emit(play.controller.state.active())
 	elif case_name == "scheda_supporto":
-		play.get_node("%Crew").opened.emit(&"becchino")
+		play.get_node("%Crew").opened.emit(play.controller.state.supports()[0])
 	# La disposizione si sistema in più fotogrammi.
 	for i in 3:
 		await get_tree().process_frame
@@ -231,31 +289,39 @@ func _give_order(play: Play) -> void:
 
 ## Una delle altre schermate, con una partita inventata.
 func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
-	var state := Play.debug_controller(9).state
-	state.phase = &"lost"
+	var state := _controller(9).state
+	state.phase = &"won" if case_name == "fine_vinta" else &"lost"
 	state.eyes = 38
-	state.offered.assign([&"sguardo_lungo", &"fossa_luminosa", &"notte_corta"])
+	if _night == 0:
+		state.offered.assign([&"sguardo_lungo", &"fossa_luminosa", &"notte_corta"])
+	else:
+		Deck.offer(state)
 	state.stats.cards_taken = [&"fame_di_terra", &"epitaffio"]
 	state.stats.damage_by_char = {&"becchino": 1900.0, &"veggente": 1400.0}
 	state.stats.damage_to_tower_by_enemy = {&"naufrago": 40.0, &"polena": 75.0, &"levriero": 20.0}
 	var screen: Control = SCREENS[case_name].instantiate()
 	match case_name:
-		"menu", "conferma":
+		"menu", "conferma", "menu_notte", "menu_finita":
 			screen.run = {round = 9}
+			screen.night = Nights.count() + 1 if case_name == "menu_finita" else 4
 			screen.discovered = BESTIARY.size()
-		"ordine", "carte", "fine":
+			if case_name == "menu_notte":
+				screen.night_run = {night = 4, round = 3}
+		"ordine", "carte", "fine", "fine_vinta", "fine_scorta":
 			screen.state = state
+			if case_name == "fine_scorta":
+				screen.aid_available = true
 		"bestiario", "voce_studiata", "voce_avvistata", "voce_boss":
 			for id: StringName in BESTIARY:
 				var numbers: Array = BESTIARY[id]
 				screen.bestiary[id] = {seen = numbers[0], kills = numbers[1], read = numbers[2]}
-	if case_name == "fine":
+	if case_name in ["fine", "fine_scorta"]:
 		screen.discoveries.assign([&"levriero", &"polena", &"banco"])
 	viewport.add_child(screen)
 	if case_name in SHEETS:
 		screen.tiles[SHEETS[case_name]].tapped.emit()
 	elif case_name == "conferma":
-		screen.get_node("%New").pressed.emit()
+		screen.get_node("%Free").pressed.emit()
 	elif case_name.begins_with("tutorial_"):
 		screen.get_node("%HowTo").pressed.emit()
 		for i in TutorialPopup.PAGES.find(case_name.trim_prefix("tutorial_")):
@@ -263,7 +329,7 @@ func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 	elif case_name == "ordine":
 		screen.tiles[&"veggente"].pressed.emit()
 	elif case_name == "carte":
-		screen.entries[&"fossa_luminosa"].tapped.emit()
+		screen.entries[state.offered[1]].tapped.emit()
 	for i in 4:
 		await get_tree().process_frame
 	var image := await _capture(viewport)
@@ -280,6 +346,33 @@ func _shoot_story(viewport: SubViewport, parts: PackedStringArray) -> Image:
 	viewport.add_child(screen)
 	for i in (parts[3].to_int() - 1 if parts.size() > 3 else 0):
 		screen.get_node("%Tap").pressed.emit()
+	return await _shoot_settled(viewport)
+
+
+func _shoot_campaign(viewport: SubViewport, parts: PackedStringArray) -> Image:
+	var case: Dictionary = CAMPAIGNS[parts[1]]
+	var screen: CampaignScreen = CAMPAIGN.instantiate()
+	screen.profile = {campagna = Campaign.read({})}
+	for night in range(1, mini(case.won, Nights.count()) + 1):
+		screen.profile.campagna.vinte[Campaign.NORMAL][night] = night in case.get("aided", [])
+	if "lost" in case:
+		screen.profile.campagna.sconfitte[case.lost] = Db.rules().campagna.scorta.dopo_sconfitte
+	if "run" in case:
+		screen.run = {night = case.run, round = 4}
+	# Come sul telefono: sopra la fotocamera, sotto la barra. Gli schermi corti non le hanno.
+	var box := MarginContainer.new()
+	box.size = viewport.get_visible_rect().size
+	if box.size.y > PHONE_FROM_PX:
+		Play.set_margins(box, PHONE_MARGINS)
+	viewport.add_child(box)
+	box.add_child(screen)
+	for i in 4:
+		await get_tree().process_frame
+	if "ask" in case:
+		screen.get_node("%Stair").chosen.emit(case.ask)
+		screen.get_node("%Start").pressed.emit()
+	if parts.size() > 2:
+		screen.get_node("%Scroll").scroll_vertical = 0 if parts[2] == "cima" else 100000
 	return await _shoot_settled(viewport)
 
 

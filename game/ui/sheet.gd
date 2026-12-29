@@ -44,10 +44,17 @@ func _ready() -> void:
 func open(s: RunState, id: StringName, combat: Combat = null) -> void:
 	_state = s
 	_combat = combat
-	for i in s.char_order.size():
+	# Da soli non c'è un'altra scheda da aprire, e nessuno a cui dare la passiva.
+	var alone := s.char_order.size() == 1
+	%Tabs.visible = not alone
+	%Passive.visible = not alone
+	for i in %Tabs.get_child_count():
 		var tab: Button = %Tabs.get_child(i)
-		tab.icon = load("res://art/%s.png" % s.char_order[i])
-		tab.text = Db.text("personaggi.%s.nome" % s.char_order[i])
+		tab.visible = i < s.char_order.size()
+		if not tab.visible:
+			continue
+		tab.icon = load("res://art/%s.png" % s.char_order[i]) if s.char_order.size() <= Crew.WIDE else null
+		tab.text = Crew.short_name(s.char_order[i], s.char_order.size())
 	_show(id)
 	visible = true
 
@@ -126,7 +133,7 @@ func _when(kind: String) -> String:
 		return Db.text("scheda.vale" if _state.round < rounds.x else "scheda.valeva") % [rounds.x, rounds.y]
 	if shown_id != _state.active():
 		return Db.text("scheda.spenta") % Db.text("fascia.%s" % Db.character(shown_id).fascia)
-	if rounds.y < Db.rules().partita.round_totali:
+	if rounds.y < _state.total_rounds():
 		return Db.text("scheda.vale.dal") % (rounds.y + 1)
 	return Db.text("scheda.valeva.fino") % (rounds.x - 1)
 

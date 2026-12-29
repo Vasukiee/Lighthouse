@@ -29,6 +29,8 @@ const GUARD_S := 0.35
 const FINGER_PX := 32.0
 ## Così vicino al centro del faro un tocco non indica una direzione.
 const TOWER_PX := 10.0
+## Aperta una Fossa con un tocco, per questi secondi veri un altro è lo stesso tocco dato due volte: non vale.
+const DOUBLE_TAP_S := 0.5
 
 var controller: RunController
 var ticker := Ticker.new()
@@ -44,6 +46,9 @@ var _banner_left := 0.0
 var _guard_left := 0.0
 ## Vero se si vede già che la Fossa appena chiesta non si aprirà: il passo dopo lo conferma e basta.
 var _refusal_shown := false
+## Vero da quando il giocatore chiede la Fossa a quando il passo dopo risponde.
+var _fossa_asked := false
+var _double_tap_left := 0.0
 ## La carta o l'artefatto di cui si legge l'effetto, &"" se nessuno.
 var _info := &""
 
@@ -63,6 +68,12 @@ func _ready() -> void:
 	arena.set_process(false)
 	%PauseTitle.text = Db.text("gioco.pausa")
 	%PauseNote.text = Db.text("gioco.pausa.nota")
+	var night := controller.state.night
+	var rules := rule_lines(night)
+	%PauseNight.visible = night != 0
+	%PauseNight.text = Db.text("campagna.notte") % night
+	%PauseRules.visible = not rules.is_empty()
+	%PauseRules.text = "\n".join(rules)
 	%Resume.text = Db.text("gioco.riprendi")
 	%Settings.text = Db.text("gioco.impostazioni")
 	%Menu.text = Db.text("gioco.menu")
@@ -118,6 +129,7 @@ func show_phase() -> void:
 	var fighting := controller.state.phase == &"combat"
 	_moment = Moment.START if fighting else Moment.PREP
 	_moment_t = 0.0
+	_fossa_asked = false
 	_refresh()
 	_guard()
 	_panel.show_fight(fighting)
@@ -147,6 +159,8 @@ func show_phase() -> void:
 
 ## Fa scorrere il tempo. Lo chiama _process(): si può anche dare a mano.
 func advance(delta: float) -> void:
+	# Anche in pausa: conta il tempo del dito, non quello del gioco.
+	_double_tap_left -= delta
 	# La scheda ferma il gioco per conto suo: chiuderla non toglie una pausa.
 	if ticker.paused or _sheet.visible:
 		return
@@ -214,11 +228,32 @@ static func device_margins(item: CanvasItem) -> Vector4:
 	return safe_margins(DisplayServer.get_display_safe_area(), item.get_window().size, item.get_viewport_rect().size)
 
 
-## Una partita plausibile in preparazione al round dato, senza salvataggi: per prove e immagini.
-static func debug_controller(round_number: int, team: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]) -> RunController:
+## Le regole speciali di una notte, una per riga, come si leggono prima e durante. Che manchino gli artefatti non
+## si dice: a chi comincia parlerebbe di una cosa mai vista.
+static func rule_lines(night: int) -> PackedStringArray:
+	var lines := PackedStringArray()
+	for id in Nights.rule_ids(night):
+		if id == &"niente_artefatti":
+			continue
+		var path := "campagna.regola.%s." % id
+		var effect := Db.text(path + "effetto")
+		var pack: Variant = Nights.rule(night, id)
+		if pack is Array:
+			var names: Array = pack.map(func(kind: StringName) -> String: return Db.text(Db.creature_path(kind) + ".plurale"))
+			var last: String = names.pop_back()
+			effect = effect % (last if names.is_empty() else ", ".join(names) + " e " + last)
+		lines.append(Db.text("campagna.regola") % [Db.text(path + "nome"), effect])
+	return lines
+
+
+## Una partita plausibile in preparazione al round dato, senza salvataggi: per prove e immagini. `team` deve
+## essere una squadra di quella notte.
+static func debug_controller(round_number: int, team: Array[StringName] = [&"becchino", &"veggente", &"guardiano"],
+		night := 0) -> RunController:
 	var result := RunController.new()
-	result.start(3)
+	result.start(3, night)
 	var s := result.state
+	s.offered.clear()
 	s.char_order = team.duplicate()
 	s.round = round_number
 	s.phase = &"prep"
@@ -234,6 +269,9 @@ static func debug_controller(round_number: int, team: Array[StringName] = [&"bec
 		s.cards.append(&"debito")
 		s.growth[team[1]] = 0.7
 		s.growth[team[2]] = 0.5
+	if round_number > 15:
+		s.cards.append(&"notte_corta")
+		s.growth[team[3]] = 0.4
 	s.char_card = {&"becchino": &"fame_di_terra", &"veggente": &"sguardo_lungo", &"guardiano": &"cristallo",
 			&"cerusico": &"mano_ferma"}[s.active()]
 	s.hp = s.max_hp()
@@ -262,10 +300,14 @@ func _fight(delta: float) -> void:
 			&"fossa":
 				_panel.refuse_fossa(&"")
 				_refusal_shown = false
+				if _fossa_asked:
+					_double_tap_left = DOUBLE_TAP_S
+				_fossa_asked = false
 			&"fossa_refused":
 				if not _refusal_shown:
 					_panel.refuse_fossa(event.why)
 				_refusal_shown = false
+				_fossa_asked = false
 	arena.sync(alpha)
 	_hud.show_state(_combat.state)
 	_crew.show_state(_combat.state)
@@ -305,9 +347,9 @@ func _tap_field(at: Vector2) -> void:
 
 
 ## Chiede la Fossa vicino a un punto, in unità dal centro del faro. Se si sa già che non può aprirsi lo si
-## vede subito, senza aspettare il passo.
+## vede subito, senza aspettare il passo. Il secondo di due tocchi in fretta si ignora, vedi DOUBLE_TAP_S.
 func _ask_fossa(at: Vector2) -> void:
-	if not _can_order():
+	if not _can_order() or _double_tap_left > 0.0:
 		return
 	var attacks := _combat.attacks
 	var why := &""
@@ -318,7 +360,7 @@ func _ask_fossa(at: Vector2) -> void:
 	_refusal_shown = why != &""
 	_panel.refuse_fossa(why)
 	arena.effects.add(&"order" if why == &"" else &"refused", at)
-	_give_order({kind = &"fossa", x = at.x / Arena.PX_PER_M, y = at.y / Arena.PX_PER_M})
+	_fossa_asked = _give_order({kind = &"fossa", x = at.x / Arena.PX_PER_M, y = at.y / Arena.PX_PER_M})
 
 
 ## In combattimento usa l'artefatto, o dice perché adesso non serve. In preparazione dice cosa fa.

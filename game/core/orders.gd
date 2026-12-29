@@ -1,12 +1,13 @@
 class_name Orders
 extends RefCounted
 ## Gli ordini che il giocatore può dare all'eroe attivo, e quali sono scritti bene. A eseguirli è Attacks.
-##   {kind = &"fossa", x, y}      apre la Fossa vicino a un punto, in metri dal faro: 0, 0 è il faro
+##   {kind = &"fossa", x, y}      apre la Fossa vicino a un punto, in metri dal faro: 0, 0 è il faro. Se adesso non
+##                                si può, la prossima resta in mano al giocatore
 ##   {kind = &"target", uid}      fissa un nemico
-##   {kind = &"direction", angle} tiene il raggio puntato, in radianti
+##   {kind = &"direction", angle} tiene il raggio puntato fino a fine round, in radianti
 ##   {kind = &"auto"}             restituisce il comando all'eroe
-## Quelli che restano da un round all'altro stanno in RunState.standing_order: {kind = &"fossa"}, la
-## Fossa in mano al giocatore, oppure la direzione. {} se l'eroe fa da solo.
+## Quelli che restano in corso stanno in RunState.standing_order: {kind = &"fossa"}, la Fossa in mano al
+## giocatore, oppure la direzione. {} se l'eroe fa da solo, come all'inizio di ogni round.
 
 ## Ordine → i suoi valori, con il loro tipo.
 const FIELDS := {

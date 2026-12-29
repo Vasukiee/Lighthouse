@@ -208,6 +208,41 @@ func test_teams() -> void:
 	ok("Squadre" not in _report(_rows("reasoned")))
 
 
+## Una notte: vittorie per modo e per squadra, e le lune che ne vengono. Il resto del rapporto è della partita libera.
+func test_night() -> void:
+	# [partite vinte su 100 da ognuna delle due squadre, ragionato dentro, ogni squadra dentro, lune]
+	for case: Array in [[100, 90, true, true, 1], [94, 94, true, true, 2], [90, 90, true, true, 2], [100, 39, false, false, 4],
+			[80, 80, false, true, 3], [85, 85, false, true, 2], [75, 75, false, true, 3], [60, 60, false, true, 5]]:
+		var output := _night_report([["reasoned", case[0], case[1]], ["random", 50, 30]])
+		var mean: float = (case[0] + case[1]) / 2.0
+		_has(output, "Notte 3, vittorie")
+		_has(output, "%s  ragionato: %.1f%% ±" % ["OK   " if case[2] else "FUORI", mean])
+		_has(output, "a caso: 40.0% ±")
+		_has(output, "%s  ogni squadra, ragionato: Bec-Veg %.1f%% ±" % ["OK   " if case[3] else "FUORI", case[0]])
+		_has(output, ", Veg-Bec %.1f%% ±" % case[1])
+		_has(output, "a caso: Bec-Veg 50.0% ±")
+		_has(output, "lune: %d" % case[4], str(case))
+		for part: String in ["Tabella", "Creature", "Tetto", "tra 65% e 75%"]:
+			ok(part not in output, output)
+	_has(_night_report([["reasoned", 90, 100]]), "ragionato, sconfitte tra un boss e l'altro: 0.0%; per round: 5: 100.0%")
+	ok("lune" not in _night_report([["random", 50, 30]]), "le lune vengono dal ragionato")
+
+
+## 200 partite della notte 3 per ogni [modo, vittorie della prima squadra, della seconda]. Le altre perse al round 5.
+func _night_report(modes: Array) -> String:
+	var rows: Array = []
+	Simulate.choose_night(3)
+	for mode: Array in modes:
+		for number in 200:
+			@warning_ignore("integer_division")
+			var won: bool = number / 2 < mode[1 + number % 2]
+			rows.append({mode = mode[0], number = number, won = won, round = 10 if won else 5}.merged(Simulate._cell(number)))
+	Simulate.choose_night(0)
+	var result := _run_report(rows, 100, 2, 3)
+	eq(result.code, 0, result.output)
+	return result.output
+
+
 ## `cells` partite per seme, dei tre eroi di sempre o di tutti e quattro, perse al primo round salvo ciò che dice `make`.
 func _rows(mode: String, seeds := 1, make := Callable(), cells := 36) -> Array:
 	var rows: Array = []
@@ -253,7 +288,7 @@ func _report(rows: Array, seeds := 1, cells := 36) -> String:
 	return result.output
 
 
-func _run_report(rows: Array, seeds: int, cells := 36) -> Dictionary:
+func _run_report(rows: Array, seeds: int, cells := 36, night := 0) -> Dictionary:
 	var path := ProjectSettings.globalize_path(temp_dir()).path_join("rows")
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	for row: Dictionary in rows:
@@ -264,8 +299,9 @@ func _run_report(rows: Array, seeds: int, cells := 36) -> Dictionary:
 		file.store_line(JSON.stringify(row))
 	file.close()
 	# OS.execute passa da una shell, che leggerebbe i $: il comando sta in un file.
-	FileAccess.open(path + ".sh", FileAccess.WRITE).store_string('timeout 30 python3 "$1" --seeds "$2" --cells "$4" < "$3"')
+	FileAccess.open(path + ".sh", FileAccess.WRITE).store_string('timeout 30 python3 "$1" --seeds "$2" --cells "$4" ${5:+--night "$5"} < "$3"')
 	var output := []
 	var code := OS.execute("bash", [path + ".sh",
-			ProjectSettings.globalize_path("res://").path_join("../tools/sim_report.py"), str(seeds), path, str(cells)], output, true)
+			ProjectSettings.globalize_path("res://").path_join("../tools/sim_report.py"), str(seeds), path, str(cells),
+			str(night) if night > 0 else ""], output, true)
 	return {code = code, output = output[0]}

@@ -15,7 +15,7 @@ func test_from_menu_to_a_lost_run() -> void:
 	eq(_main.store.load_run(), {}, "la partita persa non si riprende")
 	await _tap_on(_main.screen.get_node("%Menu"))
 	ok(_main.screen is MenuScreen)
-	eq(_main.screen.get_node("%Continue").visible, false)
+	eq(_has_free_run(), false)
 	await _close()
 
 

@@ -9,10 +9,10 @@ const PATCH := "Cerusico: Rattoppo se è vuoto"
 func test_heart_row() -> void:
 	# Round, carta, luce → chi si legge accanto a Cuore, Centro e Bordo.
 	for case: Array in [
-		[1, &"", &"larga", ["Cerusico: +30% danno, barra se vuoto", "Becchino: Mani dalla terra"], [], ["Guardiano: Risacca"]],
-		[1, &"", &"stretta", ["Cerusico: +60% danno, barra se vuoto", "Becchino: Mani dalla terra"], [], ["Guardiano: niente Risacca"]],
-		[1, &"ricucire", &"larga", ["Cerusico: +30% danno, barra se vuoto", "Becchino: Mani dalla terra"], ["Cerusico: danno +30%"], ["Guardiano: Risacca"]],
-		[1, &"ricucire", &"media", ["Cerusico: +45% danno, barra se vuoto", "Becchino: Mani dalla terra"], ["Cerusico: niente bonus"], ["Guardiano: Risacca"]],
+		[1, &"", &"larga", ["Cerusico: +30%, barra se vuoto", "Becchino: Mani dalla terra"], [], ["Guardiano: Risacca"]],
+		[1, &"", &"stretta", ["Cerusico: +60%, barra se vuoto", "Becchino: Mani dalla terra"], [], ["Guardiano: niente Risacca"]],
+		[1, &"ricucire", &"larga", ["Cerusico: +30%, barra se vuoto", "Becchino: Mani dalla terra"], ["Cerusico: danno +30%"], ["Guardiano: Risacca"]],
+		[1, &"ricucire", &"media", ["Cerusico: +45%, barra se vuoto", "Becchino: Mani dalla terra"], ["Cerusico: niente bonus"], ["Guardiano: Risacca"]],
 		[6, &"", &"media", [PATCH, "Becchino: danno +45% e barra"], [], ["Guardiano: Risacca"]],
 		[11, &"stoppino_corto", &"stretta", [PATCH, "Becchino: Mani dalla terra", "Guardiano: danno +60% e barra"], [], ["Guardiano: barra ferma, no bonus"]],
 	]:
@@ -43,6 +43,7 @@ func test_rows_layout() -> void:
 					await _settle()
 					for row: BandRow in _panel(play).band_rows:
 						_check_controls(row, Rect2(Vector2.ZERO, canvas), "%s %d %s %s" % [canvas, number, card, mode])
+					_check_width(play, "%s %d %s %s" % [canvas, number, card, mode])
 					places.append(_panel(play).band_rows.map(func(row: BandRow) -> Rect2: return row.get_global_rect()))
 			eq(places.count(places[0]), places.size(), "%s: le righe restano ferme: %s" % [canvas, places])
 			_free()

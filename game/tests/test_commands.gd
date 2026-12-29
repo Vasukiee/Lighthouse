@@ -43,13 +43,13 @@ func test_mouse_and_finger_give_one_order() -> void:
 		_free()
 
 
-## Presa in mano, la Fossa pronta aspetta e lo si legge; il pulsante apre vicino al faro.
+## Presa in mano, la Fossa pronta aspetta e lo si legge; il pulsante apre vicino al faro, e poi torna automatica.
 func test_fossa_button() -> void:
 	var play := await _fighting(&"becchino")
 	var row := _row(play)
 	var button: Button = row.get_node("%Fossa")
 	_dummy(play, 3.0)
-	eq(_texts(button), ["Fossa automatica", "Tocca qui o il campo: comandi tu"])
+	eq(_texts(button), ["Fossa automatica", "Un tocco, e la prossima la apri tu"])
 	eq(_auto(play).is_visible_in_tree(), false)
 	_run(play, 0.1)
 	near(row.get_node("%Charge").value, 0.0, 0.02)
@@ -76,7 +76,66 @@ func test_fossa_button() -> void:
 	_tap(_center(button))
 	_run(play, 0.1)
 	eq(play.arena.effects.pits.size(), 1)
-	eq(_texts(button)[0], "La Fossa si ricarica")
+	eq(_texts(button), ["Fossa automatica", "Un tocco, e la prossima la apri tu"])
+	eq([button.theme_type_variation, _auto(play).is_visible_in_tree()], [&"", false])
+	_free()
+
+
+## Un doppio tocco apre una Fossa sola e non prende in mano la prossima, a ogni velocità. Più tardi, il tocco vale.
+func test_double_tap_opens_one_fossa() -> void:
+	for speed: int in [1, 4]:
+		for by_button: bool in [false, true]:
+			# Quanto dopo il primo arriva il secondo, in secondi veri: 0 è prima ancora che la Fossa si apra.
+			for wait: float in [0.0, 0.1, 0.4, 0.8]:
+				var label := "×%d, pulsante %s, dopo %.1f s" % [speed, by_button, wait]
+				var play := await _fighting(&"becchino")
+				play.ticker.speed = speed
+				_dummy(play, 3.0)
+				_run(play, 0.1)
+				var at := _center(_row(play).get_node("%Fossa")) if by_button else _on_field(play, Vector2(3.0, 0.0))
+				_tap(at)
+				eq(play.controller.has_order(), true, "%s: si è aperta da sola, il tocco vale subito" % label)
+				_run(play, 0.1)
+				_make_ready(play)
+				_run(play, 0.1)
+				eq(play.controller.combat.attacks.fossa_ready(), true, "%s: aspetta" % label)
+				play.arena.effects.clear()
+				_tap(at)
+				eq(play.arena.effects.kinds(), [&"order"], label)
+				var count: int = play.controller._actions.size()
+				_run(play, wait)
+				_tap(at)
+				if wait > 0.0:
+					eq(play.controller._actions.size(), count + int(wait > Play.DOUBLE_TAP_S), label)
+				_run(play, 0.1)
+				eq(play.arena.effects.kinds().has(&"refused"), wait > Play.DOUBLE_TAP_S, label)
+				eq(_texts(_row(play).get_node("%Fossa")), ["La Fossa si ricarica", "Non è ancora pronta"] \
+						if wait > Play.DOUBLE_TAP_S else ["Fossa automatica", "Un tocco, e la prossima la apri tu"], label)
+				_make_ready(play)
+				_run(play, 0.1)
+				eq(play.controller.combat.attacks.fossa_ready(), wait > Play.DOUBLE_TAP_S, "%s: la prossima" % label)
+				_free()
+
+
+## In pausa il mezzo secondo passa lo stesso: sono secondi veri.
+func test_double_tap_and_pause() -> void:
+	var play := await _fighting(&"becchino")
+	_dummy(play, 3.0)
+	_run(play, 0.1)
+	var at := _on_field(play, Vector2(3.0, 0.0))
+	_tap(at)
+	_run(play, 0.1)
+	_make_ready(play)
+	_run(play, 0.1)
+	_tap(at)
+	_run(play, 0.1)
+	eq([play.controller.has_order(), play.controller.combat.attacks.fossa_ready()], [false, false])
+	play.pause()
+	_run(play, 1.0)
+	play.get_node("%Resume").pressed.emit()
+	await _settle()
+	_tap(at)
+	eq(play.controller.has_order(), true)
 	_free()
 
 
@@ -107,7 +166,7 @@ func test_refusal_leaves_with_auto() -> void:
 		_tap(_center(button))
 		eq(_texts(button)[1], refusal)
 		_tap(_center(_auto(play)))
-		eq(_texts(button), ["Fossa automatica", "Tocca qui o il campo: comandi tu"], refusal)
+		eq(_texts(button), ["Fossa automatica", "Un tocco, e la prossima la apri tu"], refusal)
 		_free()
 
 
@@ -273,7 +332,7 @@ func test_only_while_fighting() -> void:
 			_free()
 
 
-## A fine round i segni degli ordini spariscono, e quelli che restano tornano con il round dopo.
+## A fine round i segni degli ordini spariscono, e il round dopo comincia in automatico.
 func test_marks_leave_with_the_round() -> void:
 	var play := await _fighting(&"guardiano")
 	_dummy(play, 4.0)
@@ -287,21 +346,21 @@ func test_marks_leave_with_the_round() -> void:
 	_decline_artifacts(play)
 	_ignite(play)
 	_run(play, Play.START_S + 0.1)
-	near(play.arena.effects.direction, -PI / 2.0, 0.02)
-	eq(_auto(play).is_visible_in_tree() and not _auto(play).disabled, true)
+	eq(play.arena.effects.direction, null, "e nemmeno nel round dopo")
+	eq(_auto(play).is_visible_in_tree(), false)
 	_free()
 
 
 ## La riga dice cosa fa il tocco con questo eroe, nelle due pagine, senza guide sopra il campo.
 func test_row_tells_what_a_tap_does() -> void:
 	var hints := {
-		&"becchino": ["Fossa automatica", "Tocca qui o il campo: comandi tu"],
+		&"becchino": ["Fossa automatica", "Un tocco, e la prossima la apri tu"],
 		&"veggente": ["Tocca un nemico alla luce: fisserà lui."],
-		&"guardiano": ["Tocca il campo: il raggio resterà puntato lì."],
+		&"guardiano": ["Tocca il campo: il raggio punterà lì fino a fine round."],
 	}
 	var active := {
 		&"veggente": ["Fissa chi hai scelto, finché muore o esce dalla luce.", "Auto"],
-		&"guardiano": ["Il raggio resta puntato dove hai scelto.", "Auto"],
+		&"guardiano": ["Il raggio resta puntato lì fino a fine round.", "Auto"],
 	}
 	for hero: StringName in ROUNDS:
 		var play := await _play(ROUNDS[hero])

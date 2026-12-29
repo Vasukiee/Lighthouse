@@ -27,8 +27,8 @@ var hero_order := {
 var hero_first := &""
 ## Prima di questo round gli Occhi si conservano.
 var spend_eyes_from := 1
-## Dopo questo round la Riserva non ripaga più il suo costo.
-var last_reserve_round := 9
+## Quando mancano meno round di così la Riserva non ripaga più il suo costo.
+var reserve_rounds := 6
 ## Vero se il primo acquisto di ogni preparazione risponde agli occhi visti.
 var reads_preview := true
 ## Luce voluta quando un personaggio è attivo.
@@ -58,7 +58,7 @@ func _shop_for_tower(c: RunController) -> void:
 	# Anche in combattimento si segue l'elenco, ma agli occhi si è già risposto in preparazione.
 	var answers := reads_preview and c.state.phase == &"prep"
 	var answer := _answer_to_preview(c.state) if answers else &""
-	if answer != &"" and c.state.can_buy(answer):
+	if answer != &"" and _is_useful(c.state, answer) and c.state.can_buy(answer):
 		c.buy(answer, c.state.upgrades[answer])
 	var wanted := {}
 	for id in _shopping_list():
@@ -128,7 +128,7 @@ func always_first(id: StringName) -> void:
 	plan = first + plan
 	reads_preview = false
 	if id == &"riserva":
-		last_reserve_round = Db.rules().partita.round_totali
+		reserve_rounds = 0
 
 
 ## Non compra mai un potenziamento dell'eroe.
@@ -153,14 +153,26 @@ func _shopping_list() -> Array[StringName]:
 
 
 func _is_useful(s: RunState, id: StringName) -> bool:
-	if s.upgrade_cost(id) < 0:
+	if s.upgrade_cost(id) < 0 or (s.night != 0 and _is_wasted(s, id)):
 		return false
 	match id:
 		&"riserva":
-			return s.round <= last_reserve_round
+			return s.round <= s.total_rounds() - reserve_rounds
 		&"riparazione":
 			return not s.has_card(&"olio_nero")
 		&"memoria":
 			var level: int = s.hero_upgrades[id]
 			return Abilities.focus_kept_at(s, level + 1) > Abilities.focus_kept_at(s, level)
 	return true
+
+
+## Vero se da qui all'alba non cambierebbe nulla: la Riparazione agisce a fine round, la Lente allarga solo la
+## Larga. Vale solo nelle notti: nella partita libera il ragionato compra come quando si sono fatte le misure.
+func _is_wasted(s: RunState, id: StringName) -> bool:
+	match id:
+		&"riparazione":
+			return s.is_last_round()
+		&"lente":
+			var still_to_fight := s.char_order.slice(s.char_order.find(s.active()))
+			return not still_to_fight.any(func(hero: StringName) -> bool: return light_by_character[hero] == &"larga")
+	return false

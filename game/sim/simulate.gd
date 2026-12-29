@@ -7,6 +7,9 @@ extends SceneTree
 ##   --mode=never:ID           il ragionato che non compra mai quel potenziamento dell'eroe
 ##   --mode=hero_first:ID      il ragionato che compra sempre per primo quel potenziamento dell'eroe
 ##   --heroes=ID,ID,...        gli eroi tra cui si formano le squadre, tutti se manca
+##   --night=N                 la notte N della campagna, con le sue regole e tutte le sue squadre. Non va con
+##                             --heroes né con defeats. Le partite sono una per squadra con lo stesso seme, poi il
+##                             seme dopo
 ##   --from=A --to=B           partite da A a B-1. Ogni 36 una terna di eroi: i suoi 6 ordini per i 6 dei boss.
 ##                             Finite le terne si ricomincia con altri semi
 ##   --first-seed=K            il seme della prima partita. Le terne usano tutte gli stessi, casella per casella:
@@ -15,8 +18,6 @@ extends SceneTree
 ##   --artifact=none|ID        nessun artefatto, o sempre quello dalla prima offerta: per confrontarli
 ##   --set=PERCORSO=VALORE     cambia un valore dei dati, scritto in JSON
 
-## Con --mode=saving il ragionato conserva gli Occhi fino a questo round: li spende tutti l'ultimo eroe.
-const SAVE_EYES_UNTIL := 11
 const VARIANTS := 60
 const KILL_WINDOW_S := 10.0
 ## Ogni quanti passi di combattimento si prova a comprare: 2 secondi di gioco.
@@ -27,10 +28,13 @@ const NO_ARTIFACT := "none"
 static var artifact_choice := ""
 ## Gli eroi tra cui si formano le squadre.
 static var heroes: Array[StringName] = Db.ids(&"personaggi")
+## La notte della campagna che si gioca, 0 per la partita libera. La cambia choose_night().
+static var night := 0
 
 
 func _initialize() -> void:
-	var options := {"mode": "reasoned", "from": "0", "to": "0", "first-seed": "1", "runs": "", "artifact": "", "heroes": ""}
+	var options := {"mode": "reasoned", "from": "0", "to": "0", "first-seed": "1", "runs": "", "artifact": "", "heroes": "", "night": ""}
+	var given: Array[String] = []
 	for arg in OS.get_cmdline_user_args():
 		var parts := arg.trim_prefix("--").split("=", true, 1)
 		if parts.size() != 2 or (parts[0] != "set" and parts[0] not in options):
@@ -41,6 +45,7 @@ func _initialize() -> void:
 			Db.override(change[0], JSON.parse_string(change[1]) if change.size() == 2 else null)
 		else:
 			options[parts[0]] = parts[1]
+			given.append(parts[0])
 	var problems := Db.validate()
 	if not problems.is_empty():
 		push_error("dati non validi: " + "; ".join(problems))
@@ -55,6 +60,13 @@ func _initialize() -> void:
 	if options.heroes != "" and not choose_heroes(options.heroes.split(",")):
 		push_error("eroi sbagliati: " + options.heroes)
 		return
+	if "night" in given:
+		if "heroes" in given or options.mode == "defeats":
+			push_error("--night non va con --heroes né con defeats")
+			return
+		if not options.night.is_valid_int() or options.night.to_int() == 0 or not choose_night(options.night.to_int()):
+			push_error("notte sconosciuta: " + options.night)
+			return
 	var first_seed: int = options["first-seed"].to_int()
 	if options.mode == "defeats":
 		for number: String in options.runs.split(",", false):
@@ -82,13 +94,25 @@ static func choose_heroes(ids: PackedStringArray) -> bool:
 	return true
 
 
+## Da qui si gioca la notte `number`, con i suoi eroi. Con 0 torna la partita libera con tutti. Falso, senza
+## effetti, se non c'è.
+static func choose_night(number: int) -> bool:
+	if number < 0 or number > Nights.count():
+		return false
+	night = number
+	heroes = Nights.heroes(number).duplicate()
+	return true
+
+
 ## Una partita intera. I boss arrivano nell'ordine dato, non in quello del seme.
-@warning_ignore("shadowed_global_identifier")
+@warning_ignore("shadowed_global_identifier", "shadowed_variable")
 static func play(c: RunController, seed: int, order: Array[StringName], bosses: Array[StringName],
-		bot: RefCounted) -> Dictionary:
-	c.start(seed)
+		bot: RefCounted, night := 0) -> Dictionary:
+	c.start(seed, night)
 	c.state.boss_order = bosses.duplicate()
-	c.choose_order(order)
+	# Dove la squadra possibile è una sola si comincia già dalla carta.
+	if c.state.phase == &"order":
+		c.choose_order(order)
 	var offers: Array = []
 	var durations: Array[float] = []
 	var growth: Array = []
@@ -214,8 +238,10 @@ static func variant(seed: int, order: Array[StringName], number: int) -> Diction
 
 
 ## Tutte le squadre che si possono fare con `heroes`, sempre nella stessa sequenza: una terna dopo l'altra, di
-## ognuna tutti gli ordini.
+## ognuna tutti gli ordini. In una notte sono le sue.
 static func teams() -> Array[Array]:
+	if night != 0:
+		return Nights.teams(night)
 	var result: Array[Array] = []
 	for trio in _choices(heroes, Nights.places(0)):
 		result.append_array(permutations(trio))
@@ -255,10 +281,12 @@ static func permutations(ids: Array[StringName]) -> Array[Array]:
 	return result
 
 
-## Ordine dei personaggi e dei boss della partita numero `number`.
+## Ordine dei personaggi e dei boss della partita numero `number`. Quello dei boss di una notte è uno solo.
 static func _cell(number: int) -> Dictionary:
 	var orders := teams()
-	var bosses := permutations(Db.ids(&"boss"))
+	var bosses: Array[Array] = [Nights.bosses(night)]
+	if night == 0:
+		bosses = permutations(Db.ids(&"boss"))
 	@warning_ignore("integer_division")
 	return {
 		order = orders[number / bosses.size() % orders.size()],
@@ -266,9 +294,12 @@ static func _cell(number: int) -> Dictionary:
 	}
 
 
-## Il seme della partita numero `number`: lo stesso per tutte le terne, nella stessa casella.
+## Il seme della partita numero `number`: lo stesso per tutte le terne, nella stessa casella. In una notte lo
+## stesso per tutte le squadre.
 @warning_ignore("integer_division")
 static func _seed(number: int, first_seed: int) -> int:
+	if night != 0:
+		return first_seed + number / teams().size()
 	var bosses := permutations(Db.ids(&"boss")).size()
 	var trio_cells := permutations(heroes.slice(0, Nights.places(0))).size() * bosses
 	var cells := teams().size() * bosses
@@ -311,7 +342,8 @@ static func _make_bot(mode: String, seed: int) -> RefCounted:
 	elif mode.begins_with("hero_first:"):
 		bot.hero_first = mode.trim_prefix("hero_first:")
 	elif mode == "saving":
-		bot.spend_eyes_from = SAVE_EYES_UNTIL
+		# Gli Occhi si conservano fino all'ultimo eroe, che li spende tutti.
+		bot.spend_eyes_from = Nights.rounds(night) - Db.rules().partita.round_per_blocco + 1
 	return bot
 
 
@@ -320,7 +352,7 @@ static func run_record(mode: String, number: int, first_seed: int) -> Dictionary
 	var cell := _cell(number)
 	@warning_ignore("shadowed_global_identifier")
 	var seed := _seed(number, first_seed)
-	var record := play(RunController.new(), seed, cell.order, cell.bosses, _make_bot(mode, seed))
+	var record := play(RunController.new(), seed, cell.order, cell.bosses, _make_bot(mode, seed), night)
 	record.merge({mode = mode, number = number, order = cell.order, bosses = cell.bosses})
 	return record
 

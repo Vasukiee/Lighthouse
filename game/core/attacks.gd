@@ -240,6 +240,8 @@ func _step_fossa() -> void:
 		e.stun_t = maxf(e.stun_t, Abilities.fossa_duration_s(state, e.is_boss))
 		uids.append(e.uid)
 	if at != null:
+		# Un tocco ne comanda una sola: aperta quella, le altre scattano da sole.
+		state.standing_order = {}
 		_c().most_in_fossa = maxi(_c().most_in_fossa, trapped.size())
 	_c().emit_event({type = &"fossa", uid = 0, uids = uids})
 

@@ -1,0 +1,253 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/campaign.gd" id="1"]
+[ext_resource type="Theme" path="res://ui/tema.tres" id="2"]
+[ext_resource type="PackedScene" path="res://ui/stair.tscn" id="3"]
+[ext_resource type="Script" path="res://ui/moons.gd" id="4"]
+
+[sub_resource type="StyleBoxFlat" id="box"]
+bg_color = Color(0.039, 0.055, 0.078, 1)
+border_width_top = 1
+border_color = Color(0.165, 0.216, 0.259, 1)
+content_margin_left = 10.0
+content_margin_top = 10.0
+content_margin_right = 10.0
+content_margin_bottom = 10.0
+expand_margin_bottom = 80.0
+
+[node name="Campaign" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme = ExtResource("2")
+script = ExtResource("1")
+
+[node name="Column" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Top" type="MarginContainer" parent="Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="Row" type="HBoxContainer" parent="Column/Top"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Back" type="Button" parent="Column/Top/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 48)
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Column/Top/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
+
+[node name="Diary" type="Button" parent="Column/Top/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 48)
+layout_mode = 2
+
+[node name="Scroll" type="ScrollContainer" parent="Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 3
+scroll_deadzone = 12
+
+[node name="Stair" parent="Column/Scroll" instance=ExtResource("3")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Box" type="PanelContainer" parent="Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_styles/panel = SubResource("box")
+
+[node name="Rows" type="VBoxContainer" parent="Column/Box"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="News" type="Label" parent="Column/Box/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Warm"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Notice" type="Label" parent="Column/Box/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Price"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Details" type="VBoxContainer" parent="Column/Box/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Head" type="HBoxContainer" parent="Column/Box/Rows/Details"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Night" type="Label" parent="Column/Box/Rows/Details/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Warm"
+theme_override_font_sizes/font_size = 18
+
+[node name="Difficulty" type="Label" parent="Column/Box/Rows/Details/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Small"
+
+[node name="Moons" type="Control" parent="Column/Box/Rows/Details/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+script = ExtResource("4")
+
+[node name="Who" type="HFlowContainer" parent="Column/Box/Rows/Details"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 24
+theme_override_constants/v_separation = 6
+
+[node name="Team" type="VBoxContainer" parent="Column/Box/Rows/Details/Who"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="HeroesTitle" type="Label" parent="Column/Box/Rows/Details/Who/Team"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Small"
+
+[node name="Heroes" type="HBoxContainer" parent="Column/Box/Rows/Details/Who/Team"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Enemies" type="VBoxContainer" parent="Column/Box/Rows/Details/Who"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="BossesTitle" type="Label" parent="Column/Box/Rows/Details/Who/Enemies"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Small"
+
+[node name="Bosses" type="HBoxContainer" parent="Column/Box/Rows/Details/Who/Enemies"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Rules" type="Label" parent="Column/Box/Rows/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="AidRow" type="HBoxContainer" parent="Column/Box/Rows/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="Texts" type="VBoxContainer" parent="Column/Box/Rows/Details/AidRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="AidTitle" type="Label" parent="Column/Box/Rows/Details/AidRow/Texts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Warm"
+
+[node name="AidNote" type="Label" parent="Column/Box/Rows/Details/AidRow/Texts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Small"
+autowrap_mode = 3
+
+[node name="Aid" type="Button" parent="Column/Box/Rows/Details/AidRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 52)
+layout_mode = 2
+size_flags_vertical = 4
+toggle_mode = true
+
+[node name="Start" type="Button" parent="Column/Box/Rows/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+theme_type_variation = &"Primary"
+
+[node name="Continue" type="Button" parent="Column/Box/Rows/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+theme_type_variation = &"Primary"
+
+[node name="Restart" type="Button" parent="Column/Box/Rows/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+
+[node name="Confirm" type="VBoxContainer" parent="Column/Box/Rows"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="ConfirmTitle" type="Label" parent="Column/Box/Rows/Confirm"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="ConfirmNote" type="Label" parent="Column/Box/Rows/Confirm"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="No" type="Button" parent="Column/Box/Rows/Confirm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+theme_type_variation = &"Primary"
+
+[node name="Yes" type="Button" parent="Column/Box/Rows/Confirm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2

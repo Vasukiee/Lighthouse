@@ -6,8 +6,9 @@ const HUGE_HP := 1e6
 const HEROES: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 
 
-## La prima Fossa scatta da sola; dopo un ordine le altre aspettano il giocatore.
-func test_fossa_waits_for_the_player() -> void:
+## Un tocco comanda una Fossa sola: chiesta mentre si ricarica, la prossima aspetta il giocatore, e quelle dopo
+## tornano a scattare da sole.
+func test_a_tap_commands_one_fossa() -> void:
 	var c := _fighting(&"becchino")
 	_dummy(c, 4.0)
 	_step(c, 1)
@@ -18,19 +19,33 @@ func test_fossa_waits_for_the_player() -> void:
 	eq(_refusals(c), [&"recharge"])
 	_step(c, 600)
 	eq(_fosse(c).size(), 0, "pronta da tempo, aspetta")
-	eq(c.combat.attacks.fossa_ready(), true)
+	eq([c.combat.attacks.fossa_ready(), c.has_order()], [true, true])
 	eq(c.give_order(_fossa()), true)
 	_step(c, 1)
 	eq(_fosse(c).size(), 1, "al passo dopo")
 	eq(_refusals(c), [])
-	_step(c, 238)
-	eq(c.combat.attacks.fossa_ready(), false)
-	eq(c.give_order(_fossa()), true)
-	_step(c, 2)
-	eq(_fosse(c).size(), 0, "troppo presto: dopo 12 s, non prima")
-	eq(c.give_order(_fossa()), true)
+	eq([c.has_order(), c.state.standing_order], [false, {}], "torna automatica")
+	_step(c, 239)
+	eq(_fosse(c).size(), 0, "dopo 12 s, non prima")
 	_step(c, 1)
-	eq(_fosse(c).size(), 1)
+	eq(_fosse(c).size(), 1, "da sola")
+	_step(c, 240)
+	eq(_fosse(c).size(), 1, "e anche quella dopo")
+
+
+## Pronta e con qualcuno alla luce, si apre dove si tocca senza passare in mano.
+func test_a_tap_on_a_ready_fossa_leaves_it_automatic() -> void:
+	var c := _fighting(&"becchino")
+	Db.override("personaggi.becchino.abilita.nemici", 1)
+	_dummy(c, 3.0)
+	var far := _dummy(c, 5.0, PI)
+	eq(c.give_order(_fossa(Vector2(-5.0, 0.0))), true)
+	_step(c, 1)
+	eq(_fosse(c).map(func(e: Dictionary) -> Array: return e.uids), [[far.uid]])
+	eq(c.has_order(), false)
+	_step(c, 240)
+	eq(_fosse(c).size(), 1, "la successiva da sola")
+	Db.reset()
 
 
 ## Il pulsante blocca chi è vicino al faro, un tocco sul campo chi è vicino al punto. Numero e durata sono i soliti.
@@ -71,15 +86,16 @@ func test_fossa_without_anyone_lit_is_not_wasted() -> void:
 	c.give_order(_fossa())
 	_step(c, 1)
 	eq(_fosse(c)[0].uids, [lit.uid])
+	eq(c.has_order(), false, "aperta quella, torna automatica")
 
 
 func test_auto_gives_the_fossa_back() -> void:
 	var c := _fighting(&"becchino")
 	eq(c.give_order({kind = &"auto"}), false, "non c'è nulla da restituire")
 	_dummy(c, 4.0)
-	c.give_order({kind = &"fossa", x = 0.0, y = 0.0})
 	_step(c, 1)
-	eq(_fosse(c).size(), 1, "la prima era pronta")
+	eq(_fosse(c).size(), 1)
+	c.give_order(_fossa())
 	_step(c, 300)
 	eq(_fosse(c).size(), 0)
 	eq(c.state.standing_order, {kind = &"fossa"})
@@ -265,8 +281,8 @@ func test_refused_orders() -> void:
 	eq(RunController.new().give_order(good[&"becchino"]), false, "senza partita")
 
 
-## Fossa in mano e direzione restano tra un round e l'altro; il bersaglio no. Un eroe nuovo fa da solo.
-func test_what_lasts() -> void:
+## Ogni round comincia in automatico, qualunque ordine ci fosse alla fine di quello prima.
+func test_every_round_starts_by_itself() -> void:
 	var orders := {
 		&"becchino": _fossa(), &"veggente": {kind = &"target", uid = 1}, &"guardiano": {kind = &"direction", angle = 1.0},
 	}
@@ -275,21 +291,83 @@ func test_what_lasts() -> void:
 		_dummy(c, 4.0)
 		_step(c, 1)
 		c.give_order(orders[hero])
+		_step(c, 40)
+		if hero != &"veggente":
+			eq(c.has_order(), true, "%s: fino alla fine del round" % hero)
 		_win(c)
 		eq(c.state.round, 5)
-		var kept: Dictionary = {} if hero == &"veggente" else ({kind = &"fossa"} if hero == &"becchino" else orders[hero])
-		eq(c.state.standing_order, kept, hero)
 		c.ignite()
-		eq(c.has_order(), not kept.is_empty(), hero)
+		eq([c.has_order(), c.state.standing_order], [false, {}], hero)
 		if hero == &"becchino":
 			_dummy(c, 4.0)
-			_step(c, 10)
-			eq(_fosse(c).size(), 0, "aspetta anche nel round nuovo")
+			_step(c, 1)
+			eq(_fosse(c).size(), 1, "scatta da sola")
+		_step(c, 1)
+		c.give_order(orders[hero])
 		_win(c)
 		eq([c.state.round, c.state.phase], [6, &"card"])
-		eq(c.state.standing_order, {}, "con un eroe nuovo si riparte da soli")
+		eq(c.state.standing_order, {}, "anche con un eroe nuovo")
 		c.start(9)
 		eq(c.state.standing_order, {})
+
+
+## Ripreso a metà, ogni ordine è com'era: la Fossa in mano, quella appena aperta con un tocco, il raggio puntato, Auto.
+func test_resume_in_every_state() -> void:
+	# Eroe, ordini dati con il loro passo, se alla fine comanda il giocatore.
+	for case: Array in [
+		[&"becchino", {20: _fossa()}, true],
+		[&"becchino", {20: _fossa(), 500: _fossa(Vector2(2.0, 1.0))}, false],
+		[&"becchino", {20: _fossa(), 60: {kind = &"auto"}}, false],
+		[&"guardiano", {20: {kind = &"direction", angle = 2.0}}, true],
+		[&"guardiano", {20: {kind = &"direction", angle = 2.0}, 60: {kind = &"auto"}}, false],
+	]:
+		var store := SaveStore.new(temp_dir())
+		var c := _fighting(case[0], store, 4)
+		for i in 560:
+			if i in case[1]:
+				eq(c.give_order(case[1][i]), true, str(case))
+			_step(c, 1)
+		eq([c.combat.finished, c.has_order()], [false, case[2]], str(case))
+		c.save_fight()
+		var other := _resumed(store)
+		eq(_differences(_picture(other), _picture(c)), [], str(case))
+		for game: RunController in [c, other]:
+			while not game.combat.finished:
+				_step(game, 1)
+			game.finish_combat()
+		eq(other.state.to_dict(), c.state.to_dict(), "%s: fine del round" % str(case))
+
+
+## Salvate davvero dalla 0.5.1, dove Fossa in mano e direzione passavano al round dopo. In preparazione il round comincia
+## in automatico; a metà si rifà con l'ordine che c'era ad "Accendi", e i valori possono cambiare un poco.
+func test_runs_of_the_0_5_1() -> void:
+	# File → il round e il passo raggiunto.
+	var saves := {"fossa": [2, 640], "raggio": [8, 300]}
+	for name: String in saves:
+		var store := SaveStore.new(temp_dir())
+		_put_0_5_1("%s_preparazione" % name)
+		var before := store.load_run()
+		eq(before.standing_order.is_empty(), false, name)
+		var c := _resumed(store)
+		eq([c.state.phase, c.state.round, c.state.oil], [&"prep", saves[name][0], before.oil], name)
+		eq(c.ignite(), true, name)
+		eq([c.has_order(), store.load_run().standing_order], [false, {}], name)
+		_finish(c)
+		ok(c.state.phase != &"lost", name)
+		_put_0_5_1("%s_combattimento" % name)
+		before = store.load_run()
+		eq(before.standing_order.is_empty(), false, name)
+		c = _resumed(store)
+		eq([c.state.round, c.combat.tick, c.combat.finished], saves[name] + [false], name)
+		eq(c._at_ignite.standing_order, before.standing_order, name)
+		eq(c._actions, Array(before.fight.purchases, TYPE_DICTIONARY, &"", null), name)
+		eq(c.has_order(), name == "raggio", "%s: il raggio resta fino alla fine del round, la Fossa si è già aperta" % name)
+		_step(c, 1)
+		c.save_fight()
+		eq(_differences(_picture(_resumed(store)), _picture(c)), [], "%s: da qui in poi torna uguale" % name)
+		_finish(c)
+		ok(c.state.phase != &"lost", name)
+		eq(c.state.round, saves[name][0] + 1, name)
 
 
 ## Ordini e acquisti mescolati, con chiusura brusca, pausa e seconda ripresa: stesso stato e stesso seguito.
@@ -499,6 +577,18 @@ func _win(c: RunController) -> void:
 	c.combat.finished = true
 	c.combat.won = true
 	eq(c.finish_combat(), true)
+
+
+func _finish(c: RunController) -> void:
+	while not c.combat.finished:
+		_step(c, 1)
+	eq(c.finish_combat(), true)
+
+
+## Mette in temp_dir() una partita scritta dalla 0.5.1.
+func _put_0_5_1(name: String) -> void:
+	FileAccess.open(temp_dir().path_join(SaveStore.RUN_FILE), FileAccess.WRITE) \
+			.store_buffer(FileAccess.get_file_as_bytes("res://tests/salvataggi/versione_2_0.5.1_%s.dat" % name))
 
 
 func _resumed(store: SaveStore) -> RunController:

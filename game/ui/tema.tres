@@ -161,6 +161,17 @@ border_width_right = 2
 border_width_bottom = 3
 border_color = Color(0.949, 0.706, 0.361, 1)
 
+[sub_resource type="StyleBoxFlat" id="step_chosen"]
+bg_color = Color(0.031, 0.043, 0.063, 0.72)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.949, 0.706, 0.361, 1)
+
+[sub_resource type="StyleBoxFlat" id="step_pressed"]
+bg_color = Color(0.18, 0.231, 0.278, 0.6)
+
 [sub_resource type="StyleBoxFlat" id="tab"]
 bg_color = Color(0.11, 0.153, 0.196, 1)
 border_width_left = 1
@@ -247,6 +258,17 @@ Warm/base_type = &"Label"
 Warm/colors/font_color = Color(0.949, 0.706, 0.361, 1)
 Price/base_type = &"Label"
 Price/colors/font_color = Color(1, 0.576, 0.439, 1)
+Step/base_type = &"Button"
+Step/styles/disabled = SubResource("empty")
+Step/styles/hover = SubResource("empty")
+Step/styles/hover_pressed = SubResource("step_pressed")
+Step/styles/normal = SubResource("empty")
+Step/styles/pressed = SubResource("step_pressed")
+StepChosen/base_type = &"Button"
+StepChosen/styles/hover = SubResource("step_chosen")
+StepChosen/styles/hover_pressed = SubResource("step_chosen")
+StepChosen/styles/normal = SubResource("step_chosen")
+StepChosen/styles/pressed = SubResource("step_chosen")
 Tab/base_type = &"Button"
 Tab/constants/h_separation = 5
 Tab/font_sizes/font_size = 14

@@ -240,6 +240,18 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 28
 horizontal_alignment = 1
 
+[node name="PauseNight" type="Label" parent="Pause/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Warm"
+horizontal_alignment = 1
+
+[node name="PauseRules" type="Label" parent="Pause/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+
 [node name="PauseNote" type="Label" parent="Pause/Box"]
 unique_name_in_owner = true
 layout_mode = 2

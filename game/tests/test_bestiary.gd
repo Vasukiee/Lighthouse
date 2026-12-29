@@ -232,7 +232,7 @@ func test_death_between_the_two_files() -> void:
 		eq(_counts(store), counted, ending + ": non due volte")
 
 
-## "Nuova partita" dal menu, con l'app appena riaperta: il combattimento lasciato a metà si conta.
+## Una partita nuova dal menu, con l'app appena riaperta: il combattimento lasciato a metà si conta.
 func test_new_run_over_an_interrupted_one() -> void:
 	for reopened: bool in [false, true]:
 		var store := SaveStore.new(temp_dir())

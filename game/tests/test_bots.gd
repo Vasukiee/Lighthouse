@@ -245,6 +245,38 @@ func test_attentive_fossa() -> void:
 	eq(_answer(&"becchino", [near_boss], by_hand, true), {kind = &"fossa", x = at.x, y = at.y})
 
 
+## Aperta quella chiesta, la Fossa torna automatica: l'attento la riprende in mano prima che si ricarichi, ogni volta e
+## in ogni round. Da sola non se ne apre nessuna.
+func test_attentive_takes_every_fossa() -> void:
+	var c := _in_prep(2)
+	c.state.char_order = [&"becchino", &"veggente", &"guardiano"] as Array[StringName]
+	# Con la barra piena si ricarica più in fretta, e chi colpisce piano ha più spesso qualcuno da bloccare.
+	Db.override("personaggi.becchino.danno", Db.character(&"becchino").danno / 3.0)
+	c.state.growth[&"becchino"] = 1.0
+	c.state.hp = 1e5
+	var bot := BotAttentive.new()
+	var most := 0
+	for number in range(2, 6):
+		var opened := 0
+		c.state.offered_artifacts.clear()
+		eq([c.state.round, c.ignite()], [number, true])
+		while not c.combat.finished:
+			var asked: bool = c._actions.any(func(a: Dictionary) -> bool:
+				return a.get("kind") == &"fossa" and a.tick == c.combat.tick)
+			c.combat.step()
+			for event in c.combat.events:
+				if event.type == &"fossa":
+					opened += 1
+					eq(asked, true, "round %d, passo %d" % [number, c.combat.tick])
+			c.combat.events.clear()
+			if not c.combat.finished:
+				c.give_order(bot.order(Simulate.seen(c)))
+		c.finish_combat()
+		most = maxi(most, opened)
+	ok(most >= 3, "al massimo %d in un round" % most)
+	Db.reset()
+
+
 func test_attentive_target() -> void:
 	var enemies := [_seen(1, 6.0), _seen(2, 2.0), _seen(3, 4.0)]
 	eq(_answer(&"veggente", enemies), {kind = &"target", uid = 2}, "a pari creatura, chi arriva prima")
