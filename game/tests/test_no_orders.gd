@@ -22,8 +22,12 @@ const EXPECTED := {
 }
 
 
+## I tre eroi che c'erano già: senza il Cerusico in squadra ogni combattimento resta quello di prima di lui.
+const HEROES: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
+
+
 func test_every_event_is_the_same() -> void:
-	for hero in Db.ids(&"personaggi"):
+	for hero in HEROES:
 		for boss: StringName in [&"", &"palombaro", &"soffio", &"banco"]:
 			var label := "%s %s" % [hero, boss]
 			eq(_fight(hero, boss), EXPECTED.get(label), label)
@@ -32,7 +36,7 @@ func test_every_event_is_the_same() -> void:
 ## Un round intero, normale o con un boss, con carte e potenziamenti che toccano quasi tutte le regole.
 func _fight(hero: StringName, boss: StringName) -> Array:
 	var s := RunState.new_run(11)
-	s.char_order.assign(Db.ids(&"personaggi").filter(func(id: StringName) -> bool: return id != hero))
+	s.char_order.assign(HEROES.filter(func(id: StringName) -> bool: return id != hero))
 	s.char_order.insert(1, hero)
 	s.round = 8 if boss == &"" else 10
 	if boss != &"":
@@ -57,7 +61,8 @@ func _fight(hero: StringName, boss: StringName) -> Array:
 			lines.append("%d %s" % [c.tick, _written(event)])
 		c.events.clear()
 	var totals: Dictionary = s.stats.damage_by_char
-	lines.append("%.6f %d %d %s %s" % [s.hp, s.oil, s.eyes, s.growth.values().map(_rounded), totals.values().map(_rounded)])
+	var growth := HEROES.map(func(id: StringName) -> String: return _rounded(s.growth[id]))
+	lines.append("%.6f %d %d %s %s" % [s.hp, s.oil, s.eyes, growth, totals.values().map(_rounded)])
 	return [lines.size() - 1, c.tick, "\n".join(lines).sha256_text().left(16)]
 
 

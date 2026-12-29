@@ -66,6 +66,42 @@ static func veglia_per_death(s: RunState) -> float:
 	return s.light_strength() * Db.character(&"guardiano").crescita.per_morte * by_card
 
 
+## Quanta salute ripara la Sutura per ogni nemico ucciso: la barra la porta fino al doppio.
+static func suture_repair(s: RunState) -> float:
+	var data := Db.character(&"cerusico")
+	return (data.abilita.ripara + Db.hero_upgrade(&"filo_doppio").ripara * s.hero_level(&"filo_doppio")) \
+			* (1.0 + data.crescita.bonus_sutura * s.growth[&"cerusico"])
+
+
+## Quanta ne ripara al massimo in un round.
+static func suture_cap(s: RunState) -> float:
+	var cap: float = Db.character(&"cerusico").abilita.tetto \
+			+ Db.hero_upgrade(&"filo_doppio").tetto * s.hero_level(&"filo_doppio")
+	return cap * (Db.card(&"emostasi").moltiplicatore if s.has_card(&"emostasi") else 1.0)
+
+
+## Quanto si riempie al secondo la barra di Quiete, finché nel Cuore non c'è nessuno.
+static func quiete_per_s(s: RunState) -> float:
+	return s.light_strength() * (Db.character(&"cerusico").crescita.al_secondo
+			+ Db.hero_upgrade(&"sangue_freddo").al_secondo * s.hero_level(&"sangue_freddo"))
+
+
+## Quanta salute al secondo ripara il Rattoppo, finché nel Cuore non c'è nessuno.
+static func patch_per_s(s: RunState) -> float:
+	return Db.character(&"cerusico").passiva.al_secondo * passive_multiplier(s, &"cerusico")
+
+
+## Quanta ne ripara al massimo in un round. Voci nella nebbia alza anche il tetto.
+static func patch_cap(s: RunState) -> float:
+	return Db.character(&"cerusico").passiva.tetto \
+			* (Db.card(&"voci_nella_nebbia").moltiplicatore_passive if s.has_card(&"voci_nella_nebbia") else 1.0)
+
+
+## Il tetto di tutte le riparazioni in combattimento di un round, messe insieme.
+static func repair_cap(s: RunState) -> float:
+	return Db.card(&"emostasi").tetto_unico if s.has_card(&"emostasi") else Db.rules().limiti.riparazione
+
+
 ## Bonus al danno dato dai potenziamenti di chi è attivo.
 static func hero_damage(s: RunState) -> float:
 	var total := 0.0
@@ -153,12 +189,20 @@ static func is_passive_capped(s: RunState, id: StringName, on_boss: bool) -> boo
 			return hands_s(s, on_boss) >= limits.mani_s - Combat.EPSILON
 		&"guardiano":
 			return push_m(s, on_boss) >= limits.risacca_m - Combat.EPSILON
+		&"cerusico":
+			# Il suo limite è quanto ripara in un round, non quanto in fretta.
+			return false
 	return passive_vulnerability(s, id) >= limits.danno_subito - Combat.EPSILON
 
 
 ## Rallentamento di Ultimo metro nel Cuore.
 static func last_metre_slow(s: RunState) -> float:
 	return Db.card(&"ultimo_metro").rallentamento * s.light_strength()
+
+
+## Rallentamento di Luce pulita sul Bordo.
+static func clean_light_slow(s: RunState) -> float:
+	return Db.card(&"luce_pulita").rallentamento * s.light_strength()
 
 
 ## Quanto è rafforzata una passiva: la barra e le carte, per la forza della luce.

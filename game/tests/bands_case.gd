@@ -9,10 +9,16 @@ const HEROES: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 const PLACES := {&"cuore": 3.0, &"centro": 5.0, &"bordo": 7.0, &"": 9.0}
 
 
-## Un combattimento vuoto al primo round, con `id` attivo. Il faro non può cadere.
+## Un combattimento vuoto al primo round, con `id` attivo e altri due di HEROES. Il faro non può cadere.
 func _combat(id: StringName, mode := &"larga", cards: Array = []) -> Combat:
+	var others := HEROES.filter(func(other: StringName) -> bool: return other != id)
+	return _with_team([id] + others.slice(0, 2), mode, cards)
+
+
+## Lo stesso con una squadra precisa: combatte il primo.
+func _with_team(team: Array, mode := &"larga", cards: Array = []) -> Combat:
 	var s := RunState.new_run(5)
-	s.char_order.assign([id] + HEROES.filter(func(other: StringName) -> bool: return other != id))
+	s.char_order.assign(team)
 	s.light_mode = mode
 	s.hp = HUGE_HP
 	for card: StringName in cards:

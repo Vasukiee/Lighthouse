@@ -7,5 +7,8 @@
 	"memoria": {"eroe": "veggente", "costi": [20, 50, 90], "quota_mantenuta": 0.15, "quota_max": 0.75},
 	"lampada_rovente": {"eroe": "guardiano", "costi": [20, 50, 90], "bonus_danno": 0.15},
 	"raggio_lungo": {"eroe": "guardiano", "costi": [20, 50, 90], "nemici_extra": 1, "mezza_larghezza_m": 0.1},
-	"fuoco_vivo": {"eroe": "guardiano", "costi": [20, 50, 90], "per_nemico": 0.05}
+	"fuoco_vivo": {"eroe": "guardiano", "costi": [20, 50, 90], "per_nemico": 0.05},
+	"bisturi_affilato": {"eroe": "cerusico", "costi": [20, 50, 90], "bonus_danno": 0.2},
+	"filo_doppio": {"eroe": "cerusico", "costi": [20, 50, 90], "ripara": 0.5, "tetto": 4},
+	"sangue_freddo": {"eroe": "cerusico", "costi": [20, 50, 90], "al_secondo": 0.002}
 }

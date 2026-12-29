@@ -5,8 +5,9 @@ extends RefCounted
 
 ## Le carte dalla preferita alla meno gradita.
 var ranking: Array[StringName] = [
-	&"vetro_incrinato", &"olio_nero", &"doppia_pala", &"cristallo", &"faro_puntato", &"epitaffio",
-	&"fossa_luminosa", &"notte_corta", &"sguardo_lungo", &"presagio", &"fossa_comune",
+	&"vetro_incrinato", &"olio_nero", &"doppia_pala", &"mano_ferma", &"cristallo", &"marea_calma", &"faro_puntato", &"epitaffio",
+	&"fossa_luminosa", &"ossa_e_filo", &"notte_corta", &"sguardo_lungo", &"presagio", &"fossa_comune",
+	&"luce_pulita", &"emostasi", &"terra_di_sutura", &"diagnosi", &"sangue_amaro", &"ricucire",
 	&"stoppino_corto", &"occhio_nel_buio", &"terzo_occhio", &"voci_nella_nebbia", &"ultimo_metro",
 	&"fame_di_terra", &"turno_di_notte", &"debito", &"occhi_chiusi", &"nome_sulla_lapide",
 ]
@@ -20,6 +21,7 @@ var hero_order := {
 	&"becchino": [&"pala_affilata", &"fossa_profonda", &"anime_inquiete"],
 	&"veggente": [&"sguardo_ardente", &"memoria", &"pupilla_fissa"],
 	&"guardiano": [&"lampada_rovente", &"fuoco_vivo", &"raggio_lungo"],
+	&"cerusico": [&"bisturi_affilato", &"filo_doppio", &"sangue_freddo"],
 }
 ## Il potenziamento dell'eroe da portare al massimo prima degli altri, &"" se nessuno.
 var hero_first := &""
@@ -30,9 +32,9 @@ var last_reserve_round := 9
 ## Vero se il primo acquisto di ogni preparazione risponde agli occhi visti.
 var reads_preview := true
 ## Luce voluta quando un personaggio è attivo.
-var light_by_character := {&"becchino": &"media", &"veggente": &"larga", &"guardiano": &"media"}
+var light_by_character := {&"becchino": &"media", &"veggente": &"larga", &"guardiano": &"media", &"cerusico": &"media"}
 ## Carta → la luce che la sfrutta, al posto di quella di sopra. Vedi light() per quando vale.
-var light_by_card := {&"presagio": &"media", &"stoppino_corto": &"stretta"}
+var light_by_card := {&"presagio": &"media", &"stoppino_corto": &"stretta", &"ricucire": &"larga"}
 
 ## Gli artefatti dal preferito, vedi _artifact_rank() per quando uno scende in fondo.
 var artifact_ranking: Array[StringName] = [
@@ -113,7 +115,7 @@ func _artifact_rank(s: RunState, id: StringName) -> int:
 		&"lanterna_rossa" when Bands.lit_in(mode).size() == 1:
 			return rank + artifact_ranking.size()
 		&"conchiglia" when not s.supports().any(func(hero: StringName) -> bool:
-				return hero != &"veggente" and Db.character(hero).fascia in Bands.lit_in(mode)):
+				return Db.character(hero).passiva.id in Artifacts.REPEATABLE and Db.character(hero).fascia in Bands.lit_in(mode)):
 			return rank + artifact_ranking.size()
 	return rank
 

@@ -215,24 +215,27 @@ static func device_margins(item: CanvasItem) -> Vector4:
 
 
 ## Una partita plausibile in preparazione al round dato, senza salvataggi: per prove e immagini.
-static func debug_controller(round_number: int) -> RunController:
+static func debug_controller(round_number: int, team: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]) -> RunController:
 	var result := RunController.new()
 	result.start(3)
 	var s := result.state
-	s.char_order = [&"becchino", &"veggente", &"guardiano"] as Array[StringName]
+	s.char_order = team.duplicate()
 	s.round = round_number
 	s.phase = &"prep"
 	var level := floori(float(round_number) / Db.rules().partita.round_per_blocco)
 	for id: StringName in s.upgrades:
 		s.upgrades[id] = level
 	if round_number > 5:
-		s.cards.append(&"epitaffio")
-		s.growth[&"becchino"] = 0.8
+		s.cards.append(Db.ids(&"carte").filter(func(id: StringName) -> bool:
+			return Db.card(id).tipo == &"sincronia" and Db.card(id).di.all(
+					func(hero: StringName) -> bool: return hero in team))[0])
+		s.growth[team[0]] = 0.8
 	if round_number > 10:
 		s.cards.append(&"debito")
-		s.growth[&"veggente"] = 0.7
-		s.growth[&"guardiano"] = 0.5
-	s.char_card = [&"fame_di_terra", &"sguardo_lungo", &"cristallo"][s.char_order.find(s.active())]
+		s.growth[team[1]] = 0.7
+		s.growth[team[2]] = 0.5
+	s.char_card = {&"becchino": &"fame_di_terra", &"veggente": &"sguardo_lungo", &"guardiano": &"cristallo",
+			&"cerusico": &"mano_ferma"}[s.active()]
 	s.hp = s.max_hp()
 	s.oil = 60
 	s.light_mode = &"media"
@@ -253,7 +256,7 @@ func _fight(delta: float) -> void:
 			&"tide":
 				_say(Db.text("gioco.marea"), "", TIDE_S)
 			&"artifact":
-				_panel.notify("")
+				_panel.notify("", "")
 				if event.alone:
 					_say(Db.text("artefatti.%s.nome" % event.id), Db.text("gioco.artefatto.solo"), ALONE_S)
 			&"fossa":
@@ -333,7 +336,7 @@ func _tap_artifact() -> void:
 	if controller.use_artifact():
 		_panel.show_artifact(_combat, true)
 	elif not _combat.artifact_used:
-		_panel.notify(Db.text("artefatti.%s.inutile" % id))
+		_panel.notify(Db.text("artefatti.%s.nome" % id), Db.text("artefatti.%s.inutile" % id))
 		_panel.show_orders(_combat, true)
 
 
@@ -388,6 +391,7 @@ func _end_round() -> void:
 	arena.effects.hide_orders()
 	# Il combattimento non avanza più: ciò che durava sfuma adesso, non sparisce di colpo con il pannello nuovo.
 	arena.effects.lasting = &""
+	arena.effects.patching = false
 	controller.finish_combat()
 	if not _combat.won:
 		_play_sound(&"sconfitta")

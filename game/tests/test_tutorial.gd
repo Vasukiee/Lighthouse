@@ -11,7 +11,7 @@ func _pages() -> Array:
 		["La notte", "Le creature vengono verso il faro. Resisti %d round, fino all'alba. Se la salute del faro finisce, la luce si spegne." % rules.round_totali],
 		["Gli occhi", "Nel buio vedi solo gli occhi. Forma, numero e colore dicono chi arriva: impara a riconoscerli. Gli eroi colpiscono chi è alla luce."],
 		["La luce", "Prima di ogni round scegli la luce. Stretta accende solo il Cuore, Media anche il Bordo, Larga anche il Centro. Meno fasce accendi, più ognuna è forte."],
-		["Gli eroi", "Ognuno combatte per %d round e dà il meglio nella sua fascia. Gli altri due aiutano con la passiva, se la loro fascia è accesa." % rules.round_per_blocco],
+		["Gli eroi", "Ne porti 3 su 4, nell'ordine che vuoi. Ognuno combatte per %d round e dà il meglio nella sua fascia. Gli altri due aiutano con la passiva, se la loro fascia è accesa." % rules.round_per_blocco],
 		["Olio, Occhi e carte", "L'olio migliora il faro. Gli Occhi migliorano chi combatte: quando esce, quelli spesi tornano tutti. Puoi comprare anche durante il round. Quando entra un eroe, scegli una carta."],
 		["Gli ordini", "Gli eroi fanno da soli. Se vuoi, tocca il campo per dare un ordine a chi combatte. \"Auto\" gli ridà il comando. A volte il mare porta un artefatto: si usa una volta per round."],
 	]

@@ -138,8 +138,8 @@ func lock_orders() -> void:
 
 
 ## Scrive per un attimo un avviso nella riga degli ordini. Con "" smette.
-func notify(text: String) -> void:
-	%Commands.notify(text)
+func notify(title: String, text: String) -> void:
+	%Commands.notify(title, text)
 
 
 ## Chiude la carta o l'artefatto di cui si legge l'effetto.

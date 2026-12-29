@@ -123,7 +123,7 @@ func _to_first_preparation() -> void:
 
 func _choose_order() -> void:
 	for id in ORDER:
-		await _tap_on(_main.screen.entries[id].get_node("%Tap"))
+		await _tap_on(_main.screen.tiles[id])
 	await _tap_on(_main.screen.get_node("%Confirm"))
 
 

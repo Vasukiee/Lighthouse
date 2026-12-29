@@ -63,13 +63,15 @@ func test_alba() -> void:
 
 func test_cambio_della_guardia() -> void:
 	var store := _store()
-	for case: Array in [[&"guardiano", 1], [&"veggente", 2], [&"guardiano", 2], [&"becchino", 3]]:
+	for case: Array in [[&"guardiano", 1], [&"veggente", 2], [&"guardiano", 2], [&"becchino", 3],
+			[&"cerusico", 4]]:
 		var order := ORDER.duplicate()
 		order.erase(case[0])
 		order.append(case[0])
+		order = order.slice(-3)
 		var earned := _after_round({round = LAST, char_order = order}, _nothing, store)
-		eq(&"cambio_della_guardia" in earned, case[1] == 3, str(case))
-		eq(Achievements.progress(store.profile(), &"cambio_della_guardia"), Vector2i(case[1], 3), str(case))
+		eq(&"cambio_della_guardia" in earned, case[1] == 4, str(case))
+		eq(Achievements.progress(store.profile(), &"cambio_della_guardia"), Vector2i(case[1], 4), str(case))
 
 
 ## Il terzo cade a metà di un round, che poi si perde.
@@ -270,8 +272,26 @@ func test_barra_colma() -> void:
 	eq(_after_round({}, fill.call(&"becchino", 1.0), store), [])
 	eq(_after_round({}, fill.call(&"veggente", 1.0), store), [])
 	eq(_after_round({}, fill.call(&"guardiano", 0.999), store), [])
-	eq(Achievements.progress(store.profile(), &"barra_colma"), Vector2i(2, 3))
-	eq(_after_round({}, fill.call(&"guardiano", 1.0), store), [&"barra_colma"], "in tre partite diverse")
+	eq(Achievements.progress(store.profile(), &"barra_colma"), Vector2i(2, 4))
+	eq(_after_round({}, fill.call(&"guardiano", 1.0), store), [])
+	var team: Array[StringName] = [&"cerusico", &"veggente", &"guardiano"]
+	eq(_after_round({char_order = team}, fill.call(&"cerusico", 1.0), store), [&"barra_colma"], "in quattro partite diverse")
+
+
+## Chi li aveva già con tre eroi li tiene, anche se adesso ne servono quattro.
+func test_every_hero_with_three_was_enough() -> void:
+	var store := _store()
+	var profile := store.profile()
+	for id: StringName in [&"cambio_della_guardia", &"barra_colma"]:
+		profile.achievements.done[id] = {seed = 3, read = true}
+	profile.achievements.last_heroes.assign(ORDER)
+	profile.achievements.full_bars.assign(ORDER)
+	store.save_profile(profile)
+	profile = SaveStore.new(temp_dir()).profile()
+	Achievements.record_past(profile, [])
+	eq(profile.achievements.done.keys(), [&"cambio_della_guardia", &"barra_colma"])
+	eq(_after_round({round = LAST}, _nothing, store).has(&"cambio_della_guardia"), false, "non si annuncia di nuovo")
+	ok(&"cambio_della_guardia" in store.profile().achievements.done)
 
 
 func test_colpo_alla_cieca() -> void:
@@ -517,10 +537,10 @@ func test_from_the_history() -> void:
 		eq(Achievements.record_past(profile, [case[0]]), not case[1].is_empty())
 		eq(profile.achievements.done.keys(), case[1], str(case[0]))
 	var wins: Array = []
-	for hero in ORDER:
+	for hero in Db.ids(&"personaggi"):
 		wins.append(_run(&"won", [&"debito", &"epitaffio", &"cristallo"], [&"mura"], [ORDER[0], ORDER[1], hero]))
 	var profile := _store().profile()
-	Achievements.record_past(profile, wins.slice(0, 2))
+	Achievements.record_past(profile, wins.slice(0, 3))
 	ok(&"cambio_della_guardia" not in profile.achievements.done)
 	Achievements.record_past(profile, wins)
 	ok(&"cambio_della_guardia" in profile.achievements.done)

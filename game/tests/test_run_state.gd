@@ -32,7 +32,7 @@ func test_start() -> void:
 	eq(s.light_mode, &"larga")
 	near(s.light, 8.0)
 	eq(s.upgrades, {&"mura": 0, &"riparazione": 0, &"lente": 0, &"sale": 0, &"riserva": 0})
-	eq(s.growth, {&"becchino": 0.0, &"veggente": 0.0, &"guardiano": 0.0})
+	eq(s.growth, {&"becchino": 0.0, &"veggente": 0.0, &"guardiano": 0.0, &"cerusico": 0.0})
 	eq(s.boss_order.size(), 3)
 	for id in Db.ids(&"boss"):
 		ok(id in s.boss_order, "manca %s" % id)

@@ -7,15 +7,20 @@ signal closed
 
 ## Le carte da leggere accanto a ogni parte. Le parti hanno l'id che hanno in personaggi.json.
 const CARDS := {
-	&"fossa": [&"doppia_pala", &"fossa_comune", &"fossa_luminosa", &"ultimo_metro"],
+	&"fossa": [&"doppia_pala", &"fossa_comune", &"fossa_luminosa", &"ultimo_metro", &"terra_di_sutura", &"ossa_e_filo"],
 	&"anime": [&"fame_di_terra", &"nome_sulla_lapide"],
-	&"mani": [&"fossa_luminosa", &"ultimo_metro", &"voci_nella_nebbia"],
-	&"fissare": [&"terzo_occhio", &"sguardo_lungo", &"epitaffio", &"faro_puntato", &"occhio_nel_buio"],
+	&"mani": [&"fossa_luminosa", &"ultimo_metro", &"terra_di_sutura", &"ossa_e_filo", &"voci_nella_nebbia"],
+	&"fissare": [&"terzo_occhio", &"sguardo_lungo", &"epitaffio", &"faro_puntato", &"occhio_nel_buio",
+			&"diagnosi", &"sangue_amaro"],
 	&"visioni": [&"presagio", &"nome_sulla_lapide", &"vetro_incrinato"],
-	&"marchio": [&"epitaffio", &"voci_nella_nebbia"],
-	&"lama_di_luce": [&"cristallo", &"faro_puntato", &"occhio_nel_buio"],
+	&"marchio": [&"epitaffio", &"diagnosi", &"sangue_amaro", &"voci_nella_nebbia"],
+	&"lama_di_luce": [&"cristallo", &"faro_puntato", &"occhio_nel_buio", &"marea_calma", &"luce_pulita"],
 	&"veglia": [&"turno_di_notte", &"stoppino_corto"],
-	&"risacca": [&"voci_nella_nebbia"],
+	&"risacca": [&"marea_calma", &"luce_pulita", &"voci_nella_nebbia"],
+	&"sutura": [&"emostasi", &"ricucire", &"mano_ferma", &"terra_di_sutura", &"diagnosi", &"sangue_amaro"],
+	&"quiete": [&"ossa_e_filo", &"marea_calma", &"luce_pulita"],
+	&"rattoppo": [&"ossa_e_filo", &"terra_di_sutura", &"diagnosi", &"sangue_amaro", &"marea_calma", &"luce_pulita",
+			&"voci_nella_nebbia"],
 }
 ## Queste agiscono anche sulla parte spenta: la barra che sale in supporto, la forza che avrà la passiva.
 const ALWAYS_CARDS: Array[StringName] = [&"nome_sulla_lapide", &"voci_nella_nebbia"]
@@ -74,12 +79,31 @@ func _show(id: StringName) -> void:
 		var still_works: bool = data.passiva.id == &"marchio"
 		%Passive.mark(false, Db.text("scheda.coperta.marchio") if still_works
 				else Db.text("scheda.coperta") % Db.text("fascia.%s" % data.fascia), still_works)
-	if fighting and Abilities.is_bar_still(_state, _lit_homes()):
-		%Growth.mark(true, Db.text("scheda.attiva.ferma"))
+	if fighting and not _is_lantern_on() and Abilities.is_bar_still(_state, _lit_homes()):
+		%Growth.mark(true, Db.text("scheda.attiva.lanterna" if _is_lantern_ready() else "scheda.attiva.ferma"))
 	%Growth.show_bar(_state.growth[id], Crew.growth_text(_state, id))
 	if data.abilita.id == &"fissare" and fighting and _combat != null:
 		%Ability.show_live(Db.text("scheda.fissare.colpi") % [
 				_combat.attacks.focus_stacks, _percent(_combat.attacks.focus_bonus())])
+	if _combat != null:
+		_show_repairs(data, fighting)
+
+
+## Sutura, Quiete e Rattoppo in questo istante: quanto hanno già riparato, e se qualcuno nel Cuore li ferma.
+func _show_repairs(data: Dictionary, fighting: bool) -> void:
+	if fighting and data.abilita.id == &"sutura":
+		%Ability.show_live(_repaired(&"sutura", Abilities.suture_cap(_state)))
+	if fighting and data.crescita.id == &"quiete" and not _combat.heart_calm:
+		%Growth.mark(true, Db.text("scheda.quiete.ferma"))
+	if data.passiva.id == &"rattoppo" and Abilities.is_passive_on(_state, shown_id):
+		%Passive.show_live(_repaired(&"rattoppo", Abilities.patch_cap(_state)))
+		if not _combat.heart_calm:
+			%Passive.mark(false, Db.text("scheda.rattoppo.ferma"), true)
+
+
+func _repaired(source: StringName, cap: float) -> String:
+	return Db.text("scheda.riparate") % [_tenths(_combat.repaired.get(source, 0.0)), Db.number(cap),
+			_tenths(_combat.total_repaired()), Db.number(Abilities.repair_cap(_state))]
 
 
 func _show_part(part: SheetPart, kind: String, part_id: StringName, on: bool) -> void:
@@ -147,6 +171,16 @@ func _now(part_id: StringName) -> String:
 			# Vicino al limite dal faro la spinta si ferma prima: va detto prima della forza, che resta ultima.
 			push.insert(2, Db.number(Db.rules().limiti.risacca_fino_a_m))
 			return (text % push).strip_edges()
+		&"sutura":
+			return text % [_tenths(Abilities.suture_repair(s)), Db.number(Abilities.suture_cap(s))]
+		&"quiete":
+			# La barra sale di continuo: senza arrotondare si leggerebbero sempre i decimali.
+			return text % [_percent(Abilities.quiete_per_s(s)), roundi(Abilities.growth_damage(s, shown_id) * 100.0),
+					roundi(data.crescita.bonus_sutura * s.growth[shown_id] * 100.0)]
+		&"rattoppo":
+			var patch := _limited(part_id, [Abilities.patch_per_s(s)])
+			patch.insert(1, Db.number(Abilities.patch_cap(s)))
+			return (text % patch).strip_edges()
 	return text
 
 
@@ -159,6 +193,9 @@ func _where() -> String:
 
 ## Le fasce del personaggio, se sono accese e cosa gli danno adesso. Una carta può dargliene un'altra.
 func _bands() -> String:
+	if shown_id == _state.active() and _is_lantern_on():
+		return Db.text("scheda.fascia.lanterna") % _percent(
+				Abilities.home_damage(_state, Db.character(shown_id).fascia))
 	var groups := PackedStringArray()
 	# Le accese per ultime: il bonus che segue è il loro.
 	for state: String in ["spenta", "coperta", "accesa"]:
@@ -174,10 +211,20 @@ func _bands() -> String:
 		if Abilities.is_passive_on(_state, shown_id):
 			gives = Db.text("scheda.fascia.forza") % Db.number(_state.light_strength())
 	elif _lit_homes().is_empty():
-		gives = Db.text("scheda.fascia.niente")
+		gives = Db.text("scheda.fascia.niente.lanterna" if _is_lantern_ready() else "scheda.fascia.niente")
 	else:
 		gives = Db.text("scheda.fascia.danno") % _percent(Abilities.home_damage(_state, _lit_homes()[0]))
 	return (Db.text("scheda.fascia") % [", ".join(groups), gives]).strip_edges()
+
+
+## Vero mentre la Lanterna rossa fa valere ogni fascia accesa come quella di chi combatte.
+func _is_lantern_on() -> bool:
+	return _combat != null and _combat.is_artifact_on(&"lanterna_rossa")
+
+
+## Vero se in questo round la si può ancora usare.
+func _is_lantern_ready() -> bool:
+	return _state.artifact == &"lanterna_rossa" and (_combat == null or not _combat.artifact_used)
 
 
 ## Come si trova adesso una fascia: spenta se la luce scelta non ci arriva, coperta se in questo momento del
@@ -207,6 +254,11 @@ func _limited(part_id: StringName, values: Array[float]) -> Array[String]:
 		result.append(text)
 	result.append("" if capped else Db.text("scheda.forza") % Db.number(Abilities.passive_multiplier(_state, shown_id)))
 	return result
+
+
+## Con un decimale solo: per ciò che cambia di continuo.
+func _tenths(value: float) -> String:
+	return Db.number(snappedf(value, 0.1))
 
 
 func _percent(share: float) -> String:

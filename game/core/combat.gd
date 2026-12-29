@@ -23,7 +23,8 @@ var won := false
 ## Tipi: spawn, enter, leave, hit, die, split, tower_hit, fossa, explosion, tide,
 ## hands {duration_s}, mark e wave {push_m}, quando una passiva agisce su chi entra nella sua fascia, e
 ## fossa_refused {why: recharge o nobody}, quando il giocatore la chiede e non si può aprire, e
-## artifact {id, alone: vero se è scattato da solo}.
+## artifact {id, alone: vero se è scattato da solo}, e
+## suture {amount}, quando la morte di un nemico ripara il faro.
 var events: Array[Dictionary] = []
 ## Da spento: niente attacchi, abilità e passive dei personaggi.
 var attackers_enabled := true
@@ -40,6 +41,14 @@ var killed_in_dark := false
 ## Vero se il faro ha perso salute, anche se poi l'ha recuperata.
 var tower_hurt := false
 var attacks: Attacks
+## Vero se nel Cuore non c'è nessuno. Si guarda una volta per passo, dopo che ognuno ha preso posto.
+var heart_empty := true
+## Lo stesso per Quiete e Rattoppo: con Ossa e filo chi è bloccato non conta.
+var heart_calm := true
+## Vero se nell'ultimo passo il Rattoppo ha riparato il faro.
+var patching := false
+## Quanta salute hanno ridato in questo round le riparazioni in combattimento: da cosa → quanta.
+var repaired := {}
 ## Vero se l'artefatto è già stato usato: uno solo per round.
 var artifact_used := false
 ## Per quanti passi agisce ancora, se ha una durata.
@@ -72,12 +81,14 @@ func step() -> void:
 	_spawn_due()
 	_update_light()
 	_enter_bands()
+	_look_at_heart()
 	_apply_tide()
 	for e in enemies:
 		_step_enemy(e)
 	if state.hp <= 0.0:
 		finished = true
 		return
+	_patch()
 	if attackers_enabled:
 		attacks.step()
 	artifact_ticks = maxi(0, artifact_ticks - 1)
@@ -112,6 +123,27 @@ func can_slow(e: Enemy) -> bool:
 ## più lunga.
 func push(e: Enemy, metres: float) -> void:
 	e.push_left_m = maxf(e.push_left_m, clampf(Db.rules().limiti.risacca_fino_a_m - e.r, 0.0, metres))
+
+
+## Vero se un nemico è bloccato, da qualunque causa.
+func is_stuck(e: Enemy) -> bool:
+	return e.stun_t > EPSILON
+
+
+## Ripara il faro e restituisce quanta salute gli ha ridato davvero: solo quella conta per i tetti del round,
+## quello di `source` e quello di tutte insieme.
+func repair(amount: float, source: StringName, cap := INF) -> float:
+	var room := minf(cap - repaired.get(source, 0.0), Abilities.repair_cap(state) - total_repaired())
+	var given := clampf(minf(amount, state.max_hp() - state.hp), 0.0, maxf(0.0, room))
+	if given > 0.0:
+		state.hp += given
+		repaired[source] = repaired.get(source, 0.0) + given
+	return given
+
+
+## Quanta salute hanno ridato finora tutte le riparazioni del round.
+func total_repaired() -> float:
+	return repaired.values().reduce(func(sum: float, part: float) -> float: return sum + part, 0.0)
 
 
 ## Da chiamare se la luce scelta cambia tra un passo e l'altro.
@@ -154,7 +186,7 @@ func damage(e: Enemy, amount: float, source: StringName) -> void:
 	releases += _releases_due(e)
 	emit_event({type = &"hit", uid = e.uid, amount = dealt, source = source})
 	if e.hp <= 0.0:
-		_die(e)
+		_die(e, source)
 	for i in releases:
 		_split(e)
 
@@ -255,6 +287,24 @@ func _apply_passive(id: StringName, e: Enemy) -> void:
 			emit_event({type = &"wave", uid = e.uid, push_m = e.push_left_m})
 
 
+func _look_at_heart() -> void:
+	heart_empty = true
+	heart_calm = true
+	var ignores_stuck := state.synergy_on(&"ossa_e_filo")
+	for e in enemies:
+		if band_of(e) == &"cuore":
+			heart_empty = false
+			if not ignores_stuck or not is_stuck(e):
+				heart_calm = false
+				return
+
+
+## Rattoppo: finché nel Cuore non c'è nessuno chi aiuta ripara il faro.
+func _patch() -> void:
+	patching = heart_calm and _has_passive(&"cerusico") \
+			and repair(Abilities.patch_per_s(state) * TICK, &"rattoppo", Abilities.patch_cap(state)) > 0.0
+
+
 ## La luce scelta, meno ciò che tolgono le Falene già entrate e il Soffio.
 func _effective_light() -> float:
 	var by_moths := 0.0
@@ -344,6 +394,8 @@ func _slow(e: Enemy) -> float:
 		total += salt.rallentamento * state.upgrades[&"sale"]
 	if attackers_enabled and state.synergy_on(&"ultimo_metro") and band_of(e) == &"cuore":
 		total += Abilities.last_metre_slow(state)
+	if attackers_enabled and heart_empty and state.synergy_on(&"luce_pulita") and band_of(e) == &"bordo":
+		total += Abilities.clean_light_slow(state)
 	if is_artifact_on(&"cassa_di_sale") and e.r <= light:
 		total += Db.artifact(&"cassa_di_sale").rallentamento
 	return minf(total, Db.rules().limiti.rallentamento)
@@ -357,10 +409,11 @@ func _hit_tower(e: Enemy) -> void:
 	emit_event({type = &"tower_hit", uid = e.uid, amount = e.data.danno})
 
 
-func _die(e: Enemy) -> void:
+## `source` è chi l'ha ucciso.
+func _die(e: Enemy, source: StringName) -> void:
 	enemies.erase(e)
 	if attackers_enabled:
-		attacks.on_death(e)
+		attacks.on_death(e, source)
 	if e.is_boss or state.debt_rounds == 0:
 		state.oil += e.data.olio
 	state.eyes += e.data.valore_occhi

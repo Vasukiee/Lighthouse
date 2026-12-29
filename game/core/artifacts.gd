@@ -3,6 +3,10 @@ extends RefCounted
 ## Gli artefatti: quali porta il mare, e cosa fa in combattimento quello che si ha. Se è già stato usato, e
 ## per quanto agisce ancora, lo tiene Combat.
 
+## Le passive che agiscono su chi entra e possono rifarlo. Il Marchio resta fino alla morte e il Rattoppo non
+## riguarda i nemici: non si ripetono.
+const REPEATABLE: Array[StringName] = [&"mani", &"risacca"]
+
 
 ## Mette in `s.offered_artifacts` le proposte del round, o nessuna se non è uno di quelli giusti. Mai quello
 ## che si ha; quelli già proposti tornano solo se i nuovi non bastano.
@@ -87,10 +91,10 @@ static func apply(c: Combat) -> void:
 						e.bands_entered.erase(band)
 
 
-## Le fasce in cui una passiva di supporto può agire di nuovo. Il Marchio resta fino alla morte: non si ripete.
+## Le fasce in cui una passiva di supporto può agire di nuovo.
 static func repeatable_bands(s: RunState) -> Array[StringName]:
 	var result: Array[StringName] = []
 	for id in s.supports():
-		if Abilities.is_passive_on(s, id) and Db.character(id).passiva.id != &"marchio":
+		if Abilities.is_passive_on(s, id) and Db.character(id).passiva.id in REPEATABLE:
 			result.append(Db.character(id).fascia)
 	return result

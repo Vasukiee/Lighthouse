@@ -16,5 +16,11 @@
 		"abilita": {"id": "lama_di_luce", "per_nemico": 0.15},
 		"crescita": {"id": "veglia", "per_morte": 0.03, "bonus_danno": 0.5, "nemici_extra": 2},
 		"passiva": {"id": "risacca", "spinta_m": 1.5, "spinta_boss_m": 0.75}
+	},
+	"cerusico": {
+		"danno": 26, "colpi_s": 1.5, "bersaglio": "meno_salute", "fascia": "cuore",
+		"abilita": {"id": "sutura", "ripara": 1, "tetto": 20},
+		"crescita": {"id": "quiete", "al_secondo": 0.006, "bonus_danno": 0.5, "bonus_sutura": 1},
+		"passiva": {"id": "rattoppo", "al_secondo": 0.25, "tetto": 15}
 	}
 }

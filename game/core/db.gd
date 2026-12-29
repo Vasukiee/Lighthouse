@@ -53,6 +53,7 @@ const RULE_FIELDS := {
 	"crescita": ["bonus_per_round", "passiva_piena"],
 	"limiti": [
 		"moltiplicatore_colpo", "danno_subito", "rallentamento", "mani_s", "risacca_m", "risacca_fino_a_m",
+		"riparazione",
 	],
 	"nemici": ["crescita_salute", "contatto_m"],
 	"boss": ["moltiplicatori_salute"],
@@ -73,16 +74,19 @@ const TRAIT_FIELDS := {
 		&"fossa": ["attesa_s", "durata_s", "durata_boss_s", "nemici"],
 		&"fissare": ["per_colpo", "bonus_max"],
 		&"lama_di_luce": ["per_nemico"],
+		&"sutura": ["ripara", "tetto"],
 	},
 	"crescita": {
 		&"anime": ["per_morte", "bonus_danno", "attesa_s"],
 		&"visioni": ["per_colpo", "dal_colpo", "bonus_velocita"],
 		&"veglia": ["per_morte", "bonus_danno", "nemici_extra"],
+		&"quiete": ["al_secondo", "bonus_danno", "bonus_sutura"],
 	},
 	"passiva": {
 		&"mani": ["durata_s", "durata_boss_s"],
 		&"marchio": ["danno_subito"],
 		&"risacca": ["spinta_m", "spinta_boss_m"],
+		&"rattoppo": ["al_secondo", "tetto"],
 	},
 }
 const CARD_FIELDS := {
@@ -95,12 +99,21 @@ const CARD_FIELDS := {
 	&"cristallo": ["nemici_extra", "moltiplicatore_larghezza"],
 	&"stoppino_corto": ["anche"],
 	&"turno_di_notte": ["moltiplicatore"],
+	&"emostasi": ["moltiplicatore", "tetto_unico"],
+	&"ricucire": ["anche"],
+	&"mano_ferma": ["nemici_extra", "quota_danno"],
 	&"epitaffio": ["colpi_di_seguito", "danno", "raggio_m"],
 	&"nome_sulla_lapide": ["colpi_di_seguito", "barra"],
 	&"fossa_luminosa": ["danno_subito"],
 	&"ultimo_metro": ["rallentamento"],
 	&"faro_puntato": ["colpi_fissare", "bonus_danno"],
 	&"occhio_nel_buio": ["oltre_luce_m"],
+	&"terra_di_sutura": ["ripara"],
+	&"ossa_e_filo": [],
+	&"diagnosi": ["colpi_di_seguito", "ripara"],
+	&"sangue_amaro": ["sotto_salute", "danno_subito"],
+	&"marea_calma": ["bonus_velocita"],
+	&"luce_pulita": ["rallentamento"],
 	&"olio_nero": ["bonus_danno"],
 	&"debito": ["olio", "round_senza_olio"],
 	&"notte_corta": ["meno_salute", "piu_velocita"],
@@ -118,6 +131,9 @@ const HERO_UPGRADE_FIELDS := {
 	&"lampada_rovente": ["bonus_danno"],
 	&"raggio_lungo": ["nemici_extra", "mezza_larghezza_m"],
 	&"fuoco_vivo": ["per_nemico"],
+	&"bisturi_affilato": ["bonus_danno"],
+	&"filo_doppio": ["ripara", "tetto"],
+	&"sangue_freddo": ["al_secondo"],
 }
 const ARTIFACT_FIELDS := {
 	&"campana": ["spinta_m", "spinta_boss_m"],
@@ -478,8 +494,8 @@ static func _check_cards(problems: PackedStringArray) -> void:
 			problems.append("%s: tipo sconosciuto: %s" % [path, entry.tipo])
 		elif members.size() != CARD_MEMBERS[entry.tipo]:
 			problems.append("%s: numero di personaggi sbagliato" % path)
-		if entry.size() <= REQUIRED[&"carte"].size():
-			problems.append("%s: nessun numero" % path)
+		if id not in CARD_FIELDS:
+			problems.append("%s: valori sconosciuti" % path)
 
 
 ## L'offerta arriva solo in preparazione: mai nel round in cui entra un personaggio, che comincia dalla carta.

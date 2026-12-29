@@ -12,9 +12,10 @@ const HERO_FIELDS := {
 	&"sguardo_ardente": [&"bonus_danno"], &"pupilla_fissa": [&"per_colpo"], &"memoria": [&"quota_mantenuta"],
 	&"lampada_rovente": [&"bonus_danno"], &"raggio_lungo": [&"nemici_extra", &"mezza_larghezza_m"],
 	&"fuoco_vivo": [&"per_nemico"],
+	&"bisturi_affilato": [&"bonus_danno"], &"filo_doppio": [&"ripara", &"tetto"], &"sangue_freddo": [&"al_secondo"],
 }
 ## Questi si leggono in percentuale.
-const SHARES: Array[StringName] = [&"rallentamento", &"bonus_danno", &"per_morte", &"per_colpo", &"per_nemico"]
+const SHARES: Array[StringName] = [&"rallentamento", &"bonus_danno", &"per_morte", &"per_colpo", &"per_nemico", &"al_secondo"]
 const DISABLED_ALPHA := 0.45
 
 var id: StringName
@@ -51,7 +52,7 @@ func enable(on: bool) -> void:
 
 func _write_texts(s: RunState) -> void:
 	%Level.text = Db.text("gioco.livello") % [level, Db.HERO_COST_COUNT if _is_hero() else Db.COST_COUNT]
-	# I tre potenziamenti del danno dicono la stessa cosa.
+	# I potenziamenti del danno dicono la stessa cosa.
 	var path := "gioco.danno" if HERO_FIELDS.get(id) == [&"bonus_danno"] else "gioco.%s" % id
 	var cost := s.upgrade_cost(id)
 	if cost < 0:

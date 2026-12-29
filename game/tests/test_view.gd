@@ -520,7 +520,7 @@ func test_each_character_has_its_attack() -> void:
 		shown[arena.effects.kinds()[0]] = true
 		if id == &"guardiano":
 			eq(arena.effects.kinds().size(), 1, "un raggio solo, che li attraversa")
-	eq(shown.size(), 3, "tre segni diversi: %s" % [shown.keys()])
+	eq(shown.size(), 4, "quattro segni diversi: %s" % [shown.keys()])
 	arena.free()
 
 

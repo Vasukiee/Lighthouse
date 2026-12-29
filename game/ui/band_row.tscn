@@ -35,3 +35,7 @@ theme_override_font_sizes/font_size = 13
 [node name="Who2" type="Label" parent="Row/Who"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
+
+[node name="Who3" type="Label" parent="Row/Who"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13

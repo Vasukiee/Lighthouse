@@ -52,7 +52,7 @@ func load_run() -> Dictionary:
 			last_error = "file rovinato o di un'altra versione"
 		return {}
 	if data is Dictionary:
-		data.merge(RunState.LATER_FIELDS.duplicate(true))
+		RunState.fill_later(data)
 	if _rebuilt != null and data is Dictionary and data == _rebuilt_from:
 		return data
 	_rebuilt = null
@@ -197,9 +197,12 @@ static func _value_problem(data: Dictionary) -> String:
 	var valid := {
 		round = data.round >= 1 and data.round <= Db.rules().partita.round_totali,
 		phase = data.phase in PHASES,
-		char_order = data.phase == &"order" or _is_permutation(data.char_order, Db.ids(&"personaggi")),
+		char_order = data.phase == &"order" or RunState.is_team(data.char_order),
 		boss_order = _is_permutation(data.boss_order, Db.ids(&"boss")),
-		cards = cards.all(func(id: Variant) -> bool: return id is StringName and id in Db.ids(&"carte")),
+		cards = cards.all(func(id: Variant) -> bool:
+			# Una carta che riguarda chi non è in squadra non si può proporre, quindi nemmeno avere.
+			return id is StringName and id in Db.ids(&"carte") \
+					and Db.card(id).di.all(func(hero: StringName) -> bool: return hero in data.char_order)),
 		# Senza proposte non si potrebbe scegliere, e la partita resterebbe ferma lì.
 		offered = data.phase != &"card" or not data.offered.is_empty(),
 		upgrades = Db.ids(&"potenziamenti").all(func(id: StringName) -> bool:

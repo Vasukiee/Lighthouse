@@ -574,7 +574,7 @@ func _check_every_hand(number: int, mode: StringName) -> void:
 			s.hero_upgrades[id] = 3
 		var own := Db.ids(&"carte").filter(func(c: StringName) -> bool: return Db.card(c).di == [s.active()])
 		var shared := Db.ids(&"carte").filter(func(c: StringName) -> bool:
-			return Db.card(c).tipo == &"sincronia" or c in [&"voci_nella_nebbia", &"vetro_incrinato"])
+			return Db.card(c).tipo == &"sincronia" and &"cerusico" not in Db.card(c).di or c in [&"voci_nella_nebbia", &"vetro_incrinato"])
 		var safe := Rect2(Vector2.ZERO, canvas).grow_individual(0, -PHONE_MARGINS.y, 0, -PHONE_MARGINS.w)
 		for i in shared.size():
 			for j in range(i + 1, shared.size()):

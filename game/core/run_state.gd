@@ -14,6 +14,8 @@ const LATER_FIELDS := {
 	&"eyes_back": 0, &"lights_used": [] as Array[StringName], &"artifact": &"",
 	&"offered_artifacts": [] as Array[StringName], &"seen_artifacts": [] as Array[StringName],
 }
+## Gli eroi arrivati dopo quelle partite: a loro mancano la barra e i potenziamenti.
+const LATER_HEROES: Array[StringName] = [&"cerusico"]
 
 @warning_ignore("shadowed_global_identifier")
 var seed: int
@@ -90,6 +92,29 @@ static func new_run(seed: int) -> RunState:
 	s.oil = Db.rules().olio.iniziale
 	s.hp = s.max_hp()
 	return s
+
+
+## Quanti eroi si portano in una partita: uno per blocco di round.
+static func team_size() -> int:
+	var rules: Dictionary = Db.rules().partita
+	return rules.round_totali / rules.round_per_blocco
+
+
+## Vero se `ids` è una squadra: gli eroi giusti di numero, ognuno una volta sola.
+static func is_team(ids: Array[StringName]) -> bool:
+	return ids.size() == team_size() and ids.all(func(id: StringName) -> bool:
+		return id in Db.ids(&"personaggi") and ids.count(id) == 1)
+
+
+## Aggiunge a una partita salvata prima ciò che allora non c'era.
+static func fill_later(data: Dictionary) -> void:
+	data.merge(LATER_FIELDS.duplicate(true))
+	for id in LATER_HEROES:
+		if data.get(&"growth") is Dictionary:
+			data.growth.merge({id: 0.0})
+		if data.get(&"hero_upgrades") is Dictionary:
+			for upgrade in Db.hero_upgrades_of(id):
+				data.hero_upgrades.merge({upgrade: 0})
 
 
 ## Il personaggio attivo nel round, &"" se l'ordine non è ancora scelto.

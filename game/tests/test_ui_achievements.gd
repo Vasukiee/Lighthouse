@@ -50,7 +50,7 @@ func test_parts() -> void:
 	profile.achievements.last_heroes.append(&"guardiano")
 	profile.bestiary = {&"banco": {seen = 1, kills = 2, read = 0}, &"larva": {seen = 1, kills = 1, read = 0}}
 	var expected := {
-		&"cambio_della_guardia": "1 di 3", &"barra_colma": "0 di 3", &"tre_nomi": "1 di 3",
+		&"cambio_della_guardia": "1 di 4", &"barra_colma": "0 di 4", &"tre_nomi": "1 di 3",
 		&"conoscenza": "2 di 10", &"non_avere_paura": "1 di 10", &"alba": "",
 	}
 	var screen := await _page_of(profile)

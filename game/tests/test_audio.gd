@@ -348,7 +348,7 @@ func test_near_enemies_are_louder() -> void:
 
 func test_attacks_and_tower_hits_from_a_real_round() -> void:
 	await _start()
-	for active: StringName in [&"becchino", &"veggente", &"guardiano"]:
+	for active: StringName in Db.ids(&"personaggi"):
 		var combat := _combat(3, active)
 		var hits := 0
 		var pits := 0
@@ -358,7 +358,7 @@ func test_attacks_and_tower_hits_from_a_real_round() -> void:
 			_sfx.react(combat.events, combat)
 			combat.events.clear()
 			# Anche se il raggio ne colpisce più d'uno, l'attacco è uno.
-			eq(_sfx.voices_of(&"colpo_" + active).size(), int(&"hit" in types))
+			eq(_sfx.voices_of(Sfx.hit_sound(active)).size(), int(&"hit" in types))
 			eq(_sfx.voices_of(&"fossa").size(), int(&"fossa" in types))
 			eq(_sfx.voices_of(&"faro_colpito").size(), int(&"tower_hit" in types))
 			eq(_sfx.voices_of(&"morte").size(), int(&"die" in types))
@@ -384,7 +384,7 @@ func test_explosions_are_not_attacks() -> void:
 	combat.damage(victim, 1.0, &"prova")
 	combat.events.clear()
 	victim.hp = 0.0
-	combat._die(victim)
+	combat._die(victim, &"becchino")
 	var types := combat.events.map(func(event: Dictionary) -> StringName: return event.type)
 	eq(types, [&"explosion", &"hit", &"die"])
 	_sfx.react(combat.events, combat)
@@ -629,7 +629,7 @@ func _combat(round_number: int, active: StringName = &"becchino") -> Combat:
 	state.round = round_number
 	state.char_order = [active] as Array[StringName]
 	for id: StringName in Db.ids(&"personaggi"):
-		if id != active:
+		if id != active and state.char_order.size() < RunState.team_size():
 			state.char_order.append(id)
 	return Combat.new(state, RoundGen.generate(state))
 

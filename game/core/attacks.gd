@@ -14,7 +14,7 @@ var _fossa_t := 0.0
 var _fossa_wait := 0.0
 ## Dove il giocatore vuole la prossima Fossa, in metri dal faro. Vale per un passo solo: null se non l'ha chiesta.
 var _fossa_at: Variant = null
-## Il nemico che il giocatore ha detto di fissare, null se la Veggente sceglie da sola.
+## Il nemico che il giocatore ha detto di colpire, null se l'eroe sceglie da solo.
 var _ordered: Enemy
 ## Il bersaglio di Fissare, null se non c'è.
 var _focus: Enemy
@@ -36,6 +36,8 @@ func step() -> void:
 		_ordered = null
 	if _active_data().abilita.id == &"fossa":
 		_step_fossa()
+	if _active_data().crescita.id == &"quiete" and _c().heart_calm and _c().has_appeared(1):
+		_grow(_c().state.active(), Abilities.quiete_per_s(_c().state) * Combat.TICK)
 	# Un tempo già a zero vuol dire che si aspettava un bersaglio.
 	var was_waiting := _attack_t <= Combat.EPSILON
 	_attack_t -= Combat.TICK
@@ -48,10 +50,11 @@ func step() -> void:
 	_attack_t = Combat.next_wait(_attack_t, 1.0 / attack_rate(), was_waiting)
 	if _active_data().abilita.id == &"lama_di_luce":
 		_c().most_in_line = maxi(_c().most_in_line, hit.size())
+	var side_share: float = _side_card().get("quota_danno", 1.0)
 	# Quanti sono in fila si conta prima: un colpo può uccidere anche gli altri.
 	_attack(hit[0], hit.size())
 	for e: Enemy in hit.slice(1):
-		_attack(e, hit.size(), Db.card(&"doppia_pala").quota_danno if _has_card(&"doppia_pala") else 1.0)
+		_attack(e, hit.size(), side_share)
 
 
 ## Esegue un ordine già controllato, vedi Orders: vale dal prossimo passo. Un nemico che non si può
@@ -111,8 +114,10 @@ func vulnerability(e: Enemy) -> float:
 	var total := 0.0
 	if _c().is_marked(e):
 		total += Abilities.passive_vulnerability(_c().state, &"veggente")
-	if _synergy_on(&"fossa_luminosa") and (e.stun_t > Combat.EPSILON or e.slow > 0.0):
+	if _synergy_on(&"fossa_luminosa") and (_c().is_stuck(e) or e.slow > 0.0):
 		total += Db.card(&"fossa_luminosa").danno_subito
+	if e.is_boss and _synergy_on(&"sangue_amaro") and e.hp < Db.card(&"sangue_amaro").sotto_salute * e.max_hp:
+		total += Db.card(&"sangue_amaro").danno_subito
 	return minf(total, Db.rules().limiti.danno_subito)
 
 
@@ -122,6 +127,8 @@ func attack_rate() -> float:
 	var bonus: float = Abilities.growth_speed(_c().state, _c().state.active())
 	if _has_card(&"vetro_incrinato"):
 		bonus += Db.card(&"vetro_incrinato").bonus_velocita
+	if _c().heart_empty and _synergy_on(&"marea_calma"):
+		bonus += Db.card(&"marea_calma").bonus_velocita
 	return data.colpi_s * (1.0 + bonus)
 
 
@@ -133,6 +140,8 @@ func targets() -> Array[Enemy]:
 	match data.bersaglio:
 		&"piu_salute":
 			main = _most_healthy()
+		&"meno_salute":
+			main = _least_healthy()
 		&"bordo":
 			main = _nearest_at_home()
 		_:
@@ -143,9 +152,11 @@ func targets() -> Array[Enemy]:
 		var order := _c().state.standing_order
 		var line := _in_line(order.angle) if order.get("kind") == &"direction" else result
 		return line if not line.is_empty() else _in_line(main.angle, main)
-	if _has_card(&"doppia_pala"):
-		return _by_distance(_c().enemies.filter(can_hit)).slice(0, 1 + Db.card(&"doppia_pala").nemici_extra)
 	result.append(main)
+	if not _side_card().is_empty():
+		var others := _c().enemies.filter(func(e: Enemy) -> bool: return e != main and can_hit(e))
+		(_by_health if data.bersaglio == &"meno_salute" else _by_distance).call(others)
+		result.append_array(others.slice(0, _side_card().nemici_extra))
 	return result
 
 
@@ -155,8 +166,8 @@ func focus_bonus() -> float:
 	return minf(ability.bonus_max, _kept_bonus + Abilities.focus_per_hit(_c().state) * focus_stacks)
 
 
-## Da chiamare quando un nemico muore, chiunque l'abbia ucciso.
-func on_death(e: Enemy) -> void:
+## Da chiamare quando un nemico muore, chiunque l'abbia ucciso: lo dice `source`.
+func on_death(e: Enemy, source: StringName) -> void:
 	var state := _c().state
 	if _fills_bar(e):
 		match _active_data().crescita.id:
@@ -167,8 +178,23 @@ func on_death(e: Enemy) -> void:
 	if _triggers(&"nome_sulla_lapide", e) and _c().band_of(e) == &"cuore":
 		for id: StringName in Db.card(&"nome_sulla_lapide").di:
 			_grow(id, Db.card(&"nome_sulla_lapide").barra)
+	_sew(e, source)
 	if _triggers(&"epitaffio", e):
 		_explode(e)
+
+
+## Ciò che la morte di un nemico ripara: la Sutura di chi l'ha ucciso, e le sincronie del Cerusico.
+func _sew(e: Enemy, source: StringName) -> void:
+	var state := _c().state
+	var given := 0.0
+	if source == state.active() and _active_data().abilita.id == &"sutura":
+		given += _c().repair(Abilities.suture_repair(state), &"sutura", Abilities.suture_cap(state))
+	if _synergy_on(&"terra_di_sutura") and _c().is_stuck(e):
+		given += _c().repair(Db.card(&"terra_di_sutura").ripara, &"terra_di_sutura")
+	if _triggers(&"diagnosi", e):
+		given += _c().repair(Db.card(&"diagnosi").ripara, &"diagnosi")
+	if given > 0.0:
+		_c().emit_event({type = &"suture", uid = e.uid, amount = given})
 
 
 ## Vero se la sincronia vale per la morte di `e`: serve il Marchio o abbastanza colpi di seguito.
@@ -291,6 +317,23 @@ func _most_healthy() -> Enemy:
 	return best
 
 
+## Quello scelto dal giocatore, altrimenti quello con meno salute. A parità, il primo comparso.
+func _least_healthy() -> Enemy:
+	if _ordered != null and can_hit(_ordered):
+		return _ordered
+	var best: Enemy = null
+	for e in _c().enemies:
+		if can_hit(e) and (best == null or e.hp < best.hp):
+			best = e
+	return best
+
+
+## La carta di chi combatte, se gli fa colpire altri nemici con una parte del danno. {} altrimenti.
+func _side_card() -> Dictionary:
+	var id := _c().state.char_card
+	return Db.card(id) if id != &"" and "quota_danno" in Db.card(id) else {}
+
+
 ## Vero se un nemico si trova in una fascia di chi combatte.
 func _is_at_home(e: Enemy) -> bool:
 	return _c().band_of(e) in Abilities.home_bands(_c().state, _c().state.active())
@@ -345,6 +388,12 @@ func _by_distance(list: Array[Enemy], from := Vector2.ZERO) -> Array[Enemy]:
 		var to_a: float = distance.call(a)
 		var to_b: float = distance.call(b)
 		return to_a < to_b if to_a != to_b else a.uid < b.uid)
+	return list
+
+
+## Ordina da chi ha meno salute. Come sopra, l'uid decide i pari.
+func _by_health(list: Array[Enemy]) -> Array[Enemy]:
+	list.sort_custom(func(a: Enemy, b: Enemy) -> bool: return a.hp < b.hp if a.hp != b.hp else a.uid < b.uid)
 	return list
 
 

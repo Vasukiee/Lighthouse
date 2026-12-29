@@ -10,21 +10,23 @@ func test_values() -> void:
 	eq(Db.enemy(&"granchio").salute, 85)
 	eq(Db.enemy(&"larva").danno, 3)
 	eq(Db.upgrade(&"riserva").costi, [15, 25, 35, 45, 55])
-	eq(Db.ids(&"carte").size(), 21)
+	eq(Db.ids(&"carte").size(), 30)
 	eq(typeof(Db.upgrade(&"mura").costi[0]), TYPE_INT)
 	eq(Db.achievement(&"mietitura"), {nascosto = false, uccisioni = 19, secondi = 10.0})
 	eq(typeof(Db.ids(&"nemici")[0]), TYPE_STRING_NAME)
 
 
 func test_ids() -> void:
-	eq(Db.ids(&"personaggi"), [&"becchino", &"veggente", &"guardiano"])
+	eq(Db.ids(&"personaggi"), [&"becchino", &"veggente", &"guardiano", &"cerusico"])
 	eq(Db.ids(&"nemici"), [&"naufrago", &"levriero", &"grappolo", &"larva", &"polena", &"granchio", &"falena"])
 	eq(Db.ids(&"boss"), [&"palombaro", &"soffio", &"banco"])
 	eq(Db.ids(&"potenziamenti"), [&"mura", &"riparazione", &"lente", &"sale", &"riserva"])
 	eq(Db.ids(&"carte"), [
 		&"doppia_pala", &"fame_di_terra", &"fossa_comune", &"terzo_occhio", &"sguardo_lungo",
-		&"presagio", &"cristallo", &"stoppino_corto", &"turno_di_notte", &"epitaffio",
+		&"presagio", &"cristallo", &"stoppino_corto", &"turno_di_notte",
+		&"emostasi", &"ricucire", &"mano_ferma", &"epitaffio",
 		&"nome_sulla_lapide", &"fossa_luminosa", &"ultimo_metro", &"faro_puntato", &"occhio_nel_buio",
+		&"terra_di_sutura", &"ossa_e_filo", &"diagnosi", &"sangue_amaro", &"marea_calma", &"luce_pulita",
 		&"olio_nero", &"debito", &"notte_corta", &"voci_nella_nebbia", &"vetro_incrinato", &"occhi_chiusi"])
 
 
@@ -41,7 +43,7 @@ func test_rules() -> void:
 		fasce = {cuore_m = 4.0, bordo_m = 2.0, bonus_danno = 0.3, spinta_m_s = 6.0},
 		crescita = {bonus_per_round = 0.02, passiva_piena = 1.5},
 		limiti = {moltiplicatore_colpo = 3.0, danno_subito = 0.5, rallentamento = 0.6, mani_s = 3.0,
-				risacca_m = 3.0, risacca_fino_a_m = 12.0},
+				risacca_m = 3.0, risacca_fino_a_m = 12.0, riparazione = 30.0},
 		nemici = {crescita_salute = 0.06, contatto_m = 0.5},
 		boss = {moltiplicatori_salute = [1.0, 1.25, 1.7]},
 		composizione = {base = 9.0, per_round = 1.4, quota_con_boss = 0.5, gruppi = 3, pausa_gruppi_s = 12.0,
@@ -70,6 +72,12 @@ func test_characters() -> void:
 		abilita = {id = &"lama_di_luce", per_nemico = 0.15},
 		crescita = {id = &"veglia", per_morte = 0.03, bonus_danno = 0.5, nemici_extra = 2},
 		passiva = {id = &"risacca", spinta_m = 1.5, spinta_boss_m = 0.75},
+	})
+	eq(Db.character(&"cerusico"), {
+		danno = 26, colpi_s = 1.5, bersaglio = &"meno_salute", fascia = &"cuore",
+		abilita = {id = &"sutura", ripara = 1.0, tetto = 20.0},
+		crescita = {id = &"quiete", al_secondo = 0.006, bonus_danno = 0.5, bonus_sutura = 1.0},
+		passiva = {id = &"rattoppo", al_secondo = 0.25, tetto = 15.0},
 	})
 
 
@@ -137,6 +145,9 @@ func test_hero_upgrades() -> void:
 		&"lampada_rovente": {eroe = &"guardiano", bonus_danno = 0.15},
 		&"raggio_lungo": {eroe = &"guardiano", nemici_extra = 1, mezza_larghezza_m = 0.1},
 		&"fuoco_vivo": {eroe = &"guardiano", per_nemico = 0.05},
+		&"bisturi_affilato": {eroe = &"cerusico", bonus_danno = 0.2},
+		&"filo_doppio": {eroe = &"cerusico", ripara = 0.5, tetto = 4.0},
+		&"sangue_freddo": {eroe = &"cerusico", al_secondo = 0.002},
 	}
 	eq(Db.ids(&"potenziamenti_eroe"), expected.keys())
 	for id: StringName in expected:
@@ -154,12 +165,21 @@ func test_cards() -> void:
 		cristallo = {nemici_extra = 3, moltiplicatore_larghezza = 2.0},
 		stoppino_corto = {anche = &"cuore"},
 		turno_di_notte = {moltiplicatore = 2.0},
+		emostasi = {moltiplicatore = 2.0, tetto_unico = 45.0},
+		ricucire = {anche = &"centro"},
+		mano_ferma = {nemici_extra = 1, quota_danno = 0.45},
 		epitaffio = {colpi_di_seguito = 2, danno = 20, raggio_m = 2.0},
 		nome_sulla_lapide = {colpi_di_seguito = 2, barra = 0.05},
 		fossa_luminosa = {danno_subito = 0.15},
 		ultimo_metro = {rallentamento = 0.15},
 		faro_puntato = {colpi_fissare = 3, bonus_danno = 1.0},
 		occhio_nel_buio = {oltre_luce_m = 1.5},
+		terra_di_sutura = {ripara = 1.0},
+		ossa_e_filo = {},
+		diagnosi = {colpi_di_seguito = 2, ripara = 1.0},
+		sangue_amaro = {sotto_salute = 0.5, danno_subito = 0.15},
+		marea_calma = {bonus_velocita = 0.15},
+		luce_pulita = {rallentamento = 0.15},
 		olio_nero = {bonus_danno = 0.4},
 		debito = {olio = 200, round_senza_olio = 2},
 		notte_corta = {meno_salute = 0.2, piu_velocita = 0.25},
@@ -198,8 +218,9 @@ func test_each_pair_has_two_synergies_and_each_character_three_cards() -> void:
 		var key := "%s %s" % [card.tipo, "+".join(members)]
 		count[key] = count.get(key, 0) + 1
 	eq(count, {
-		"personaggio becchino": 3, "personaggio veggente": 3, "personaggio guardiano": 3,
+		"personaggio becchino": 3, "personaggio veggente": 3, "personaggio guardiano": 3, "personaggio cerusico": 3,
 		"sincronia becchino+veggente": 2, "sincronia becchino+guardiano": 2, "sincronia guardiano+veggente": 2,
+		"sincronia becchino+cerusico": 2, "sincronia cerusico+veggente": 2, "sincronia cerusico+guardiano": 2,
 		"patto ": 6,
 	})
 
@@ -367,7 +388,7 @@ func test_override_rejects_mistakes() -> void:
 	Db.override("carte", {})
 	Db.override("personaggi.becchino.danno", "30")
 	ok(not Db.character(&"becchino").has("dano"))
-	eq(Db.ids(&"carte").size(), 21)
+	eq(Db.ids(&"carte").size(), 30)
 	eq(Db.character(&"becchino").danno, 30)
 	Db.reset()
 
@@ -392,6 +413,9 @@ func test_validate_finds_mistakes() -> void:
 		"regole.marea": [{inizio_s = 90}, "regole.marea: manca danno_s"],
 		"personaggi.becchino.abilita": [{id = "fossa"}, "personaggi.becchino.abilita: manca attesa_s"],
 		"personaggi.veggente.crescita": [{id = "visioni"}, "personaggi.veggente.crescita: manca dal_colpo"],
+		"personaggi.cerusico.abilita": [{id = "sutura", ripara = 1}, "personaggi.cerusico.abilita: manca tetto"],
+		"personaggi.cerusico.crescita": [{id = "quiete", al_secondo = 0.1, bonus_danno = 0.5}, "personaggi.cerusico.crescita: manca bonus_sutura"],
+		"personaggi.cerusico.passiva": [{id = "rattoppo", tetto = 15}, "personaggi.cerusico.passiva: manca al_secondo"],
 		"personaggi.guardiano.passiva": [{id = "risacca"}, "personaggi.guardiano.passiva: manca spinta_m"],
 		"personaggi.guardiano.passiva.id": ["altro", "personaggi.guardiano.passiva: id sconosciuto: altro"],
 		"personaggi.becchino.fascia": ["alone", "personaggi.becchino: fascia sconosciuta: alone"],

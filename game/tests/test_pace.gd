@@ -2,8 +2,12 @@ extends PlayCase
 ## A ×4 suoni e lampi non sono più fitti che a ×2, in tempo vero. Fino a ×2 non cambia nulla.
 
 const ROUNDS: Array[int] = [3, 5, 8, 10, 12, 14, 15]
+const TEAM: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
+## Il Cerusico combatte nei primi cinque round e poi aiuta.
+const HIS_TEAM: Array[StringName] = [&"cerusico", &"veggente", &"becchino"]
 ## I segni luminosi. Terra e polvere non sono lampi.
-const BRIGHT: Array[StringName] = [&"shovel", &"gaze", &"beam", &"burst", &"splinter", &"impact", &"wave"]
+const BRIGHT: Array[StringName] = [&"shovel", &"gaze", &"beam", &"burst", &"splinter", &"impact", &"wave",
+		&"cut", &"thread"]
 ## Quanto si deve accendere qualcosa, da un fotogramma all'altro, per essere un lampo.
 const FLASH := 0.15
 
@@ -50,6 +54,23 @@ func test_no_denser_than_at_double_speed() -> void:
 					gentle, id, fast[id], usual.get(id, 0)])
 		ok(checked > (15 if gentle else 18), "misurate %d cose" % checked)
 		eq("faro acceso" in fast, not gentle)
+
+
+## Anche i tagli e i fili del Cerusico. Le toppe del Rattoppo non sono lampi: appaiono e spariscono sfumando.
+func test_his_marks_are_no_denser() -> void:
+	seed(1)
+	# Il faro non cade e non è mai intero: c'è sempre da ricucire.
+	Db.override("regole.faro.salute", 2e6)
+	for gentle: bool in [false, true]:
+		var usual := await _peaks(2, gentle, HIS_TEAM, [3, 5, 8])
+		var fast := await _peaks(4, gentle, HIS_TEAM, [3, 5, 8])
+		for id: String in ["segno cut", "segno thread", "suono colpo_veggente"]:
+			ok(id in fast or id not in usual, id)
+		ok("segno cut" in fast and "segno thread" in fast, str(fast))
+		for id: String in fast:
+			ok(fast[id] <= usual.get(id, 0), "meno lampi %s, %s: %d al secondo a ×4, %d a ×2" % [
+					gentle, id, fast[id], usual.get(id, 0)])
+	Db.reset()
 
 
 ## Fino a ×2 passa tutto, anche ciò che si ripete subito.
@@ -104,11 +125,11 @@ func test_the_fight_does_not_change() -> void:
 
 
 ## Cosa succede → quante volte, al massimo, in un secondo vero.
-func _peaks(speed: int, gentle: bool) -> Dictionary:
+func _peaks(speed: int, gentle: bool, team := TEAM, rounds := ROUNDS) -> Dictionary:
 	var result := {}
-	for number in ROUNDS:
+	for number in rounds:
 		var times := {}
-		var play := await _play(number)
+		var play := await _play_with(Play.debug_controller(number, team))
 		var sfx := ClockSfx.new()
 		_viewport.add_child(sfx)
 		play.sfx = sfx

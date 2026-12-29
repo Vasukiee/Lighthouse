@@ -98,11 +98,9 @@ func abandon() -> void:
 	changed.emit()
 
 
-## `ids`: tutti i personaggi, una volta ciascuno.
+## `ids`: la squadra, nell'ordine in cui combatte. Vedi RunState.is_team().
 func choose_order(ids: Array[StringName]) -> bool:
-	var characters := Db.ids(&"personaggi")
-	if not _in_phase(&"order") or ids.size() != characters.size() \
-			or not characters.all(func(id: StringName) -> bool: return id in ids):
+	if not _in_phase(&"order") or not RunState.is_team(ids):
 		return false
 	state.char_order = ids.duplicate()
 	_enter_character()

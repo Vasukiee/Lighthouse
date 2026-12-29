@@ -3,7 +3,8 @@ extends TestCase
 ## Base dei test che giocano partite intere con i giocatori automatici.
 
 const Simulate := preload("res://sim/simulate.gd")
-const GAMES := 20
+## Una per ogni squadra possibile.
+const GAMES := 24
 
 
 ## Conta le azioni rifiutate.
@@ -40,11 +41,11 @@ class CountingController extends RunController:
 
 
 func _check_finishes(make_bot: Callable) -> void:
-	var orders := Simulate.permutations(Db.ids(&"personaggi"))
+	var orders := Simulate.teams()
 	for number in GAMES:
 		var c := CountingController.new()
 		c.start(number)
-		Simulate.play(c, number, orders[number % 6], c.state.boss_order, make_bot.call(number))
+		Simulate.play(c, number, orders[number % orders.size()], c.state.boss_order, make_bot.call(number))
 		ok(c.state.phase in [&"won", &"lost"], "partita %d: %s" % [number, c.state.phase])
 		eq(c.refused, 0, "partita %d" % number)
 		ok(c.actions > 4, "partita %d" % number)

@@ -4,7 +4,7 @@ extends RefCounted
 
 
 ## Estrae le proposte per chi entra e le mette in `s.offered`: una carta sua, una sincronia che
-## lo comprende e un patto. Finché non si sceglie, il risultato resta lo stesso.
+## lo comprende e un patto. Le carte di chi non è in squadra non si propongono. Finché non si sceglie, il risultato resta lo stesso.
 static func offer(s: RunState) -> Array[StringName]:
 	var rng := s.rng("cards")
 	var current := s.active()
@@ -13,7 +13,8 @@ static func offer(s: RunState) -> Array[StringName]:
 		var pool := Db.ids(&"carte").filter(func(id: StringName) -> bool:
 			var card := Db.card(id)
 			return card.tipo == type and id not in s.seen_cards \
-					and (card.di.is_empty() or current in card.di))
+					and (card.di.is_empty() or current in card.di) \
+					and card.di.all(func(hero: StringName) -> bool: return hero in s.char_order))
 		result.append(pool[rng.randi_range(0, pool.size() - 1)])
 	s.offered = result.duplicate()
 	return result

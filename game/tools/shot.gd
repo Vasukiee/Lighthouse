@@ -251,7 +251,7 @@ func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 		for i in TutorialPopup.PAGES.find(case_name.trim_prefix("tutorial_")):
 			screen.get_node("%Tutorial").get_node("%Next").pressed.emit()
 	elif case_name == "ordine":
-		screen.entries[&"veggente"].tapped.emit()
+		screen.tiles[&"veggente"].pressed.emit()
 	elif case_name == "carte":
 		screen.entries[&"fossa_luminosa"].tapped.emit()
 	for i in 4:

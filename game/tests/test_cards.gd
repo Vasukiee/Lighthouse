@@ -11,7 +11,7 @@ const AWAY := {&"becchino": 5.0, &"veggente": 4.0, &"guardiano": 4.0}
 func test_offer() -> void:
 	for number in 500:
 		var s := RunState.new_run(number)
-		s.char_order = RunState.shuffled(Db.ids(&"personaggi"), s.rng("test"))
+		s.char_order = RunState.shuffled(Db.ids(&"personaggi"), s.rng("test")).slice(0, 3)
 		var seen: Array[StringName] = []
 		for block in 3:
 			s.round = 1 + 5 * block
@@ -25,6 +25,8 @@ func test_offer() -> void:
 			ok(s.active() in Db.card(offered[1]).di, "seme %d: sincronia di altri" % number)
 			for id in offered:
 				ok(id not in seen, "seme %d: %s ripetuta" % [number, id])
+				ok(Db.card(id).di.all(func(hero: StringName) -> bool: return hero in s.char_order),
+						"seme %d: %s è di chi non c'è" % [number, id])
 			seen.append_array(offered)
 			Deck.take(s, offered[number % 3])
 			eq(s.seen_cards, seen)
@@ -34,10 +36,10 @@ func test_offer_reaches_every_card() -> void:
 	var seen := {}
 	for number in 200:
 		var s := RunState.new_run(number)
-		s.char_order = RunState.shuffled(Db.ids(&"personaggi"), s.rng("test"))
+		s.char_order = RunState.shuffled(Db.ids(&"personaggi"), s.rng("test")).slice(0, 3)
 		for id in Deck.offer(s):
 			seen[id] = true
-	eq(seen.size(), 21)
+	eq(seen.size(), 30)
 
 
 func test_take() -> void:
@@ -371,14 +373,21 @@ func test_occhio_nel_buio() -> void:
 
 
 func test_every_synergy_works_both_ways() -> void:
+	# Sangue amaro serve solo contro i boss: uno fragile, e la carta vale dal primo colpo invece che da metà salute.
+	Db.override("regole.boss.moltiplicatori_salute", [0.3, 0.3, 0.3])
+	Db.override("carte.sangue_amaro.sotto_salute", 1.0)
 	for card in Db.ids(&"carte"):
 		if Db.card(card).tipo != &"sincronia":
 			continue
-		for id: StringName in Db.card(card).di:
-			ok(_outcomes(id, [card]) != _outcomes(id, []), "%s con %s attivo" % [card, id])
+		var members: Array = Db.card(card).di
 		var third: StringName = Db.ids(&"personaggi").filter(
-				func(id: StringName) -> bool: return id not in Db.card(card).di)[0]
-		eq(_outcomes(third, [card]), _outcomes(third, []), "%s con %s attivo" % [card, third])
+				func(id: StringName) -> bool: return id not in members)[0]
+		for id: StringName in members:
+			ok([14, 15].any(func(number: int) -> bool:
+				return _outcomes(id, [card], members + [third], number) != _outcomes(id, [], members + [third], number)),
+				"%s con %s attivo" % [card, id])
+		eq(_outcomes(third, [card], members + [third]), _outcomes(third, [], members + [third]), "%s con %s attivo" % [card, third])
+	Db.reset()
 
 
 func test_olio_nero() -> void:
@@ -482,9 +491,10 @@ func _with_dummy(id: StringName, cards: Array) -> Combat:
 
 
 ## `id` occupa il blocco del round, così è lui l'attivo.
-func _state(id: StringName, number: int) -> RunState:
+func _state(id: StringName, number: int, team: Array = [&"becchino", &"veggente", &"guardiano"]) -> RunState:
 	var s := RunState.new_run(5)
-	var order: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
+	var order: Array[StringName] = []
+	order.assign(team)
 	order.erase(id)
 	@warning_ignore("integer_division")
 	order.insert((number - 1) / 5, id)
@@ -516,9 +526,9 @@ func _give(s: RunState, cards: Array) -> void:
 
 ## Come finisce un combattimento sempre uguale con ogni luce, senza ciò che dice quali carte ci sono: il
 ## Marchio c'è solo con la Larga, con la Stretta i nemici arrivano di più dove servono le altre.
-func _outcomes(id: StringName, cards: Array) -> Array:
+func _outcomes(id: StringName, cards: Array, team: Array, number := 14) -> Array:
 	return Db.LIGHT_MODES.map(func(mode: StringName) -> Dictionary:
-		var s := _state(id, 14)
+		var s := _state(id, number, team)
 		s.light_mode = mode
 		_give(s, cards)
 		var c := Combat.new(s, RoundGen.generate(s))

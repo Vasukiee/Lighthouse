@@ -109,7 +109,10 @@ func _choices(bot: RefCounted, number: int, only := "") -> Dictionary:
 
 ## Ciò che compra per l'eroe di `id` con questi Occhi.
 func _bought_for_hero(mode: String, id: StringName, eyes: int) -> Array:
-	var c := _in_prep(1 + 5 * ORDER.find(Db.hero_upgrade(id).eroe))
+	var hero := Db.hero_upgrade(id).eroe as StringName
+	var c := _in_prep(1)
+	c.state.char_order = [] as Array[StringName]
+	c.state.char_order.assign([hero] + ORDER.filter(func(other: StringName) -> bool: return other != hero).slice(0, 2))
 	c.state.oil = 0
 	c.state.eyes = eyes
 	Simulate._make_bot(mode, 1).shop(c)

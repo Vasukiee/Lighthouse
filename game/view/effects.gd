@@ -12,6 +12,7 @@ const MAX_MARKS := 48
 const DURATIONS := {
 	&"shovel": 0.28, &"gaze": 0.4, &"beam": 0.4, &"burst": 0.4, &"splinter": 0.18, &"impact": 0.2,
 	&"wave": 0.6, &"clods": 0.45, &"dust": 0.45, &"order": 0.5, &"refused": 0.5,
+	&"cut": 0.3, &"thread": 0.6,
 	&"campana": 1.0, &"razzo": 0.5, &"catrame": 1.4, &"conchiglia": 1.0,
 }
 ## Gli artefatti che agiscono subito, o il loro inizio. Quelli che durano si vedono finché agiscono: `lasting`.
@@ -57,6 +58,13 @@ const WAVE_RING_PX := Vector2(7.0, 12.0)
 ## Le colate di catrame sul faro: da che parte, e quanto scendono.
 const TAR_RUNS: Array[Vector2] = [Vector2(-8, 11), Vector2(-3, 16), Vector2(2, 9), Vector2(6, 13)]
 const TAR_PLUSES: Array[Vector2] = [Vector2(-19, -12), Vector2(0, -26), Vector2(19, -14)]
+## Le toppe del Rattoppo: dove stanno sul faro, da che altezza a che altezza salgono e in quanto tempo.
+const PATCHES_X: Array[float] = [-2.0, 3.0, 0.0]
+const PATCH_RISE_PX := Vector2(9.0, -7.0)
+const PATCH_RISE_S := 2.4
+## La Sutura: quanto è lungo il pezzo di filo che corre verso il faro, sul tutto, e quanto si incurva.
+const THREAD_PART := 0.4
+const THREAD_BEND_PX := 14.0
 ## Direzioni delle zolle che saltano, sempre le stesse.
 const CLODS: Array[Vector2] = [
 	Vector2(-7, -9), Vector2(-3, -14), Vector2(2, -12), Vector2(6, -15), Vector2(9, -8),
@@ -91,6 +99,12 @@ var beam_half_px := 0.0
 var lasting := &""
 ## Fin dove colpisce chi combatte oltre la luce, in pixel: solo con il Razzo.
 var beyond_px := 0.0
+
+## Vero finché il Rattoppo ripara il faro. Quando smette le toppe sfumano.
+var patching := false
+## Quanto si vedono le toppe, da 0 a 1, e da quanto salgono.
+var _patch_alpha := 0.0
+var _patch_time := 0.0
 
 ## Quello che si disegna, anche mentre sfuma, e quanto si vede, da 0 a 1.
 var _lasting_shown := &""
@@ -191,6 +205,8 @@ func clear() -> void:
 	lasting = &""
 	beyond_px = 0.0
 	_lasting_alpha = 0.0
+	patching = false
+	_patch_alpha = 0.0
 	_marks.clear()
 	pits.clear()
 	queue_redraw()
@@ -206,6 +222,9 @@ func advance(delta: float) -> void:
 		_beyond_shown_px = beyond_px
 	_lasting_alpha = move_toward(_lasting_alpha, 1.0 if lasting != &"" else 0.0,
 			delta / (LASTING_FADE_S.y if gentle else LASTING_FADE_S.x))
+	_patch_time = fmod(_patch_time + delta, PATCH_RISE_S)
+	_patch_alpha = move_toward(_patch_alpha, 1.0 if patching else 0.0,
+			delta / (LASTING_FADE_S.y if gentle else LASTING_FADE_S.x))
 	queue_redraw()
 
 
@@ -214,9 +233,16 @@ func shown_lasting() -> StringName:
 	return _lasting_shown if _lasting_alpha > 0.0 else &""
 
 
+## Quanto si vedono le toppe del Rattoppo, da 0 a 1.
+func shown_patches() -> float:
+	return _patch_alpha
+
+
 func _draw() -> void:
 	if is_finite(_light_px):
 		_draw_lasting()
+	if _patch_alpha > 0.0:
+		_draw_patches()
 	for at in pits:
 		_draw_pit(at)
 	if direction != null:
@@ -233,6 +259,10 @@ func _draw() -> void:
 				_draw_gaze(mark.at, progress, mark.power)
 			&"beam":
 				_draw_beam(mark.at, progress)
+			&"cut":
+				_draw_cut(mark.at, progress)
+			&"thread":
+				_draw_thread(mark.at, progress)
 			&"wave":
 				_draw_wave(mark.at, progress)
 			&"burst":
@@ -397,6 +427,48 @@ func _draw_gaze(at: Vector2, progress: float, power: float) -> void:
 	var color := _tint(BONE, (1.0 - progress) * lerpf(0.65, 1.0, power))
 	draw_line(LANTERN, at, color, lerpf(1.5, 3.5, power))
 	draw_arc(at, lerpf(11.0, 7.0, progress), 0.0, TAU, 16, color, 1.0 + power)
+
+
+## Cerusico: un taglio netto di traverso, con due punti già messi.
+func _draw_cut(at: Vector2, progress: float) -> void:
+	var fade := 1.0 - progress * progress
+	var way := Vector2(1.0, -0.7).normalized()
+	var open := 1.0 if gentle else minf(1.0, progress * 3.0)
+	draw_line(LANTERN, at, _tint(BONE, 0.35 * fade), 1.0)
+	draw_line(at - way * 11.0, at - way * 11.0 + way * 22.0 * open, _tint(PALE, fade), 2.0)
+	for along: float in [-4.0, 4.0]:
+		if gentle or 11.0 + along < 22.0 * open:
+			var middle := at + way * along
+			draw_line(middle - way.orthogonal() * 4.0, middle + way.orthogonal() * 4.0, _tint(BONE, fade), 1.0)
+
+
+## Sutura: un pezzo di filo di luce che dal nemico morto corre a ricucire il faro. Con meno lampi il filo è
+## tutto teso e sfuma.
+func _draw_thread(at: Vector2, progress: float) -> void:
+	const PARTS := 10
+	var from := 0.0 if gentle else maxf(0.0, progress * (1.0 + THREAD_PART) - THREAD_PART)
+	var to := 1.0 if gentle else minf(1.0, progress * (1.0 + THREAD_PART))
+	var bend := (LANTERN - at).orthogonal().normalized() * THREAD_BEND_PX
+	var points := PackedVector2Array()
+	for i in PARTS + 1:
+		var along := lerpf(from, to, float(i) / PARTS)
+		points.append(at.lerp(LANTERN, along) + bend * sin(along * TAU) * 0.5)
+	draw_polyline(points, _tint(WARM, 0.5), 4.0)
+	draw_polyline(points, _tint(PALE, 1.0), 1.5)
+
+
+## Rattoppo: toppe di luce calda, ognuna con i suoi punti, che salgono sul faro. Con meno lampi stanno ferme.
+func _draw_patches() -> void:
+	for i in PATCHES_X.size():
+		var phase := (i + 0.5) / PATCHES_X.size()
+		var rise := phase if gentle else fmod(phase + _patch_time / PATCH_RISE_S, 1.0)
+		var alpha := _patch_alpha * (GENTLE_GLOW + 0.2 if gentle else minf(1.0, 2.5 * sin(rise * PI)))
+		var at := Vector2(PATCHES_X[i], lerpf(PATCH_RISE_PX.x, PATCH_RISE_PX.y, rise)).round()
+		# Il contorno scuro la stacca dalla luce, che è dello stesso colore.
+		draw_rect(Rect2(at - Vector2(4, 3), Vector2(8, 6)), Color(TAR, alpha))
+		draw_rect(Rect2(at - Vector2(3, 2), Vector2(6, 4)), Color(WARM, alpha))
+		draw_rect(Rect2(at - Vector2(2, 0), Vector2(4, 1)), Color(PALE, alpha))
+		draw_rect(Rect2(at - Vector2(0, 2), Vector2(1, 4)), Color(PALE, alpha))
 
 
 ## Guardiano: un raggio di luce largo quanto la fila che colpisce.

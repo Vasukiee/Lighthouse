@@ -18,6 +18,8 @@ const ARTIFACTS: Dictionary[StringName, StringName] = {
 	&"campana": &"campana", &"razzo": &"esplosione", &"cassa_di_sale": &"fossa",
 	&"lanterna_rossa": &"carta", &"catrame": &"acquisto", &"conchiglia": &"carta",
 }
+## Chi colpisce con il suono di un altro.
+const SAME_HIT: Dictionary[StringName, StringName] = {&"cerusico": &"veggente"}
 ## Senza voci libere, questi e i versi dei boss prendono il posto di un suono qualunque.
 const IMPORTANT: Array[StringName] = [
 	&"campana", &"faro_colpito", &"carta", &"acquisto", &"vittoria", &"sconfitta", &"marea",
@@ -76,7 +78,7 @@ func _ready() -> void:
 	for kind: StringName in Db.ids(&"nemici") + Db.ids(&"boss"):
 		_load("verso_" + kind)
 	for id in Db.ids(&"personaggi"):
-		_load("colpo_" + id)
+		_load(hit_sound(id))
 	var limiter := AudioEffectHardLimiter.new()
 	limiter.ceiling_db = LIMIT_DB
 	_bus_effect(BUS, AudioServer.get_bus_name(0), limiter)
@@ -108,6 +110,11 @@ func _notification(what: int) -> void:
 		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
 			_in_background = false
 			_apply_freeze()
+
+
+## Il suono del colpo di un eroe: il suo, o quello di un altro se non ne ha uno.
+static func hit_sound(id: StringName) -> StringName:
+	return StringName("colpo_" + SAME_HIT.get(id, id))
 
 
 ## Fa scorrere il tempo vero, non quello della partita. Lo chiama _process().
@@ -181,7 +188,7 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 			&"spawn":
 				_play_at("verso_" + enemy.kind, enemy, started, Pace.CROWD_GAP_S)
 			&"hit" when exploding.is_empty():
-				_play_at("colpo_" + event.source, enemy, started, Pace.attack_gap_s(combat))
+				_play_at(hit_sound(event.source), enemy, started, Pace.attack_gap_s(combat))
 			&"explosion":
 				exploding.append(event.uid)
 				_play_at(&"esplosione", enemy, started, Pace.CROWD_GAP_S)

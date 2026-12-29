@@ -1,6 +1,8 @@
 extends TestCase
 ## tools/sim.sh e tools/sim_try.sh, con un finto `godot` che scrive partite pronte.
 
+## Un lavoro gioca un seme di una terna di eroi.
+const TRIOS := 4
 ## Una partita persa al primo round.
 const ROW := '{"mode":"$mode","number":$n,"won":false,"round":1,"offers":[],"taken":[],"damage":{},"most_kills":0,' \
 		+ '"durations":[],"growth":[],"eyes":[],"hits":[[0,0]],"last_level":[0,0],"appeared":{"naufrago":[1],"banco":[]},"seen":{"naufrago":[],"banco":[]},' \
@@ -10,14 +12,14 @@ const ROW := '{"mode":"$mode","number":$n,"won":false,"round":1,"offers":[],"tak
 func test_only_the_chosen_modes() -> void:
 	var result := _sim(["--modes", "reasoned,random:light", "--seeds", "2"])
 	eq(result.code, 0, result.output)
-	eq(_played(), {"reasoned": 2, "random:light": 2})
+	eq(_played(), {"reasoned": 2 * TRIOS, "random:light": 2 * TRIOS})
 	ok("luce a caso" in result.output, result.output)
 	ok("Potenziamenti dell'eroe" not in result.output, result.output)
 
 
 func test_repeated_mode_is_played_once() -> void:
 	eq(_sim(["--modes", "random,random", "--seeds", "1"]).code, 0)
-	eq(_played(), {"random": 1})
+	eq(_played(), {"random": TRIOS})
 
 
 func test_wrong_modes() -> void:
@@ -30,23 +32,34 @@ func test_wrong_modes() -> void:
 
 func test_quick_and_full() -> void:
 	eq(_sim(["--seeds", "1"]).code, 0)
-	eq(_played(), {"reasoned": 1, "attentive": 1, "random": 1, "saving": 1})
+	eq(_played(), {"reasoned": TRIOS, "attentive": TRIOS, "random": TRIOS, "saving": TRIOS})
 	var result := _sim(["--full", "--seeds", "1"])
 	eq(result.code, 0, result.output)
-	var expected := {"reasoned": 1, "attentive": 1, "random": 1, "saving": 1, "cards": 1, "defeats": 18}
+	var expected := {"defeats": 72}
+	var modes: Array[String] = ["reasoned", "attentive", "random", "saving", "cards"]
 	for id in Db.ids(&"potenziamenti"):
-		expected["first:" + id] = 1
+		modes.append("first:" + id)
 	for part: String in ["tower", "hero", "light", "cards"]:
-		expected["random:" + part] = 1
+		modes.append("random:" + part)
 	for id in Db.ids(&"potenziamenti_eroe"):
-		expected["never:" + id] = 1
-		expected["hero_first:" + id] = 1
+		modes.append_array(["never:" + id, "hero_first:" + id])
+	for mode in modes:
+		expected[mode] = TRIOS
 	eq(_played(), expected)
+
+
+func test_only_some_heroes() -> void:
+	var result := _sim(["--modes", "reasoned", "--seeds", "2", "--heroes", "becchino,veggente,guardiano"])
+	eq(result.code, 0, result.output)
+	eq(_played(), {"reasoned": 2})
+	ok("Eroi: becchino,veggente,guardiano" in result.output, result.output)
+	for heroes: String in ["becchino", "becchino,veggente", "Tutti", ""]:
+		eq(_sim(["--heroes", heroes]).code, 2, heroes)
 
 
 func test_usage_tells_every_option() -> void:
 	var usage: String = _sim(["--aiuto"]).output
-	for option: String in ["--quick", "--full", "--modes", "--seeds", "--first-seed", "--artifact", "--set", "minuti"]:
+	for option: String in ["--quick", "--full", "--modes", "--seeds", "--first-seed", "--artifact", "--heroes", "--set", "minuti"]:
 		ok(option in usage, usage)
 
 
@@ -60,7 +73,7 @@ func test_try_adds_one_line() -> void:
 	eq(lines.size(), 3)
 	eq(lines[2], "")
 	ok(lines[0].begins_with("base | Semi per casella: 2, dal 1. Valori cambiati: nessuno | "), lines[0])
-	ok("Vittorie, ragionato: 0.0% ± 2.5 FUORI; Vittorie, a caso: 0.0% ± 2.5 OK" in lines[0], lines[0])
+	ok("Vittorie, ragionato: 0.0% ± 0.7 FUORI; Vittorie, a caso: 0.0% ± 0.7 OK" in lines[0], lines[0])
 	ok(lines[1].begins_with("mura-30 | Semi per casella: 1, dal 7. Valori cambiati: "
 			+ "potenziamenti.mura.salute=30 boss.banco.salute=250 | Vittorie, a caso: "), lines[1])
 	# Ogni criterio del rapporto è nella riga, e il rapporto intero è accanto.

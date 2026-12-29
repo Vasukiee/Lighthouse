@@ -13,7 +13,6 @@ import sys
 from collections import defaultdict
 
 Z = 1.96
-CELLS = 36
 KILLS_TARGET = 15
 ROUNDS_PER_BLOCK = 5
 BLOCKS = 3
@@ -21,6 +20,9 @@ BLOCKS = 3
 LAST_NEW_ROUND = 14
 # Quanto può costare rinunciare a un potenziamento dell'eroe, o comprarlo sempre per primo.
 HERO_LIMIT = 0.15
+# Quanto possono distare in media le squadre con un eroe da quelle senza, e tra quali vittorie sta ogni squadra.
+TEAM_LIMIT = 0.1
+TEAM_RANGE = (0.25, 0.95)
 CHOICES = {"tower": "acquisti del faro", "hero": "acquisti dell'eroe", "light": "luce", "cards": "carte"}
 
 
@@ -157,6 +159,27 @@ def report_table(reasoned, seeds):
               min(above.values()) >= 2, "almeno 2")
     worst = min(table.values(), key=rate)
     criterion("casella peggiore", rows_percent(worst), rate(worst) >= 0.25, "almeno 25%")
+
+
+def report_teams(rows, name):
+    """Solo se le squadre non hanno tutte gli stessi eroi: quanto cambia avere un eroe, e in che posto."""
+    heroes = list(dict.fromkeys(hero for row in rows for hero in row["order"]))
+    if all(len(row["order"]) == len(heroes) for row in rows):
+        return
+    title(f"Squadre ({name})")
+    for hero in heroes:
+        with_it = [row for row in rows if hero in row["order"]]
+        without = [row for row in rows if hero not in row["order"]]
+        change = rate(with_it) - rate(without)
+        error = math.hypot(margin(wins(with_it), len(with_it)), margin(wins(without), len(without)))
+        places = group(with_it, lambda row: row["order"].index(hero))
+        where = ", ".join(f"{place + 1}° {percent(rate(places[place]))}" for place in sorted(places))
+        criterion(f"{hero}: con {percent(rate(with_it))} ({where}), senza {percent(rate(without))}",
+                  percent(change, error, sign=True), abs(change) <= TEAM_LIMIT, "entro 10 punti")
+    teams = {team: rate(played) for team, played in group(rows, lambda row: short(row["order"])).items()}
+    worst, best = min(teams, key=teams.get), max(teams, key=teams.get)
+    criterion("ogni squadra", f"da {percent(teams[worst])} ({worst}) a {percent(teams[best])} ({best})",
+              teams[worst] >= TEAM_RANGE[0] and teams[best] <= TEAM_RANGE[1], "tra 25% e 95%")
 
 
 def report_cards(rows):
@@ -384,6 +407,7 @@ def report_rounds(reasoned):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", type=int, help="semi per casella della tabella")
+    parser.add_argument("--cells", type=int, default=36, help="caselle della tabella: squadre per ordini dei boss")
     parser.add_argument("--defeats", action="store_true", help="le sconfitte sono state rigiocate")
     parser.add_argument("--pick-defeats", type=int, metavar="N", help="stampa solo i numeri di N partite perse")
     args = parser.parse_args()
@@ -395,8 +419,8 @@ def main():
     for mode, rows in modes.items():
         if mode == "defeats":
             continue
-        if len(rows) != CELLS * args.seeds:
-            sys.exit(f"ERRORE: {mode}: {len(rows)} partite, attese {CELLS * args.seeds}")
+        if len(rows) != args.cells * args.seeds:
+            sys.exit(f"ERRORE: {mode}: {len(rows)} partite, attese {args.cells * args.seeds}")
         for row in rows:
             cell = (row["order"], row["bosses"])
             if cells.setdefault(row["number"], cell) != cell:
@@ -407,6 +431,9 @@ def main():
         report_difficulty(reasoned, chance)
     if reasoned:
         report_table(reasoned, args.seeds)
+        report_teams(reasoned, "ragionato")
+        if "attentive" in modes:
+            report_teams(modes["attentive"], "attento")
         report_weights(modes, args.seeds)
         if "attentive" in modes:
             report_orders(reasoned, modes["attentive"])

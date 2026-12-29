@@ -22,15 +22,13 @@ func test_layout() -> void:
 		var order: OrderScreen = load("res://ui/order.tscn").instantiate()
 		order.state = RunState.new_run(1)
 		await _check_screen(order, canvas, "ordine", true)
-		# Chi è in fondo si riconosce e si tocca anche senza scorrere.
-		var list: Rect2 = order.get_node("%List").get_parent().get_global_rect()
-		for id in ORDER:
-			var top := order.entries[id].get_global_rect().position.y
-			ok(top + MIN_TOUCH_PX <= list.end.y, "%s: %s non si vede" % [canvas, id])
-		for id in ORDER:
-			order.entries[id].tapped.emit()
-		await _settle()
-		_check_controls(order, Rect2(Vector2.ZERO, canvas), "%s ordine scelto" % canvas)
+		# Ogni eroe si tocca senza scorrere, e di lui si legge almeno a cosa serve.
+		for id in Db.ids(&"personaggi"):
+			order.tiles[id].pressed.emit()
+			await _settle()
+			_check_controls(order, Rect2(Vector2.ZERO, canvas), "%s ordine, %s" % [canvas, id])
+			var list: Rect2 = order.get_node("%List").get_parent().get_global_rect()
+			ok(order.entries[id].get_node("%Tag").get_global_rect().end.y <= list.end.y, "%s: %s non si legge" % [canvas, id])
 		_viewport.free()
 		var cards := _cards_screen(longest.slice(0, 3))
 		cards.state.round = 6

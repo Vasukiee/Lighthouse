@@ -15,6 +15,8 @@ const NOTICE_S := 1.8
 
 var _refusal := &""
 var _refusal_left := 0.0
+## Di cosa parla l'avviso, e cosa dice. Vuoto se non ce n'è.
+var _notice_title := ""
 var _notice := ""
 var _notice_left := 0.0
 
@@ -35,9 +37,9 @@ func show_state(c: Combat, on: bool) -> void:
 	if kind == &"fossa":
 		_show_fossa(c.attacks, ordered)
 	else:
-		%Hint.text = Db.text("ordini.%s.%s" % [kind, "attivo" if ordered else "guida"])
+		%Hint.text = Db.text("ordini.%s.%s" % [Db.character(c.state.active()).abilita.id, "attivo" if ordered else "guida"])
 	if not _notice.is_empty():
-		(%FossaNote if kind == &"fossa" else %Hint).text = _notice
+		_show_notice(kind == &"fossa")
 	_enable(on)
 
 
@@ -52,8 +54,9 @@ func refuse(why: StringName) -> void:
 	_refusal_left = REFUSAL_S
 
 
-## Scrive per un attimo un avviso al posto di ciò che c'è di solito. Con "" smette.
-func notify(text: String) -> void:
+## Scrive per un attimo un avviso su `title` al posto di ciò che c'è di solito. Con "" smette.
+func notify(title: String, text: String) -> void:
+	_notice_title = title
 	_notice = text
 	_notice_left = NOTICE_S
 
@@ -65,6 +68,16 @@ func advance(delta: float) -> void:
 	_refusal_left -= delta
 	if _refusal_left <= 0.0:
 		_refusal = &""
+
+
+## Nel riquadro della Fossa prende anche il posto del titolo, o sembrerebbe parlare di lei.
+func _show_notice(in_fossa: bool) -> void:
+	if in_fossa:
+		%FossaTitle.text = _notice_title
+		%FossaTitle.theme_type_variation = &"Warm"
+		%FossaNote.text = _notice
+	else:
+		%Hint.text = Db.text("ordini.avviso") % [_notice_title, _notice[0].to_lower() + _notice.substr(1)]
 
 
 func _show_fossa(attacks: Attacks, by_hand: bool) -> void:

@@ -6,8 +6,11 @@ extends SceneTree
 ##   --mode=random:PARTE       il ragionato che sceglie a caso solo tower, hero, light o cards
 ##   --mode=never:ID           il ragionato che non compra mai quel potenziamento dell'eroe
 ##   --mode=hero_first:ID      il ragionato che compra sempre per primo quel potenziamento dell'eroe
-##   --from=A --to=B           partite da A a B-1: ogni 36 si percorre tutta la tabella 6×6
-##   --first-seed=K            il seme della partita numero n è K + n
+##   --heroes=ID,ID,...        gli eroi tra cui si formano le squadre, tutti se manca
+##   --from=A --to=B           partite da A a B-1. Ogni 36 una terna di eroi: i suoi 6 ordini per i 6 dei boss.
+##                             Finite le terne si ricomincia con altri semi
+##   --first-seed=K            il seme della prima partita. Le terne usano tutte gli stessi, casella per casella:
+##                             così cambiando un eroe le partite restano appaiate
 ##   --runs=n,n,...            solo per defeats: i numeri delle partite perse dal ragionato
 ##   --artifact=none|ID        nessun artefatto, o sempre quello dalla prima offerta: per confrontarli
 ##   --set=PERCORSO=VALORE     cambia un valore dei dati, scritto in JSON
@@ -22,10 +25,12 @@ const NO_ARTIFACT := "none"
 
 ## Vuoto se l'artefatto lo sceglie chi gioca. Altrimenti NO_ARTIFACT, o quello che si ha dalla prima offerta.
 static var artifact_choice := ""
+## Gli eroi tra cui si formano le squadre.
+static var heroes: Array[StringName] = Db.ids(&"personaggi")
 
 
 func _initialize() -> void:
-	var options := {"mode": "reasoned", "from": "0", "to": "0", "first-seed": "1", "runs": "", "artifact": ""}
+	var options := {"mode": "reasoned", "from": "0", "to": "0", "first-seed": "1", "runs": "", "artifact": "", "heroes": ""}
 	for arg in OS.get_cmdline_user_args():
 		var parts := arg.trim_prefix("--").split("=", true, 1)
 		if parts.size() != 2 or (parts[0] != "set" and parts[0] not in options):
@@ -47,6 +52,9 @@ func _initialize() -> void:
 		push_error("artefatto sconosciuto: " + options.artifact)
 		return
 	artifact_choice = options.artifact
+	if options.heroes != "" and not choose_heroes(options.heroes.split(",")):
+		push_error("eroi sbagliati: " + options.heroes)
+		return
 	var first_seed: int = options["first-seed"].to_int()
 	if options.mode == "defeats":
 		for number: String in options.runs.split(",", false):
@@ -58,6 +66,19 @@ func _initialize() -> void:
 
 ## Chiude il programma al primo fotogramma, anche se _initialize() si è interrotto per un errore.
 func _process(_delta: float) -> bool:
+	return true
+
+
+## Falso, senza effetti, se non bastano per una squadra o se uno non esiste o si ripete.
+static func choose_heroes(ids: PackedStringArray) -> bool:
+	var chosen: Array[StringName] = []
+	for id in ids:
+		if StringName(id) not in Db.ids(&"personaggi") or StringName(id) in chosen:
+			return false
+		chosen.append(StringName(id))
+	if chosen.size() < RunState.team_size():
+		return false
+	heroes = chosen
 	return true
 
 
@@ -169,33 +190,63 @@ static func most_kills(kill_times: Dictionary) -> int:
 	return best
 
 
-## Un altro modo di giocare una partita persa con `order`: prima solo gli altri ordini, poi
+## Un altro modo di giocare una partita persa con `order`: prima solo gli altri ordini degli stessi eroi, poi
 ## anche carte, acquisti e luce a caso. Restituisce {order, bot}.
 @warning_ignore("shadowed_global_identifier")
 static func variant(seed: int, order: Array[StringName], number: int) -> Dictionary:
-	var orders := permutations(Db.ids(&"personaggi"))
+	var trio: Array[StringName] = heroes.filter(func(id: StringName) -> bool: return id in order)
+	var orders := permutations(trio)
 	var bot := BotReasoned.new()
 	if number >= orders.size() - 1:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([seed, "variant", number])
-		bot.ranking = RunState.shuffled(bot.ranking, rng)
+		bot.ranking = RunState.shuffled(_useful_cards(bot.ranking, trio), rng)
 		bot.rotation = RunState.shuffled(bot.rotation, rng)
 		var upgrades := Db.ids(&"potenziamenti")
 		for i in bot.plan.size():
 			bot.plan[i] = upgrades[rng.randi_range(0, upgrades.size() - 1)]
-		for id in Db.ids(&"personaggi"):
+		for id in trio:
 			bot.light_by_character[id] = Db.LIGHT_MODES[rng.randi_range(0, Db.LIGHT_MODES.size() - 1)]
 		bot.light_by_card.clear()
 	return {order = orders[(orders.find(order) + 1 + number) % orders.size()], bot = bot}
 
 
-## Tutti gli ordini possibili, sempre nella stessa sequenza.
+## Tutte le squadre che si possono fare con `heroes`, sempre nella stessa sequenza: una terna dopo l'altra, di
+## ognuna tutti gli ordini.
+static func teams() -> Array[Array]:
+	var result: Array[Array] = []
+	for trio in _choices(heroes, RunState.team_size()):
+		result.append_array(permutations(trio))
+	return result
+
+
+## Tutti i modi di sceglierne `count`, lasciandoli nella loro sequenza.
+static func _choices(ids: Array[StringName], count: int) -> Array[Array]:
+	if count == 0:
+		return [[] as Array[StringName]]
+	var result: Array[Array] = []
+	for i in ids.size() - count + 1:
+		for rest: Array[StringName] in _choices(ids.slice(i + 1), count - 1):
+			var whole: Array[StringName] = [ids[i]]
+			whole.append_array(rest)
+			result.append(whole)
+	return result
+
+
+## Senza le carte di chi non è tra gli eroi dati: non capitano mai.
+static func _useful_cards(ids: Array[StringName], among: Array[StringName]) -> Array[StringName]:
+	return ids.filter(func(id: StringName) -> bool:
+		return Db.card(id).di.all(func(hero: StringName) -> bool: return hero in among))
+
+
+## Tutti i modi di metterli in fila, sempre nella stessa sequenza.
 static func permutations(ids: Array[StringName]) -> Array[Array]:
 	if ids.is_empty():
 		return [[] as Array[StringName]]
 	var result: Array[Array] = []
 	for id in ids:
-		for rest: Array[StringName] in permutations(ids.filter(func(other: StringName) -> bool: return other != id)):
+		var others: Array[StringName] = ids.filter(func(other: StringName) -> bool: return other != id)
+		for rest: Array[StringName] in permutations(others):
 			var whole: Array[StringName] = [id]
 			whole.append_array(rest)
 			result.append(whole)
@@ -204,13 +255,22 @@ static func permutations(ids: Array[StringName]) -> Array[Array]:
 
 ## Ordine dei personaggi e dei boss della partita numero `number`.
 static func _cell(number: int) -> Dictionary:
-	var orders := permutations(Db.ids(&"personaggi"))
+	var orders := teams()
 	var bosses := permutations(Db.ids(&"boss"))
 	@warning_ignore("integer_division")
 	return {
 		order = orders[number / bosses.size() % orders.size()],
 		bosses = bosses[number % bosses.size()],
 	}
+
+
+## Il seme della partita numero `number`: lo stesso per tutte le terne, nella stessa casella.
+@warning_ignore("integer_division")
+static func _seed(number: int, first_seed: int) -> int:
+	var bosses := permutations(Db.ids(&"boss")).size()
+	var trio_cells := permutations(heroes.slice(0, RunState.team_size())).size() * bosses
+	var cells := teams().size() * bosses
+	return first_seed + number / cells * trio_cells + number % trio_cells
 
 
 ## Vero se il simulatore sa giocare così, vedi l'inizio del file.
@@ -241,7 +301,7 @@ static func _make_bot(mode: String, seed: int) -> RefCounted:
 		# Con una graduatoria a caso ogni proposta ha la stessa probabilità di essere scelta.
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([seed, "ranking"])
-		bot.ranking = RunState.shuffled(bot.ranking, rng)
+		bot.ranking = RunState.shuffled(_useful_cards(bot.ranking, heroes), rng)
 	elif mode.begins_with("first:"):
 		bot.always_first(mode.trim_prefix("first:"))
 	elif mode.begins_with("never:"):
@@ -257,7 +317,7 @@ static func _make_bot(mode: String, seed: int) -> RefCounted:
 static func run_record(mode: String, number: int, first_seed: int) -> Dictionary:
 	var cell := _cell(number)
 	@warning_ignore("shadowed_global_identifier")
-	var seed := first_seed + number
+	var seed := _seed(number, first_seed)
 	var record := play(RunController.new(), seed, cell.order, cell.bosses, _make_bot(mode, seed))
 	record.merge({mode = mode, number = number, order = cell.order, bosses = cell.bosses})
 	return record
@@ -267,7 +327,7 @@ static func run_record(mode: String, number: int, first_seed: int) -> Dictionary
 static func _print_defeat(number: int, first_seed: int) -> void:
 	var cell := _cell(number)
 	@warning_ignore("shadowed_global_identifier")
-	var seed := first_seed + number
+	var seed := _seed(number, first_seed)
 	var winner := -1
 	for i in VARIANTS:
 		var other := variant(seed, cell.order, i)

@@ -258,11 +258,70 @@ func test_notices_fit() -> void:
 			_ignite(play)
 			_run(play, Play.START_S + 0.2)
 			for id in Db.ids(&"artefatti"):
-				_panel(play).notify(Db.text("artefatti.%s.inutile" % id))
+				_panel(play).notify(Db.text("artefatti.%s.nome" % id), Db.text("artefatti.%s.inutile" % id))
 				_panel(play).show_orders(play.controller.combat, true)
 				await _settle()
 				_check_controls(play, Rect2(Vector2.ZERO, canvas), "%s round %d" % [id, number])
 			_free()
+
+
+## Si capisce che parla dell'artefatto e non della Fossa o di chi combatte, con ogni eroe.
+func test_notice_names_the_artifact() -> void:
+	var teams := [[4, &"becchino"], [9, &"veggente"], [14, &"guardiano"], [4, &"cerusico"]]
+	for case: Array in teams:
+		var controller := Play.debug_controller(case[0])
+		if case[1] == &"cerusico":
+			controller = Play.debug_controller(case[0], [&"cerusico", &"veggente", &"guardiano"] as Array[StringName])
+		controller.state.artifact = &"catrame"
+		var play := await _play_with(controller)
+		_ignite(play)
+		_run(play, Play.START_S + 0.2)
+		_button(play).pressed.emit()
+		var texts := _texts(_panel(play).get_node("%Commands"))
+		if case[1] == &"becchino":
+			eq(texts.slice(0, 2), ["Catrame", "Il faro è già intero"])
+		else:
+			ok("Catrame: il faro è già intero" in texts, "%s: %s" % [case[1], texts])
+		_run(play, CommandRow.NOTICE_S + 0.1)
+		eq("Catrame" in " ".join(_texts(_panel(play).get_node("%Commands"))), false, case[1])
+		_free()
+
+
+## La Lanterna rossa fa valere ogni fascia: finché agisce la barra non è ferma, e finché la si ha in mano non
+## si dice che non salirà.
+func test_lantern_and_the_stopped_bar() -> void:
+	for id: StringName in [&"", &"catrame", &"lanterna_rossa"]:
+		var with_it := id == &"lanterna_rossa"
+		var play := await _with(id, 9)
+		var s := play.controller.state
+		s.char_card = &""
+		s.cards.clear()
+		_panel(play).light_buttons[&"media"].pressed.emit()
+		eq(_texts(_panel(play).band_rows[1])[1], "Veggente: solo con la Lanterna" if with_it else "Veggente: barra ferma, no bonus")
+		var sheet: CharacterSheet = play.get_node("%Sheet")
+		var read := func(combat: Combat) -> Array:
+			sheet.open(s, &"veggente", combat)
+			return [sheet.get_node("%Growth").get_node("%Status").text, sheet.get_node("%Band").text]
+		var before := ["Barra ferma senza la Lanterna", "Fascia: Centro spento. Bonus solo con la Lanterna."] if with_it \
+				else ["Attiva ora, barra ferma", "Fascia: Centro spento. Niente bonus."]
+		eq(read.call(null), before, id)
+		_ignite(play)
+		_run(play, Play.START_S + 0.1)
+		var c := play.controller.combat
+		eq(read.call(c), before, id)
+		if with_it:
+			var e := c.spawn(&"naufrago", 0.0, 3.0)
+			e.hp = 1e6
+			e.stun_t = 100.0
+			c.step()
+			eq(c.use_artifact(), true)
+			eq(read.call(c), ["Attiva ora", "Lanterna rossa: ora vale ogni fascia accesa. +45% danno."])
+			var bar: float = s.growth[&"veggente"]
+			while c.is_artifact_on(&"lanterna_rossa"):
+				c.step()
+			ok(s.growth[&"veggente"] > bar, "la barra è salita davvero")
+			eq(read.call(c), ["Attiva ora, barra ferma", "Fascia: Centro spento. Niente bonus."], "finita")
+		_free()
 
 
 func test_sheet_tells_about_it() -> void:

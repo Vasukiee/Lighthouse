@@ -227,7 +227,9 @@ func test_order_screen_names_the_bands() -> void:
 		screen.state = RunState.new_run(1)
 		_viewport.add_child(screen)
 		await _settle()
-		for id in TEAM:
+		for id in Db.ids(&"personaggi"):
+			screen.tiles[id].pressed.emit()
+			await _settle()
 			var tag: Label = screen.entries[id].get_node("%Tag")
 			var band := Db.text("fascia.%s" % Db.character(id).fascia)
 			ok("\nFascia: %s · danno %s ·" % [band, Db.number(Db.character(id).danno)] in tag.text, tag.text)

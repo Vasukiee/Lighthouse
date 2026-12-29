@@ -207,6 +207,8 @@ func react(events: Array[Dictionary]) -> void:
 				views[event.uid].stamp()
 			&"wave" when _has_view(event.uid) and _is_shown(&"wave", Pace.WAVE_GAP_S, shown):
 				effects.add(&"wave", views[event.uid].position)
+			&"suture" when _has_view(event.uid) and _is_shown(&"thread", Pace.CROWD_GAP_S, shown):
+				effects.add(&"thread", views[event.uid].position)
 			&"artifact" when event.id in Effects.DURATIONS:
 				effects.add(event.id, Vector2.ZERO)
 	if not pierced.is_empty():
@@ -223,6 +225,7 @@ func sync(alpha: float) -> void:
 	set_light(_combat.light)
 	effects.lasting = _combat.state.artifact if _combat.artifact_ticks > 0 else &""
 	# Con Occhio nel buio da solo il raggio resta disegnato alla luce, come sempre.
+	effects.patching = _combat.patching
 	effects.beyond_px = _combat.attacks.beyond_light_m() * PX_PER_M if _combat.is_artifact_on(&"razzo") else 0.0
 	var gone := views.duplicate()
 	effects.pits.clear()
@@ -391,6 +394,8 @@ func _show_attack(source: StringName, at: Vector2) -> void:
 		effects.add(&"shovel", at)
 	elif source == &"veggente":
 		effects.add(&"gaze", at, _combat.attacks.focus_bonus() / Db.character(source).abilita.bonus_max)
+	elif source == &"cerusico":
+		effects.add(&"cut", at)
 
 
 ## Dove disegnare a terra, ai piedi di qualcuno, ciò che occupa `box`: sul bordo della luce si sposta verso

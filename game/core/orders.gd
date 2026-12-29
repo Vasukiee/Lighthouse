@@ -16,7 +16,7 @@ const FIELDS := {
 ## Lo stesso per quelli che restano.
 const STANDING_FIELDS := {&"fossa": {}, &"direction": {angle = TYPE_FLOAT}}
 ## Abilità → l'ordine che accetta.
-const BY_ABILITY := {&"fossa": &"fossa", &"fissare": &"target", &"lama_di_luce": &"direction"}
+const BY_ABILITY := {&"fossa": &"fossa", &"fissare": &"target", &"sutura": &"target", &"lama_di_luce": &"direction"}
 
 
 ## L'ordine che accetta un personaggio.

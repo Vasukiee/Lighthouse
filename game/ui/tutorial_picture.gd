@@ -17,6 +17,7 @@ const EYES: Array[StringName] = [&"naufrago", &"levriero", &"polena", &"grappolo
 const TOWER: Texture2D = preload("res://art/faro.png")
 const HEROES: Array[Texture2D] = [
 	preload("res://art/becchino.png"), preload("res://art/veggente.png"), preload("res://art/guardiano.png"),
+	preload("res://art/cerusico.png"),
 ]
 const OIL: Texture2D = preload("res://art/icona_olio.png")
 const EYE_COIN: Texture2D = preload("res://art/icona_occhi.png")
@@ -149,7 +150,7 @@ func _draw_lights() -> void:
 		_draw_word(light.name, Vector2(light.x, 163), PALE)
 
 
-## Ognuno nella sua fascia. Chi combatte è in evidenza, come nel pannello di gioco.
+## Ognuno nella sua fascia, nel Cuore in due. Chi combatte è in evidenza, come nel pannello di gioco.
 func _draw_heroes() -> void:
 	const CENTER := Vector2(20, 84)
 	const BANDS: Array[Dictionary] = [
@@ -161,10 +162,11 @@ func _draw_heroes() -> void:
 		_draw_band(CENTER, BANDS[i].radius, BANDS[i].power)
 	_draw_sprite(TOWER, CENTER, 2)
 	for i in BANDS.size():
-		var at := Vector2(BANDS[i].x, 78)
+		var at := Vector2(BANDS[i].x, 46 if i == 0 else 78)
 		_draw_sprite(HEROES[i], at, 2)
-		_draw_word(BANDS[i].name, at + Vector2(0, 48), _ink_on(BANDS[i].power))
-	draw_rect(Rect2(BANDS[0].x - 28.0, 42, 56, 98), PALE, false, 2.0)
+		_draw_word(BANDS[i].name, Vector2(at.x, 156 if i == 0 else 126), _ink_on(BANDS[i].power))
+	_draw_sprite(HEROES[3], Vector2(BANDS[0].x, 114), 2)
+	draw_rect(Rect2(BANDS[0].x - 28.0, 12, 56, 68), PALE, false, 2.0)
 
 
 ## L'olio al faro, gli Occhi a chi combatte, una carta per chi entra.

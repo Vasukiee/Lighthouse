@@ -15,6 +15,9 @@ const LINE_ENEMIES := 2
 const ARTIFACT_ENEMIES := 3
 const CLOSE_M := 1.5
 const TAR_HEALTH := 0.45
+## Chi da solo sceglie il più debole riceve un ordine solo per chi è nel Cuore o a questa distanza dall'entrarci,
+## in metri: è chi arriva lì a fermarlo.
+const HEART_NEAR_M := 1.0
 
 ## Ciò che si è visto negli ultimi passi, dal più vecchio.
 var _views: Array[Dictionary] = []
@@ -75,10 +78,14 @@ func _fossa(view: Dictionary) -> Dictionary:
 
 ## Il più pericoloso, e poi quello finché muore o esce dalla luce.
 func _target(view: Dictionary) -> Dictionary:
-	if not view.order.is_empty() or view.enemies.is_empty():
+	var enemies: Array = view.enemies
+	if Db.character(view.hero).bersaglio == "meno_salute":
+		var near: float = Db.rules().fasce.cuore_m + HEART_NEAR_M
+		enemies = enemies.filter(func(e: Dictionary) -> bool: return e.r <= near)
+	if not view.order.is_empty() or enemies.is_empty():
 		return {}
-	var best: Dictionary = view.enemies[0]
-	for e: Dictionary in view.enemies:
+	var best: Dictionary = enemies[0]
+	for e: Dictionary in enemies:
 		if _danger(e) > _danger(best):
 			best = e
 	return {kind = &"target", uid = best.uid}

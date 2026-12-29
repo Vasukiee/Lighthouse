@@ -117,7 +117,7 @@ func test_every_event_of_a_fight() -> void:
 	await _open()
 	await _tap_on(_main.screen.get_node("%New"))
 	for id: StringName in [&"becchino", &"veggente", &"guardiano"]:
-		await _tap_on(_main.screen.entries[id].get_node("%Tap"))
+		await _tap_on(_main.screen.tiles[id])
 	await _tap_on(_main.screen.get_node("%Confirm"))
 	await _choose_card()
 	_main.controller.state.cards.append(&"epitaffio")

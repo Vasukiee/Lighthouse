@@ -1,6 +1,7 @@
 extends TestCase
 ## Il rapporto di tools/sim_report.py, su partite scritte a mano con un risultato noto.
 
+const HEROES: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 const Simulate := preload("res://sim/simulate.gd")
 const COMMON: Array[StringName] = [
 	&"naufrago", &"levriero", &"grappolo", &"larva", &"polena", &"granchio", &"falena",
@@ -65,7 +66,7 @@ func test_all_seen_before_the_end() -> void:
 
 ## Un ordine sceglie il migliore e il peggiore su metà dei semi e si misura sull'altra: il caso non pesa.
 func test_order_weight() -> void:
-	var orders := Simulate.permutations(Db.ids(&"personaggi"))
+	var orders := Simulate.permutations(HEROES)
 	var always := func(number: int) -> Dictionary: return {won = Simulate._cell(number).order == orders[2]}
 	_has(_report(_rows("reasoned", 2, always), 2), "ordine: +100.0%")
 	var lucky := func(number: int) -> Dictionary:
@@ -75,7 +76,7 @@ func test_order_weight() -> void:
 
 
 func test_choices_against_order() -> void:
-	var orders := Simulate.permutations(Db.ids(&"personaggi"))
+	var orders := Simulate.permutations(HEROES)
 	var reasoned := func(number: int) -> Dictionary: return {won = Simulate._cell(number).order != orders[5]}
 	# Cinque ordini vincono sempre e uno mai: l'ordine vale 100 punti. Il caso perde sempre (83,3 punti in
 	# meno del ragionato) o vince con uno di quei cinque (66,7 in meno).
@@ -175,10 +176,26 @@ func test_wrong_rows() -> void:
 	ok("random: la partita 3" in result.output, result.output)
 
 
-## 36 partite per seme, perse al primo round salvo ciò che dice `make`.
-func _rows(mode: String, seeds := 1, make := Callable()) -> Array:
+## Le squadre con un eroe contro quelle senza, e dove rende di più. Con tre eroi soli la parte non c'è.
+func test_teams() -> void:
+	var make := func(number: int) -> Dictionary:
+		var place: int = Simulate._cell(number).order.find(&"cerusico")
+		return {won = place in [0, 1] or (place == -1 and number % 2 == 0)}
+	var rows := _rows("reasoned", 1, make, 144) + _rows("attentive", 1, Callable(), 144)
+	var output := _report(rows, 1, 144)
+	_has(output, "Squadre (ragionato)")
+	_has(output, "FUORI  cerusico: con 66.7% (1° 100.0%, 2° 100.0%, 3° 0.0%), senza 50.0%: +16.7%")
+	_has(output, "FUORI  ogni squadra: da 0.0% (")
+	_has(output, "Squadre (attento)")
+	_has(output, "OK     cerusico: con 0.0% (1° 0.0%, 2° 0.0%, 3° 0.0%), senza 0.0%: +0.0%")
+	ok("Squadre" not in _report(_rows("reasoned")))
+
+
+## `cells` partite per seme, dei tre eroi di sempre o di tutti e quattro, perse al primo round salvo ciò che dice `make`.
+func _rows(mode: String, seeds := 1, make := Callable(), cells := 36) -> Array:
 	var rows: Array = []
-	for number in 36 * seeds:
+	Simulate.choose_heroes(PackedStringArray(HEROES if cells == 36 else Db.ids(&"personaggi")))
+	for number in cells * seeds:
 		var row := {
 			mode = mode, number = number, won = false, round = 1, offers = [], taken = [], damage = {},
 			most_kills = 0, durations = [], growth = [], eyes = [], hits = [[0, 0]], last_level = [0.0, 0.0],
@@ -193,6 +210,7 @@ func _rows(mode: String, seeds := 1, make := Callable()) -> Array:
 			for field: String in ["appeared", "seen"]:
 				row[field] = row[field].merged({id: []})
 		rows.append(row)
+	Simulate.choose_heroes(PackedStringArray(Db.ids(&"personaggi")))
 	return rows
 
 
@@ -212,13 +230,13 @@ func _has(output: String, text: String, msg := "") -> void:
 	ok(text in output, "%s: manca «%s» in\n%s" % [msg, text, output])
 
 
-func _report(rows: Array, seeds := 1) -> String:
-	var result := _run_report(rows, seeds)
+func _report(rows: Array, seeds := 1, cells := 36) -> String:
+	var result := _run_report(rows, seeds, cells)
 	eq(result.code, 0, result.output)
 	return result.output
 
 
-func _run_report(rows: Array, seeds: int) -> Dictionary:
+func _run_report(rows: Array, seeds: int, cells := 36) -> Dictionary:
 	var path := ProjectSettings.globalize_path(temp_dir()).path_join("rows")
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	for row: Dictionary in rows:
@@ -229,8 +247,8 @@ func _run_report(rows: Array, seeds: int) -> Dictionary:
 		file.store_line(JSON.stringify(row))
 	file.close()
 	# OS.execute passa da una shell, che leggerebbe i $: il comando sta in un file.
-	FileAccess.open(path + ".sh", FileAccess.WRITE).store_string('timeout 30 python3 "$1" --seeds "$2" < "$3"')
+	FileAccess.open(path + ".sh", FileAccess.WRITE).store_string('timeout 30 python3 "$1" --seeds "$2" --cells "$4" < "$3"')
 	var output := []
 	var code := OS.execute("bash", [path + ".sh",
-			ProjectSettings.globalize_path("res://").path_join("../tools/sim_report.py"), str(seeds), path], output, true)
+			ProjectSettings.globalize_path("res://").path_join("../tools/sim_report.py"), str(seeds), path, str(cells)], output, true)
 	return {code = code, output = output[0]}

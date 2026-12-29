@@ -252,6 +252,14 @@ func test_attentive_target() -> void:
 	eq(_answer(&"veggente", []), {})
 
 
+## Il Cerusico da solo finisce i più deboli: gli si indica solo chi sta per entrare nel Cuore, o c'è già.
+func test_attentive_keeps_the_heart_clear() -> void:
+	var edge: float = Db.rules().fasce.cuore_m + BotAttentive.HEART_NEAR_M
+	eq(_answer(&"cerusico", [_seen(1, edge + 0.1), _seen(2, 6.0)]), {})
+	eq(_answer(&"cerusico", [_seen(1, edge + 0.1), _seen(2, edge - 0.1), _seen(3, 0.5)]), {kind = &"target", uid = 3})
+	eq(_answer(&"cerusico", [_seen(2, 0.5)], {kind = &"target", uid = 1}), {})
+
+
 ## Usa l'artefatto quando serve a più nemici o a un boss: la Campana su chi è addosso al faro, il Catrame quando
 ## la salute è bassa. Se è già usato torna agli ordini.
 func test_attentive_uses_the_artifact() -> void:
@@ -417,6 +425,7 @@ func test_most_kills_in_window() -> void:
 
 
 func test_variants() -> void:
+	# Le partite perse da una squadra si rigiocano con gli stessi tre, anche se gli eroi sono quattro.
 	var orders := {}
 	for number in 5:
 		var plain: Dictionary = Simulate.variant(9, ORDER, number)
@@ -440,6 +449,41 @@ func test_variants() -> void:
 	eq(orders.size(), 6)
 	ok(rankings.size() == 55 and plans.size() > 50)
 	eq(lights.size(), ORDER.size() * Db.LIGHT_MODES.size())
+
+
+func test_teams() -> void:
+	var teams := {}
+	for team: Array[StringName] in Simulate.teams():
+		teams[team] = true
+	eq(teams.size(), 24)
+	# Una terna dopo l'altra, con gli stessi semi e gli stessi boss casella per casella. Poi semi nuovi.
+	for number in 36:
+		var first: Dictionary = Simulate._cell(number)
+		for trio in range(1, 4):
+			var other: Dictionary = Simulate._cell(number + 36 * trio)
+			eq(other.bosses, first.bosses)
+			ok(other.order.any(func(id: StringName) -> bool: return id not in ORDER), "la prima terna è quella di sempre")
+			eq(Simulate._seed(number + 36 * trio, 7), 7 + number)
+		eq(Simulate._seed(number, 7), 7 + number)
+		eq(Simulate._seed(number + 144, 7), 7 + 36 + number)
+		eq(Simulate._cell(number + 144), first)
+	for wrong: Array in [["becchino", "veggente"], ["becchino", "veggente", "nessuno"], ["becchino", "veggente", "veggente"]]:
+		eq(Simulate.choose_heroes(wrong), false, str(wrong))
+	eq(Simulate.teams().size(), 24, "una scelta sbagliata non cambia nulla")
+	eq(Simulate.choose_heroes(["cerusico", "veggente", "guardiano"]), true)
+	eq(Simulate.teams().size(), 6)
+	eq(Simulate.teams()[0], [&"cerusico", &"veggente", &"guardiano"])
+	# Le stesse partite, con chi cambia al posto di chi c'era: seme, posto degli altri e boss restano.
+	var with_him: Array = range(36).map(func(number: int) -> Dictionary: return Simulate._cell(number))
+	Simulate.choose_heroes(ORDER)
+	eq(Simulate._seed(100, 7), 107)
+	for number in 36:
+		var cell: Dictionary = Simulate._cell(number)
+		eq(with_him[number].bosses, cell.bosses)
+		eq(with_him[number].order.map(func(id: StringName) -> StringName: return &"becchino" if id == &"cerusico" else id), cell.order)
+		ok(Simulate._make_bot("cards", number).ranking.all(
+				func(id: StringName) -> bool: return &"cerusico" not in Db.card(id).di), "solo carte che possono capitare")
+	Simulate.choose_heroes(Db.ids(&"personaggi"))
 
 
 func _button() -> Dictionary:
