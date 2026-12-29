@@ -36,7 +36,7 @@ func test_every_creature_has_files() -> void:
 	for id: String in [&"faro"] + Db.ids(&"personaggi"):
 		ok(ResourceLoader.exists("res://art/%s.png" % id), id)
 	for id: String in Db.ids(&"carte") + Db.ids(&"potenziamenti") + Db.ids(&"potenziamenti_eroe") \
-			+ Db.ids(&"obiettivi") + CURRENCIES + HIDDEN:
+			+ Db.ids(&"artefatti") + Db.ids(&"obiettivi") + CURRENCIES + HIDDEN:
 		ok(ResourceLoader.exists("res://art/icona_%s.png" % id), "icona_" + id)
 
 
@@ -45,12 +45,13 @@ func test_drawings_are_well_formed() -> void:
 	var images := MakeSprites.build()
 	eq(images.size(), APP_ICONS.size() + 2 * _creatures().size() + 1 + Db.ids(&"personaggi").size()
 			+ Db.ids(&"carte").size() + Db.ids(&"potenziamenti").size()
-			+ Db.ids(&"potenziamenti_eroe").size() + Db.ids(&"obiettivi").size() + HIDDEN.size() + CURRENCIES.size() + LOGO.size() + PASSIVES.size())
+			+ Db.ids(&"potenziamenti_eroe").size() + Db.ids(&"artefatti").size() + Db.ids(&"obiettivi").size()
+			+ HIDDEN.size() + CURRENCIES.size() + LOGO.size() + PASSIVES.size())
 	for name: String in images:
 		ok(FileAccess.file_exists("res://art/%s.png" % name), name)
 	# Il conto torna anche se manca un'icona e ce n'è una di troppo: si cercano una per una.
 	for id: String in Db.ids(&"carte") + Db.ids(&"potenziamenti") + Db.ids(&"potenziamenti_eroe") \
-			+ Db.ids(&"obiettivi") + CURRENCIES + HIDDEN:
+			+ Db.ids(&"artefatti") + Db.ids(&"obiettivi") + CURRENCIES + HIDDEN:
 		ok("icona_" + id in images, "manca l'icona di " + id)
 	for layer in LOGO:
 		ok("logo_" + layer in images, "manca il pezzo del logo " + layer)

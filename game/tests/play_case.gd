@@ -22,6 +22,11 @@ func _ignite(play: Play) -> void:
 	play.get_node("%Panel").get_node("%Ignite").pressed.emit()
 
 
+## Dopo i round 2, 7 e 12 il mare porta due artefatti: li lascia.
+func _decline_artifacts(play: Play) -> void:
+	play.get_node("%Offer").chosen.emit(&"")
+
+
 func _buy(play: Play, id: StringName) -> void:
 	play.get_node("%Panel").buttons[id].pressed.emit()
 

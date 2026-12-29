@@ -24,5 +24,6 @@
 		"tipi_max": 3, "nuovi_max": 3, "quota_limitati": 0.25
 	},
 	"marea": {"inizio_s": 90, "danno_s": 2, "aumento": 1, "aumento_ogni_s": 5},
-	"bestiario": {"uccisioni": 15, "uccisioni_boss": 2}
+	"bestiario": {"uccisioni": 15, "uccisioni_boss": 2},
+	"artefatti": {"ai_round": [3, 8, 13], "proposte": 2, "sotto_salute": 0.3}
 }

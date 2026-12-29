@@ -12,7 +12,22 @@ const MAX_MARKS := 48
 const DURATIONS := {
 	&"shovel": 0.28, &"gaze": 0.4, &"beam": 0.4, &"burst": 0.4, &"splinter": 0.18, &"impact": 0.2,
 	&"wave": 0.6, &"clods": 0.45, &"dust": 0.45, &"order": 0.5, &"refused": 0.5,
+	&"campana": 1.0, &"razzo": 0.5, &"catrame": 1.4, &"conchiglia": 1.0,
 }
+## Gli artefatti che agiscono subito, o il loro inizio. Quelli che durano si vedono finché agiscono: `lasting`.
+const ARTIFACTS: Array[StringName] = [&"campana", &"razzo", &"catrame", &"conchiglia"]
+const RED := Color("cf4a3c")
+const SALT := Color("e8eef0")
+const TAR := Color("120d0b")
+const SEA := Color("7fd0bd")
+## Quanto ci mette a comparire e a sparire ciò che dura, normalmente e con meno lampi.
+const LASTING_FADE_S := Vector2(0.25, 0.8)
+## Dove sta sospeso il razzo, sopra il faro.
+const FLARE_AT := Vector2(0, -58)
+## Un granello di sale ogni tanti pixel quadrati di luce.
+const GRAIN_AREA_PX := 170.0
+## L'angolo tra un granello e il prossimo: si spargono senza file né mucchi.
+const GRAIN_TURN := 2.39996
 const BONE := Color("d9e2e4")
 const EARTH := Color("8b8f8c")
 const WARM := Color("f2b45c")
@@ -39,6 +54,9 @@ const WAVE_HALF_PX := 17.0
 const WAVE_RUN_PART := 0.45
 ## Con meno lampi, al suo posto: il raggio dell'anello, all'inizio e alla fine.
 const WAVE_RING_PX := Vector2(7.0, 12.0)
+## Le colate di catrame sul faro: da che parte, e quanto scendono.
+const TAR_RUNS: Array[Vector2] = [Vector2(-8, 11), Vector2(-3, 16), Vector2(2, 9), Vector2(6, 13)]
+const TAR_PLUSES: Array[Vector2] = [Vector2(-19, -12), Vector2(0, -26), Vector2(19, -14)]
 ## Direzioni delle zolle che saltano, sempre le stesse.
 const CLODS: Array[Vector2] = [
 	Vector2(-7, -9), Vector2(-3, -14), Vector2(2, -12), Vector2(6, -15), Vector2(9, -8),
@@ -69,6 +87,16 @@ var bands: Dictionary[StringName, Vector2] = {}
 ## Metà della larghezza vera del raggio del Guardiano, in pixel.
 var beam_half_px := 0.0
 
+## L'artefatto che dura e sta agendo, &"" se nessuno. Quando finisce sfuma.
+var lasting := &""
+## Fin dove colpisce chi combatte oltre la luce, in pixel: solo con il Razzo.
+var beyond_px := 0.0
+
+## Quello che si disegna, anche mentre sfuma, e quanto si vede, da 0 a 1.
+var _lasting_shown := &""
+var _lasting_alpha := 0.0
+## Fin dove arrivava il razzo: lo si disegna ancora mentre sfuma.
+var _beyond_shown_px := 0.0
 ## Per quanto si leggono ancora i nomi delle fasce.
 var _names_left := 0.0
 ## Forza del segno che si sta disegnando, da 0 a 1.
@@ -80,7 +108,8 @@ var _marks: Array[Dictionary] = []
 
 ## `power` va da 0 a 1 e rende il segno più forte.
 func add(kind: StringName, at: Vector2, power := 1.0) -> void:
-	if _marks.size() < MAX_MARKS:
+	# Un artefatto si usa una volta per round: si deve vedere sempre.
+	if _marks.size() < MAX_MARKS or kind in ARTIFACTS:
 		_marks.append({kind = kind, at = at, power = power, age = 0.0})
 
 
@@ -159,6 +188,9 @@ func hide_orders() -> void:
 func clear() -> void:
 	hide_orders()
 	_names_left = 0.0
+	lasting = &""
+	beyond_px = 0.0
+	_lasting_alpha = 0.0
 	_marks.clear()
 	pits.clear()
 	queue_redraw()
@@ -169,10 +201,22 @@ func advance(delta: float) -> void:
 	for mark in _marks:
 		mark.age += delta
 	_marks = _marks.filter(func(mark: Dictionary) -> bool: return mark.age < DURATIONS[mark.kind])
+	if lasting != &"":
+		_lasting_shown = lasting
+		_beyond_shown_px = beyond_px
+	_lasting_alpha = move_toward(_lasting_alpha, 1.0 if lasting != &"" else 0.0,
+			delta / (LASTING_FADE_S.y if gentle else LASTING_FADE_S.x))
 	queue_redraw()
 
 
+## L'artefatto che si vede agire, anche mentre sfuma. &"" se nessuno.
+func shown_lasting() -> StringName:
+	return _lasting_shown if _lasting_alpha > 0.0 else &""
+
+
 func _draw() -> void:
+	if is_finite(_light_px):
+		_draw_lasting()
 	for at in pits:
 		_draw_pit(at)
 	if direction != null:
@@ -203,7 +247,101 @@ func _draw() -> void:
 				_draw_refused(mark.at, progress)
 			&"clods", &"dust":
 				_draw_clods(mark.at, progress, EARTH if mark.kind == &"clods" else BONE)
+			&"campana":
+				_draw_bell(progress)
+			&"razzo":
+				_draw_launch(progress)
+			&"catrame":
+				_draw_tar(progress)
+			&"conchiglia":
+				_draw_shell(progress)
 	_draw_names()
+
+
+func _draw_lasting() -> void:
+	match shown_lasting():
+		&"razzo":
+			_draw_flare(_lasting_alpha)
+		&"cassa_di_sale":
+			_draw_salt(_lasting_alpha)
+		&"lanterna_rossa":
+			draw_circle(Vector2.ZERO, _light_px, Color(RED, 0.2 * _lasting_alpha))
+			draw_arc(Vector2.ZERO, _light_px - 1.0, 0.0, TAU, 64, Color(RED, 0.7 * _lasting_alpha), 2.0)
+
+
+## Razzo: una stella rossa sospesa, e una corona di trattini fin dove adesso si colpisce.
+func _draw_flare(alpha: float) -> void:
+	var radius := _light_px + _beyond_shown_px
+	draw_circle(FLARE_AT, 11.0, Color(RED, 0.25 * alpha))
+	for way: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+		draw_line(FLARE_AT - way * 7.0, FLARE_AT + way * 7.0, Color(RED, alpha), 2.0)
+	_dot(FLARE_AT, 6.0, Color(RED, alpha))
+	_dot(FLARE_AT, 4.0, Color(PALE, alpha))
+	const DASHES := 40
+	for i in DASHES:
+		var from := TAU * i / DASHES
+		draw_arc(Vector2.ZERO, radius, from, from + TAU / DASHES * 0.5, 3, Color(RED, 0.75 * alpha), 2.0)
+
+
+## La scia del razzo che sale dalla lanterna.
+func _draw_launch(progress: float) -> void:
+	var tip := FLARE_AT if gentle else LANTERN.lerp(FLARE_AT, minf(1.0, progress * 1.6))
+	draw_line(LANTERN, tip, _tint(RED, 1.0 - progress), 3.0)
+	draw_line(LANTERN, tip, _tint(PALE, 1.0 - progress), 1.0)
+
+
+## Cassa di sale: granelli fermi su tutta la luce.
+func _draw_salt(alpha: float) -> void:
+	var count := floori(PI * _light_px * _light_px / GRAIN_AREA_PX)
+	for i in count:
+		var at := Vector2.from_angle(i * GRAIN_TURN) * sqrt((i + 0.5) * GRAIN_AREA_PX / PI)
+		if at.length() > 12.0:
+			_dot(at, 3.0 if i % 3 == 0 else 2.0, Color(SALT, (0.9 if i % 2 == 0 else 0.6) * alpha))
+
+
+## Campana: tre cerchi che si allargano fino in fondo al Cuore.
+func _draw_bell(progress: float) -> void:
+	_draw_rings(progress, bands.get(&"cuore", Vector2(0, _light_px)).y, PALE)
+
+
+## Conchiglia: lo stesso su tutta la luce, spezzato e del colore del mare.
+func _draw_shell(progress: float) -> void:
+	_draw_rings(progress, _light_px, SEA, 5)
+
+
+## Cerchi che partono dal faro uno dopo l'altro. Con meno lampi stanno fermi e sfumano. `pieces` archi l'uno,
+## o interi se è 0.
+func _draw_rings(progress: float, reach_px: float, color: Color, pieces := 0) -> void:
+	const RINGS := 3
+	for i in RINGS:
+		var run := (i + 1.0) / RINGS if gentle else clampf(progress * 1.6 - i * 0.2, 0.0, 1.0)
+		if run == 0.0:
+			continue
+		var radius := reach_px * sqrt(run) - 1.0
+		var tint := _tint(color, (1.0 - progress) * (1.0 - 0.2 * i))
+		if pieces == 0:
+			draw_arc(Vector2.ZERO, radius, 0.0, TAU, 48, tint, 3.0)
+		for piece in pieces:
+			var from := TAU * (piece + 0.5 * (i % 2)) / pieces
+			draw_arc(Vector2.ZERO, radius, from, from + TAU / pieces * 0.6, 12, tint, 3.0)
+
+
+## Catrame: colate scure che scendono sul faro, e tre segni "+" che dicono che è riparato.
+func _draw_tar(progress: float) -> void:
+	var fade := 1.0 - maxf(0.0, progress - 0.6) / 0.4
+	var run := 1.0 if gentle else minf(1.0, progress * 2.5)
+	for i in TAR_RUNS.size():
+		var from := Vector2(TAR_RUNS[i].x, -4.0)
+		var length := TAR_RUNS[i].y * run
+		draw_rect(Rect2(from, Vector2(3, length)), _tint(TAR, fade))
+		draw_rect(Rect2(from, Vector2(1, length)), _tint(WARM, fade))
+		_dot(from + Vector2(1.5, length), 4.0, _tint(TAR, fade))
+	for at in TAR_PLUSES:
+		var center := (at - Vector2(0, 0 if gentle else roundi(8.0 * progress))).round()
+		for size: Vector2 in [Vector2(9, 3), Vector2(3, 9)]:
+			draw_rect(Rect2(center - (size + Vector2(2, 2)) / 2.0, size + Vector2(2, 2)), _tint(TAR, fade))
+		for size: Vector2 in [Vector2(9, 3), Vector2(3, 9)]:
+			draw_rect(Rect2(center - size / 2.0, size), _tint(PALE, fade))
 
 
 ## Una linea debole dal faro al bordo della luce.
@@ -268,24 +406,25 @@ func _draw_beam(at: Vector2, progress: float) -> void:
 	if outline.is_empty():
 		return
 	draw_colored_polygon(outline, _tint(WARM, 0.5 * fade))
-	draw_line(LANTERN, at.limit_length(_light_px), _tint(WARM.lightened(0.5), 0.9 * fade), 2.0)
+	draw_line(LANTERN, at.limit_length(_light_px + beyond_px), _tint(WARM.lightened(0.5), 0.9 * fade), 2.0)
 
 
 ## Il contorno del raggio che arriva fino ad `at`, largo quanto quello vero per tutta la lunghezza: solo
 ## attaccato al faro si stringe sulla lanterna, se la lanterna gli sta dietro (con un raggio molto corto può
-## non starci, e il contorno si incrocerebbe). Non esce dalla luce, nemmeno se si accorcia dopo il colpo: se
+## non starci, e il contorno si incrocerebbe). Non esce dalla luce, o da dove arriva il Razzo, nemmeno se si accorcia dopo il colpo: se
 ## ne resta troppo poca è vuoto.
 func beam_outline(at: Vector2) -> PackedVector2Array:
-	if _light_px <= maxf(beam_half_px, BEAM_TAPER_PX):
+	var lit_px := _light_px + beyond_px
+	if lit_px <= maxf(beam_half_px, BEAM_TAPER_PX):
 		return PackedVector2Array()
 	var way := at.normalized()
 	var side := way.orthogonal() * beam_half_px
 	# Dove finiscono i lati: su un bersaglio al limite della luce, un po' prima di lui.
-	var far := minf(at.length(), sqrt(_light_px * _light_px - beam_half_px * beam_half_px))
+	var far := minf(at.length(), sqrt(lit_px * lit_px - beam_half_px * beam_half_px))
 	var near := minf(BEAM_TAPER_PX, far / 2.0)
 	var start := way * near
 	var end := way * far
-	var tip := way * minf(at.length() + beam_half_px, _light_px)
+	var tip := way * minf(at.length() + beam_half_px, lit_px)
 	var outline := PackedVector2Array([start - side, end - side, tip, end + side, start + side])
 	# Un pixel di margine: con la lanterna quasi sulla base verrebbe una scheggia.
 	if LANTERN.dot(way) <= near - 1.0:

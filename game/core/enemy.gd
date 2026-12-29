@@ -24,7 +24,7 @@ var bands_entered: Array[StringName] = []
 var marked: bool
 ## Tempo di blocco rimasto.
 var stun_t: float
-## Quanto la Risacca deve ancora spingerlo verso il buio.
+## Quanto la Risacca o la Campana deve ancora spingerlo verso il buio.
 var push_left_m: float
 ## Rallentamento totale nell'ultimo passo: 0.3 = 30%.
 var slow: float

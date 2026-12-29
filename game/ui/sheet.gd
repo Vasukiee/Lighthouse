@@ -60,6 +60,11 @@ func _show(id: StringName) -> void:
 	if fighting and Abilities.hero_damage(_state) > 0.0:
 		%Role.text += " " + _damage()
 	%Band.text = _bands()
+	%Artifact.visible = _state.artifact != &""
+	if _state.artifact != &"":
+		var used := _combat != null and _combat.artifact_used
+		%Artifact.text = Db.text("scheda.artefatto.usato" if used else "scheda.artefatto") % [
+				Db.text("artefatti.%s.nome" % _state.artifact), Db.text("artefatti.%s.effetto" % _state.artifact)]
 	var data := Db.character(id)
 	_show_part(%Ability, "abilita", data.abilita.id, fighting)
 	_show_part(%Growth, "crescita", data.crescita.id, fighting)

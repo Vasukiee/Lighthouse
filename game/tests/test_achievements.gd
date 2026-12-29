@@ -156,6 +156,21 @@ func test_nemmeno_un_graffio() -> void:
 	ok(&"nemmeno_un_graffio" not in _after_round({round = LAST}, tide), "la marea")
 
 
+## Il Catrame ripara, ma non cancella il colpo. Usare un artefatto non è un graffio.
+func test_nemmeno_un_graffio_with_an_artifact() -> void:
+	for hurt: bool in [true, false]:
+		var use := func(c: RunController) -> void:
+			c.combat.attackers_enabled = false
+			var e := c.combat.spawn(&"larva", 0.0, 0.5 if hurt else 2.0)
+			c.combat.step()
+			eq(c.state.hp < c.state.max_hp(), hurt)
+			eq(c.use_artifact(), true)
+			_kill(c.combat, e)
+			eq(c.state.hp, c.state.max_hp())
+		var reached := _after_round({round = LAST, artifact = &"catrame" if hurt else &"campana"}, use)
+		eq(&"nemmeno_un_graffio" in reached, not hurt)
+
+
 ## Un round abbandonato non è superato.
 func test_abandoned_round_is_not_passed() -> void:
 	for values: Dictionary in [{round = 5, light_mode = &"stretta", hp = 1.0}, {round = LAST}]:
@@ -265,6 +280,20 @@ func test_colpo_alla_cieca() -> void:
 			# Appena nato non risulta ancora illuminato, ma conta dov'è.
 			_kill(c.combat, c.combat.spawn(&"naufrago", 0.0, case[0]))
 		eq(_after_round({light_mode = &"larga"}, shoot), [&"colpo_alla_cieca"] if case[1] else [], str(case))
+
+
+## Con il Razzo chi combatte uccide da solo oltre la luce: vale.
+func test_colpo_alla_cieca_with_the_razzo() -> void:
+	var shoot := func(c: RunController) -> void:
+		var e := _dummy(c.combat, c.combat.light + 1.0)
+		e.hp = 1.0
+		for i in 40:
+			c.combat.step()
+		eq(c.combat.enemies.size(), 1, "senza, al buio è al sicuro")
+		eq(c.use_artifact(), true)
+		while not c.combat.finished and c.combat.is_artifact_on(&"razzo"):
+			c.combat.step()
+	ok(&"colpo_alla_cieca" in _after_round({round = 4, artifact = &"razzo"}, shoot))
 
 
 func test_bestiary_ones() -> void:
@@ -556,6 +585,8 @@ func test_older_runs_go_on() -> void:
 				&"card":
 					c.choose_card(c.state.offered[0])
 				&"prep":
+					if not c.state.offered_artifacts.is_empty():
+						c.choose_artifact(c.state.offered_artifacts[0])
 					c.set_light(&"media")
 					eq(c.state.lights_used.size(), c.state.round - 10)
 					eq(SaveStore.new(temp_dir()).load_run(), c.state.to_dict(), "si salva e si rilegge")

@@ -22,7 +22,8 @@ var won := false
 ## `spawn` porta anche il nemico: quando si legge può essere già morto.
 ## Tipi: spawn, enter, leave, hit, die, split, tower_hit, fossa, explosion, tide,
 ## hands {duration_s}, mark e wave {push_m}, quando una passiva agisce su chi entra nella sua fascia, e
-## fossa_refused {why: recharge o nobody}, quando il giocatore la chiede e non si può aprire.
+## fossa_refused {why: recharge o nobody}, quando il giocatore la chiede e non si può aprire, e
+## artifact {id, alone: vero se è scattato da solo}.
 var events: Array[Dictionary] = []
 ## Da spento: niente attacchi, abilità e passive dei personaggi.
 var attackers_enabled := true
@@ -39,6 +40,10 @@ var killed_in_dark := false
 ## Vero se il faro ha perso salute, anche se poi l'ha recuperata.
 var tower_hurt := false
 var attacks: Attacks
+## Vero se l'artefatto è già stato usato: uno solo per round.
+var artifact_used := false
+## Per quanti passi agisce ancora, se ha una durata.
+var artifact_ticks := 0
 
 var _rng: RandomNumberGenerator
 ## Chi deve ancora comparire, in ordine di tempo: {t, kind, angle}.
@@ -75,10 +80,38 @@ func step() -> void:
 		return
 	if attackers_enabled:
 		attacks.step()
+	artifact_ticks = maxi(0, artifact_ticks - 1)
 	t += TICK
 	if _queue.is_empty() and enemies.is_empty():
 		finished = true
 		won = true
+		return
+	if state.hp < Db.rules().artefatti.sotto_salute * state.max_hp():
+		_use_artifact(true)
+
+
+## Usa l'artefatto: agisce dal prossimo passo. Falso, e resta pronto, se è già stato usato, se non c'è o se
+## adesso non cambierebbe nulla.
+func use_artifact() -> bool:
+	return _use_artifact(false)
+
+
+## Vero mentre agisce un artefatto che dura.
+func is_artifact_on(id: StringName) -> bool:
+	return artifact_ticks > 0 and state.artifact == id
+
+
+## Vero se il sale rallenterebbe questo nemico: è alla luce, non è già al limite e la lentezza conta, perché
+## cammina ancora o perché con Fossa luminosa subisce più danni.
+func can_slow(e: Enemy) -> bool:
+	return e.r <= light and _slow(e) < Db.rules().limiti.rallentamento - EPSILON \
+			and (e.r > _stop_distance(e) + EPSILON or state.synergy_on(&"fossa_luminosa"))
+
+
+## Spinge un nemico verso il buio, mai oltre il limite dal faro. Due spinte insieme non si sommano: vale la
+## più lunga.
+func push(e: Enemy, metres: float) -> void:
+	e.push_left_m = maxf(e.push_left_m, clampf(Db.rules().limiti.risacca_fino_a_m - e.r, 0.0, metres))
 
 
 ## Da chiamare se la luce scelta cambia tra un passo e l'altro.
@@ -218,7 +251,7 @@ func _apply_passive(id: StringName, e: Enemy) -> void:
 		&"marchio":
 			emit_event({type = &"mark", uid = e.uid})
 		&"risacca":
-			e.push_left_m = clampf(Db.rules().limiti.risacca_fino_a_m - e.r, 0.0, Abilities.push_m(state, e.is_boss))
+			push(e, Abilities.push_m(state, e.is_boss))
 			emit_event({type = &"wave", uid = e.uid, push_m = e.push_left_m})
 
 
@@ -232,6 +265,16 @@ func _effective_light() -> float:
 		elif "accorcia_ogni_s" in e.data and _is_shortening(e):
 			by_boss = e.data.accorcia_m
 	return maxf(Db.rules().luce.effettiva_min_m, state.light - by_moths - by_boss)
+
+
+func _use_artifact(alone: bool) -> bool:
+	if artifact_used or state.artifact == &"" or not Artifacts.would_work(self):
+		return false
+	artifact_used = true
+	artifact_ticks = roundi(Db.artifact(state.artifact).get("durata_s", 0.0) / TICK)
+	Artifacts.apply(self)
+	emit_event({type = &"artifact", uid = 0, id = state.artifact, alone = alone})
+	return true
 
 
 ## Vero all'inizio di ogni ciclo, a partire dal secondo.
@@ -278,7 +321,7 @@ func _step_enemy(e: Enemy) -> void:
 		e.attack_t = 0.0
 
 
-## La Risacca lo porta verso il buio: intanto non avanza e non attacca.
+## La Risacca o la Campana lo porta verso il buio: intanto non avanza e non attacca.
 func _push(e: Enemy) -> void:
 	var moved := minf(e.push_left_m, Db.rules().fasce.spinta_m_s * TICK)
 	e.r += moved
@@ -301,6 +344,8 @@ func _slow(e: Enemy) -> float:
 		total += salt.rallentamento * state.upgrades[&"sale"]
 	if attackers_enabled and state.synergy_on(&"ultimo_metro") and band_of(e) == &"cuore":
 		total += Abilities.last_metre_slow(state)
+	if is_artifact_on(&"cassa_di_sale") and e.r <= light:
+		total += Db.artifact(&"cassa_di_sale").rallentamento
 	return minf(total, Db.rules().limiti.rallentamento)
 
 

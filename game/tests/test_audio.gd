@@ -429,6 +429,19 @@ func test_the_tide_is_heard_in_a_crowd() -> void:
 	await _end()
 
 
+## Gli artefatti usano suoni già approvati, uno per uso.
+func test_artifacts_reuse_known_sounds() -> void:
+	await _start()
+	var combat := _combat(1)
+	for id in Db.ids(&"artefatti"):
+		var sound := Sfx.ARTIFACTS[id]
+		ok(sound in Sfx.EFFECTS, id)
+		_sfx.stop_effects()
+		_sfx.react([{type = &"artifact", uid = 0, id = id, alone = false}] as Array[Dictionary], combat)
+		eq(_sfx.voices_of(sound).size(), 1, id)
+	await _end()
+
+
 ## Ogni suono è già in memoria prima che serva: in combattimento non si legge dal disco.
 func test_every_sound_is_loaded_at_the_start() -> void:
 	await _start()

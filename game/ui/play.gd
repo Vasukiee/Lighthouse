@@ -1,6 +1,7 @@
 class_name Play
 extends Control
-## La schermata di gioco: preparazione e combattimento. Collega comandi, regole e grafica.
+## La schermata di gioco: preparazione, con la scelta dell'artefatto quando il mare ne porta, e combattimento.
+## Collega comandi, regole e grafica.
 ## Chi la usa imposta `controller`, con la partita in fase prep o combat, prima di aggiungerla.
 ## Avviata da sola crea una partita di prova, che non si salva:
 ## godot --path game res://ui/play.tscn -- --round=15
@@ -16,6 +17,8 @@ enum Moment { PREP, START, FIGHT, END }
 const START_S := 1.3
 const END_S := 2.2
 const TIDE_S := 2.0
+## Quanto si legge che l'artefatto è scattato da solo.
+const ALONE_S := 2.0
 ## Quanto ci mette la luce ad accendersi o a spegnersi.
 const LAMP_S := 0.8
 ## La scritta sfuma negli ultimi istanti.
@@ -41,6 +44,8 @@ var _banner_left := 0.0
 var _guard_left := 0.0
 ## Vero se si vede già che la Fossa appena chiesta non si aprirà: il passo dopo lo conferma e basta.
 var _refusal_shown := false
+## La carta o l'artefatto di cui si legge l'effetto, &"" se nessuno.
+var _info := &""
 
 @onready var arena: Arena = $Arena
 @onready var notice: Notice = %Notice
@@ -48,6 +53,7 @@ var _refusal_shown := false
 @onready var _crew: Crew = %Crew
 @onready var _panel: ControlPanel = %Panel
 @onready var _sheet: CharacterSheet = %Sheet
+@onready var _offer: ArtifactOffer = %Offer
 
 
 func _ready() -> void:
@@ -76,6 +82,8 @@ func _ready() -> void:
 	_panel.card_opened.connect(_show_card)
 	_panel.fossa_requested.connect(_ask_fossa.bind(Vector2.ZERO))
 	_panel.auto_requested.connect(_give_order.bind({kind = &"auto"}))
+	_panel.artifact_pressed.connect(_tap_artifact)
+	_offer.chosen.connect(_choose_artifact)
 	%Space.gui_input.connect(_on_field_input)
 	_crew.opened.connect(_open_sheet)
 	_sheet.closed.connect(_guard)
@@ -113,6 +121,11 @@ func show_phase() -> void:
 	_refresh()
 	_guard()
 	_panel.show_fight(fighting)
+	_panel.show_artifact(controller.combat, not fighting)
+	_offer.visible = _is_choosing()
+	%Rows.visible = not _offer.visible
+	if _offer.visible:
+		_offer.show_state(controller.state)
 	var top_slot: Control = _hud.get_node("%Slot")
 	top_slot.visible = not fighting
 	%Controls.reparent(_panel.get_node("%Slot") if fighting else top_slot, false)
@@ -239,6 +252,10 @@ func _fight(delta: float) -> void:
 		match event.type:
 			&"tide":
 				_say(Db.text("gioco.marea"), "", TIDE_S)
+			&"artifact":
+				_panel.notify("")
+				if event.alone:
+					_say(Db.text("artefatti.%s.nome" % event.id), Db.text("gioco.artefatto.solo"), ALONE_S)
 			&"fossa":
 				_panel.refuse_fossa(&"")
 				_refusal_shown = false
@@ -251,6 +268,7 @@ func _fight(delta: float) -> void:
 	_crew.show_state(_combat.state)
 	_panel.show_upgrades(_combat.state)
 	_panel.show_orders(_combat, true)
+	_panel.show_artifact(_combat, true)
 	controller.check_achievements()
 	if _combat.finished:
 		_end_round()
@@ -292,12 +310,41 @@ func _ask_fossa(at: Vector2) -> void:
 	var why := &""
 	if not attacks.fossa_ready():
 		why = &"recharge"
-	elif not _combat.enemies.any(attacks.can_hit):
+	elif not _combat.enemies.any(attacks.can_trap):
 		why = &"nobody"
 	_refusal_shown = why != &""
 	_panel.refuse_fossa(why)
 	arena.effects.add(&"order" if why == &"" else &"refused", at)
 	_give_order({kind = &"fossa", x = at.x / Arena.PX_PER_M, y = at.y / Arena.PX_PER_M})
+
+
+## In combattimento usa l'artefatto, o dice perché adesso non serve. In preparazione dice cosa fa.
+func _tap_artifact() -> void:
+	var id := controller.state.artifact
+	if _moment == Moment.PREP:
+		var was_open := _info == id
+		_panel.close_info()
+		if not was_open:
+			_show_info(id, Db.text("artefatti.%s.nome" % id),
+					Db.text("artefatti.%s.effetto" % id) + " " + Db.text("gioco.artefatto.uso"))
+		return
+	if not _can_order():
+		return
+	if controller.use_artifact():
+		_panel.show_artifact(_combat, true)
+	elif not _combat.artifact_used:
+		_panel.notify(Db.text("artefatti.%s.inutile" % id))
+		_panel.show_orders(_combat, true)
+
+
+func _is_choosing() -> bool:
+	return controller.state.phase == &"prep" and not controller.state.offered_artifacts.is_empty()
+
+
+func _choose_artifact(id: StringName) -> void:
+	if _moment == Moment.PREP and controller.choose_artifact(id):
+		_play_sound(&"carta")
+		show_phase()
 
 
 ## Dà un ordine e ne mostra subito i segni. Falso se non si può.
@@ -339,6 +386,8 @@ func _end_round() -> void:
 	_panel.lock_upgrades()
 	_panel.lock_orders()
 	arena.effects.hide_orders()
+	# Il combattimento non avanza più: ciò che durava sfuma adesso, non sparisce di colpo con il pannello nuovo.
+	arena.effects.lasting = &""
 	controller.finish_combat()
 	if not _combat.won:
 		_play_sound(&"sconfitta")
@@ -379,10 +428,14 @@ func _refresh() -> void:
 	_panel.show_state(controller.state)
 
 
-## Il gesto "indietro" chiude la scheda, se è davanti a tutto. Altrimenti mette in pausa.
+## Il gesto "indietro" chiude la scheda, se è davanti a tutto. Mentre si sceglie un artefatto porta al menu, come
+## nella scelta della carta. Altrimenti mette in pausa.
 func _go_back() -> void:
 	if _sheet.visible and not ticker.paused:
 		_sheet.close()
+	elif _offer.visible and not ticker.paused:
+		# Mentre la notifica gira tra i nodi non se ne possono togliere.
+		menu_requested.emit.call_deferred()
 	else:
 		pause()
 
@@ -435,10 +488,17 @@ func _ignite() -> void:
 
 ## Mostra l'effetto di una carta sopra il pannello, o lo chiude con &"".
 func _show_card(id: StringName) -> void:
+	if id == &"":
+		_show_info(id, "", "")
+	else:
+		_show_info(id, Db.text("carte.%s.nome" % id), Db.card_effect(id))
+
+
+func _show_info(id: StringName, title: String, effect: String) -> void:
+	_info = id
 	%CardInfo.visible = id != &""
-	if id != &"":
-		%CardName.text = Db.text("carte.%s.nome" % id)
-		%CardEffect.text = Db.card_effect(id)
+	%CardName.text = title
+	%CardEffect.text = effect
 
 
 func _say(title: String, detail: String, seconds: float) -> void:

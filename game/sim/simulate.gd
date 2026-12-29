@@ -9,6 +9,7 @@ extends SceneTree
 ##   --from=A --to=B           partite da A a B-1: ogni 36 si percorre tutta la tabella 6×6
 ##   --first-seed=K            il seme della partita numero n è K + n
 ##   --runs=n,n,...            solo per defeats: i numeri delle partite perse dal ragionato
+##   --artifact=none|ID        nessun artefatto, o sempre quello dalla prima offerta: per confrontarli
 ##   --set=PERCORSO=VALORE     cambia un valore dei dati, scritto in JSON
 
 ## Con --mode=saving il ragionato conserva gli Occhi fino a questo round: li spende tutti l'ultimo eroe.
@@ -17,10 +18,14 @@ const VARIANTS := 60
 const KILL_WINDOW_S := 10.0
 ## Ogni quanti passi di combattimento si prova a comprare: 2 secondi di gioco.
 const SHOP_TICKS := 40
+const NO_ARTIFACT := "none"
+
+## Vuoto se l'artefatto lo sceglie chi gioca. Altrimenti NO_ARTIFACT, o quello che si ha dalla prima offerta.
+static var artifact_choice := ""
 
 
 func _initialize() -> void:
-	var options := {"mode": "reasoned", "from": "0", "to": "0", "first-seed": "1", "runs": ""}
+	var options := {"mode": "reasoned", "from": "0", "to": "0", "first-seed": "1", "runs": "", "artifact": ""}
 	for arg in OS.get_cmdline_user_args():
 		var parts := arg.trim_prefix("--").split("=", true, 1)
 		if parts.size() != 2 or (parts[0] != "set" and parts[0] not in options):
@@ -38,6 +43,10 @@ func _initialize() -> void:
 	if not is_mode(options.mode):
 		push_error("modo sconosciuto: " + options.mode)
 		return
+	if options.artifact not in ["", NO_ARTIFACT] and StringName(options.artifact) not in Db.ids(&"artefatti"):
+		push_error("artefatto sconosciuto: " + options.artifact)
+		return
+	artifact_choice = options.artifact
 	var first_seed: int = options["first-seed"].to_int()
 	if options.mode == "defeats":
 		for number: String in options.runs.split(",", false):
@@ -69,6 +78,8 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		if c.state.phase == &"card":
 			offers.append(c.state.offered.duplicate())
 			c.choose_card(bot.pick_card(c.state, c.state.offered))
+		if not c.state.offered_artifacts.is_empty():
+			c.choose_artifact(_pick_artifact(c.state, bot))
 		bot.shop(c)
 		c.set_light(bot.light(c.state))
 		c.ignite()
@@ -80,7 +91,11 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 				bot.shop(c)
 			if gives_orders and not c.combat.finished:
 				# Se intanto il nemico è morto l'ordine non fa nulla, come un tocco in ritardo.
-				c.give_order(bot.order(seen(c)))
+				var action: Dictionary = bot.order(seen(c))
+				if action.get("kind") == RunController.ARTIFACT:
+					c.use_artifact()
+				else:
+					c.give_order(action)
 		measures.end(c.combat)
 		var duration := c.combat.t
 		var number := c.state.round
@@ -100,6 +115,7 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		round = c.state.round,
 		offers = offers,
 		taken = c.state.stats.cards_taken,
+		artifact = c.state.artifact,
 		damage = c.state.stats.damage_to_tower_by_enemy,
 		most_kills = most_kills(c.state.stats.kill_times),
 		durations = durations,
@@ -112,9 +128,19 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 	}
 
 
-## Ciò che del combattimento vede chi gioca, per chi dà ordini: dei nemici al buio non c'è traccia.
+static func _pick_artifact(s: RunState, bot: RefCounted) -> StringName:
+	if artifact_choice.is_empty():
+		return bot.pick_artifact(s)
+	if artifact_choice != NO_ARTIFACT:
+		s.artifact = artifact_choice
+	return &""
+
+
+## Ciò che del combattimento vede chi gioca, per chi dà ordini: dei nemici al buio non c'è traccia, tranne quanti
+## occhi raggiungerebbe l'artefatto. `artifact` è &"" anche quando è già stato usato.
 static func seen(c: RunController) -> Dictionary:
 	var attacks := c.combat.attacks
+	var artifact := &"" if c.combat.artifact_used else c.state.artifact
 	var target := attacks.ordered_target()
 	return {
 		tick = c.combat.tick,
@@ -124,6 +150,10 @@ static func seen(c: RunController) -> Dictionary:
 		order = {kind = &"target", uid = target.uid} if target != null else c.state.standing_order,
 		fossa_ready = attacks.fossa_ready(),
 		half_width = Abilities.beam_half_width_m(c.state),
+		artifact = artifact,
+		touched = [] if artifact == &"" else Artifacts.touched(c.combat).map(func(e: Enemy) -> Dictionary:
+			return {boss = e.is_boss, r = e.r}),
+		health = c.state.hp / c.state.max_hp(),
 	}
 
 

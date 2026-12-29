@@ -10,6 +10,11 @@ const FOSSA_ENEMIES := 3
 const BOSS_NEAR_M := 4.0
 ## Meno nemici di così non fanno una fila: il raggio torna al Guardiano.
 const LINE_ENEMIES := 2
+## L'artefatto si usa se riguarda almeno questi nemici, o un boss. La Campana solo su chi è addosso al faro, il
+## Catrame sotto questa parte della salute.
+const ARTIFACT_ENEMIES := 3
+const CLOSE_M := 1.5
+const TAR_HEALTH := 0.45
 
 ## Ciò che si è visto negli ultimi passi, dal più vecchio.
 var _views: Array[Dictionary] = []
@@ -17,7 +22,7 @@ var _last_order := -ORDER_TICKS
 
 
 ## Va chiamato a ogni passo. `view` è ciò che si vede: {tick, hero, enemies, order, fossa_ready,
-## half_width}, con i soli nemici che si possono colpire. Restituisce l'ordine da dare, {} se nessuno.
+## half_width, artifact, touched, health}, con i soli nemici che si possono colpire. Restituisce l'ordine da dare, {} se nessuno.
 func order(view: Dictionary) -> Dictionary:
 	if not _views.is_empty() and view.tick <= _views[-1].tick:
 		_views.clear()
@@ -29,16 +34,28 @@ func order(view: Dictionary) -> Dictionary:
 	if view.tick - _last_order < ORDER_TICKS:
 		return {}
 	var result := {}
-	match Orders.kind_for(past.hero):
-		&"fossa":
-			result = _fossa(past)
-		&"target":
-			result = _target(past)
-		&"direction":
-			result = _direction(past)
+	if _wants_artifact(past):
+		result = {kind = RunController.ARTIFACT}
+	else:
+		match Orders.kind_for(past.hero):
+			&"fossa":
+				result = _fossa(past)
+			&"target":
+				result = _target(past)
+			&"direction":
+				result = _direction(past)
 	if not result.is_empty():
 		_last_order = view.tick
 	return result
+
+
+func _wants_artifact(view: Dictionary) -> bool:
+	if view.artifact == &"catrame":
+		return view.health < TAR_HEALTH
+	var touched: Array = view.touched
+	if view.artifact == &"campana":
+		touched = touched.filter(func(e: Dictionary) -> bool: return e.r <= CLOSE_M)
+	return touched.size() >= ARTIFACT_ENEMIES or touched.any(func(e: Dictionary) -> bool: return e.boss)
 
 
 ## Prima la prende in mano, poi aspetta il momento.

@@ -67,6 +67,7 @@ func test_page_stays() -> void:
 			_win(play)
 			eq(_hero_shown(play), page == "%HeroTab", "a fine round")
 			_run(play, Play.END_S + 0.1)
+			_decline_artifacts(play)
 		_free()
 
 

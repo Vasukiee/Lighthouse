@@ -4,10 +4,14 @@ extends RefCounted
 
 ## Probabilità di provare un altro acquisto.
 const BUY_AGAIN := 0.8
+## Probabilità, a ogni passo, di toccare l'artefatto pronto: in media dopo 15 secondi.
+const USE_ARTIFACT := 1.0 / 300.0
 
 var _rng := RandomNumberGenerator.new()
 ## Per i potenziamenti dell'eroe: così gli Occhi non cambiano le altre scelte.
 var _hero_rng := RandomNumberGenerator.new()
+## Lo stesso per gli artefatti.
+var _artifact_rng := RandomNumberGenerator.new()
 
 
 ## Le sue scelte dipendono da questo seme, non da quello della partita.
@@ -15,6 +19,7 @@ var _hero_rng := RandomNumberGenerator.new()
 func _init(seed: int) -> void:
 	_rng.seed = hash([seed, "bot"])
 	_hero_rng.seed = hash([seed, "hero"])
+	_artifact_rng.seed = hash([seed, "artifact"])
 
 
 func pick_card(_s: RunState, offered: Array[StringName]) -> StringName:
@@ -46,3 +51,15 @@ func _shop_among(c: RunController, ids: Array[StringName], rng: RandomNumberGene
 
 func light(_s: RunState) -> StringName:
 	return Db.LIGHT_MODES[_rng.randi_range(0, Db.LIGHT_MODES.size() - 1)]
+
+
+## Una delle proposte, o &"" per lasciarle.
+func pick_artifact(s: RunState) -> StringName:
+	return (s.offered_artifacts + [&""])[_artifact_rng.randi_range(0, s.offered_artifacts.size())]
+
+
+## Non comanda l'eroe: usa solo l'artefatto, quando capita. Vedi BotAttentive.order().
+func order(view: Dictionary) -> Dictionary:
+	if view.artifact != &"" and _artifact_rng.randf() < USE_ARTIFACT:
+		return {kind = RunController.ARTIFACT}
+	return {}

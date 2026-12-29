@@ -132,6 +132,13 @@ func _choose_card() -> void:
 	await _tap_on(_main.screen.get_node("%Confirm"))
 
 
+## Prende il primo degli artefatti offerti.
+func _choose_artifact() -> void:
+	var offer: ArtifactOffer = _main.screen.get_node("%Offer")
+	await _tap_on(offer.entries.values()[0].get_node("%Tap"))
+	await _tap_on(offer.get_node("%Confirm"))
+
+
 func _ignite() -> void:
 	var button: Button = _main.screen.get_node("%Panel").get_node("%Ignite")
 	if button.is_visible_in_tree():
@@ -164,6 +171,9 @@ func _play_until_end(shopping := false) -> void:
 			ok(false, "la partita si ferma su %s" % _main.screen.name)
 			return
 		_main.screen.set_process(false)
+		if _main.screen.get_node("%Offer").visible:
+			await _ready_to_tap()
+			await _choose_artifact()
 		if shopping:
 			_buy_everything()
 		_ignite()

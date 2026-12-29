@@ -7,10 +7,13 @@ const FIELDS: Array[StringName] = [
 	&"seed", &"phase", &"boss_order", &"char_order", &"round", &"hp", &"oil", &"eyes", &"eyes_back", &"upgrades",
 	&"hero_upgrades", &"growth",
 	&"standing_order", &"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"closed_eyes_kills",
-	&"light_mode", &"lights_used", &"stats",
+	&"light_mode", &"lights_used", &"stats", &"artifact", &"offered_artifacts", &"seen_artifacts",
 ]
 ## Quelli che le prime partite della versione 2 dei salvataggi non hanno, con il valore che prendono.
-const LATER_FIELDS := {&"eyes_back": 0, &"lights_used": [] as Array[StringName]}
+const LATER_FIELDS := {
+	&"eyes_back": 0, &"lights_used": [] as Array[StringName], &"artifact": &"",
+	&"offered_artifacts": [] as Array[StringName], &"seen_artifacts": [] as Array[StringName],
+}
 
 @warning_ignore("shadowed_global_identifier")
 var seed: int
@@ -48,6 +51,12 @@ var offered: Array[StringName] = []
 var debt_rounds: int
 ## Nemici uccisi da quando si ha la carta Occhi chiusi.
 var closed_eyes_kills: int
+## L'artefatto che si ha, &"" se nessuno: serve a chiunque combatta, fino a fine partita.
+var artifact := &""
+## Quelli portati dal mare: finché ce ne sono, in preparazione si può solo scegliere, vedi Artifacts.
+var offered_artifacts: Array[StringName] = []
+## Quelli già proposti.
+var seen_artifacts: Array[StringName] = []
 ## La luce scelta in preparazione: stretta, media o larga.
 var light_mode := &"larga"
 ## La luce di ogni round superato. In una partita cominciata prima che si annotassero, mancano i primi.

@@ -35,18 +35,25 @@ func _ready() -> void:
 		%Achievements.add_child(cell)
 	%DamageTitle.text = Db.text("fine.danno")
 	%EnemyTitle.text = Db.text("fine.nemico")
-	%CardsTitle.text = Db.text("fine.carte")
+	%CardsTitle.text = Db.text("fine.carte" if state.artifact == &"" else "fine.carte.artefatto")
 	%Retry.text = Db.text("fine.riprova")
 	%Menu.text = Db.text("fine.menu")
 	%Retry.pressed.connect(retry_requested.emit)
 	%Menu.pressed.connect(menu_requested.emit)
 	_show_damage()
 	_show_enemy()
+	if state.artifact != &"":
+		_add_entry(state.artifact, Db.text("artefatti.%s.nome" % state.artifact), Db.text("fine.artefatto"),
+				Db.text("artefatti.%s.effetto" % state.artifact))
 	for id: StringName in state.stats.cards_taken:
-		var entry: Entry = ENTRY.instantiate()
-		%Cards.add_child(entry)
-		entry.setup(load("res://art/icona_%s.png" % id), Db.text("carte.%s.nome" % id))
-		entry.add_line(Db.card_effect(id))
+		_add_entry(id, Db.text("carte.%s.nome" % id), "", Db.card_effect(id))
+
+
+func _add_entry(id: StringName, title: String, tag: String, effect: String) -> void:
+	var entry: Entry = ENTRY.instantiate()
+	%Cards.add_child(entry)
+	entry.setup(load("res://art/icona_%s.png" % id), title, tag)
+	entry.add_line(effect)
 
 
 ## Le parti in percentuali intere, che insieme fanno 100. Tutte 0 se il totale è 0.

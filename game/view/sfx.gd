@@ -13,6 +13,11 @@ const EFFECTS: Array[StringName] = [
 	&"campana", &"faro_colpito", &"fossa", &"carta", &"acquisto", &"vittoria", &"sconfitta",
 	&"morte", &"esplosione", &"marea",
 ]
+## Gli artefatti si sentono con i suoni che ci sono già.
+const ARTIFACTS: Dictionary[StringName, StringName] = {
+	&"campana": &"campana", &"razzo": &"esplosione", &"cassa_di_sale": &"fossa",
+	&"lanterna_rossa": &"carta", &"catrame": &"acquisto", &"conchiglia": &"carta",
+}
 ## Senza voci libere, questi e i versi dei boss prendono il posto di un suono qualunque.
 const IMPORTANT: Array[StringName] = [
 	&"campana", &"faro_colpito", &"carta", &"acquisto", &"vittoria", &"sconfitta", &"marea",
@@ -192,6 +197,8 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 				_vibrate()
 			&"tide":
 				_play_at(&"marea", null, started)
+			&"artifact":
+				_play_at(ARTIFACTS[event.id], null, started, Pace.CROWD_GAP_S)
 
 
 ## Le voci che stanno suonando `id`.

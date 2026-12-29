@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://ui/crew.tscn" id="5"]
 [ext_resource type="PackedScene" path="res://ui/control_panel.tscn" id="6"]
 [ext_resource type="PackedScene" path="res://ui/sheet.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://ui/artifact_offer.tscn" id="9"]
 [ext_resource type="PackedScene" path="res://ui/notice.tscn" id="8"]
 
 [sub_resource type="ButtonGroup" id="speed"]
@@ -181,7 +182,13 @@ custom_minimum_size = Vector2(0, 346)
 layout_mode = 2
 theme_type_variation = &"Bottom"
 
+[node name="Offer" parent="Safe/Column/Bottom" instance=ExtResource("9")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
 [node name="Rows" type="VBoxContainer" parent="Safe/Column/Bottom"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
 

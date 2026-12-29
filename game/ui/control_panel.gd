@@ -1,8 +1,8 @@
 class_name ControlPanel
 extends VBoxContainer
 ## I comandi in basso, su due pagine: Faro, che ha anche le carte possedute, ed Eroe.
-## In tutte e due sopra c'è la luce, in preparazione, o la riga degli ordini, in combattimento. In fondo ci
-## sono le linguette e "Accendi" o, in combattimento, velocità e pausa (in Slot).
+## In tutte e due sopra c'è la luce, in preparazione, o la riga degli ordini, in combattimento, e accanto
+## l'artefatto, se ce n'è uno. In fondo ci sono le linguette e "Accendi" o, in combattimento, velocità e pausa (in Slot).
 ## In preparazione c'è una terza pagina, Luce, che dice cosa accende la luce scelta: si comincia da lì, la
 ## riapre il tocco su una luce e la chiudono le linguette o il combattimento.
 ## Dice cosa vuole il giocatore, non cambia la partita.
@@ -17,12 +17,16 @@ signal ignite_requested
 signal card_opened(id: StringName)
 signal fossa_requested
 signal auto_requested
+## In combattimento lo si usa, in preparazione si legge cosa fa.
+signal artifact_pressed
 
 const UPGRADE_SCENE: PackedScene = preload("res://ui/upgrade_button.tscn")
 const BAND_SCENE: PackedScene = preload("res://ui/band_row.tscn")
 const HERO_SCENE: PackedScene = preload("res://ui/hero_button.tscn")
 ## Dopo un acquisto quel pulsante ignora il secondo tocco di un doppio tocco.
 const DOUBLE_TAP_S := 0.35
+## Quanto si vede l'artefatto già usato.
+const USED_ALPHA := 0.35
 
 ## I potenziamenti del faro: id → UpgradeButton.
 var buttons: Dictionary[StringName, UpgradeButton] = {}
@@ -76,6 +80,7 @@ func _ready() -> void:
 	%Cards.opened.connect(card_opened.emit)
 	%Commands.fossa_requested.connect(fossa_requested.emit)
 	%Commands.auto_requested.connect(auto_requested.emit)
+	%Artifact.pressed.connect(artifact_pressed.emit)
 
 
 ## Passa dai comandi della preparazione a quelli del combattimento, o viceversa.
@@ -86,7 +91,7 @@ func show_fight(fighting: bool) -> void:
 	%Slot.visible = fighting
 	if fighting and %LightPage.visible:
 		_last_tab.button_pressed = true
-	%Cards.close()
+	close_info()
 
 
 func show_state(s: RunState) -> void:
@@ -98,6 +103,9 @@ func show_state(s: RunState) -> void:
 	for row in band_rows:
 		row.show_state(s)
 	%Cards.show_state(s)
+	%Artifact.visible = s.artifact != &""
+	if s.artifact != &"":
+		%ArtifactIcon.texture = load("res://art/icona_%s.png" % s.artifact)
 	show_upgrades(s)
 
 
@@ -113,8 +121,31 @@ func show_orders(c: Combat, on: bool) -> void:
 	%Commands.show_state(c, on)
 
 
+## Il pulsante dell'artefatto, sempre nello stesso posto: pronto ha il bordo caldo, usato è spento. Intanto che
+## agisce si vede quanto gli resta. In preparazione `c` è null, con `on` falso si guarda soltanto.
+func show_artifact(c: Combat, on: bool) -> void:
+	var used := c != null and c.artifact_used
+	%Artifact.disabled = used or not on
+	%Artifact.theme_type_variation = &"ActiveCell" if c != null and not used else &""
+	%ArtifactIcon.modulate.a = USED_ALPHA if used else 1.0
+	%ArtifactLeft.value = Artifacts.time_left(c) if used else 0.0
+
+
+## Niente ordini, e niente artefatto, fino al prossimo show_orders().
 func lock_orders() -> void:
 	%Commands.lock()
+	%Artifact.disabled = true
+
+
+## Scrive per un attimo un avviso nella riga degli ordini. Con "" smette.
+func notify(text: String) -> void:
+	%Commands.notify(text)
+
+
+## Chiude la carta o l'artefatto di cui si legge l'effetto.
+func close_info() -> void:
+	%Cards.close()
+	card_opened.emit(&"")
 
 
 ## Dice perché la Fossa non si è aperta, vedi CommandRow.refuse().
@@ -188,7 +219,7 @@ func _set_page(page: Control) -> void:
 	for other: Control in [%LightPage, %TowerPage, %HeroPage]:
 		other.visible = other == page
 	# Le icone per chiudere la carta aperta stanno nella pagina Faro.
-	%Cards.close()
+	close_info()
 	_show_marks()
 
 

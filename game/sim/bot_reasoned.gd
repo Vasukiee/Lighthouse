@@ -34,6 +34,11 @@ var light_by_character := {&"becchino": &"media", &"veggente": &"larga", &"guard
 ## Carta → la luce che la sfrutta, al posto di quella di sopra. Vedi light() per quando vale.
 var light_by_card := {&"presagio": &"media", &"stoppino_corto": &"stretta"}
 
+## Gli artefatti dal preferito, vedi _artifact_rank() per quando uno scende in fondo.
+var artifact_ranking: Array[StringName] = [
+	&"campana", &"cassa_di_sale", &"lanterna_rossa", &"catrame", &"conchiglia", &"razzo",
+]
+
 
 func pick_card(_s: RunState, offered: Array[StringName]) -> StringName:
 	for id in ranking:
@@ -85,6 +90,32 @@ func light(s: RunState) -> StringName:
 	if s.char_card in light_by_card and not (s.char_card == &"presagio" and s.upgrades[&"lente"] > 0):
 		return light_by_card[s.char_card]
 	return light_by_character[s.active()]
+
+
+## La migliore delle proposte se vale più dell'artefatto che ha, altrimenti &"". Poi lascia che scatti da solo.
+func pick_artifact(s: RunState) -> StringName:
+	var best := s.artifact
+	for id in s.offered_artifacts:
+		if best == &"" or _artifact_rank(s, id) < _artifact_rank(s, best):
+			best = id
+	return &"" if best == s.artifact else best
+
+
+## Il posto in graduatoria con chi combatte adesso, la sua luce e il prossimo boss: più è basso, meglio è.
+func _artifact_rank(s: RunState, id: StringName) -> int:
+	var mode := light(s)
+	@warning_ignore("integer_division")
+	var boss := s.boss_order[(s.round - 1) / Db.rules().partita.round_per_blocco]
+	var rank := artifact_ranking.find(id)
+	match id:
+		&"razzo" when mode == &"stretta" or boss == &"soffio":
+			return -1
+		&"lanterna_rossa" when Bands.lit_in(mode).size() == 1:
+			return rank + artifact_ranking.size()
+		&"conchiglia" when not s.supports().any(func(hero: StringName) -> bool:
+				return hero != &"veggente" and Db.character(hero).fascia in Bands.lit_in(mode)):
+			return rank + artifact_ranking.size()
+	return rank
 
 
 ## Compra sempre per primo un potenziamento, fino al massimo, senza guardare l'anteprima.

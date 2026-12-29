@@ -78,6 +78,9 @@ func _speed_survives(speed: int) -> void:
 	await _tap_on(_main.screen.get_node("%%Speed%d" % speed))
 	var first := _main.screen
 	while _main.screen is Play:
+		if _main.screen.get_node("%Offer").visible:
+			await _ready_to_tap()
+			await _choose_artifact()
 		_ignite()
 		_run_play(0.25)
 	ok(_main.screen is CardsScreen)

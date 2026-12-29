@@ -17,6 +17,9 @@ class CountingController extends RunController:
 	func choose_card(id: StringName) -> bool:
 		return _count(super(id))
 
+	func choose_artifact(id: StringName) -> bool:
+		return _count(super(id))
+
 	func buy(id: StringName, from_level: int) -> bool:
 		return _count(super(id, from_level))
 

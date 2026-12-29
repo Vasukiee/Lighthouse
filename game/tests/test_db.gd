@@ -48,6 +48,7 @@ func test_rules() -> void:
 				durata_gruppo_s = 2.0, ventaglio_gradi = 12.0, tipi_max = 3, nuovi_max = 3, quota_limitati = 0.25},
 		marea = {inizio_s = 90.0, danno_s = 2.0, aumento = 1.0, aumento_ogni_s = 5.0},
 		bestiario = {uccisioni = 15, uccisioni_boss = 2},
+		artefatti = {ai_round = [3, 8, 13], proposte = 2, sotto_salute = 0.3},
 	})
 
 
@@ -173,6 +174,20 @@ func test_cards() -> void:
 		eq(numbers, expected[id], id)
 
 
+func test_artifacts() -> void:
+	var expected := {
+		campana = {spinta_m = 2.0, spinta_boss_m = 1.0},
+		razzo = {durata_s = 2.0, oltre_luce_m = 2.0},
+		cassa_di_sale = {durata_s = 5.0, rallentamento = 0.4},
+		lanterna_rossa = {durata_s = 6.0},
+		catrame = {salute = 20},
+		conchiglia = {},
+	}
+	eq(Db.ids(&"artefatti").size(), expected.size())
+	for id: StringName in Db.ids(&"artefatti"):
+		eq(Db.artifact(id), expected[id], id)
+
+
 func test_each_pair_has_two_synergies_and_each_character_three_cards() -> void:
 	var count := {}
 	for id: StringName in Db.ids(&"carte"):
@@ -260,7 +275,7 @@ func test_units_of_characters_and_upgrades_do_not_wrap() -> void:
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/testi.json"))
 	var split := RegEx.create_from_string("\\} [sm]\\b")
 	for key: String in raw:
-		if key.begins_with("personaggi.") or key.begins_with("potenziamenti"):
+		if key.begins_with("personaggi.") or key.begins_with("potenziamenti") or key.begins_with("artefatti."):
 			ok(split.search(raw[key]) == null, "%s: %s" % [key, raw[key]])
 
 
@@ -276,15 +291,15 @@ func test_no_placeholder_left_and_no_handwritten_number() -> void:
 	for key: String in raw:
 		var text := Db.text(key)
 		ok("{" not in text and "}" not in text, "%s: %s" % [key, text])
-		if key.get_slice(".", 0) in ["carte", "potenziamenti", "potenziamenti_eroe", "personaggi", "nemici", "boss", "obiettivi"]:
+		if key.get_slice(".", 0) in ["carte", "potenziamenti", "potenziamenti_eroe", "personaggi", "nemici", "boss", "artefatti", "obiettivi"]:
 			ok(digit.search(placeholder.sub(raw[key], "", true)) == null, "%s: %s" % [key, raw[key]])
 
 
-## Ogni numero di una carta, un potenziamento, un personaggio o un obiettivo è citato nel suo testo.
+## Ogni numero di una carta, un potenziamento, un artefatto, un personaggio o un obiettivo è citato nel suo testo.
 func test_texts_mention_every_number() -> void:
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/testi.json"))
 	var expected := {}
-	for kind: StringName in [&"carte", &"potenziamenti", &"potenziamenti_eroe"]:
+	for kind: StringName in [&"carte", &"potenziamenti", &"potenziamenti_eroe", &"artefatti"]:
 		for id in Db.ids(kind):
 			var entry: Dictionary = Db._entry(kind, id)
 			for field: String in entry:
@@ -393,6 +408,10 @@ func test_validate_finds_mistakes() -> void:
 		"personaggi.becchino.abilita.nemici": [2.5, "personaggi.becchino.abilita.nemici: deve essere intero"],
 		"regole.partita.round_totali": [15.5, "regole.partita.round_totali: deve essere intero"],
 		"boss.banco.occhi.numero": [9.5, "boss.banco.occhi.numero: deve essere intero"],
+		"artefatti.razzo": [{durata_s = 2}, "artefatti.razzo: manca oltre_luce_m"],
+		"artefatti.catrame.salute": [2.5, "artefatti.catrame.salute: deve essere intero"],
+		"regole.artefatti": [{ai_round = [3], proposte = 2}, "regole.artefatti: manca sotto_salute"],
+		"regole.artefatti.ai_round": [[3, 6], "regole.artefatti.ai_round: round impossibili"],
 		"nemici.falena.occhi": [{colore = "ffffff"}, "nemici.falena.occhi: manca disposizione"],
 	}
 	for path: String in mistakes:

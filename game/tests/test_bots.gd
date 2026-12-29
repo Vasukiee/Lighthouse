@@ -252,6 +252,42 @@ func test_attentive_target() -> void:
 	eq(_answer(&"veggente", []), {})
 
 
+## Usa l'artefatto quando serve a più nemici o a un boss: la Campana su chi è addosso al faro, il Catrame quando
+## la salute è bassa. Se è già usato torna agli ordini.
+func test_attentive_uses_the_artifact() -> void:
+	var near_ones := range(3).map(func(_i: int) -> Dictionary: return {boss = false, r = 1.0})
+	var far_ones := range(3).map(func(_i: int) -> Dictionary: return {boss = false, r = 2.5})
+	for case: Array in [
+		[&"cassa_di_sale", far_ones, 1.0, true], [&"cassa_di_sale", far_ones.slice(1), 1.0, false],
+		[&"razzo", [{boss = true, r = 7.0}], 1.0, true], [&"campana", far_ones, 1.0, false],
+		[&"campana", near_ones, 1.0, true], [&"catrame", [], 0.4, true], [&"catrame", [], 0.6, false],
+		[&"", [], 0.1, false],
+	]:
+		var bot := BotAttentive.new()
+		var answer := {}
+		for tick in BotAttentive.REACTION_TICKS + 1:
+			answer = bot.order(_view(&"veggente", [], tick + 1).merged(
+					{artifact = case[0], touched = case[1], health = case[2]}, true))
+		eq(answer == {kind = RunController.ARTIFACT}, case[3], str(case))
+
+
+## Il ragionato sceglie secondo chi combatte, la sua luce e il boss, e non cambia uno migliore con uno peggiore.
+func test_reasoned_picks_an_artifact() -> void:
+	var bot := BotReasoned.new()
+	var c := _in_prep(3)
+	var s := c.state
+	s.boss_order = [&"soffio", &"palombaro", &"banco"] as Array[StringName]
+	s.offered_artifacts = [&"catrame", &"razzo"] as Array[StringName]
+	eq(bot.pick_artifact(s), &"razzo", "contro il Soffio")
+	s.boss_order = [&"palombaro", &"soffio", &"banco"] as Array[StringName]
+	s.artifact = &"campana"
+	s.offered_artifacts = [&"catrame", &"conchiglia"] as Array[StringName]
+	eq(bot.pick_artifact(s), &"", "tiene il suo")
+	s.artifact = &"conchiglia"
+	s.offered_artifacts = [&"catrame", &"campana"] as Array[StringName]
+	eq(bot.pick_artifact(s), &"campana")
+
+
 func test_attentive_direction() -> void:
 	var line := [_seen(1, 2.0), _seen(2, 4.0, 2.0), _seen(3, 5.0, 2.02)]
 	eq(_answer(&"guardiano", line), {kind = &"direction", angle = 2.0}, "dove ce ne sono di più")
@@ -279,6 +315,21 @@ func test_attentive_knows_how_wide_the_beam_is() -> void:
 		for tick in BotAttentive.REACTION_TICKS + 1:
 			answer = bot.order(view.merged({tick = tick + 1}, true))
 		eq(answer.is_empty(), card == &"", "carta '%s': %s" % [card, answer])
+
+
+## Dell'artefatto si vede se è pronto e chi riguarderebbe. Usato, non più.
+func test_view_of_the_artifact() -> void:
+	var c := _in_prep(11)
+	c.state.artifact = &"campana"
+	c.ignite()
+	c.combat.attackers_enabled = false
+	c.combat.spawn(&"naufrago", 1.0, 2.0)
+	c.combat.spawn(&"naufrago", 2.0, 9.0)
+	var view: Dictionary = Simulate.seen(c)
+	eq([view.artifact, view.touched, view.health], [&"campana", [{boss = false, r = 2.0}], 1.0])
+	eq(c.use_artifact(), true)
+	view = Simulate.seen(c)
+	eq([view.artifact, view.touched], [&"", []])
 
 
 ## Riceve solo chi si può colpire: di chi è al buio non sa nulla.
@@ -400,7 +451,8 @@ func _seen(uid: int, r: float, angle := 0.0, kind := &"naufrago") -> Dictionary:
 
 
 func _view(hero: StringName, enemies: Array, tick := 100, order := {}, ready := true) -> Dictionary:
-	return {hero = hero, enemies = enemies, tick = tick, order = order, fossa_ready = ready, half_width = 0.5}
+	return {hero = hero, enemies = enemies, tick = tick, order = order, fossa_ready = ready, half_width = 0.5,
+			artifact = &"", touched = [], health = 1.0}
 
 
 ## Cosa fa l'attento quando vede a lungo la stessa scena.

@@ -6,7 +6,7 @@ extends RefCounted
 const DATA_DIR := "res://data"
 const KINDS: Array[StringName] = [
 	&"personaggi", &"nemici", &"boss", &"potenziamenti", &"potenziamenti_eroe", &"carte",
-	&"obiettivi",
+	&"artefatti", &"obiettivi",
 ]
 ## Quanti livelli hanno i potenziamenti del faro e quelli dell'eroe.
 const COST_COUNT := 5
@@ -19,7 +19,7 @@ const INT_FIELDS: Array[String] = [
 	"salute", "danno", "danno_minimo", "corazza", "costi", "olio", "recupero", "iniziale", "fine_round",
 	"round_totali", "round_per_blocco", "round_senza_olio", "dal_round", "dal_colpo", "peso", "numero",
 	"nemici", "nemici_extra", "figli", "gruppi", "tipi_max", "nuovi_max", "colpi_di_seguito",
-	"colpi_fissare", "ogni_uccisi", "valore_occhi", "uccisioni", "uccisioni_boss",
+	"colpi_fissare", "ogni_uccisi", "ai_round", "proposte", "valore_occhi", "uccisioni", "uccisioni_boss",
 	"round", "patti",
 ]
 ## Campi che contengono id o nomi fissi: diventano StringName.
@@ -38,6 +38,7 @@ const REQUIRED := {
 	&"potenziamenti": ["costi"],
 	&"potenziamenti_eroe": ["eroe", "costi"],
 	&"carte": ["tipo", "di"],
+	&"artefatti": [],
 	&"obiettivi": ["nascosto"],
 }
 const EYE_FIELDS: Array[String] = ["colore", "forma", "numero", "dimensione", "movimento", "disposizione"]
@@ -61,6 +62,7 @@ const RULE_FIELDS := {
 	],
 	"marea": ["inizio_s", "danno_s", "aumento", "aumento_ogni_s"],
 	"bestiario": ["uccisioni", "uccisioni_boss"],
+	"artefatti": ["ai_round", "proposte", "sotto_salute"],
 }
 ## Le luci tra cui si sceglie, e cosa dice ognuna.
 const LIGHT_MODES: Array[StringName] = [&"stretta", &"media", &"larga"]
@@ -117,6 +119,13 @@ const HERO_UPGRADE_FIELDS := {
 	&"raggio_lungo": ["nemici_extra", "mezza_larghezza_m"],
 	&"fuoco_vivo": ["per_nemico"],
 }
+const ARTIFACT_FIELDS := {
+	&"campana": ["spinta_m", "spinta_boss_m"],
+	&"razzo": ["durata_s", "oltre_luce_m"],
+	&"cassa_di_sale": ["durata_s", "rallentamento"],
+	&"lanterna_rossa": ["durata_s"],
+	&"catrame": ["salute"],
+}
 ## I numeri degli obiettivi che ne hanno.
 const ACHIEVEMENT_FIELDS := {
 	&"prima_campana": ["round"],
@@ -133,6 +142,7 @@ const TEXTS := {
 	&"potenziamenti": ["nome", "effetto"],
 	&"potenziamenti_eroe": ["nome", "effetto"],
 	&"carte": ["nome", "effetto"],
+	&"artefatti": ["nome", "effetto", "inutile"],
 	&"obiettivi": ["nome", "come"],
 }
 
@@ -178,6 +188,10 @@ static func hero_upgrades_of(character_id: StringName) -> Array[StringName]:
 
 static func card(id: StringName) -> Dictionary:
 	return _entry(&"carte", id)
+
+
+static func artifact(id: StringName) -> Dictionary:
+	return _entry(&"artefatti", id)
 
 
 static func achievement(id: StringName) -> Dictionary:
@@ -243,6 +257,7 @@ static func validate() -> PackedStringArray:
 	_check_traits(problems)
 	_check_costs(problems)
 	_check_cards(problems)
+	_check_artifacts(problems)
 	for id in ids(&"obiettivi"):
 		_check_fields(achievement(id), ACHIEVEMENT_FIELDS.get(id, []), "obiettivi.%s" % id, problems)
 	return problems
@@ -465,3 +480,14 @@ static func _check_cards(problems: PackedStringArray) -> void:
 			problems.append("%s: numero di personaggi sbagliato" % path)
 		if entry.size() <= REQUIRED[&"carte"].size():
 			problems.append("%s: nessun numero" % path)
+
+
+## L'offerta arriva solo in preparazione: mai nel round in cui entra un personaggio, che comincia dalla carta.
+static func _check_artifacts(problems: PackedStringArray) -> void:
+	for id in ids(&"artefatti"):
+		_check_fields(artifact(id), ARTIFACT_FIELDS.get(id, []), "artefatti.%s" % id, problems)
+	var rules: Dictionary = Db.rules().get("partita", {})
+	var rounds: Variant = Db.rules().get("artefatti", {}).get("ai_round")
+	if rounds is Array and "round_per_blocco" in rules and not rounds.all(func(number: Variant) -> bool:
+			return number is int and number > 1 and (number - 1) % rules.round_per_blocco != 0):
+		problems.append("regole.artefatti.ai_round: round impossibili")

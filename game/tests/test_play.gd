@@ -232,6 +232,7 @@ func test_round_start_and_end() -> void:
 	eq(_is_preparing(play), false)
 	_run(play, Play.END_S + 0.1)
 	eq(banner.text, "")
+	_decline_artifacts(play)
 	eq(_is_preparing(play), true)
 	eq(play.arena.preview_views.size() > 0, true)
 	near(_circle(play), play.controller.state.light * Arena.PX_PER_M)

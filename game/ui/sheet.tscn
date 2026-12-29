@@ -55,6 +55,13 @@ theme_type_variation = &"Small"
 theme_override_constants/line_spacing = -2
 autowrap_mode = 3
 
+[node name="Artifact" type="Label" parent="Safe/Panel/Rows/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Small"
+theme_override_constants/line_spacing = -2
+autowrap_mode = 3
+
 [node name="Ability" parent="Safe/Panel/Rows" instance=ExtResource("2")]
 unique_name_in_owner = true
 layout_mode = 2

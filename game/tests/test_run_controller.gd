@@ -22,6 +22,10 @@ func test_full_run_phases() -> void:
 			_check_saved(store, c)
 			eq(c.choose_card(c.state.offered[number % 3]), true)
 		eq(c.state.phase, &"prep", "round %d" % number)
+		eq(c.state.offered_artifacts.size(), 2 if number in [3, 8, 13] else 0, "round %d" % number)
+		if number in [3, 8, 13]:
+			_check_saved(store, c)
+			eq(c.choose_artifact(c.state.offered_artifacts[0]), true)
 		eq(c.combat, null)
 		_check_saved(store, c)
 		eq(c.ignite(), true)
@@ -335,6 +339,7 @@ func _in_prep(order: Array[StringName], store: SaveStore = null) -> RunControlle
 
 
 func _win_round(c: RunController) -> void:
+	c.choose_artifact(&"")
 	eq(c.ignite(), true)
 	_win(c)
 

@@ -46,7 +46,7 @@ func test_quick_and_full() -> void:
 
 func test_usage_tells_every_option() -> void:
 	var usage: String = _sim(["--aiuto"]).output
-	for option: String in ["--quick", "--full", "--modes", "--seeds", "--first-seed", "--set", "minuti"]:
+	for option: String in ["--quick", "--full", "--modes", "--seeds", "--first-seed", "--artifact", "--set", "minuti"]:
 		ok(option in usage, usage)
 
 

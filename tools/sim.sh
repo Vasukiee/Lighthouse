@@ -9,6 +9,7 @@
 #                 (first per quelli del faro, never e hero_first per quelli dell'eroe; vedi simulate.gd)
 #   --seeds       semi per casella: ogni modo di giocare fa 36×N partite
 #   --first-seed  il primo seme, 1 se manca
+#   --artifact    none, o un artefatto da avere sempre dalla prima offerta: per confrontarli a parità di semi
 #   --set         valori da provare al posto di quelli dei dati, scritti in JSON
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,7 +18,7 @@ DEFEATS=200
 DEFEATS_PER_JOB=2
 
 usage() {
-	sed -n '3,12s/^# //p' "$0" >&2
+	sed -n '3,13s/^# //p' "$0" >&2
 	exit 2
 }
 
@@ -52,6 +53,7 @@ default_seeds=30
 modes=(reasoned attentive random saving)
 seeds=""
 first_seed=1
+artifact=""
 overrides=()
 while [[ $# -gt 0 ]]; do
 	case $1 in
@@ -60,6 +62,7 @@ while [[ $# -gt 0 ]]; do
 		--modes) default_seeds=30; choose_modes "${2:-}"; shift 2 ;;
 		--seeds) seeds=${2:-}; [[ $seeds =~ ^[1-9][0-9]*$ ]] || usage; shift 2 ;;
 		--first-seed) first_seed=${2:-}; [[ $first_seed =~ ^[0-9]+$ ]] || usage; shift 2 ;;
+		--artifact) artifact=${2:-}; [[ $artifact =~ ^[a-z_]+$ ]] || usage; shift 2 ;;
 		--set)
 			shift
 			[[ ${1:-} == *=* ]] || usage
@@ -76,6 +79,7 @@ trap 'rm -rf "$out"' EXIT
 export out first_seed
 printf -- '--set=%s\n' "${overrides[@]}" > "$out/overrides"
 [[ ${#overrides[@]} -gt 0 ]] || : > "$out/overrides"
+[[ -z $artifact ]] || echo "--artifact=$artifact" >> "$out/overrides"
 
 # Un lavoro: scrive le sue partite in $out/NUMERO.rows. Godot esce con 0 anche dopo un errore
 # di script, quindi si guarda ciò che ha scritto. Il codice 255 ferma anche gli altri lavori.
@@ -120,5 +124,5 @@ if has_mode defeats; then
 		done | run_jobs
 fi
 
-echo "Semi per casella: $seeds, dal $first_seed. Valori cambiati: ${overrides[*]:-nessuno}"
+echo "Semi per casella: $seeds, dal $first_seed. Valori cambiati: ${overrides[*]:-nessuno}${artifact:+ Artefatto: $artifact}"
 cat "$out"/*.rows | python3 tools/sim_report.py "${report_options[@]}"

@@ -10,8 +10,13 @@ signal auto_requested
 const REFUSAL_S := 1.5
 const REASONS := {&"recharge": "ordini.fossa.presto", &"nobody": "ordini.fossa.nessuno"}
 
+## Per quanto si legge un avviso.
+const NOTICE_S := 1.8
+
 var _refusal := &""
 var _refusal_left := 0.0
+var _notice := ""
+var _notice_left := 0.0
 
 
 func _ready() -> void:
@@ -31,6 +36,8 @@ func show_state(c: Combat, on: bool) -> void:
 		_show_fossa(c.attacks, ordered)
 	else:
 		%Hint.text = Db.text("ordini.%s.%s" % [kind, "attivo" if ordered else "guida"])
+	if not _notice.is_empty():
+		(%FossaNote if kind == &"fossa" else %Hint).text = _notice
 	_enable(on)
 
 
@@ -45,7 +52,16 @@ func refuse(why: StringName) -> void:
 	_refusal_left = REFUSAL_S
 
 
+## Scrive per un attimo un avviso al posto di ciò che c'è di solito. Con "" smette.
+func notify(text: String) -> void:
+	_notice = text
+	_notice_left = NOTICE_S
+
+
 func advance(delta: float) -> void:
+	_notice_left -= delta
+	if _notice_left <= 0.0:
+		_notice = ""
 	_refusal_left -= delta
 	if _refusal_left <= 0.0:
 		_refusal = &""

@@ -49,7 +49,7 @@ func test_fossa_button() -> void:
 	var row := _row(play)
 	var button: Button = row.get_node("%Fossa")
 	_dummy(play, 3.0)
-	eq(_texts(button), ["Fossa automatica", "Tocca qui o il campo: la comandi tu"])
+	eq(_texts(button), ["Fossa automatica", "Tocca qui o il campo: comandi tu"])
 	eq(_auto(play).is_visible_in_tree(), false)
 	_run(play, 0.1)
 	near(row.get_node("%Charge").value, 0.0, 0.02)
@@ -107,7 +107,7 @@ func test_refusal_leaves_with_auto() -> void:
 		_tap(_center(button))
 		eq(_texts(button)[1], refusal)
 		_tap(_center(_auto(play)))
-		eq(_texts(button), ["Fossa automatica", "Tocca qui o il campo: la comandi tu"], refusal)
+		eq(_texts(button), ["Fossa automatica", "Tocca qui o il campo: comandi tu"], refusal)
 		_free()
 
 
@@ -284,6 +284,7 @@ func test_marks_leave_with_the_round() -> void:
 	eq(_row(play).get_node("%Auto").disabled, true)
 	_run(play, Play.END_S + 0.1)
 	eq(play.arena.effects.direction, null, "in preparazione non c'è")
+	_decline_artifacts(play)
 	_ignite(play)
 	_run(play, Play.START_S + 0.1)
 	near(play.arena.effects.direction, -PI / 2.0, 0.02)
@@ -294,7 +295,7 @@ func test_marks_leave_with_the_round() -> void:
 ## La riga dice cosa fa il tocco con questo eroe, nelle due pagine, senza guide sopra il campo.
 func test_row_tells_what_a_tap_does() -> void:
 	var hints := {
-		&"becchino": ["Fossa automatica", "Tocca qui o il campo: la comandi tu"],
+		&"becchino": ["Fossa automatica", "Tocca qui o il campo: comandi tu"],
 		&"veggente": ["Tocca un nemico alla luce: fisserà lui."],
 		&"guardiano": ["Tocca il campo: il raggio resterà puntato lì."],
 	}

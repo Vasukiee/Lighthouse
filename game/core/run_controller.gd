@@ -11,13 +11,15 @@ signal achieved(id: StringName)
 ## Ogni quanti passi di combattimento si cercano obiettivi: un quarto di secondo di gioco.
 const CHECK_TICKS := 5
 
+const ARTIFACT := &"artifact"
+
 ## null se non c'è una partita.
 var state: RunState
 ## C'è solo in fase combat. Lo fa avanzare chi lo usa, fino a `finished`.
 var combat: Combat
 
-## Lo stato ad "Accendi" e ciò che il giocatore ha fatto da allora: acquisti {tick, id} e ordini
-## {tick, kind, ...}, vedi Orders. Bastano a rifare il combattimento in corso.
+## Lo stato ad "Accendi" e ciò che il giocatore ha fatto da allora: acquisti {tick, id}, ordini
+## {tick, kind, ...}, vedi Orders, e l'uso dell'artefatto {tick, kind = ARTIFACT}. Bastano a rifare il combattimento in corso.
 var _at_ignite := {}
 var _actions: Array[Dictionary] = []
 ## Il profilo com'era all'inizio di questo combattimento o all'ultimo obiettivo, {} se non si è ancora letto.
@@ -71,7 +73,7 @@ func restore(saved: Dictionary) -> bool:
 	combat.record_events = false
 	for action: Dictionary in fight.purchases:
 		_advance_to(action.tick)
-		if combat.finished or not (_order_again(action) if "kind" in action else _purchase(action.id)):
+		if combat.finished or not _do_again(action):
 			return false
 		_actions.append(action)
 	# Se con valori cambiati il round finisce prima, si riprende dalla sua fine.
@@ -116,11 +118,20 @@ func choose_card(id: StringName) -> bool:
 	return true
 
 
+## Prende uno degli artefatti portati dal mare, o con &"" tiene quello che ha. Finché non si sceglie non si può
+## fare altro.
+func choose_artifact(id: StringName) -> bool:
+	if not _in_phase(&"prep") or not Artifacts.take(state, id):
+		return false
+	_commit()
+	return true
+
+
 ## Compra un livello, del faro o dell'eroe attivo, in preparazione e finché si combatte.
 ## `from_level` è il livello che il giocatore vede.
 func buy(id: StringName, from_level: int) -> bool:
 	var fighting := _in_phase(&"combat") and not combat.finished
-	if not (_in_phase(&"prep") or fighting) or (id not in state.upgrades and id not in state.hero_upgrades) \
+	if not (_is_preparing() or fighting) or (id not in state.upgrades and id not in state.hero_upgrades) \
 			or state.upgrade_level(id) != from_level or not _purchase(id):
 		return false
 	if fighting:
@@ -140,6 +151,15 @@ func give_order(order: Dictionary) -> bool:
 	return true
 
 
+## Usa l'artefatto, una volta per round: vale dal prossimo passo. Se adesso non farebbe nulla resta pronto.
+func use_artifact() -> bool:
+	if not _in_phase(&"combat") or combat.finished or not combat.use_artifact():
+		return false
+	_actions.append({tick = combat.tick, kind = ARTIFACT})
+	_commit()
+	return true
+
+
 ## Vero se in combattimento l'eroe segue un ordine, e non fa tutto da solo.
 func has_order() -> bool:
 	return _in_phase(&"combat") and combat.attacks.has_order()
@@ -147,7 +167,7 @@ func has_order() -> bool:
 
 ## Sceglie la luce, una di Db.LIGHT_MODES.
 func set_light(mode: StringName) -> bool:
-	if not _in_phase(&"prep") or mode not in Db.LIGHT_MODES:
+	if not _is_preparing() or mode not in Db.LIGHT_MODES:
 		return false
 	state.light_mode = mode
 	_commit()
@@ -156,7 +176,7 @@ func set_light(mode: StringName) -> bool:
 
 ## Comincia il combattimento.
 func ignite() -> bool:
-	if not _in_phase(&"prep"):
+	if not _is_preparing():
 		return false
 	state.phase = &"combat"
 	_begin_combat()
@@ -208,6 +228,7 @@ func finish_combat() -> bool:
 		_enter_character()
 	else:
 		state.phase = &"prep"
+		Artifacts.offer(state)
 	_commit()
 	return true
 
@@ -223,6 +244,11 @@ func _adopt(other: RunController) -> void:
 
 func _in_phase(phase: StringName) -> bool:
 	return state != null and state.phase == phase
+
+
+## Falso anche in preparazione, finché c'è un artefatto da scegliere.
+func _is_preparing() -> bool:
+	return _in_phase(&"prep") and state.offered_artifacts.is_empty()
 
 
 func _begin_combat() -> void:
@@ -257,6 +283,19 @@ func _purchase(id: StringName) -> bool:
 			_heal(Db.upgrade(id).salute)
 		&"lente" when combat != null:
 			combat.refresh_light()
+	return true
+
+
+## Rifà un'azione salvata. Falso se nessuno l'avrebbe potuta fare.
+func _do_again(action: Dictionary) -> bool:
+	if "kind" not in action:
+		return _purchase(action.id)
+	if not is_same(action.kind, ARTIFACT):
+		return _order_again(action)
+	if state.artifact == &"" or action.size() != 2:
+		return false
+	# Come per gli ordini: se con valori cambiati adesso non serve più, non fa nulla.
+	combat.use_artifact()
 	return true
 
 

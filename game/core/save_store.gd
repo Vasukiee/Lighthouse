@@ -32,7 +32,7 @@ func _init(dir := "user://") -> void:
 
 
 ## `d` è il risultato di RunState.to_dict(). In combattimento è quello ad "Accendi", con in più
-## fight = {tick: passo raggiunto, purchases: acquisti {tick, id} e ordini {tick, kind, ...} fatti fin lì}.
+## fight = {tick: passo raggiunto, purchases: ciò che si è fatto fin lì, vedi RunController}.
 func save_run(d: Dictionary) -> void:
 	_write(RUN_FILE, d)
 
@@ -214,6 +214,9 @@ static func _value_problem(data: Dictionary) -> String:
 		standing_order = Orders.is_standing_possible(data.standing_order, _active_in(data)),
 		stats = _are_stats_possible(data.stats),
 		light_mode = data.light_mode in Db.LIGHT_MODES,
+		artifact = data.artifact == &"" or data.artifact in Db.ids(&"artefatti"),
+		offered_artifacts = _is_artifact_offer_possible(data),
+		seen_artifacts = _are_different(data.seen_artifacts, Db.ids(&"artefatti")),
 		lights_used = data.lights_used.size() < maxi(1, data.round) \
 				and data.lights_used.all(func(mode: StringName) -> bool: return mode in Db.LIGHT_MODES),
 	}
@@ -221,6 +224,19 @@ static func _value_problem(data: Dictionary) -> String:
 		if not valid[field]:
 			return "%s: valore impossibile" % field
 	return ""
+
+
+## Vero se non c'è un'offerta di artefatti, o se è di quelle che il mare può fare.
+static func _is_artifact_offer_possible(data: Dictionary) -> bool:
+	var rules: Dictionary = Db.rules().artefatti
+	return data.offered_artifacts.is_empty() or (data.phase == &"prep" and data.round in rules.ai_round \
+			and data.offered_artifacts.size() == rules.proposte and data.artifact not in data.offered_artifacts \
+			and _are_different(data.offered_artifacts, Db.ids(&"artefatti")))
+
+
+## Vero se `ids` sono tutti tra quelli ammessi, una volta ciascuno.
+static func _are_different(ids: Array, allowed: Array[StringName]) -> bool:
+	return ids.all(func(id: StringName) -> bool: return id in allowed and ids.count(id) == 1)
 
 
 ## Chi combatte in questa partita, &"" finché si scelgono l'ordine o la carta.
@@ -288,6 +304,8 @@ static func _rebuild_fight(data: Dictionary) -> RunController:
 				or ("kind" not in action and (not action.get("id") is StringName or action.id not in _purchasable())):
 			return null
 		earliest = action.tick
+	if fight.purchases.filter(func(action: Dictionary) -> bool: return is_same(action.get("kind"), RunController.ARTIFACT)).size() > 1:
+		return null
 	var rebuilt := RunController.new()
 	return rebuilt if fight.tick >= earliest and rebuilt.restore(data) else null
 

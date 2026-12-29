@@ -26,6 +26,33 @@ func test_continue_from_every_phase() -> void:
 	await _close()
 
 
+## Uscire mentre si sceglie un artefatto, con il gesto "indietro" o chiudendo l'app, la fa ritrovare identica.
+func test_leaving_on_the_artifacts_keeps_them() -> void:
+	_set_enemy_health(1)
+	await _open()
+	await _to_first_preparation()
+	for i in 1000:
+		if not _main.screen.get_node("%Offer").visible:
+			_ignite()
+			_run_play(0.25)
+	await _ready_to_tap()
+	eq(_main.controller.state.round, 3)
+	var offered := _main.controller.state.offered_artifacts.duplicate()
+	eq(offered.size(), 2)
+	await _back()
+	ok(_main.screen is MenuScreen)
+	await _tap_on(_main.screen.get_node("%Continue"))
+	eq(_main.screen.get_node("%Offer").entries.keys(), offered + [&""])
+	await _reopen_and_continue()
+	eq(_main.screen.get_node("%Offer").entries.keys(), offered + [&""])
+	await _choose_artifact()
+	eq(_main.controller.state.artifact, offered[0])
+	await _reopen_and_continue()
+	eq(_main.screen.get_node("%Offer").visible, false)
+	eq(_main.controller.state.artifact, offered[0])
+	await _close()
+
+
 ## Tornare al menu a metà combattimento non serve a riprovare: si riprende dallo stesso passo.
 func test_menu_during_combat_keeps_it() -> void:
 	_set_enemy_health(999)

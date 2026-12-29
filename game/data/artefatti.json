@@ -1,0 +1,8 @@
+{
+	"campana": {"spinta_m": 2, "spinta_boss_m": 1},
+	"razzo": {"durata_s": 2, "oltre_luce_m": 2},
+	"cassa_di_sale": {"durata_s": 5, "rallentamento": 0.4},
+	"lanterna_rossa": {"durata_s": 6},
+	"catrame": {"salute": 20},
+	"conchiglia": {}
+}

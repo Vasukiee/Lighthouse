@@ -225,6 +225,9 @@ func test_notices_wait_for_the_next_block() -> void:
 	for i in 20000:
 		if not _main.screen is Play:
 			break
+		if _main.screen.get_node("%Offer").visible:
+			await _ready_to_tap()
+			await _choose_artifact()
 		_ignite()
 		_run_play(Ticker.MAX_DELTA_S)
 		if _main.screen is Play:

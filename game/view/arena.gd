@@ -207,6 +207,8 @@ func react(events: Array[Dictionary]) -> void:
 				views[event.uid].stamp()
 			&"wave" when _has_view(event.uid) and _is_shown(&"wave", Pace.WAVE_GAP_S, shown):
 				effects.add(&"wave", views[event.uid].position)
+			&"artifact" when event.id in Effects.DURATIONS:
+				effects.add(event.id, Vector2.ZERO)
 	if not pierced.is_empty():
 		# Il primo è quello a cui si mira, non per forza il più vicino. Il raggio arriva fino al più lontano.
 		var reach := 0.0
@@ -219,6 +221,9 @@ func react(events: Array[Dictionary]) -> void:
 ## Allinea nemici e luce al combattimento. `alpha` va da 0 (passo precedente) a 1 (passo attuale).
 func sync(alpha: float) -> void:
 	set_light(_combat.light)
+	effects.lasting = _combat.state.artifact if _combat.artifact_ticks > 0 else &""
+	# Con Occhio nel buio da solo il raggio resta disegnato alla luce, come sempre.
+	effects.beyond_px = _combat.attacks.beyond_light_m() * PX_PER_M if _combat.is_artifact_on(&"razzo") else 0.0
 	var gone := views.duplicate()
 	effects.pits.clear()
 	var lit_px := _lit_px()

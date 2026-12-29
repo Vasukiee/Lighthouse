@@ -158,7 +158,7 @@ func focus_bonus() -> float:
 ## Da chiamare quando un nemico muore, chiunque l'abbia ucciso.
 func on_death(e: Enemy) -> void:
 	var state := _c().state
-	if _is_at_home(e):
+	if _fills_bar(e):
 		match _active_data().crescita.id:
 			&"anime":
 				_grow(state.active(), Abilities.anime_per_death(state))
@@ -200,7 +200,7 @@ func _step_fossa() -> void:
 		return
 	var trapped: Array[Enemy] = []
 	if not by_hand or at != null:
-		trapped = _by_distance(_c().enemies.filter(can_hit), at if at != null else Vector2.ZERO) \
+		trapped = _by_distance(_c().enemies.filter(can_trap), at if at != null else Vector2.ZERO) \
 				.slice(0, Abilities.fossa_targets(state))
 	if trapped.is_empty():
 		_fossa_t = 0.0
@@ -227,7 +227,7 @@ func _attack(e: Enemy, in_line: int, share := 1.0) -> void:
 		_set_focus(e)
 	var bonus: float = state.level_bonus() + Abilities.growth_damage(state, state.active())
 	bonus += _ability_bonus(in_line) + _card_bonus() + Abilities.hero_damage(state)
-	bonus += Abilities.home_damage(state, _c().band_of(e))
+	bonus += Abilities.home_damage(state, _bonus_band(e))
 	var pointed := _synergy_on(&"faro_puntato") and e.uid not in _already_hit
 	_already_hit[e.uid] = true
 	if pointed and not is_focus:
@@ -236,7 +236,7 @@ func _attack(e: Enemy, in_line: int, share := 1.0) -> void:
 	if is_focus:
 		focus_stacks += Db.card(&"faro_puntato").colpi_fissare if pointed else 1
 		e.hits_in_row += 1
-		if data.crescita.id == &"visioni" and e.hits_in_row >= data.crescita.dal_colpo and _is_at_home(e):
+		if data.crescita.id == &"visioni" and e.hits_in_row >= data.crescita.dal_colpo and _fills_bar(e):
 			_grow(state.active(), Abilities.visioni_per_hit(state))
 	_c().damage(e, amount, state.active())
 
@@ -296,6 +296,17 @@ func _is_at_home(e: Enemy) -> bool:
 	return _c().band_of(e) in Abilities.home_bands(_c().state, _c().state.active())
 
 
+## La fascia che conta per il danno e per la barra: con la Lanterna rossa ogni fascia accesa vale come quella
+## di chi combatte. Chi colpire si sceglie come sempre.
+func _bonus_band(e: Enemy) -> StringName:
+	var band := _c().band_of(e)
+	return _active_data().fascia if band != &"" and _c().is_artifact_on(&"lanterna_rossa") else band
+
+
+func _fills_bar(e: Enemy) -> bool:
+	return _bonus_band(e) in Abilities.home_bands(_c().state, _c().state.active())
+
+
 ## Il più vicino tra chi è nelle fasce di chi combatte, altrimenti tra tutti.
 func _nearest_at_home() -> Enemy:
 	var best := _nearest(_is_at_home)
@@ -337,13 +348,21 @@ func _by_distance(list: Array[Enemy], from := Vector2.ZERO) -> Array[Enemy]:
 	return list
 
 
-## Vero se l'eroe può colpire questo nemico: è alla luce, o entro la distanza di Occhio nel buio.
+## Vero se l'eroe può colpire questo nemico: è alla luce, o poco oltre se qualcosa glielo permette.
 func can_hit(e: Enemy) -> bool:
-	if e.hp <= 0.0:
-		return false
+	return can_trap(e) or (e.hp > 0.0 and beyond_light_m() > 0.0 and e.r <= _c().light + beyond_light_m())
+
+
+## Vero se la Fossa può prendere questo nemico: solo alla luce, dove la si vede.
+func can_trap(e: Enemy) -> bool:
 	# `lit` è di inizio passo: la Risacca può averlo già riportato al buio.
-	return (e.lit and e.r <= _c().light) \
-			or (_synergy_on(&"occhio_nel_buio") and e.r <= _c().light + Db.card(&"occhio_nel_buio").oltre_luce_m)
+	return e.hp > 0.0 and e.lit and e.r <= _c().light
+
+
+## Fin dove colpisce l'eroe oltre la luce, in metri. Occhio nel buio e il Razzo non si sommano.
+func beyond_light_m() -> float:
+	return maxf(Db.card(&"occhio_nel_buio").oltre_luce_m if _synergy_on(&"occhio_nel_buio") else 0.0,
+			Db.artifact(&"razzo").oltre_luce_m if _c().is_artifact_on(&"razzo") else 0.0)
 
 
 func _has_card(id: StringName) -> bool:

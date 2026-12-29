@@ -160,6 +160,7 @@ func test_fight_goes_back_to_the_last_page() -> void:
 		_run(play, Play.START_S + 0.1)
 		_win(play)
 		_run(play, Play.END_S + 0.1)
+		_decline_artifacts(play)
 		eq(_page(play), expected, "la pagina non cambia da sola")
 		_free()
 	var controller := Play.debug_controller(7)
