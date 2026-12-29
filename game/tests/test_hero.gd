@@ -4,6 +4,8 @@ extends TestCase
 const ORDER: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 const TICK := Combat.TICK
 const HUGE_HP := 1e6
+## Con luce Larga, un punto fuori dalla fascia di ciascuno: lì niente bonus di fascia.
+const AWAY := {&"becchino": 5.0, &"veggente": 3.0, &"guardiano": 3.0}
 ## Il primo round in cui ciascuno è attivo.
 const ROUNDS := {&"becchino": 1, &"veggente": 6, &"guardiano": 11}
 
@@ -42,26 +44,27 @@ func test_ids_and_costs() -> void:
 ## Il primo colpo a ogni livello: il bonus si somma agli altri.
 func test_damage_of_each_hero() -> void:
 	var upgrades := {&"becchino": &"pala_affilata", &"veggente": &"sguardo_ardente", &"guardiano": &"lampada_rovente"}
-	var per_level := {&"becchino": 0.25, &"veggente": 0.2, &"guardiano": 0.15}
 	for id: StringName in upgrades:
 		for level in 4:
 			var c := _combat(id)
-			# Senza Fuoco stretto e con un patto che aumenta il danno.
-			c.state.light = 10.0
+			# Con un patto che aumenta il danno.
 			c.state.cards.append(&"olio_nero")
 			c.state.hero_upgrades[upgrades[id]] = level
-			_dummy(c, 4.0)
-			near(_hits(c, TICK)[0].amount, Db.character(id).danno * (1.5 + c.state.level_bonus() + per_level[id] * level),
-					0.001, "%s livello %d" % [id, level])
+			_dummy(c, AWAY[id])
+			var bonus: float = Db.card(&"olio_nero").bonus_danno + Db.hero_upgrade(upgrades[id]).bonus_danno * level
+			near(_hits(c, TICK)[0].amount, Db.character(id).danno * (1.0 + c.state.level_bonus() + bonus), 0.001,
+					"%s livello %d" % [id, level])
 
 
 func test_cap_holds() -> void:
-	Db.override("personaggi.becchino.crescita.bonus_danno", 1.9)
+	# Da solo sta sotto il limite, con Pala affilata no.
+	var cap: float = Db.rules().limiti.moltiplicatore_colpo
+	Db.override("personaggi.becchino.crescita.bonus_danno", cap - 1.1)
 	var c := _combat(&"becchino")
 	c.state.growth[&"becchino"] = 1.0
 	c.state.hero_upgrades[&"pala_affilata"] = 3
-	_dummy(c, 4.0)
-	near(_hits(c, TICK)[0].amount, 30.0 * 3.0, 0.001, "non 3,65")
+	_dummy(c, 5.0)
+	near(_hits(c, TICK)[0].amount, Db.character(&"becchino").danno * cap)
 	Db.reset()
 
 
@@ -89,13 +92,16 @@ func test_anime_inquiete() -> void:
 	for level in 4:
 		var c := _combat(&"becchino")
 		c.state.hero_upgrades[&"anime_inquiete"] = level
-		_kill(c, c.spawn(&"naufrago", 0.0, 5.1))
+		_kill(c, c.spawn(&"naufrago", 0.0, 4.1))
 		eq(c.state.growth[&"becchino"], 0.0, "lontano non è una morte utile")
-		_kill(c, c.spawn(&"naufrago", 0.0, 5.0))
-		near(c.state.growth[&"becchino"], 0.02 + 0.01 * level, 0.0001, "livello %d" % level)
+		_kill(c, c.spawn(&"naufrago", 0.0, 4.0))
+		var per_death: float = Db.character(&"becchino").crescita.per_morte \
+				+ Db.hero_upgrade(&"anime_inquiete").per_morte * level
+		near(c.state.growth[&"becchino"], per_death * Bands.strength(&"larga"), 0.0001, "livello %d" % level)
 
 
 func test_pupilla_fissa() -> void:
+	var hero := Db.character(&"veggente")
 	for level in 4:
 		for card: StringName in [&"", &"sguardo_lungo"]:
 			var c := _combat(&"veggente")
@@ -103,16 +109,24 @@ func test_pupilla_fissa() -> void:
 			c.state.hero_upgrades[&"pupilla_fissa"] = level
 			_dummy(c, 4.0)
 			var hits := _hits(c, 8.0)
-			var per_hit := (0.1 if card == &"" else 0.2) + 0.03 * level
+			var start: float = hero.abilita.per_colpo if card == &"" else Db.card(card).per_colpo
+			var per_hit: float = start + Db.hero_upgrade(&"pupilla_fissa").per_colpo * level
 			var base := 1.0 + c.state.level_bonus()
-			near(hits[1].amount, 22.0 * (base + per_hit), 0.001, "livello %d %s" % [level, card])
-			near(hits[2].amount, 22.0 * (base + 2.0 * per_hit), 0.001)
-			near(hits[-1].amount, 22.0 * (base + 1.0), 0.001, "il massimo non cambia")
+			near(hits[1].amount, hero.danno * (base + per_hit), 0.001, "livello %d %s" % [level, card])
+			near(hits[2].amount, hero.danno * (base + 2.0 * per_hit), 0.001)
+			near(hits[-1].amount, hero.danno * (base + hero.abilita.bonus_max), 0.001, "il massimo non cambia")
 
 
+## La quota che resta è scritta a mano, tetto compreso: con Terzo occhio il secondo livello darebbe 0,8 e il
+## terzo 0,95. I valori sono fissati, così un bilanciamento dei dati non la cambia.
 func test_memoria() -> void:
-	var kept := {&"": [0.0, 0.15, 0.3, 0.45], &"terzo_occhio": [0.5, 0.65, 0.75, 0.75]}
-	for card: StringName in kept:
+	Db.override("personaggi.veggente.abilita.bonus_max", 1.0)
+	Db.override("potenziamenti_eroe.memoria.quota_mantenuta", 0.15)
+	Db.override("potenziamenti_eroe.memoria.quota_max", 0.75)
+	Db.override("carte.terzo_occhio.quota_mantenuta", 0.5)
+	var hero := Db.character(&"veggente")
+	var expected := {&"": [0.0, 0.15, 0.3, 0.45], &"terzo_occhio": [0.5, 0.65, 0.75, 0.75]}
+	for card: StringName in expected:
 		for level in 4:
 			var c := _combat(&"veggente")
 			c.state.char_card = card
@@ -120,10 +134,12 @@ func test_memoria() -> void:
 			var first := _dummy(c, 5.0)
 			_hits(c, 8.0)
 			near(c.attacks.focus_bonus(), 1.0)
+			near(Abilities.focus_kept(c.state), expected[card][level], 0.001, "livello %d %s" % [level, card])
 			_kill(c, first)
 			_dummy(c, 4.0)
-			near(_hits(c, 0.5)[0].amount, 22.0 * (1.0 + c.state.level_bonus() + kept[card][level]), 0.001,
+			near(_hits(c, 0.5)[0].amount, hero.danno * (1.0 + c.state.level_bonus() + expected[card][level]), 0.001,
 					"livello %d %s" % [level, card])
+	Db.reset()
 
 
 func test_raggio_lungo() -> void:
@@ -138,16 +154,17 @@ func test_raggio_lungo() -> void:
 
 
 func test_fuoco_vivo() -> void:
+	var hero := Db.character(&"guardiano")
 	for level in 4:
-		for case: Array in [[&"", 4.0, 0.6 + 0.1 * level], [&"", 7.0, 0.3 + 0.05 * level], [&"", 10.0, 0.0],
-				[&"stoppino_corto", 3.0, 0.8 + 0.1 * level], [&"stoppino_corto", 6.5, 0.4 + 0.05 * level]]:
+		for count: int in [1, 2, 3]:
 			var c := _combat(&"guardiano")
-			c.state.char_card = case[0]
-			c.state.light = case[1]
 			c.state.hero_upgrades[&"fuoco_vivo"] = level
-			_dummy(c, 2.0)
-			near(_hits(c, TICK)[0].amount, 15.0 * (1.0 + c.state.level_bonus() + case[2]), 0.001,
-					"livello %d %s luce %s" % [level, case[0], case[1]])
+			for i in count:
+				_dummy(c, 2.0 + 0.5 * i)
+			for hit in _hits(c, TICK):
+				var per_enemy: float = hero.abilita.per_nemico + Db.hero_upgrade(&"fuoco_vivo").per_nemico * level
+				near(hit.amount, hero.danno * (1.0 + c.state.level_bonus() + per_enemy * (count - 1)), 0.001,
+						"livello %d, %d in fila" % [level, count])
 
 
 ## Anche con livelli altrui scritti nello stato, in supporto non cambia nulla: né i valori né i colpi.
@@ -167,7 +184,8 @@ func test_nothing_in_support() -> void:
 				hits = hits, growth = c.state.growth,
 				values = [Abilities.fossa_targets(c.state), Abilities.fossa_duration_s(c.state, false),
 						Abilities.anime_per_death(c.state), Abilities.focus_per_hit(c.state), Abilities.focus_kept(c.state),
-						Abilities.beam_targets(c.state), Abilities.narrow_light_damage(c.state), Abilities.hero_damage(c.state)],
+						Abilities.beam_targets(c.state), Abilities.blade_damage(c.state, 3),
+						Abilities.beam_half_width_m(c.state), Abilities.hero_damage(c.state)],
 			})
 		eq(results[0], results[1], id)
 
@@ -261,6 +279,7 @@ func _dummy(c: Combat, r: float, kind := &"naufrago") -> Enemy:
 	var e := c.spawn(kind, 0.0, r)
 	e.hp = HUGE_HP
 	e.stun_t = 1000.0
+	e.bands_entered.assign(Bands.ALL)
 	return e
 
 

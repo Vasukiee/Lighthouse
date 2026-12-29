@@ -29,9 +29,8 @@ func test_start() -> void:
 	eq(s.phase, &"order")
 	near(s.hp, 80.0)
 	eq(s.oil, 20)
-	near(s.light, 7.0)
-	near(s.max_light(), 7.0)
-	near(s.min_light(), 4.0)
+	eq(s.light_mode, &"larga")
+	near(s.light, 8.0)
 	eq(s.upgrades, {&"mura": 0, &"riparazione": 0, &"lente": 0, &"sale": 0, &"riserva": 0})
 	eq(s.growth, {&"becchino": 0.0, &"veggente": 0.0, &"guardiano": 0.0})
 	eq(s.boss_order.size(), 3)
@@ -48,25 +47,18 @@ func test_max_hp() -> void:
 
 
 func test_light() -> void:
+	# modo: raggio senza Lente, raggio con Lente 5, forza
+	var expected := {&"stretta": [4.0, 4.0, 2.0], &"media": [6.0, 6.0, 1.5], &"larga": [8.0, 10.0, 1.0]}
+	eq(Db.LIGHT_MODES, expected.keys())
 	var s := _state(11)
-	s.upgrades[&"lente"] = 5
-	near(s.max_light(), 10.0)
-	near(s.min_light(), 4.0)
-	s.char_card = &"stoppino_corto"
-	near(s.min_light(), 3.0)
-
-
-func test_clamp_light() -> void:
-	var s := _state(1)
-	s.light = 99.0
-	s.clamp_light()
-	near(s.light, 7.0)
-	s.light = 2.0
-	s.clamp_light()
-	near(s.light, 4.0)
-	s.light = 5.3
-	s.clamp_light()
-	near(s.light, 5.3)
+	for mode: StringName in expected:
+		s.light_mode = mode
+		for level: int in [0, 5]:
+			s.upgrades[&"lente"] = level
+			var label := "%s, Lente %d" % [mode, level]
+			near(s.light_radius(mode), expected[mode][1 if level == 5 else 0], 0.001, label)
+			near(s.light, s.light_radius(mode), 0.0, label)
+			near(s.light_strength(), expected[mode][2], 0.001, label)
 
 
 func test_upgrade_cost() -> void:
@@ -184,7 +176,7 @@ func _full_state() -> RunState:
 	s.offered.assign([&"presagio", &"faro_puntato", &"olio_nero"])
 	s.debt_rounds = 3
 	s.closed_eyes_kills = 2
-	s.light = 5.3
+	s.light_mode = &"media"
 	s.stats.damage_by_char[&"becchino"] = 120.0
 	s.stats.damage_to_tower_by_enemy[&"naufrago"] = 12.0
 	s.stats.kill_times[1] = [1.5, 2.0]
@@ -196,6 +188,7 @@ func _full_state() -> RunState:
 func _fields(s: RunState) -> Array[String]:
 	var names: Array[String] = []
 	for property in s.get_property_list():
-		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+		# "light" si ricava dal modo e dalla Lente: non si salva.
+		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and property.name != "light":
 			names.append(property.name)
 	return names

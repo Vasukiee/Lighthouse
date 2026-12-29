@@ -4,6 +4,31 @@ extends RefCounted
 ## Le usano il combattimento e le schede: nessuno dei due rifà questi conti da solo.
 
 
+## Le fasce di un personaggio: la sua e, solo mentre combatte, quella che gli dà la carta.
+static func home_bands(s: RunState, id: StringName) -> Array[StringName]:
+	var bands: Array[StringName] = [Db.character(id).fascia]
+	if id == s.active() and s.char_card != &"" and "anche" in Db.card(s.char_card):
+		bands.append(Db.card(s.char_card).anche)
+	return bands
+
+
+## Bonus al danno di chi combatte contro chi si trova in questa fascia: 0.3 = +30%.
+static func home_damage(s: RunState, band: StringName) -> float:
+	return Db.rules().fasce.bonus_danno * s.light_strength() if band in home_bands(s, s.active()) else 0.0
+
+
+## Vero se la barra di chi combatte non può salire: nessuna delle sue fasce è tra quelle accese, e non c'è
+## Nome sulla lapide, che la riempie anche da fuori.
+static func is_bar_still(s: RunState, lit: Array[StringName]) -> bool:
+	return not s.synergy_on(&"nome_sulla_lapide") \
+			and not home_bands(s, s.active()).any(func(band: StringName) -> bool: return band in lit)
+
+
+## Vero se il personaggio aiuta chi combatte: è di supporto, e la luce scelta accende la sua fascia.
+static func is_passive_on(s: RunState, id: StringName) -> bool:
+	return id in s.char_order and id != s.active() and Db.character(id).fascia in Bands.lit_in(s.light_mode)
+
+
 ## Ogni quanti secondi scatta la Fossa: la barra delle Anime accorcia l'attesa.
 static func fossa_wait_s(s: RunState) -> float:
 	var data := Db.character(&"becchino")
@@ -24,16 +49,21 @@ static func fossa_duration_s(s: RunState, on_boss: bool) -> float:
 			+ Db.hero_upgrade(&"fossa_profonda").durata_s * s.hero_level(&"fossa_profonda")
 
 
-## Entro quanti metri dal faro una morte vale per le Anime.
-static func anime_radius_m(s: RunState) -> float:
-	return Db.card(&"fame_di_terra").raggio_m if s.has_card(&"fame_di_terra") \
-			else Db.character(&"becchino").crescita.raggio_m
-
-
-## Quanto riempie la barra delle Anime ogni morte utile.
+## Quanto riempie la barra delle Anime ogni morte nella fascia del Becchino, con la forza della luce.
 static func anime_per_death(s: RunState) -> float:
-	return Db.character(&"becchino").crescita.per_morte \
-			+ Db.hero_upgrade(&"anime_inquiete").per_morte * s.hero_level(&"anime_inquiete")
+	return s.light_strength() * (Db.character(&"becchino").crescita.per_morte
+			+ Db.hero_upgrade(&"anime_inquiete").per_morte * s.hero_level(&"anime_inquiete"))
+
+
+## Quanto riempie la barra delle Visioni ogni colpo di seguito nella fascia della Veggente.
+static func visioni_per_hit(s: RunState) -> float:
+	return s.light_strength() * Db.character(&"veggente").crescita.per_colpo
+
+
+## Quanto riempie la barra di Veglia ogni morte nella fascia del Guardiano.
+static func veglia_per_death(s: RunState) -> float:
+	var by_card: float = Db.card(&"turno_di_notte").moltiplicatore if s.has_card(&"turno_di_notte") else 1.0
+	return s.light_strength() * Db.character(&"guardiano").crescita.per_morte * by_card
 
 
 ## Bonus al danno dato dai potenziamenti di chi è attivo.
@@ -73,14 +103,18 @@ static func focus_kept_at(s: RunState, level: int) -> float:
 	return minf(memory.quota_max, by_card + memory.quota_mantenuta * level)
 
 
-## Bonus al danno di Fuoco stretto con la luce regolata.
-static func narrow_light_damage(s: RunState) -> float:
-	var ability: Dictionary = Db.character(&"guardiano").abilita
-	var extra: float = Db.hero_upgrade(&"fuoco_vivo").bonus_max * s.hero_level(&"fuoco_vivo")
-	if s.has_card(&"stoppino_corto"):
-		var card := Db.card(&"stoppino_corto")
-		return (card.bonus_danno + extra) * inverse_lerp(ability.luce_larga_m, card.luce_min_m, s.light)
-	return (ability.bonus_danno + extra) * inverse_lerp(ability.luce_larga_m, ability.luce_stretta_m, s.light)
+## Bonus al danno di Lama di luce per ognuno dei nemici in fila, quando sono `in_line`.
+static func blade_damage(s: RunState, in_line: int) -> float:
+	var per_enemy: float = Db.character(&"guardiano").abilita.per_nemico \
+			+ Db.hero_upgrade(&"fuoco_vivo").per_nemico * s.hero_level(&"fuoco_vivo")
+	return per_enemy * maxi(0, in_line - 1)
+
+
+## Quanto è largo per lato il raggio del Guardiano.
+static func beam_half_width_m(s: RunState) -> float:
+	var half: float = Db.character(&"guardiano").mezza_larghezza_m \
+			+ Db.hero_upgrade(&"raggio_lungo").mezza_larghezza_m * s.hero_level(&"raggio_lungo")
+	return half * (Db.card(&"cristallo").moltiplicatore_larghezza if s.has_card(&"cristallo") else 1.0)
 
 
 ## Quanti nemici in fila colpisce al massimo il raggio del Guardiano.
@@ -92,17 +126,41 @@ static func beam_targets(s: RunState) -> int:
 	return count + Db.hero_upgrade(&"raggio_lungo").nemici_extra * s.hero_level(&"raggio_lungo")
 
 
-## Quanto sale la barra di Disciplina a fine round.
-static func disciplina_per_round(s: RunState) -> float:
-	return Db.card(&"turno_di_notte").per_round if s.has_card(&"turno_di_notte") \
-			else Db.character(&"guardiano").crescita.per_round
+## Per quanto le Mani dalla terra tengono chi entra nella loro fascia, entro il limite del gioco.
+static func hands_s(s: RunState, on_boss: bool) -> float:
+	var passive: Dictionary = Db.character(&"becchino").passiva
+	return minf(Db.rules().limiti.mani_s,
+			(passive.durata_boss_s if on_boss else passive.durata_s) * passive_multiplier(s, &"becchino"))
 
 
-## Rallentamento dato dalla passiva, entro il limite del gioco.
-static func passive_slow(s: RunState, id: StringName) -> float:
-	return minf(Db.rules().limiti.rallentamento, Db.character(id).passiva.rallentamento * s.passive_power(id))
+## Di quanto la Risacca spinge via chi entra nella sua fascia, entro il limite del gioco.
+static func push_m(s: RunState, on_boss: bool) -> float:
+	var passive: Dictionary = Db.character(&"guardiano").passiva
+	return minf(Db.rules().limiti.risacca_m,
+			(passive.spinta_boss_m if on_boss else passive.spinta_m) * passive_multiplier(s, &"guardiano"))
 
 
 ## Danno in più subìto dato dalla passiva, entro il limite del gioco.
 static func passive_vulnerability(s: RunState, id: StringName) -> float:
-	return minf(Db.rules().limiti.danno_subito, Db.character(id).passiva.danno_subito * s.passive_power(id))
+	return minf(Db.rules().limiti.danno_subito, Db.character(id).passiva.danno_subito * passive_multiplier(s, id))
+
+
+## Vero se la passiva è arrivata al limite del gioco: rafforzarla ancora non cambia nulla.
+static func is_passive_capped(s: RunState, id: StringName, on_boss: bool) -> bool:
+	var limits: Dictionary = Db.rules().limiti
+	match id:
+		&"becchino":
+			return hands_s(s, on_boss) >= limits.mani_s - Combat.EPSILON
+		&"guardiano":
+			return push_m(s, on_boss) >= limits.risacca_m - Combat.EPSILON
+	return passive_vulnerability(s, id) >= limits.danno_subito - Combat.EPSILON
+
+
+## Rallentamento di Ultimo metro nel Cuore.
+static func last_metre_slow(s: RunState) -> float:
+	return Db.card(&"ultimo_metro").rallentamento * s.light_strength()
+
+
+## Quanto è rafforzata una passiva: la barra e le carte, per la forza della luce.
+static func passive_multiplier(s: RunState, id: StringName) -> float:
+	return s.passive_power(id) * s.light_strength()

@@ -49,12 +49,12 @@ func test_soffio_shortens_light() -> void:
 		var short := i >= 160 and i % 160 < 80
 		near(c.light, 4.0 if short else 6.0, 0.001, "a %.2f s" % (i * TICK))
 		eq(near_edge.lit, not short, "nemico a 5 m, a %.2f s" % (i * TICK))
-	near(c.state.light, 6.0, 0.001, "la luce regolata non cambia")
+	near(c.state.light, 6.0, 0.001, "la luce scelta non cambia")
 
 
 func test_soffio_light_minimum() -> void:
 	var c := _combat(&"soffio")
-	c.state.light = 4.0
+	c.state.light_mode = &"stretta"
 	_advance(c, 8.0)
 	near(c.light, 4.0, 0.001, "prima")
 	_advance(c, 1.0)
@@ -64,13 +64,14 @@ func test_soffio_light_minimum() -> void:
 func test_soffio_adds_to_falene() -> void:
 	# Il limite di 2 m riguarda solo le Falene.
 	var c := _combat(&"soffio")
-	c.state.light = 9.0
+	c.state.light_mode = &"larga"
+	c.state.upgrades[&"lente"] = 5
 	for i in 5:
 		_dummy(c, 2.0, &"falena")
 	_advance(c, 8.0)
-	near(c.light, 7.0, 0.001, "solo falene")
+	near(c.light, 8.0, 0.001, "solo falene")
 	_advance(c, 1.0)
-	near(c.light, 5.0, 0.001, "falene e soffio")
+	near(c.light, 6.0, 0.001, "falene e soffio")
 
 
 func test_soffio_death_restores_light() -> void:
@@ -158,7 +159,7 @@ func _state(number: int) -> RunState:
 	s.char_order.assign([&"becchino", &"veggente", &"guardiano"])
 	s.round = number
 	# Le distanze di questi test sono pensate per una luce a 6 m.
-	s.light = 6.0
+	s.light_mode = &"media"
 	return s
 
 

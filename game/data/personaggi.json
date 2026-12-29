@@ -1,20 +1,20 @@
 {
 	"becchino": {
-		"danno": 30, "colpi_s": 1.25, "bersaglio": "vicino",
+		"danno": 30, "colpi_s": 1.25, "bersaglio": "vicino", "fascia": "cuore",
 		"abilita": {"id": "fossa", "attesa_s": 12, "durata_s": 3, "durata_boss_s": 2, "nemici": 3},
-		"crescita": {"id": "anime", "per_morte": 0.02, "raggio_m": 5, "bonus_danno": 0.5, "attesa_s": 6},
-		"passiva": {"id": "terra_smossa", "raggio_m": 5, "rallentamento": 0.2}
+		"crescita": {"id": "anime", "per_morte": 0.02, "bonus_danno": 0.5, "attesa_s": 6},
+		"passiva": {"id": "mani", "durata_s": 1, "durata_boss_s": 0.5}
 	},
 	"veggente": {
-		"danno": 22, "colpi_s": 2, "bersaglio": "piu_salute",
+		"danno": 22, "colpi_s": 2, "bersaglio": "piu_salute", "fascia": "centro",
 		"abilita": {"id": "fissare", "per_colpo": 0.1, "bonus_max": 1},
 		"crescita": {"id": "visioni", "per_colpo": 0.015, "dal_colpo": 2, "bonus_velocita": 0.1},
 		"passiva": {"id": "marchio", "danno_subito": 0.2}
 	},
 	"guardiano": {
-		"danno": 15, "colpi_s": 1, "bersaglio": "vicino", "mezza_larghezza_m": 0.5, "nemici": 3,
-		"abilita": {"id": "fuoco_stretto", "bonus_danno": 0.6, "luce_larga_m": 10, "luce_stretta_m": 4},
-		"crescita": {"id": "disciplina", "per_round": 0.15, "luce_max_m": 5, "bonus_danno": 0.5, "nemici_extra": 2},
-		"passiva": {"id": "luce_ferma", "rallentamento": 0.3, "durata_s": 1.5}
+		"danno": 24, "colpi_s": 1, "bersaglio": "bordo", "fascia": "bordo", "mezza_larghezza_m": 0.5, "nemici": 3,
+		"abilita": {"id": "lama_di_luce", "per_nemico": 0.15},
+		"crescita": {"id": "veglia", "per_morte": 0.03, "bonus_danno": 0.5, "nemici_extra": 2},
+		"passiva": {"id": "risacca", "spinta_m": 1.5, "spinta_boss_m": 0.75}
 	}
 }

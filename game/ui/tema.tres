@@ -42,6 +42,35 @@ content_margin_top = 4.0
 content_margin_right = 4.0
 content_margin_bottom = 4.0
 
+[sub_resource type="StyleBoxFlat" id="lit_band"]
+bg_color = Color(0.098, 0.133, 0.169, 1)
+border_width_left = 5
+border_color = Color(0.949, 0.706, 0.361, 1)
+content_margin_left = 13.0
+content_margin_top = 4.0
+content_margin_right = 4.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="dark_band"]
+bg_color = Color(0.039, 0.055, 0.078, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.11, 0.149, 0.184, 1)
+content_margin_left = 13.0
+content_margin_top = 4.0
+content_margin_right = 4.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="mark"]
+draw_center = false
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.796, 0.835, 0.855, 1)
+
 [sub_resource type="StyleBoxFlat" id="button"]
 bg_color = Color(0.11, 0.153, 0.196, 1)
 border_width_left = 1
@@ -177,6 +206,8 @@ Charge/styles/fill = SubResource("charge_fill")
 ChargeReady/base_type = &"ProgressBar"
 ChargeReady/styles/background = SubResource("empty")
 ChargeReady/styles/fill = SubResource("ready_fill")
+DarkBand/base_type = &"PanelContainer"
+DarkBand/styles/panel = SubResource("dark_band")
 Health/base_type = &"ProgressBar"
 Health/styles/background = SubResource("empty")
 Health/styles/fill = SubResource("hp_fill")
@@ -190,6 +221,10 @@ HSlider/styles/grabber_area = SubResource("track_fill")
 HSlider/styles/grabber_area_highlight = SubResource("track_fill")
 HSlider/styles/slider = SubResource("track")
 Label/colors/font_color = Color(0.796, 0.835, 0.855, 1)
+LitBand/base_type = &"PanelContainer"
+LitBand/styles/panel = SubResource("lit_band")
+Mark/base_type = &"Panel"
+Mark/styles/panel = SubResource("mark")
 PanelContainer/styles/panel = SubResource("panel")
 Primary/base_type = &"Button"
 Primary/colors/font_color = Color(0.078, 0.063, 0.043, 1)

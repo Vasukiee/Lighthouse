@@ -57,7 +57,7 @@ func restore(saved: Dictionary) -> bool:
 	if state.phase != &"combat":
 		return true
 	_begin_combat()
-	# I salvataggi delle prime versioni non hanno questa voce.
+	# Senza questa voce il combattimento comincia da capo.
 	var fight: Dictionary = saved.get("fight", {tick = 0, purchases = []})
 	combat.record_events = false
 	for action: Dictionary in fight.purchases:
@@ -136,12 +136,11 @@ func has_order() -> bool:
 	return _in_phase(&"combat") and combat.attacks.has_order()
 
 
-## Regola la luce, in metri, entro i limiti attuali.
-func set_light(m: float) -> bool:
-	if not _in_phase(&"prep"):
+## Sceglie la luce, una di Db.LIGHT_MODES.
+func set_light(mode: StringName) -> bool:
+	if not _in_phase(&"prep") or mode not in Db.LIGHT_MODES:
 		return false
-	state.light = m
-	state.clamp_light()
+	state.light_mode = mode
 	_commit()
 	return true
 
@@ -150,7 +149,6 @@ func set_light(m: float) -> bool:
 func ignite() -> bool:
 	if not _in_phase(&"prep"):
 		return false
-	state.clamp_light()
 	state.phase = &"combat"
 	_begin_combat()
 	_commit()
@@ -167,7 +165,6 @@ func finish_combat() -> bool:
 	if not won:
 		_end(&"lost")
 		return true
-	_grow_discipline()
 	_add_round_oil()
 	_repair()
 	if state.round == Db.rules().partita.round_totali:
@@ -215,17 +212,14 @@ func _purchase(id: StringName) -> bool:
 		state.hero_upgrades[id] += 1
 		state.stats.upgrades_bought.append(id)
 		return true
-	var widest := state.light >= state.max_light() - Combat.EPSILON
 	state.oil -= cost
 	state.upgrades[id] += 1
 	state.stats.upgrades_bought.append(id)
 	match id:
 		&"mura":
 			_heal(Db.upgrade(id).salute)
-		&"lente" when widest:
-			state.light = state.max_light()
-			if combat != null:
-				combat.refresh_light()
+		&"lente" when combat != null:
+			combat.refresh_light()
 	return true
 
 
@@ -254,23 +248,14 @@ func _saved() -> Dictionary:
 	return _at_ignite.merged({fight = {tick = combat.tick, purchases = _actions}})
 
 
-## Entra un personaggio: carta, potenziamenti e ordini di chi esce decadono, e con la carta il suo limite della
-## luce. Gli Occhi non spesi restano.
+## Entra un personaggio: carta, potenziamenti e ordini di chi esce decadono. Restano gli Occhi non spesi e
+## l'ultima luce scelta.
 func _enter_character() -> void:
 	state.lose_hero_upgrades()
 	state.char_card = &""
 	state.standing_order = {}
-	state.clamp_light()
 	Deck.offer(state)
 	state.phase = &"card"
-
-
-func _grow_discipline() -> void:
-	var id := state.active()
-	var growth: Dictionary = Db.character(id).crescita
-	if growth.id != &"disciplina" or state.light > growth.luce_max_m:
-		return
-	state.growth[id] = minf(1.0, state.growth[id] + Abilities.disciplina_per_round(state))
 
 
 func _add_round_oil() -> void:

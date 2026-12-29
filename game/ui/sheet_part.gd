@@ -15,12 +15,12 @@ func show_texts(title: String, explanation: String, now: String) -> void:
 	%Bar.visible = false
 
 
-## `status` dice da quando o fino a quando vale.
-func mark(on: bool, status: String) -> void:
+## `status` dice da quando o fino a quando vale. Con `readable` non si attenua anche se non è accesa.
+func mark(on: bool, status: String, readable := false) -> void:
 	theme_type_variation = &"Active" if on else &"Cell"
 	%Status.text = status
 	%Status.theme_type_variation = &"Warm" if on else &"Small"
-	%Body.modulate.a = 1.0 if on else IDLE_ALPHA
+	%Body.modulate.a = 1.0 if on or readable else IDLE_ALPHA
 
 
 func show_bar(value: float, amount: String) -> void:

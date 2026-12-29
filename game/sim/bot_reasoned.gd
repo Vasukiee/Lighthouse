@@ -29,8 +29,10 @@ var spend_eyes_from := 1
 var last_reserve_round := 9
 ## Vero se il primo acquisto di ogni preparazione risponde agli occhi visti.
 var reads_preview := true
-## Luce voluta quando un personaggio è attivo, in metri. Per chi manca è la massima.
-var light_by_character := {&"guardiano": 5.0}
+## Luce voluta quando un personaggio è attivo.
+var light_by_character := {&"becchino": &"media", &"veggente": &"larga", &"guardiano": &"media"}
+## Carta → la luce che la sfrutta, al posto di quella di sopra. Vedi light() per quando vale.
+var light_by_card := {&"presagio": &"media", &"stoppino_corto": &"stretta"}
 
 
 func pick_card(_s: RunState, offered: Array[StringName]) -> StringName:
@@ -78,8 +80,11 @@ func _shop_for_hero(c: RunController) -> void:
 				c.buy(id, c.state.hero_upgrades[id])
 
 
-func light(s: RunState) -> float:
-	return clampf(light_by_character.get(s.active(), INF), s.min_light(), s.max_light())
+## Presagio dà il Bordo alla Veggente, ma con un Centro allargato dalla Lente la Larga resta meglio.
+func light(s: RunState) -> StringName:
+	if s.char_card in light_by_card and not (s.char_card == &"presagio" and s.upgrades[&"lente"] > 0):
+		return light_by_card[s.char_card]
+	return light_by_character[s.active()]
 
 
 ## Compra sempre per primo un potenziamento, fino al massimo, senza guardare l'anteprima.

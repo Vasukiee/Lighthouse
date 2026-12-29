@@ -3,12 +3,14 @@ extends VBoxContainer
 ## I comandi in basso, su due pagine: Faro, che ha anche le carte possedute, ed Eroe.
 ## In tutte e due sopra c'è la luce, in preparazione, o la riga degli ordini, in combattimento. In fondo ci
 ## sono le linguette e "Accendi" o, in combattimento, velocità e pausa (in Slot).
+## In preparazione c'è una terza pagina, Luce, che dice cosa accende la luce scelta: si comincia da lì, la
+## riapre il tocco su una luce e la chiudono le linguette o il combattimento.
 ## Dice cosa vuole il giocatore, non cambia la partita.
 
-## Il cursore si muove: il valore, in metri, è solo da mostrare.
-signal light_moved(m: float)
-## Il dito si è alzato dal cursore.
-signal light_chosen
+## Toccata una luce, anche se era già quella scelta.
+signal light_chosen(mode: StringName)
+## Come light_chosen, ma arriva dopo: la partita ha già la luce nuova.
+signal light_previewed(mode: StringName)
 signal buy_requested(id: StringName, from_level: int)
 signal ignite_requested
 ## La carta di cui si legge l'effetto, &"" quando si chiude.
@@ -17,9 +19,8 @@ signal fossa_requested
 signal auto_requested
 
 const UPGRADE_SCENE: PackedScene = preload("res://ui/upgrade_button.tscn")
+const BAND_SCENE: PackedScene = preload("res://ui/band_row.tscn")
 const HERO_SCENE: PackedScene = preload("res://ui/hero_button.tscn")
-## Il cursore conta in decimi di metro: così 5,0 m sono 5 esatti.
-const STEPS_PER_M := 10.0
 ## Dopo un acquisto quel pulsante ignora il secondo tocco di un doppio tocco.
 const DOUBLE_TAP_S := 0.35
 
@@ -27,17 +28,28 @@ const DOUBLE_TAP_S := 0.35
 var buttons: Dictionary[StringName, UpgradeButton] = {}
 ## I potenziamenti di chi è attivo, dall'alto.
 var hero_buttons: Array[UpgradeButton] = []
+## Cosa accende la luce scelta, dal Cuore al Bordo.
+var band_rows: Array[BandRow] = []
 
 ## Id → secondi che mancano prima di poterlo comprare di nuovo.
 var _resting: Dictionary[StringName, float] = {}
-var _refreshing := false
 ## Di chi sono hero_buttons.
 var _hero := &""
 
-@onready var slider: HSlider = %Slider
+## Luce → il suo pulsante, dalla più stretta.
+@onready var light_buttons: Dictionary[StringName, Button] = {
+	&"stretta": %Stretta, &"media": %Media, &"larga": %Larga,
+}
+## La linguetta della pagina da riaprire quando si chiude quella della luce.
+@onready var _last_tab: Button = %TowerTab
 
 
 func _ready() -> void:
+	for band in Bands.ALL:
+		var row: BandRow = BAND_SCENE.instantiate()
+		row.band = band
+		%LightPage.add_child(row)
+		band_rows.append(row)
 	for id in Db.ids(&"potenziamenti"):
 		var button: UpgradeButton = UPGRADE_SCENE.instantiate()
 		%TowerPage.add_child(button)
@@ -54,11 +66,13 @@ func _ready() -> void:
 	%HeroPage.move_child(%Note, -1)
 	%TowerTab.text = Db.text("gioco.pagina.faro")
 	%HeroTab.text = Db.text("gioco.pagina.eroe")
-	%HeroTab.toggled.connect(_show_hero_page)
+	for tab: Button in [%TowerTab, %HeroTab]:
+		tab.toggled.connect(_show_page.bind(tab))
 	%Ignite.text = Db.text("gioco.accendi")
 	%Ignite.pressed.connect(ignite_requested.emit)
-	slider.value_changed.connect(_on_slider_moved)
-	slider.drag_ended.connect(func(_changed: bool) -> void: light_chosen.emit())
+	for mode in light_buttons:
+		light_buttons[mode].pressed.connect(_choose_light.bind(mode))
+		light_buttons[mode].toggled.connect(light_buttons[mode].get_node("Mark/Fill").set_visible)
 	%Cards.opened.connect(card_opened.emit)
 	%Commands.fossa_requested.connect(fossa_requested.emit)
 	%Commands.auto_requested.connect(auto_requested.emit)
@@ -70,19 +84,19 @@ func show_fight(fighting: bool) -> void:
 	%Commands.visible = fighting
 	%Ignite.visible = not fighting
 	%Slot.visible = fighting
+	if fighting and %LightPage.visible:
+		_last_tab.button_pressed = true
 	%Cards.close()
 
 
 func show_state(s: RunState) -> void:
 	_show_hero(s)
-	_refreshing = true
-	slider.min_value = roundi(s.min_light() * STEPS_PER_M)
-	slider.max_value = roundi(s.max_light() * STEPS_PER_M)
-	slider.value = roundi(s.light * STEPS_PER_M)
-	_refreshing = false
-	%MinLight.text = Db.text("gioco.metri") % Db.number(s.min_light())
-	%MaxLight.text = Db.text("gioco.metri") % Db.number(s.max_light())
-	_show_light()
+	for mode in light_buttons:
+		light_buttons[mode].text = Db.text("gioco.luce") % [
+				Db.text("luce.%s" % mode), Db.number(s.light_radius(mode)), Db.number(Bands.strength(mode))]
+	light_buttons[s.light_mode].button_pressed = true
+	for row in band_rows:
+		row.show_state(s)
 	%Cards.show_state(s)
 	show_upgrades(s)
 
@@ -115,9 +129,9 @@ func lock_upgrades() -> void:
 	_show_marks()
 
 
-## La luce scelta, in metri.
-func light_m() -> float:
-	return slider.value / STEPS_PER_M
+## La luce scelta.
+func light_mode() -> StringName:
+	return light_buttons.find_key(%Stretta.button_group.get_pressed_button())
 
 
 func advance(delta: float) -> void:
@@ -145,19 +159,41 @@ func _show_hero(s: RunState) -> void:
 	%Note.theme_type_variation = &"Price" if leaving else &"Small"
 
 
-func _show_hero_page(on: bool) -> void:
-	%HeroPage.visible = on
-	%TowerPage.visible = not on
+func _choose_light(mode: StringName) -> void:
+	light_chosen.emit(mode)
+	# In combattimento i pulsanti sono nascosti, ma un secondo dito può averne ancora uno sotto.
+	if not %LightRow.visible:
+		return
+	_open_light_page()
+	light_previewed.emit(mode)
+
+
+## Nessuna linguetta resta premuta: toccarne una deve sempre portare alla sua pagina.
+func _open_light_page() -> void:
+	for tab: Button in [%TowerTab, %HeroTab]:
+		tab.set_pressed_no_signal(false)
+	_set_page(%LightPage)
+
+
+func _show_page(on: bool, tab: Button) -> void:
+	if on:
+		_last_tab = tab
+		_set_page(%HeroPage if tab == %HeroTab else %TowerPage)
+
+
+func _set_page(page: Control) -> void:
+	for other: Control in [%LightPage, %TowerPage, %HeroPage]:
+		other.visible = other == page
 	# Le icone per chiudere la carta aperta stanno nella pagina Faro.
 	%Cards.close()
 	_show_marks()
 
 
-## Un segno fermo sulla linguetta dell'altra pagina, se lì si può comprare qualcosa.
+## Un segno fermo sulla linguetta di ogni pagina che non si vede, se lì si può comprare qualcosa.
 func _show_marks() -> void:
 	var can_press := func(button: UpgradeButton) -> bool: return not button.disabled
-	%TowerMark.visible = %HeroPage.visible and buttons.values().any(can_press)
-	%HeroMark.visible = %TowerPage.visible and hero_buttons.any(can_press)
+	%TowerMark.visible = not %TowerPage.visible and buttons.values().any(can_press)
+	%HeroMark.visible = not %HeroPage.visible and hero_buttons.any(can_press)
 
 
 func _buy(button: UpgradeButton) -> void:
@@ -165,14 +201,3 @@ func _buy(button: UpgradeButton) -> void:
 		return
 	_resting[button.id] = DOUBLE_TAP_S
 	buy_requested.emit(button.id, button.level)
-
-
-func _on_slider_moved(_value: float) -> void:
-	if _refreshing:
-		return
-	_show_light()
-	light_moved.emit(light_m())
-
-
-func _show_light() -> void:
-	%Light.text = Db.text("gioco.luce") % ("%.1f" % light_m()).replace(".", ",")

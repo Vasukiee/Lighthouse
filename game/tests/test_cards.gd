@@ -4,6 +4,8 @@ extends TestCase
 
 const TICK := Combat.TICK
 const HUGE_HP := 1e6
+## Con luce Media, un punto fuori dalla fascia di ciascuno: lì niente bonus di fascia, che ha i suoi test.
+const AWAY := {&"becchino": 5.0, &"veggente": 4.0, &"guardiano": 4.0}
 
 
 func test_offer() -> void:
@@ -67,16 +69,6 @@ func test_take_needs_an_offer() -> void:
 		eq(s.to_dict(), before, "nessun effetto")
 
 
-func test_take_clamps_light() -> void:
-	var s := _state(&"guardiano", 1)
-	_take(s, &"stoppino_corto")
-	near(s.min_light(), 3.0)
-	s.light = 3.0
-	s.round = 6
-	_take(s, &"olio_nero")
-	near(s.light, 4.0)
-
-
 func test_debito() -> void:
 	var s := _state(&"becchino", 1)
 	_take(s, &"debito")
@@ -94,32 +86,37 @@ func test_vetro_incrinato() -> void:
 		near(s.hp, case[1])
 	for case: Array in [[&"becchino", 1.4375], [&"veggente", 2.3], [&"guardiano", 1.15]]:
 		var c := _combat(case[0], [&"vetro_incrinato"])
-		near(c.attacks.attack_rate(_dummy(c, 4.0)), case[1])
+		near(c.attacks.attack_rate(), case[1])
 	near(_hits(_with_dummy(&"becchino", [&"vetro_incrinato"]), 60.0).size(), 87, 0.0)
 
 
 func test_doppia_pala() -> void:
 	var c := _combat(&"becchino", [&"doppia_pala"])
-	_dummy(c, 5.0)
-	var second := _dummy(c, 4.5, PI)
-	var first := _dummy(c, 4.0, 1.0)
+	_dummy(c, 5.5)
+	var second := _dummy(c, 5.0, PI)
+	var first := _dummy(c, 4.5, 1.0)
 	var hits := _hits(c, TICK)
 	eq(_uids(hits), [first.uid, second.uid])
-	near(hits[0].amount, 30.0)
-	near(hits[1].amount, 13.5)
+	var hero := Db.character(&"becchino")
+	var share: float = Db.card(&"doppia_pala").quota_danno
+	near(hits[0].amount, hero.danno)
+	near(hits[1].amount, hero.danno * share)
 	c.damage(first, 2.0 * HUGE_HP, &"becchino")
 	c.state.growth[&"becchino"] = 1.0
 	hits = _hits(c, 0.8)
-	near(hits[0].amount, 45.0)
-	near(hits[1].amount, 20.25, 0.001, "il 45% del colpo intero")
+	var grown: float = hero.danno * (1.0 + hero.crescita.bonus_danno)
+	near(hits[0].amount, grown)
+	near(hits[1].amount, grown * share, 0.001, "una quota del colpo intero")
 	eq(_hits(_with_dummy(&"becchino", [&"doppia_pala"]), TICK).size(), 1, "un solo nemico")
 
 
 func test_fame_di_terra() -> void:
 	var c := _combat(&"becchino", [&"fame_di_terra"])
-	for case: Array in [[7.0, 0.02], [7.1, 0.02], [2.0, 0.04]]:
+	var gain: float = Db.character(&"becchino").crescita.per_morte * Bands.strength(&"media")
+	# Dove muore, e quante morti utili fin lì.
+	for case: Array in [[6.0, 1], [6.1, 1], [2.0, 2], [4.5, 3]]:
 		_kill(c, _dummy(c, case[0]))
-		near(c.state.growth[&"becchino"], case[1], 0.0001, "a %s m" % case[0])
+		near(c.state.growth[&"becchino"], case[1] * gain, 0.0001, "a %s m" % case[0])
 
 
 func test_fossa_comune() -> void:
@@ -138,7 +135,13 @@ func test_fossa_comune() -> void:
 func test_terzo_occhio() -> void:
 	# Secondi sul primo bersaglio → colpo sul secondo, colpo sul terzo cambiato subito dopo.
 	_stop_veggente_growth()
-	for case: Array in [[1.2, 0.15, 0.125], [10.0, 0.5, 0.3]]:
+	var hero := Db.character(&"veggente")
+	var step: float = hero.abilita.per_colpo
+	var kept: float = Db.card(&"terzo_occhio").quota_mantenuta
+	# Tre colpi, poi quanti ne bastano per il massimo.
+	var first_kept: Array[float] = [kept * 3.0 * step, kept * hero.abilita.bonus_max]
+	for case: Array in [[1.2, first_kept[0], kept * (first_kept[0] + step)],
+			[10.0, first_kept[1], kept * (first_kept[1] + step)]]:
 		var c := _combat(&"veggente", [&"terzo_occhio"])
 		var first := _dummy(c, 5.0)
 		_hits(c, case[0])
@@ -146,38 +149,39 @@ func test_terzo_occhio() -> void:
 		var second := _dummy(c, 4.0)
 		var hits := _hits(c, 0.5)
 		eq(hits.size(), 1)
-		near(hits[0].amount, 22.0 * (1.0 + case[1]), 0.001, "metà del bonus")
+		near(hits[0].amount, hero.danno * (1.0 + case[1]), 0.001, "metà del bonus")
 		eq(second.hits_in_row, 1, "i colpi di seguito ripartono")
 		_kill(c, second)
 		_dummy(c, 4.0)
 		hits = _hits(c, 1.0)
-		near(hits[0].amount, 22.0 * (1.0 + case[2]), 0.001, "metà della metà più un colpo")
-		near(hits[1].amount, 22.0 * (1.1 + case[2]), 0.001, "poi risale")
+		near(hits[0].amount, hero.danno * (1.0 + case[2]), 0.001, "metà della metà più un colpo")
+		near(hits[1].amount, hero.danno * (1.0 + step + case[2]), 0.001, "poi risale")
 	Db.reset()
 
 
 func test_sguardo_lungo() -> void:
 	var amounts := _amounts(_hits(_with_dummy(&"veggente", [&"sguardo_lungo"]), 5.0))
-	near(amounts[0], 22.0)
-	near(amounts[1], 26.4)
-	near(amounts[2], 30.8)
-	near(amounts[5], 44.0)
-	near(amounts[8], 44.0, 0.001, "tetto")
+	var hero := Db.character(&"veggente")
+	var step: float = hero.danno * Db.card(&"sguardo_lungo").per_colpo
+	near(amounts[0], hero.danno)
+	near(amounts[1], hero.danno + step)
+	near(amounts[2], hero.danno + 2.0 * step)
+	for i in [-2, -1]:
+		near(amounts[i], hero.danno * (1.0 + hero.abilita.bonus_max), 0.001, "tetto")
 
 
 func test_presagio() -> void:
-	_stop_veggente_growth()
-	var c := _combat(&"veggente", [&"presagio"])
-	var e := _dummy(c, 5.0)
-	e.max_hp = 2.0 * HUGE_HP
-	near(c.attacks.attack_rate(e), 2.0, 0.001, "metà esatta")
-	e.hp = HUGE_HP + 1.0
-	near(c.attacks.attack_rate(e), 2.6)
-	e.hp = 2.0 * HUGE_HP
-	near(_hits(c, 60.0).size(), 156, 0.0)
-	e.hp = 0.9 * HUGE_HP
-	near(_hits(c, 60.0).size(), 120, 0.0)
-	Db.reset()
+	# Con luce Media il Centro non c'è: senza la carta la Veggente non ha una fascia sua.
+	var hero := Db.character(&"veggente")
+	var force := Bands.strength(&"media")
+	for case: Array in [[[], 5.0, false], [[&"presagio"], 5.0, true], [[&"presagio"], 3.0, false]]:
+		var c := _combat(&"veggente", case[0])
+		_dummy(c, case[1])
+		near(c.attacks.attack_rate(), hero.colpi_s, 0.001, "non attacca più in fretta")
+		var bonus: float = Db.rules().fasce.bonus_danno * force if case[2] else 0.0
+		near(_hits(c, TICK)[0].amount, hero.danno * (1.0 + bonus), 0.001, str(case))
+		_hits(c, 0.5)
+		near(c.state.growth[&"veggente"], hero.crescita.per_colpo * force if case[2] else 0.0, 0.0001, str(case))
 
 
 func test_cristallo() -> void:
@@ -190,14 +194,21 @@ func test_cristallo() -> void:
 
 
 func test_stoppino() -> void:
-	for case: Array in [[3.0, 0.8], [6.5, 0.4], [10.0, 0.0]]:
-		var c := _with_dummy(&"guardiano", [&"stoppino_corto"], 2.0)
-		c.state.light = case[0]
-		near(_hits(c, TICK)[0].amount, 15.0 * (1.0 + case[1]), 0.001, "luce %s" % case[0])
+	var hero := Db.character(&"guardiano")
+	for mode in Db.LIGHT_MODES:
+		for with_card: bool in [false, true]:
+			var c := _combat(&"guardiano", [&"stoppino_corto"] if with_card else [], 1, mode)
+			var e := _dummy(c, 2.0)
+			var force := Bands.strength(mode) if with_card else 0.0
+			near(_hits(c, TICK)[0].amount, hero.danno * (1.0 + Db.rules().fasce.bonus_danno * force), 0.001, mode)
+			_kill(c, e)
+			near(c.state.growth[&"guardiano"], hero.crescita.per_morte * force, 0.0001, mode)
 
 
 func test_epitaffio() -> void:
-	var c := _combat(&"becchino", [&"epitaffio"])
+	# Il Marchio c'è solo con la luce Larga.
+	var damage: int = Db.card(&"epitaffio").danno
+	var c := _combat(&"becchino", [&"epitaffio"], 1, &"larga")
 	c.state.growth[&"becchino"] = 1.0
 	var first := _marked(c, 4.0)
 	# Stessa distanza dal faro, ma a più di 2 m da chi esplode.
@@ -207,31 +218,32 @@ func test_epitaffio() -> void:
 	var crab := _dummy(c, 3.0, 0.0, &"granchio")
 	inside.marked = true
 	_kill(c, first)
-	near(HUGE_HP - inside.hp, 20.0, 0.001, "nessun bonus")
+	near(HUGE_HP - inside.hp, damage, 0.001, "nessun bonus")
 	near(HUGE_HP - outside.hp, 0.0)
 	near(HUGE_HP - aside.hp, 0.0, 0.001, "di lato")
-	near(HUGE_HP - crab.hp, 17.0, 0.001, "la corazza vale")
+	near(HUGE_HP - crab.hp, damage - Db.enemy(&"granchio").corazza, 0.001, "la corazza vale")
 	eq(_events(c, &"explosion").size(), 1)
 	_kill(c, _dummy(c, 4.0))
 	eq(_events(c, &"explosion").size(), 1, "senza Marchio")
 
 
 func test_epitaffio_chain() -> void:
-	var c := _combat(&"becchino", [&"epitaffio"])
+	var damage: int = Db.card(&"epitaffio").danno
+	var c := _combat(&"becchino", [&"epitaffio"], 1, &"larga")
 	var line: Array[Enemy] = []
 	for i in 3:
 		line.append(_marked(c, 2.0 + 1.5 * i))
-		line[i].hp = 20.0
+		line[i].hp = damage
 	var last := _dummy(c, 6.5)
 	_kill(c, line[0])
 	eq(c.enemies.size(), 1)
-	near(HUGE_HP - last.hp, 20.0)
+	near(HUGE_HP - last.hp, damage)
 	eq(_events(c, &"explosion").size(), 3)
 	eq(c.state.stats.kill_times[1].size(), 3)
 
 
 func test_epitaffio_before_split() -> void:
-	var c := _combat(&"becchino", [&"epitaffio"])
+	var c := _combat(&"becchino", [&"epitaffio"], 1, &"larga")
 	var parent := c.spawn(&"grappolo", 0.0, 4.0)
 	parent.marked = true
 	_kill(c, parent)
@@ -255,9 +267,10 @@ func test_epitaffio_with_veggente() -> void:
 
 
 func test_nome_sulla_lapide() -> void:
+	var gain: float = Db.card(&"nome_sulla_lapide").barra
 	for id: StringName in [&"becchino", &"veggente"]:
-		for case: Array in [[7.0, true, 0.05], [7.1, true, 0.0], [7.0, false, 0.0]]:
-			var c := _combat(id, [&"nome_sulla_lapide"])
+		for case: Array in [[4.0, true, gain], [4.1, true, 0.0], [7.0, true, 0.0], [4.0, false, 0.0]]:
+			var c := _combat(id, [&"nome_sulla_lapide"], 1, &"larga")
 			# Così le Anime non si confondono con la carta.
 			Db.override("personaggi.becchino.crescita.per_morte", 0.0)
 			var e := _dummy(c, case[0])
@@ -270,65 +283,74 @@ func test_nome_sulla_lapide() -> void:
 			for who: StringName in expected:
 				near(c.state.growth[who], expected[who], 0.0001, "%s attivo, %s, %s" % [id, who, case])
 			Db.reset()
-	var c := _combat(&"becchino", [&"nome_sulla_lapide"])
-	c.state.growth[&"veggente"] = 0.99
+	var c := _combat(&"becchino", [&"nome_sulla_lapide"], 1, &"larga")
+	c.state.growth[&"veggente"] = 1.0 - gain / 2.0
 	_kill(c, _marked(c, 2.0))
 	eq(c.state.growth[&"veggente"], 1.0, "barra piena")
 
 
 func test_fossa_luminosa() -> void:
-	var c := _combat(&"guardiano", [&"fossa_luminosa"])
-	near(c.attacks.vulnerability(_dummy(c, 5.0)), 0.15, 0.001, "bloccato")
-	var slowed := _walker(c, 2.5)
-	var free := _walker(c, 5.5)
+	var extra: float = Db.card(&"fossa_luminosa").danno_subito
+	var c := _combat(&"guardiano", [&"fossa_luminosa"], 1, &"larga")
+	near(c.attacks.vulnerability(_dummy(c, 5.0)), extra, 0.001, "bloccato")
+	var held := _walker(c, 2.5)
+	held.bands_entered.clear()
+	var free := _walker(c, 7.5)
 	c.step()
-	near(c.attacks.vulnerability(slowed), 0.15, 0.001, "rallentato")
+	near(c.attacks.vulnerability(held), extra, 0.001, "afferrato dalle Mani")
 	near(c.attacks.vulnerability(free), 0.0, 0.001, "libero")
 	c.state.upgrades[&"sale"] = 1
 	c.step()
-	near(c.attacks.vulnerability(free), 0.15, 0.001, "anche dal Sale")
-	slowed.marked = true
-	near(c.attacks.vulnerability(slowed), 0.35, 0.001, "si somma al Marchio")
+	near(c.attacks.vulnerability(free), extra, 0.001, "anche dal Sale")
+	held.marked = true
+	near(c.attacks.vulnerability(held), extra + Db.character(&"veggente").passiva.danno_subito, 0.001,
+			"si somma al Marchio")
 	c = _with_dummy(&"becchino", [&"fossa_luminosa"])
-	near(_hits(c, TICK)[0].amount, 30.0 * 1.15)
+	near(_hits(c, TICK)[0].amount, Db.character(&"becchino").danno * (1.0 + extra))
 	near(_with_dummy(&"veggente", [&"fossa_luminosa"]).attacks.vulnerability(c.enemies[0]), 0.0)
 
 
 func test_ultimo_metro() -> void:
+	# Rallenta solo nel Cuore, e solo se combatte uno dei due.
 	for case: Array in [
-		[&"guardiano", 5.0, 3.9, 0.5], [&"guardiano", 5.1, 3.9, 0.2], [&"guardiano", 5.0, 4.5, 0.2],
-		[&"becchino", 5.0, 3.9, 0.3], [&"becchino", 5.0, 4.5, 0.0], [&"veggente", 5.0, 3.9, 0.2],
+		[&"guardiano", &"stretta", 3.9, true], [&"guardiano", &"media", 3.9, true], [&"guardiano", &"larga", 3.9, true],
+		[&"becchino", &"stretta", 3.9, true], [&"becchino", &"media", 4.1, false], [&"becchino", &"larga", 4.1, false],
+		[&"veggente", &"stretta", 3.9, false],
 	]:
-		var c := _combat(case[0], [&"ultimo_metro"])
-		c.state.light = case[1]
+		var c := _combat(case[0], [&"ultimo_metro"], 1, case[1])
 		var e := _walker(c, case[2])
-		e.entered = true
-		near(_speed(c, e), 1.0 - case[3], 0.001, str(case))
+		var slow: float = Db.card(&"ultimo_metro").rallentamento * Bands.strength(case[1]) if case[3] else 0.0
+		near(_speed(c, e), e.data.velocita * (1.0 - slow), 0.001, str(case))
 
 
 func test_faro_puntato() -> void:
 	var c := _with_dummy(&"veggente", [&"faro_puntato"])
 	var e := c.enemies[0]
+	var hero := Db.character(&"veggente")
+	var card := Db.card(&"faro_puntato")
+	var step: float = hero.danno * hero.abilita.per_colpo
 	var amounts := _amounts(_hits(c, 1.2))
-	near(amounts[0], 22.0)
-	near(amounts[1], 28.6)
-	near(amounts[2], 30.8)
+	near(amounts[0], hero.danno)
+	near(amounts[1], hero.danno + step * card.colpi_fissare)
+	near(amounts[2], hero.danno + step * (card.colpi_fissare + 1))
 	eq(e.hits_in_row, 3, "i colpi veri restano tre")
 	# Esce e rientra: la serie ricomincia, il primo colpo è già stato dato.
 	e.r = 9.0
 	c.step()
 	e.r = 5.0
 	amounts = _amounts(_hits(c, 1.0))
-	near(amounts[0], 22.0)
-	near(amounts[1], 24.2, 0.001, "una volta sola per nemico")
+	near(amounts[0], hero.danno)
+	near(amounts[1], hero.danno + step, 0.001, "una volta sola per nemico")
 	c = _combat(&"guardiano", [&"faro_puntato"], 5)
-	c.state.light = 4.0
 	_dummy(c, 2.0)
 	_dummy(c, 3.0)
 	amounts = _amounts(_hits(c, 1.05))
 	eq(amounts.size(), 4)
 	for i in 4:
-		near(amounts[i], 15.0 * (2.68 if i < 2 else 1.68), 0.001, "colpo %d" % i)
+		# Con Lama di luce per due in fila.
+		hero = Db.character(&"guardiano")
+		var bonus: float = c.state.level_bonus() + hero.abilita.per_nemico + (card.bonus_danno if i < 2 else 0.0)
+		near(amounts[i], hero.danno * (1.0 + bonus), 0.001, "colpo %d" % i)
 
 
 func test_occhio_nel_buio() -> void:
@@ -353,18 +375,21 @@ func test_every_synergy_works_both_ways() -> void:
 		if Db.card(card).tipo != &"sincronia":
 			continue
 		for id: StringName in Db.card(card).di:
-			ok(_outcome(id, [card]) != _outcome(id, []), "%s con %s attivo" % [card, id])
+			ok(_outcomes(id, [card]) != _outcomes(id, []), "%s con %s attivo" % [card, id])
 		var third: StringName = Db.ids(&"personaggi").filter(
 				func(id: StringName) -> bool: return id not in Db.card(card).di)[0]
-		eq(_outcome(third, [card]), _outcome(third, []), "%s con %s attivo" % [card, third])
+		eq(_outcomes(third, [card]), _outcomes(third, []), "%s con %s attivo" % [card, third])
 
 
 func test_olio_nero() -> void:
-	near(_hits(_with_dummy(&"becchino", [&"olio_nero"]), TICK)[0].amount, 30.0 * 1.5)
+	var hero := Db.character(&"becchino")
+	var bonus: float = Db.card(&"olio_nero").bonus_danno
+	near(_hits(_with_dummy(&"becchino", [&"olio_nero"]), TICK)[0].amount, hero.danno * (1.0 + bonus))
 	var c := _combat(&"becchino", [&"olio_nero"], 5)
 	c.state.growth[&"becchino"] = 1.0
-	_dummy(c, 4.0)
-	near(_hits(c, TICK)[0].amount, 30.0 * 2.08, 0.001, "si somma agli altri")
+	_dummy(c, 5.0)
+	near(_hits(c, TICK)[0].amount, hero.danno * (1.0 + bonus + hero.crescita.bonus_danno + c.state.level_bonus()), 0.001,
+			"si somma agli altri")
 
 
 func test_notte_corta() -> void:
@@ -379,16 +404,22 @@ func test_notte_corta() -> void:
 
 
 func test_voci_nella_nebbia() -> void:
-	var c := _with_dummy(&"becchino", [&"voci_nella_nebbia"])
-	near(_hits(c, TICK)[0].amount, 30.0 * 0.85)
+	var card := Db.card(&"voci_nella_nebbia")
+	var limits: Dictionary = Db.rules().limiti
+	var c := _combat(&"becchino", [&"voci_nella_nebbia"], 1, &"larga")
+	_dummy(c, 5.0)
+	near(_hits(c, TICK)[0].amount, Db.character(&"becchino").danno * (1.0 - card.meno_danno))
 	var marked := _marked(c, 5.0)
-	near(c.attacks.vulnerability(marked), 0.4)
+	near(c.attacks.vulnerability(marked), Db.character(&"veggente").passiva.danno_subito * card.moltiplicatore_passive)
 	c.state.growth[&"veggente"] = 1.0
-	near(c.attacks.vulnerability(marked), 0.5, 0.001, "limite")
+	near(c.attacks.vulnerability(marked), limits.danno_subito, 0.001, "limite")
 	c = _combat(&"guardiano", [&"voci_nella_nebbia", &"olio_nero"])
-	c.state.light = 4.0
-	near(_speed(c, _walker(c, 2.9)), 0.6, 0.001, "Terra smossa")
-	near(_events(c, &"hit")[0].amount, 15.0 * 1.95, 0.001, "la penalità si somma")
+	_walker(c, 2.9).bands_entered.clear()
+	c.step()
+	var hands: float = Db.character(&"becchino").passiva.durata_s * card.moltiplicatore_passive * Bands.strength(&"media")
+	near(_events(c, &"hands")[0].duration_s, minf(limits.mani_s, hands), 0.001)
+	near(_events(c, &"hit")[0].amount, Db.character(&"guardiano").danno
+			* (1.0 + Db.card(&"olio_nero").bonus_danno - card.meno_danno), 0.001, "la penalità si somma")
 
 
 func test_occhi_chiusi() -> void:
@@ -424,28 +455,29 @@ func test_occhi_chiusi_counts_from_when_taken() -> void:
 
 
 func test_full_slow_cap() -> void:
-	var c := _combat(&"guardiano", [&"ultimo_metro"])
-	c.state.light = 5.0
-	c.state.growth[&"becchino"] = 1.0
-	var e := _walker(c, 2.9)
-	near(_speed(c, e), 0.4, 0.001, "30% + 30%")
-	# Luce ferma non può nascere col Guardiano attivo: qui serve solo a superare il limite.
-	e.slow_entry_t = 1.0
-	near(_speed(c, e), 0.4)
-	near(e.slow, 0.6)
+	var c := _combat(&"guardiano", [&"ultimo_metro"], 1, &"stretta")
+	var e := _walker(c, 3.9)
+	var by_card: float = Db.card(&"ultimo_metro").rallentamento * Bands.strength(&"stretta")
+	near(_speed(c, e), e.data.velocita * (1.0 - by_card), 0.001, "solo la carta")
+	c.state.upgrades[&"sale"] = Db.COST_COUNT
+	var cap: float = Db.rules().limiti.rallentamento
+	ok(by_card + Db.COST_COUNT * Db.upgrade(&"sale").rallentamento > cap, "insieme passerebbero il limite")
+	near(_speed(c, e), e.data.velocita * (1.0 - cap))
+	near(e.slow, cap)
 
 
 ## Un combattimento vuoto con `id` attivo e le carte date. Il faro non può cadere.
-func _combat(id: StringName, cards: Array, number := 1) -> Combat:
+func _combat(id: StringName, cards: Array, number := 1, mode := &"media") -> Combat:
 	var s := _state(id, number)
+	s.light_mode = mode
 	_give(s, cards)
 	s.hp = HUGE_HP
 	return Combat.new(s, {groups = [], boss = &""})
 
 
-func _with_dummy(id: StringName, cards: Array, r := 4.0) -> Combat:
+func _with_dummy(id: StringName, cards: Array) -> Combat:
 	var c := _combat(id, cards)
-	_dummy(c, r)
+	_dummy(c, AWAY[id])
 	return c
 
 
@@ -459,7 +491,7 @@ func _state(id: StringName, number: int) -> RunState:
 	s.char_order = order
 	s.round = number
 	# Le distanze di questi test sono pensate per una luce a 6 m.
-	s.light = 6.0
+	s.light_mode = &"media"
 	return s
 
 
@@ -482,22 +514,25 @@ func _give(s: RunState, cards: Array) -> void:
 			s.cards.append(id)
 
 
-## Come finisce un combattimento sempre uguale, senza ciò che dice quali carte ci sono.
-func _outcome(id: StringName, cards: Array) -> Dictionary:
-	var s := _state(id, 9)
-	# Luce stretta: i nemici arrivano vicino al faro, dove servono Ultimo metro e Nome sulla lapide.
-	s.light = 4.0
-	_give(s, cards)
-	var c := Combat.new(s, RoundGen.generate(s))
-	while not c.finished:
-		c.step()
-	return {t = c.t, hp = s.hp, growth = s.growth, stats = s.stats}
+## Come finisce un combattimento sempre uguale con ogni luce, senza ciò che dice quali carte ci sono: il
+## Marchio c'è solo con la Larga, con la Stretta i nemici arrivano di più dove servono le altre.
+func _outcomes(id: StringName, cards: Array) -> Array:
+	return Db.LIGHT_MODES.map(func(mode: StringName) -> Dictionary:
+		var s := _state(id, 14)
+		s.light_mode = mode
+		_give(s, cards)
+		var c := Combat.new(s, RoundGen.generate(s))
+		while not c.finished:
+			c.step()
+		return {t = c.t, hp = s.hp, growth = s.growth, stats = s.stats})
 
 
 ## Un nemico che cammina e non muore.
 func _walker(c: Combat, r: float, kind := &"naufrago") -> Enemy:
 	var e := c.spawn(kind, 0.0, r)
 	e.hp = HUGE_HP
+	# Ha già attraversato ogni fascia: qui le passive non lo toccano, hanno i loro test in test_passives.
+	e.bands_entered.assign(Bands.ALL)
 	return e
 
 
@@ -506,6 +541,7 @@ func _dummy(c: Combat, r: float, angle := 0.0, kind := &"naufrago") -> Enemy:
 	var e := c.spawn(kind, angle, r)
 	e.hp = HUGE_HP
 	e.stun_t = 1000.0
+	e.bands_entered.assign(Bands.ALL)
 	return e
 
 

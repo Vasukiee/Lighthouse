@@ -142,7 +142,7 @@ func test_buy() -> void:
 	eq(c.buy(&"mura", 5), false, "livello massimo")
 	eq(c.state.oil, 500)
 	eq(c.buy(&"lente", 0), true)
-	near(c.state.max_light(), 7.6)
+	near(c.state.light_radius(&"larga"), Db.rules().luce.modi.larga.raggio_m + Db.upgrade(&"lente").raggio_m)
 
 
 func test_mura_with_vetro_incrinato() -> void:
@@ -154,18 +154,19 @@ func test_mura_with_vetro_incrinato() -> void:
 	near(c.state.hp, 77.0, 0.001, "mai oltre il massimo")
 
 
-func test_light_is_clamped() -> void:
+func test_light_modes() -> void:
 	var c := _in_prep(ORDER)
-	eq(c.set_light(2.0), true)
-	near(c.state.light, 4.0)
-	eq(c.set_light(99.0), true)
-	near(c.state.light, c.state.max_light())
-	eq(c.set_light(5.3), true)
-	near(c.state.light, 5.3)
-	c.state.light = 99.0
+	for mode in Db.LIGHT_MODES:
+		eq(c.set_light(mode), true, mode)
+		eq(c.state.light_mode, mode)
+	c.set_light(&"media")
+	for mode: StringName in [&"", &"enorme", &"Stretta"]:
+		eq(c.set_light(mode), false, "'%s'" % mode)
+		eq(c.state.light_mode, &"media", "resta quella di prima")
 	c.ignite()
-	near(c.state.light, 7.0)
-	near(c.combat.light, 7.0)
+	near(c.combat.light, 6.0)
+	eq(c.set_light(&"larga"), false, "in combattimento non si cambia")
+	eq(c.state.light_mode, &"media")
 
 
 func test_end_of_round() -> void:
@@ -213,47 +214,17 @@ func test_olio_nero_end_of_round() -> void:
 	near(c.state.hp, 80.0)
 
 
-func test_light_after_stoppino() -> void:
+## La luce scelta resta anche quando cambia chi combatte.
+func test_light_stays_with_the_next_hero() -> void:
 	var c := _in_prep(GUARDIANO_FIRST)
 	c.state.char_card = &"stoppino_corto"
 	c.state.round = 5
-	c.set_light(3.0)
-	near(c.state.light, 3.0)
+	c.set_light(&"stretta")
 	_win_round(c)
 	eq(c.state.round, 6)
 	eq(c.state.phase, &"card")
-	near(c.state.light, 4.0)
+	eq(c.state.light_mode, &"stretta")
 	eq(c.state.char_card, &"", "la carta di chi esce non vale più")
-
-
-func test_disciplina() -> void:
-	# [luce, carta, crescita attesa]
-	for case: Array in [[5.0, &"", 0.15], [5.1, &"", 0.0], [5.0, &"turno_di_notte", 1.0], [5.1, &"turno_di_notte", 0.0]]:
-		var c := _in_prep(GUARDIANO_FIRST)
-		c.state.char_card = case[1]
-		c.set_light(case[0])
-		_win_round(c)
-		near(c.state.growth[&"guardiano"], case[2], 0.001, str(case))
-	var full := _in_prep(GUARDIANO_FIRST)
-	full.state.growth[&"guardiano"] = 0.9
-	full.set_light(4.0)
-	_win_round(full)
-	near(full.state.growth[&"guardiano"], 1.0)
-	var support := _in_prep(ORDER)
-	support.set_light(4.0)
-	_win_round(support)
-	near(support.state.growth[&"guardiano"], 0.0, 0.001, "in supporto non cresce")
-	near(support.state.growth[&"becchino"], 0.0)
-
-
-## L'ultimo round di un blocco conta ancora per chi sta uscendo.
-func test_disciplina_on_last_round_of_block() -> void:
-	var c := _in_prep(GUARDIANO_FIRST)
-	c.state.char_card = &"turno_di_notte"
-	c.state.round = 5
-	c.set_light(4.0)
-	_win_round(c)
-	near(c.state.growth[&"guardiano"], 1.0)
 
 
 func test_resume_everywhere() -> void:
@@ -268,7 +239,7 @@ func test_resume_everywhere() -> void:
 	_check_resume(store, c, &"prep")
 	c.buy(&"mura", 0)
 	_check_resume(store, c, &"prep")
-	c.set_light(4.7)
+	c.set_light(&"media")
 	_check_resume(store, c, &"prep")
 	c.ignite()
 	_check_resume(store, c, &"combat")
@@ -283,7 +254,7 @@ func test_resume_combat_same_result() -> void:
 	c.state.round = 10
 	c.state.upgrades[&"mura"] = 5
 	c.state.hp = 200.0
-	c.set_light(4.0)
+	c.set_light(&"stretta")
 	c.ignite()
 	var at_ignite := c.state.to_dict()
 	for i in 400:
@@ -326,7 +297,7 @@ func test_changed_after_every_accepted_action() -> void:
 	c.choose_order(ORDER)
 	c.choose_order(ORDER)
 	c.choose_card(c.state.offered[0])
-	c.set_light(5.0)
+	c.set_light(&"media")
 	c.buy(&"mura", 0)
 	c.buy(&"mura", 0)
 	c.ignite()
@@ -337,19 +308,19 @@ func test_changed_after_every_accepted_action() -> void:
 	c.changed.disconnect(note)
 
 
-## Un round giocato davvero, senza carte: con la luce stretta il Becchino uccide abbastanza vicino.
+## Un round giocato davvero, senza carte: con la luce Stretta il Becchino uccide sempre nel Cuore.
 func test_anime_grow_from_first_round() -> void:
 	var growth: Array[float] = []
-	for light: float in [5.0, 6.0]:
+	for mode: StringName in [&"stretta", &"larga"]:
 		var c := _in_prep(ORDER)
-		c.set_light(light)
+		c.set_light(mode)
 		c.ignite()
 		_play(c)
-		eq(c.combat.won, true, "luce a %s m" % light)
+		eq(c.combat.won, true, "luce %s" % mode)
 		c.finish_combat()
 		growth.append(c.state.growth[&"becchino"])
-	ok(growth[0] > 0.1, "luce a 5 m: %s" % growth[0])
-	ok(growth[1] < growth[0], "luce a 6 m: %s, a 5 m: %s" % [growth[1], growth[0]])
+	ok(growth[0] > 0.1, "Stretta: %s" % growth[0])
+	ok(growth[1] < growth[0], "Larga: %s, Stretta: %s" % [growth[1], growth[0]])
 
 
 ## Una partita in preparazione al round 1, senza carte.
@@ -401,7 +372,7 @@ func _accepted(c: RunController, allowed: Array) -> Array[String]:
 		"choose_order": c.choose_order.bind(ORDER),
 		"choose_card": c.choose_card.bind(card),
 		"buy": c.buy.bind(&"mura", 0),
-		"set_light": c.set_light.bind(4.5),
+		"set_light": c.set_light.bind(&"media"),
 		"ignite": c.ignite,
 		"finish_combat": c.finish_combat,
 	}

@@ -2,7 +2,7 @@ class_name BotOneRandom
 extends BotReasoned
 ## Il ragionato che sbaglia una cosa sola: quella la sceglie come il giocatore a caso.
 
-## Acquisti del faro, acquisti dell'eroe, luce regolata e carte.
+## Acquisti del faro, acquisti dell'eroe, luce e carte.
 const PARTS: Array[StringName] = [&"tower", &"hero", &"light", &"cards"]
 
 var _part: StringName
@@ -20,7 +20,7 @@ func pick_card(s: RunState, offered: Array[StringName]) -> StringName:
 	return _random.pick_card(s, offered) if _part == &"cards" else super(s, offered)
 
 
-func light(s: RunState) -> float:
+func light(s: RunState) -> StringName:
 	return _random.light(s) if _part == &"light" else super(s)
 
 

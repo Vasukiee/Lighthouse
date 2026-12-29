@@ -750,6 +750,42 @@ const BODIES := {
 	},
 }
 
+## Mani dalla terra: un braccio d'ossa che esce dalla terra smossa e si piega verso destra, con le dita
+## a uncino. In ogni fotogramma è affondato di tante righe, e la terra gli resta davanti.
+const HAND: Array[String] = [
+	"....11111....",
+	"...17777711..",
+	"..1787777771.",
+	"..17775757571",
+	".177711717171",
+	".17771.171717",
+	".1561..171717",
+	".1771...1.171",
+	".1771......1.",
+	".1561........",
+	".1771........",
+	".1771........",
+	".1561........",
+]
+const HAND_EARTH: Array[String] = [
+	"13541........",
+	"354531.......",
+]
+const HAND_SUNK: Array[int] = [10, 6, 3, 0]
+## Il segno del Marchio: aperto e a spigoli, per non sembrare un occhio.
+const MARK: Array[String] = [
+	"....1....",
+	"...181...",
+	"..18881..",
+	".188.881.",
+	"188...881",
+	".188.881.",
+	"..18881..",
+	"...181...",
+	"...181...",
+	"....1....",
+]
+
 const CHARACTERS := {
 	&"becchino": [
 		"......1555541.1444441.",
@@ -1564,6 +1600,8 @@ static func build() -> Dictionary[String, Image]:
 		images[id] = _draw(CHARACTERS[id])
 	for id: StringName in ICONS:
 		images["icona_%s" % id] = _draw(ICONS[id])
+	images["mani"] = _draw_hands()
+	images["segno"] = _draw(MARK)
 	for layer: StringName in Logo.LAYERS:
 		var drawing := _draw(Logo.LAYERS[layer].rows, Logo.PALETTE)
 		var image := Image.create_empty(Logo.SIZE.x, Logo.SIZE.y, false, Image.FORMAT_RGBA8)
@@ -1639,6 +1677,21 @@ static func _strip(frames: Array[Image]) -> Image:
 	for i in frames.size():
 		strip.blit_rect(frames[i], Rect2i(Vector2i.ZERO, size), Vector2i(i * size.x, 0))
 	return strip
+
+
+static func _draw_hands() -> Image:
+	var hand := _draw(HAND)
+	var earth := _draw(HAND_EARTH)
+	var size := Vector2i(hand.get_width(), hand.get_height() + 1)
+	var earth_at := size.y - earth.get_height()
+	var frames: Array[Image] = []
+	for sunk in HAND_SUNK:
+		var frame := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+		# Sotto il bordo della terra la mano non spunta.
+		frame.blit_rect(hand, Rect2i(0, 0, size.x, hand.get_height() - sunk), Vector2i(0, sunk))
+		frame.blend_rect(earth, Rect2i(Vector2i.ZERO, earth.get_size()), Vector2i(0, earth_at))
+		frames.append(frame)
+	return _strip(frames)
 
 
 static func _draw_eyes(id: StringName, size: Vector2i) -> Image:

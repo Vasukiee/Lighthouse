@@ -16,8 +16,8 @@ var _views: Array[Dictionary] = []
 var _last_order := -ORDER_TICKS
 
 
-## Va chiamato a ogni passo. `view` è ciò che si vede: {tick, hero, enemies, order, fossa_ready}, con i
-## soli nemici che si possono colpire. Restituisce l'ordine da dare, {} se nessuno.
+## Va chiamato a ogni passo. `view` è ciò che si vede: {tick, hero, enemies, order, fossa_ready,
+## half_width}, con i soli nemici che si possono colpire. Restituisce l'ordine da dare, {} se nessuno.
 func order(view: Dictionary) -> Dictionary:
 	if not _views.is_empty() and view.tick <= _views[-1].tick:
 		_views.clear()
@@ -72,13 +72,13 @@ func _direction(view: Dictionary) -> Dictionary:
 	var best := 0.0
 	var most := 0
 	for e: Dictionary in view.enemies:
-		var count := _in_line(view.enemies, e.angle)
+		var count := _in_line(view, e.angle)
 		if count > most:
 			best = e.angle
 			most = count
 	if most < LINE_ENEMIES:
 		return {} if view.order.is_empty() else {kind = &"auto"}
-	if not view.order.is_empty() and _in_line(view.enemies, view.order.angle) >= most:
+	if not view.order.is_empty() and _in_line(view, view.order.angle) >= most:
 		return {}
 	return {kind = &"direction", angle = best}
 
@@ -89,8 +89,7 @@ static func _danger(e: Dictionary) -> float:
 	return data.danno / data.intervallo_s / (1.0 + e.r / data.velocita)
 
 
-static func _in_line(enemies: Array, angle: float) -> int:
-	var half: float = Db.character(&"guardiano").mezza_larghezza_m
-	return enemies.filter(func(e: Dictionary) -> bool:
+static func _in_line(view: Dictionary, angle: float) -> int:
+	return view.enemies.filter(func(e: Dictionary) -> bool:
 		var offset: float = e.angle - angle
-		return cos(offset) > 0.0 and absf(e.r * sin(offset)) <= half).size()
+		return cos(offset) > 0.0 and absf(e.r * sin(offset)) <= view.half_width).size()

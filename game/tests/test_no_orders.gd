@@ -1,23 +1,24 @@
 extends TestCase
 ## Chi non dà ordini gioca esattamente come prima che gli ordini esistessero.
 
-## Ricavate dal codice del commit 8786bba, prima degli ordini: per ogni combattimento, quanti eventi, il
-## passo finale e l'impronta di tutti gli eventi con lo stato alla fine. Dipendono dai valori dei dati:
-## prima di cambiarli questo test deve passare, poi si ricopia ciò che dice di aver ottenuto.
-## Ricopiate l'ultima volta con il bilanciamento, che ha cambiato quasi tutti i valori: prima passava.
+## Ricavate la prima volta dal codice del commit 8786bba, prima degli ordini: per ogni combattimento, quanti
+## eventi, il passo finale e l'impronta di tutti gli eventi con lo stato alla fine. Dipendono dai valori dei
+## dati: prima di cambiarli questo test deve passare, poi si ricopia ciò che dice di aver ottenuto.
+## Ricopiate l'ultima volta con le fasce di luce, che hanno cambiato regole e valori: da allora il confronto è
+## con la prima versione delle fasce, non più con quel commit.
 const EXPECTED := {
-	"becchino ": [109, 709, "b264e06fbc02438f"],
-	"becchino palombaro": [96, 828, "f42a97ad8462e00e"],
-	"becchino soffio": [110, 828, "d504c13df88a583f"],
-	"becchino banco": [169, 828, "c80a5d5e140b75ae"],
-	"veggente ": [111, 655, "0abc2d012bb35849"],
-	"veggente palombaro": [103, 771, "410b6e60b48a1aa5"],
-	"veggente soffio": [117, 771, "3c2a8e7f49f01f7a"],
-	"veggente banco": [151, 772, "5fb2e7ae85f58e4e"],
-	"guardiano ": [130, 745, "b996af018439d9ff"],
-	"guardiano palombaro": [127, 888, "7e07033c45fc9c32"],
-	"guardiano soffio": [127, 878, "047c37c0e5aa6a69"],
-	"guardiano banco": [165, 888, "665163f105f06a2e"],
+	"becchino ": [162, 715, "c09ead3c492614d4"],
+	"becchino palombaro": [139, 834, "8ce4a05c5cdb8fd9"],
+	"becchino soffio": [144, 834, "a3edd75ebd16dc52"],
+	"becchino banco": [233, 834, "e477b25890c72811"],
+	"veggente ": [119, 620, "7a354156cbb6f4b7"],
+	"veggente palombaro": [124, 723, "3be694917733bd83"],
+	"veggente soffio": [133, 723, "5eef34bf81727fee"],
+	"veggente banco": [201, 723, "8bf66967a7692e38"],
+	"guardiano ": [94, 642, "adb153a0397bb398"],
+	"guardiano palombaro": [109, 743, "e2fa9212cd185fda"],
+	"guardiano soffio": [112, 723, "62b4b561cea3f466"],
+	"guardiano banco": [165, 717, "dd04053a86bbc087"],
 }
 
 
@@ -47,7 +48,7 @@ func _fight(hero: StringName, boss: StringName) -> Array:
 		s.growth[id] = 0.4
 	# Nessuno perde a metà: ogni combattimento arriva in fondo.
 	s.hp = 1e5
-	s.light = 6.6
+	s.light_mode = &"larga"
 	var c := Combat.new(s, RoundGen.generate(s))
 	var lines := PackedStringArray()
 	while not c.finished:

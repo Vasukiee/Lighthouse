@@ -6,6 +6,8 @@ const ORDER: Array[StringName] = [&"guardiano", &"becchino", &"veggente"]
 const PHONE := Vector2i(360, 808)
 
 var _main: Main
+## Falso per provare il tutorial: altrimenti "Nuova partita" comincia subito.
+var _tutorial_seen := true
 ## I nomi delle creature che non si devono ancora leggere si cercano a ogni schermata.
 var _seen_screens: Dictionary[String, bool] = {}
 
@@ -24,9 +26,17 @@ func _open() -> void:
 	_open_viewport(PHONE)
 	_main = load("res://ui/main.tscn").instantiate()
 	_main.store = SaveStore.new(temp_dir())
+	if _tutorial_seen:
+		_mark_tutorial(_main.store, true)
 	_main.sfx = _make_sfx()
 	_viewport.add_child(_main)
 	await _ready_to_tap()
+
+
+func _mark_tutorial(store: SaveStore, seen: bool) -> void:
+	var profile := store.profile()
+	profile.tutorial_seen = seen
+	store.save_profile(profile)
 
 
 ## Chi suona al posto di quello vero. Con null, Main crea il suo.

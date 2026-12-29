@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://ui/menu.gd" id="1"]
 [ext_resource type="Theme" path="res://ui/tema.tres" id="2"]
 [ext_resource type="PackedScene" path="res://view/arena.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://ui/tutorial.tscn" id="4"]
 
 [node name="Menu" type="Control"]
 layout_mode = 3
@@ -77,6 +78,11 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
 
+[node name="HowTo" type="Button" parent="Page/Column/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+
 [node name="Bestiary" type="Button" parent="Page/Column/Buttons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)
@@ -117,3 +123,8 @@ theme_type_variation = &"Primary"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
+
+[node name="Tutorial" parent="." instance=ExtResource("4")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1

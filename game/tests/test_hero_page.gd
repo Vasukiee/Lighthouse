@@ -6,17 +6,19 @@ const EFFECTS := {
 	&"pala_affilata": ["danno +0%, poi +25%", "danno +25%, poi +50%", "danno +75%"],
 	&"fossa_profonda": ["Fossa +0 s (boss esclusi), nemici +0; poi +0,5 s, +1",
 			"Fossa +0,5 s (boss esclusi), nemici +1; poi +1 s, +2", "Fossa +1,5 s (boss esclusi), nemici +3"],
-	&"anime_inquiete": ["ogni morte utile: +0% in più, poi +1%", "ogni morte utile: +1% in più, poi +2%",
-			"ogni morte utile: +3% in più"],
+	&"anime_inquiete": ["ogni morte utile: +0% in più, poi +1% (× luce)",
+			"ogni morte utile: +1% in più, poi +2% (× luce)",
+			"ogni morte utile: +3% in più (× luce)"],
 	&"sguardo_ardente": ["danno +0%, poi +20%", "danno +20%, poi +40%", "danno +60%"],
 	&"pupilla_fissa": ["Fissare, ogni colpo: +0% in più, poi +3%", "Fissare, ogni colpo: +3% in più, poi +6%",
 			"Fissare, ogni colpo: +9% in più"],
 	&"memoria": ["cambiando bersaglio resta il 0%, poi il 15%", "cambiando bersaglio resta il 15%, poi il 30%",
 			"cambiando bersaglio resta il 45%"],
 	&"lampada_rovente": ["danno +0%, poi +15%", "danno +15%, poi +30%", "danno +45%"],
-	&"raggio_lungo": ["nemici trapassati: +0, poi +1", "nemici trapassati: +1, poi +2", "nemici trapassati: +3"],
-	&"fuoco_vivo": ["massimo di Fuoco stretto: +0%, poi +10%", "massimo di Fuoco stretto: +10%, poi +20%",
-			"massimo di Fuoco stretto: +30%"],
+	&"raggio_lungo": ["nemici +0, largo +0 m per lato; poi +1, +0,1 m",
+			"nemici +1, largo +0,1 m per lato; poi +2, +0,2 m", "nemici +3, largo +0,3 m per lato"],
+	&"fuoco_vivo": ["Lama di luce, per nemico: +0% in più, poi +5%",
+			"Lama di luce, per nemico: +5% in più, poi +10%", "Lama di luce, per nemico: +15% in più"],
 }
 
 
@@ -270,6 +272,12 @@ func test_layout() -> void:
 						await _settle()
 						var safe := Rect2(Vector2.ZERO, canvas).grow_individual(0, -PHONE_MARGINS.y, 0, -PHONE_MARGINS.w)
 						_check_controls(play.get_node("%Safe"), safe, "%s round %d %s %d" % [canvas, number, page, level])
+						# Un testo troppo lungo allarga il contenuto oltre il pulsante, anche restando nello schermo.
+						for button: UpgradeButton in play.find_children("*", "UpgradeButton", true, false):
+							if button.is_visible_in_tree():
+								var content: Control = button.get_node("%Content")
+								ok(content.size.x <= button.size.x + 0.5, "%s %s %d: %s largo %.0f in %.0f"
+										% [canvas, page, level, button.id, content.size.x, button.size.x])
 						centers.append(play.arena.position)
 			eq(centers.count(centers[0]), centers.size(), "il faro resta fermo")
 			_free()

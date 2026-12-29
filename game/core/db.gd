@@ -22,14 +22,15 @@ const INT_FIELDS: Array[String] = [
 ]
 ## Campi che contengono id o nomi fissi: diventano StringName.
 const NAME_FIELDS: Array[String] = [
-	"id", "tipo", "di", "eroe", "figlio", "bersaglio", "forma", "dimensione", "movimento", "disposizione",
+	"id", "tipo", "di", "eroe", "figlio", "bersaglio", "fascia", "anche", "forma", "dimensione", "movimento",
+	"disposizione",
 ]
 
 const CREATURE_FIELDS: Array[String] = [
 	"salute", "velocita", "danno", "intervallo_s", "olio", "valore_occhi", "occhi",
 ]
 const REQUIRED := {
-	&"personaggi": ["danno", "colpi_s", "bersaglio", "abilita", "crescita", "passiva"],
+	&"personaggi": ["danno", "colpi_s", "bersaglio", "fascia", "abilita", "crescita", "passiva"],
 	&"nemici": CREATURE_FIELDS,
 	&"boss": CREATURE_FIELDS,
 	&"potenziamenti": ["costi"],
@@ -43,9 +44,12 @@ const RULE_FIELDS := {
 	"partita": ["round_totali", "round_per_blocco"],
 	"faro": ["salute", "recupero"],
 	"olio": ["iniziale", "fine_round"],
-	"luce": ["comparsa_m", "bordo_m", "regolabile_min_m", "regolabile_max_m", "effettiva_min_m"],
+	"luce": ["comparsa_m", "bordo_m", "effettiva_min_m", "modi"],
+	"fasce": ["cuore_m", "bordo_m", "bonus_danno", "spinta_m_s"],
 	"crescita": ["bonus_per_round", "passiva_piena"],
-	"limiti": ["moltiplicatore_colpo", "danno_subito", "rallentamento"],
+	"limiti": [
+		"moltiplicatore_colpo", "danno_subito", "rallentamento", "mani_s", "risacca_m", "risacca_fino_a_m",
+	],
 	"nemici": ["crescita_salute", "contatto_m"],
 	"boss": ["moltiplicatori_salute"],
 	"composizione": [
@@ -55,38 +59,41 @@ const RULE_FIELDS := {
 	"marea": ["inizio_s", "danno_s", "aumento", "aumento_ogni_s"],
 	"bestiario": ["uccisioni", "uccisioni_boss"],
 }
+## Le luci tra cui si sceglie, e cosa dice ognuna.
+const LIGHT_MODES: Array[StringName] = [&"stretta", &"media", &"larga"]
+const LIGHT_MODE_FIELDS: Array[String] = ["raggio_m", "forza"]
 ## I numeri di abilità, crescite e passive, per id.
 const TRAIT_FIELDS := {
 	"abilita": {
 		&"fossa": ["attesa_s", "durata_s", "durata_boss_s", "nemici"],
 		&"fissare": ["per_colpo", "bonus_max"],
-		&"fuoco_stretto": ["bonus_danno", "luce_larga_m", "luce_stretta_m"],
+		&"lama_di_luce": ["per_nemico"],
 	},
 	"crescita": {
-		&"anime": ["per_morte", "raggio_m", "bonus_danno", "attesa_s"],
+		&"anime": ["per_morte", "bonus_danno", "attesa_s"],
 		&"visioni": ["per_colpo", "dal_colpo", "bonus_velocita"],
-		&"disciplina": ["per_round", "luce_max_m", "bonus_danno", "nemici_extra"],
+		&"veglia": ["per_morte", "bonus_danno", "nemici_extra"],
 	},
 	"passiva": {
-		&"terra_smossa": ["raggio_m", "rallentamento"],
+		&"mani": ["durata_s", "durata_boss_s"],
 		&"marchio": ["danno_subito"],
-		&"luce_ferma": ["rallentamento", "durata_s"],
+		&"risacca": ["spinta_m", "spinta_boss_m"],
 	},
 }
 const CARD_FIELDS := {
 	&"doppia_pala": ["nemici_extra", "quota_danno"],
-	&"fame_di_terra": ["raggio_m"],
+	&"fame_di_terra": ["anche"],
 	&"fossa_comune": ["nemici", "durata_extra_s"],
 	&"terzo_occhio": ["quota_mantenuta"],
 	&"sguardo_lungo": ["per_colpo"],
-	&"presagio": ["bonus_velocita", "soglia_salute"],
-	&"cristallo": ["nemici_extra"],
-	&"stoppino_corto": ["luce_min_m", "bonus_danno"],
-	&"turno_di_notte": ["per_round"],
+	&"presagio": ["anche"],
+	&"cristallo": ["nemici_extra", "moltiplicatore_larghezza"],
+	&"stoppino_corto": ["anche"],
+	&"turno_di_notte": ["moltiplicatore"],
 	&"epitaffio": ["colpi_di_seguito", "danno", "raggio_m"],
-	&"nome_sulla_lapide": ["colpi_di_seguito", "raggio_m", "barra"],
+	&"nome_sulla_lapide": ["colpi_di_seguito", "barra"],
 	&"fossa_luminosa": ["danno_subito"],
-	&"ultimo_metro": ["luce_max_m", "raggio_m", "rallentamento"],
+	&"ultimo_metro": ["rallentamento"],
 	&"faro_puntato": ["colpi_fissare", "bonus_danno"],
 	&"occhio_nel_buio": ["oltre_luce_m"],
 	&"olio_nero": ["bonus_danno"],
@@ -104,8 +111,8 @@ const HERO_UPGRADE_FIELDS := {
 	&"pupilla_fissa": ["per_colpo"],
 	&"memoria": ["quota_mantenuta", "quota_max"],
 	&"lampada_rovente": ["bonus_danno"],
-	&"raggio_lungo": ["nemici_extra"],
-	&"fuoco_vivo": ["bonus_max"],
+	&"raggio_lungo": ["nemici_extra", "mezza_larghezza_m"],
+	&"fuoco_vivo": ["per_nemico"],
 }
 const TEXTS := {
 	&"personaggi": ["nome", "ruolo", "abilita", "crescita", "passiva"],
@@ -199,6 +206,7 @@ static func validate() -> PackedStringArray:
 			problems.append("regole.%s: nessun valore" % section)
 		_check_fields(values, RULE_FIELDS[section], "regole." + section, problems)
 	_check_integers(rules(), "regole", problems)
+	_check_light_modes(problems)
 	for kind in KINDS:
 		if ids(kind).is_empty():
 			problems.append("%s: nessuna voce" % kind)
@@ -360,8 +368,24 @@ static func _check_integers(entry: Dictionary, path: String, problems: PackedStr
 			problems.append(field_path + ": deve essere intero")
 
 
+static func _check_light_modes(problems: PackedStringArray) -> void:
+	var modes: Dictionary = rules().get("luce", {}).get("modi", {})
+	for mode in LIGHT_MODES:
+		_check_fields(modes.get(mode, {}), LIGHT_MODE_FIELDS, "regole.luce.modi.%s" % mode, problems)
+	for mode: String in modes:
+		if StringName(mode) not in LIGHT_MODES:
+			problems.append("regole.luce.modi: luce sconosciuta: %s" % mode)
+
+
+## `entry` ha la fascia nel campo `field`, se c'è.
+static func _check_band(entry: Dictionary, field: String, path: String, problems: PackedStringArray) -> void:
+	if field in entry and entry[field] not in Bands.ALL:
+		problems.append("%s: fascia sconosciuta: %s" % [path, entry[field]])
+
+
 static func _check_traits(problems: PackedStringArray) -> void:
 	for id in ids(&"personaggi"):
+		_check_band(character(id), "fascia", "personaggi.%s" % id, problems)
 		for part: String in TRAIT_FIELDS:
 			var entry: Dictionary = character(id).get(part, {})
 			var path := "personaggi.%s.%s" % [id, part]
@@ -408,6 +432,7 @@ static func _check_cards(problems: PackedStringArray) -> void:
 		var path := "carte.%s" % id
 		var members: Array = entry.get("di", [])
 		_check_fields(entry, CARD_FIELDS.get(id, []), path, problems)
+		_check_band(entry, "anche", path, problems)
 		for member: StringName in members:
 			if member not in ids(&"personaggi"):
 				problems.append("%s: personaggio sconosciuto: %s" % [path, member])

@@ -35,12 +35,24 @@ size_flags_vertical = 8
 
 [node name="Rows" type="VBoxContainer" parent="Safe/Panel"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
-[node name="Role" type="Label" parent="Safe/Panel/Rows"]
+[node name="Head" type="VBoxContainer" parent="Safe/Panel/Rows"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Role" type="Label" parent="Safe/Panel/Rows/Head"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Warm"
+theme_override_constants/line_spacing = -2
+autowrap_mode = 3
+
+[node name="Band" type="Label" parent="Safe/Panel/Rows/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Small"
+theme_override_constants/line_spacing = -2
 autowrap_mode = 3
 
 [node name="Ability" parent="Safe/Panel/Rows" instance=ExtResource("2")]

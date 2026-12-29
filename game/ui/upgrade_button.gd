@@ -10,10 +10,11 @@ const FIELDS := {
 const HERO_FIELDS := {
 	&"pala_affilata": [&"bonus_danno"], &"fossa_profonda": [&"durata_s", &"nemici"], &"anime_inquiete": [&"per_morte"],
 	&"sguardo_ardente": [&"bonus_danno"], &"pupilla_fissa": [&"per_colpo"], &"memoria": [&"quota_mantenuta"],
-	&"lampada_rovente": [&"bonus_danno"], &"raggio_lungo": [&"nemici_extra"], &"fuoco_vivo": [&"bonus_max"],
+	&"lampada_rovente": [&"bonus_danno"], &"raggio_lungo": [&"nemici_extra", &"mezza_larghezza_m"],
+	&"fuoco_vivo": [&"per_nemico"],
 }
 ## Questi si leggono in percentuale.
-const SHARES: Array[StringName] = [&"rallentamento", &"bonus_danno", &"per_morte", &"per_colpo", &"bonus_max"]
+const SHARES: Array[StringName] = [&"rallentamento", &"bonus_danno", &"per_morte", &"per_colpo", &"per_nemico"]
 const DISABLED_ALPHA := 0.45
 
 var id: StringName
@@ -75,6 +76,6 @@ func _amounts(s: RunState, at_level: int) -> Array[String]:
 	for field: StringName in (HERO_FIELDS if _is_hero() else FIELDS)[id]:
 		var total: float = data[field] * at_level
 		if id == &"lente":
-			total += Db.rules().luce.regolabile_max_m
+			total += Db.rules().luce.modi.larga.raggio_m
 		result.append(Db.number(total * 100.0 if field in SHARES else total))
 	return result

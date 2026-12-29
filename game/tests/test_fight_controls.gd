@@ -37,6 +37,7 @@ func test_tap_buys_during_combat() -> void:
 func test_same_places_as_in_preparation() -> void:
 	for canvas in CANVASES:
 		var play := await _play(7, canvas)
+		await _open_tower(play)
 		var panel: ControlPanel = play.get_node("%Panel")
 		var ignite: Button = panel.get_node("%Ignite")
 		var places := panel.buttons.values().map(func(b: Button) -> Rect2: return b.get_global_rect())
@@ -45,7 +46,7 @@ func test_same_places_as_in_preparation() -> void:
 		await _settle()
 		eq(panel.buttons.values().map(func(b: Button) -> Rect2: return b.get_global_rect()), places, str(canvas))
 		eq(ignite.is_visible_in_tree(), false)
-		eq(panel.slider.is_visible_in_tree(), false)
+		eq(panel.light_buttons[&"media"].is_visible_in_tree(), false)
 		for name: String in ["%Speed1", "%Speed2", "%PauseButton"]:
 			var rect: Rect2 = play.get_node(name).get_global_rect()
 			ok(corner.grow(0.5).encloses(rect), "%s: %s al posto di Accendi" % [canvas, name])
@@ -74,12 +75,13 @@ func test_no_purchases_while_the_round_ends() -> void:
 	_free()
 
 
-## La luce al massimo si allarga con la Lente: si vede subito, e il cursore la segue.
+## La luce Larga cresce con la Lente: si vede subito, nel cerchio e sul suo pulsante.
 func test_lente_widens_the_circle() -> void:
 	for fighting: bool in [false, true]:
 		var play := await _play(1)
+		await _open_tower(play)
 		play.controller.state.oil = 500
-		play.controller.set_light(7.0)
+		play.controller.set_light(&"larga")
 		if fighting:
 			_ignite(play)
 			_run(play, Play.START_S + 0.1)
@@ -88,24 +90,27 @@ func test_lente_widens_the_circle() -> void:
 		_tap_on(play.get_node("%Panel").buttons[&"lente"])
 		if fighting:
 			_run(play, FRAME_S)
-		near(_circle(play), 7.6 * Arena.PX_PER_M, 0.01, "in combattimento: %s" % fighting)
-		near(play.get_node("%Panel").light_m(), 7.6)
+		var wide: float = Db.rules().luce.modi.larga.raggio_m + Db.upgrade(&"lente").raggio_m
+		near(_circle(play), wide * Arena.PX_PER_M, 0.01, "in combattimento: %s" % fighting)
+		var text: String = play.get_node("%Panel").light_buttons[&"larga"].text
+		ok(Db.number(wide) + " m" in text, text)
 		_free()
 
 
-## La luce allargata dalla Lente resta, anche con un secondo dito ancora sul cursore e la pausa
-## durante la scritta di fine round.
+## La luce scelta resta, anche con un secondo dito ancora su un altro pulsante e la pausa durante la
+## scritta di fine round.
 func test_pause_at_the_end_keeps_the_light() -> void:
 	var play := await _play(1)
 	play.controller.state.oil = 500
-	play.controller.set_light(7.0)
+	play.controller.set_light(&"larga")
 	_ignite(play)
 	_run(play, Play.START_S + 0.1)
 	_tap_on(play.get_node("%Panel").buttons[&"lente"])
-	play.get_node("%Panel").slider.value = 43
+	play.get_node("%Panel").light_buttons[&"stretta"].pressed.emit()
 	_win(play)
+	play.get_node("%Panel").light_buttons[&"media"].pressed.emit()
 	play.pause()
-	near(play.controller.state.light, 7.6)
+	eq(play.controller.state.light_mode, &"larga")
 	_free()
 
 
@@ -147,7 +152,7 @@ func test_cards_are_readable_in_preparation() -> void:
 	s.cards = [&"olio_nero", &"debito"] as Array[StringName]
 	play.controller.changed.emit()
 	_run(play, Play.GUARD_S + 0.1)
-	await _settle()
+	await _open_tower(play)
 	var strip: CardStrip = play.get_node("%Panel").get_node("%Cards")
 	eq(strip.shown_buttons().size(), 3)
 	_tap_on(strip.shown_buttons()[1])

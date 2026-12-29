@@ -66,11 +66,11 @@ func test_combat_counts_each_creature_once() -> void:
 	c.spawn(&"granchio", 0.0, 14.0)
 	_advance(c, 9.0)
 	eq(c.tally, {&"naufrago": _tally(1, 0)}, "il granchio è ancora al buio")
-	c.state.light = 4.0
+	c.state.light_mode = &"stretta"
 	c.enemies[0].r = 5.0
 	c.step()
 	eq(c.enemies[0].lit, false, "la luce si è ritirata")
-	c.state.light = 6.0
+	c.state.light_mode = &"media"
 	c.step()
 	eq(c.enemies[0].lit, true)
 	eq(c.tally[&"naufrago"], _tally(1, 0), "è sempre lui")
@@ -347,7 +347,7 @@ func test_without_store() -> void:
 
 
 func _profile(bestiary := {}, settings := {}) -> Dictionary:
-	return {bestiary = bestiary, counted = {}, settings = settings}
+	return {bestiary = bestiary, counted = {}, settings = settings, tutorial_seen = false}
 
 
 func _entry(seen: int, kills: int, read := 0) -> Dictionary:

@@ -38,5 +38,4 @@ static func take(s: RunState, id: StringName) -> bool:
 			s.debt_rounds = Db.card(id).round_senza_olio
 		&"vetro_incrinato":
 			s.hp = minf(s.hp, s.max_hp())
-	s.clamp_light()
 	return true

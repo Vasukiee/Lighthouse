@@ -18,12 +18,14 @@ var max_hp: float
 var lit: bool
 ## Vero da quando è entrato nella luce la prima volta.
 var entered: bool
-## Candidato al Marchio: se è attivo lo dice Combat.is_marked().
+## Le fasce in cui si è già trovato: gli effetti d'ingresso valgono una volta sola, vedi Bands.
+var bands_entered: Array[StringName] = []
+## Vero da quando è entrato nel Centro. Se il Marchio è attivo lo dice Combat.is_marked().
 var marked: bool
 ## Tempo di blocco rimasto.
 var stun_t: float
-## Tempo rimasto del rallentamento d'ingresso (Luce ferma).
-var slow_entry_t: float
+## Quanto la Risacca deve ancora spingerlo verso il buio.
+var push_left_m: float
 ## Rallentamento totale nell'ultimo passo: 0.3 = 30%.
 var slow: float
 ## Tempo che manca al prossimo colpo al faro.

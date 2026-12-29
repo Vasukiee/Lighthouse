@@ -20,8 +20,8 @@ class CountingController extends RunController:
 	func buy(id: StringName, from_level: int) -> bool:
 		return _count(super(id, from_level))
 
-	func set_light(m: float) -> bool:
-		return _count(super(m))
+	func set_light(mode: StringName) -> bool:
+		return _count(super(mode))
 
 	func ignite() -> bool:
 		return _count(super())

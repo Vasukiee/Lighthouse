@@ -63,8 +63,8 @@ func test_each_moment_sounds_once() -> void:
 	var play: Play = _main.screen
 	var panel: ControlPanel = play.get_node("%Panel")
 	for fighting: bool in [false, true]:
+		await _tap_on(panel.get_node("%TowerTab"))
 		if fighting:
-			await _tap_on(panel.get_node("%TowerTab"))
 			await _tap_on(panel.get_node("%Ignite"))
 			eq(_spy.take(), [&"campana"])
 		_main.controller.state.oil = 500
@@ -111,8 +111,9 @@ func test_end_of_the_run() -> void:
 
 ## A ogni fotogramma di un combattimento vero parte ciò che è successo, e nient'altro.
 func test_every_event_of_a_fight() -> void:
-	Db.override("regole.marea.inizio_s", 14)
-	_set_enemy_health(120)
+	# Le passive trattengono i nemici: la marea arriva dopo che qualcuno ha colpito il faro.
+	Db.override("regole.marea.inizio_s", 20)
+	_set_enemy_health(240)
 	await _open()
 	await _tap_on(_main.screen.get_node("%New"))
 	for id: StringName in [&"becchino", &"veggente", &"guardiano"]:

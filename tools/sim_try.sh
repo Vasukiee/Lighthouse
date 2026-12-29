@@ -19,7 +19,11 @@ if [[ -f $log ]] && cut -d ' ' -f 1 "$log" | grep -Fxq -- "$name"; then
 fi
 report=${log%.txt}-$name.txt
 partial=$report.parziale
-trap 'rm -f "$partial"' EXIT
+# timeout manda il segnale due volte, al processo e al suo gruppo. Catturandolo la pulizia parte solo dopo che
+# sim.sh è finito, e il secondo non uccide l'rm.
+trap 'trap "" TERM INT; rm -f "$partial"' EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 
 "$(dirname "$0")/sim.sh" "$@" > "$partial"
 # I criteri del rapporto, ognuno con il titolo della sua parte davanti e senza la soglia.

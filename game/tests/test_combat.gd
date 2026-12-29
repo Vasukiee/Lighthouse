@@ -44,10 +44,10 @@ func test_polena_stops_inside_light() -> void:
 	near(hits[1] - hits[0], 3.0)
 	near(hits[2] - hits[1], 3.0)
 	near(c.state.hp, 71.0)
-	c.state.light = 4.0
+	c.state.light_mode = &"stretta"
 	_advance(c, 3.0)
 	near(e.r, 3.0)
-	c.state.light = 6.0
+	c.state.light_mode = &"media"
 	_advance(c, 1.0)
 	near(e.r, 3.0, 0.001, "non torna indietro")
 
@@ -66,10 +66,10 @@ func test_falena_no_flicker() -> void:
 		c.spawn(&"falena", 0.0, 2.0)
 	_advance(c, 0.1)
 	near(c.light, 4.0, 0.001, "sei falene")
-	c.state.light = 4.0
+	c.state.light_mode = &"stretta"
 	c.step()
 	near(c.light, 3.0, 0.001, "minimo")
-	c.state.light = 6.0
+	c.state.light_mode = &"media"
 	for falena: Enemy in c.enemies.duplicate():
 		c.damage(falena, 100.0, &"becchino")
 	c.spawn(&"naufrago", 0.0, 14.0)
@@ -83,7 +83,7 @@ func test_enter_and_leave() -> void:
 	eq(c.enemies[0].lit, false)
 	_step_until(c, func() -> bool: return e.lit)
 	ok(e.r <= 6.0 and e.entered)
-	c.state.light = 4.0
+	c.state.light_mode = &"stretta"
 	c.step()
 	eq(e.lit, false)
 	eq(e.entered, true, "l'ingresso resta")
@@ -148,27 +148,17 @@ func test_damage_records() -> void:
 	eq(_events(c, &"die").size(), 1)
 
 
-func test_slow_cap() -> void:
+func test_salt() -> void:
 	var c := _combat()
 	c.state.upgrades[&"sale"] = 5
 	var e := c.spawn(&"naufrago", 0.0, 5.5)
-	near(_speed(c, e), 0.5, 0.001, "solo sale")
-	e.slow_entry_t = 1.5
-	near(_speed(c, e), 0.4, 0.001, "sale e ingresso")
-	near(e.slow, 0.6)
+	var slow: float = 5 * Db.upgrade(&"sale").rallentamento
+	near(_speed(c, e), e.data.velocita * (1.0 - slow), 0.001, "nella fascia esterna")
+	near(e.slow, slow)
 	var inner := c.spawn(&"naufrago", 0.0, 6.0 - 2.1)
 	near(_speed(c, inner), 1.0, 0.001, "dentro la fascia")
 	var outer := c.spawn(&"naufrago", 0.0, 6.5)
 	near(_speed(c, outer), 1.0, 0.001, "al buio")
-
-
-func test_entry_slow_ends() -> void:
-	var c := _combat()
-	var e := c.spawn(&"naufrago", 0.0, 10.0)
-	e.slow_entry_t = 1.5
-	_advance(c, 3.0)
-	near(e.r, 10.0 - 1.5 * 0.7 - 1.5)
-	near(e.slow, 0.0)
 
 
 func test_stunned_does_not_attack() -> void:
@@ -240,11 +230,9 @@ func test_spawn_schedule() -> void:
 		c.step()
 		for event in _events(c, &"spawn"):
 			var e := _by_uid(c, event.uid)
-			spawned.append({t = time, kind = e.kind, marked = e.marked, angle = e.angle})
+			spawned.append({t = time, kind = e.kind, angle = e.angle})
 		c.events.clear()
 	eq(spawned.map(func(s: Dictionary) -> StringName: return s.kind), [&"banco"] + first + first + single)
-	eq(spawned.map(func(s: Dictionary) -> bool: return s.marked),
-			[true, true, false, false, true, false, false, true])
 	var times: Array[float] = [0.0, 0.0, 1.0, 2.0, 12.0, 13.0, 14.0, 24.0]
 	for i in spawned.size():
 		near(spawned[i].t, times[i], 0.051, "comparsa %d" % i)
@@ -264,16 +252,21 @@ func test_health() -> void:
 
 
 func test_mark_needs_support() -> void:
-	# Il Marchio è una passiva: con la Veggente attiva, o i personaggi spenti, non c'è.
+	# Il Marchio è una passiva: con la Veggente attiva, i personaggi spenti o il Centro spento non c'è.
 	var c := _combat(1)
-	var boss := c.spawn(&"palombaro", 0.0, 14.0)
+	c.state.light_mode = &"larga"
+	var boss := c.spawn(&"palombaro", 0.0, 5.0)
 	var common := c.spawn(&"naufrago", 0.0, 14.0)
+	c.step()
 	eq(c.is_marked(boss), false, "personaggi spenti")
 	c.attackers_enabled = true
 	eq(c.is_marked(boss), true)
-	eq(c.is_marked(common), false)
+	eq(c.is_marked(common), false, "non è ancora entrato nel Centro")
 	c.state.round = 6
 	eq(c.is_marked(boss), false, "veggente attiva")
+	c.state.round = 1
+	c.state.light_mode = &"media"
+	eq(c.is_marked(boss), false, "Centro spento")
 
 
 func test_finished_does_nothing() -> void:
@@ -329,7 +322,7 @@ func _state(number_seed: int, number: int) -> RunState:
 	s.char_order.assign([&"becchino", &"veggente", &"guardiano"])
 	s.round = number
 	# Le distanze di questi test sono pensate per una luce a 6 m.
-	s.light = 6.0
+	s.light_mode = &"media"
 	return s
 
 

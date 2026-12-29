@@ -34,6 +34,18 @@ func test_game_does_not_need_them() -> void:
 	ok(checked > 40, "%d file guardati" % checked)
 
 
+## Il nome nuovo si vede ovunque, ma per il telefono è la stessa app: si installa sopra quella di prima.
+func test_name_and_identity() -> void:
+	var preset := ConfigFile.new()
+	eq(preset.load("res://export_presets.cfg"), OK)
+	for name: String in [ProjectSettings.get_setting("application/config/name"), Db.text("menu.titolo"),
+			preset.get_value("preset.0.options", "package/name")]:
+		eq(name, "Lighthouse")
+	eq(preset.get_value("preset.0.options", "package/unique_name"), "it.faronellanebbia.gioco")
+	eq(preset.get_value("preset.0.options", "version/code"), 3)
+	eq(preset.get_value("preset.0.options", "version/name"), "0.3")
+
+
 func _files(dir: String) -> Array[String]:
 	var found: Array[String] = []
 	for file in DirAccess.get_files_at(dir):

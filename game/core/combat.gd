@@ -20,7 +20,8 @@ var finished := false
 var won := false
 ## Ciò che è successo, per grafica e suoni: {type, uid, ...}. Lo svuota chi legge.
 ## `spawn` porta anche il nemico: quando si legge può essere già morto.
-## Tipi: spawn, enter, leave, hit, die, split, tower_hit, fossa, explosion, tide, e
+## Tipi: spawn, enter, leave, hit, die, split, tower_hit, fossa, explosion, tide,
+## hands {duration_s}, mark e wave {push_m}, quando una passiva agisce su chi entra nella sua fascia, e
 ## fossa_refused {why: recharge o nobody}, quando il giocatore la chiede e non si può aprire.
 var events: Array[Dictionary] = []
 ## Da spento: niente attacchi, abilità e passive dei personaggi.
@@ -32,7 +33,7 @@ var tally := {}
 var attacks: Attacks
 
 var _rng: RandomNumberGenerator
-## Chi deve ancora comparire, in ordine di tempo: {t, kind, angle, marked}.
+## Chi deve ancora comparire, in ordine di tempo: {t, kind, angle}.
 var _queue: Array[Dictionary] = []
 var _last_uid := 0
 var _tide_started := false
@@ -54,6 +55,7 @@ func step() -> void:
 	tick += 1
 	_spawn_due()
 	_update_light()
+	_enter_bands()
 	_apply_tide()
 	for e in enemies:
 		_step_enemy(e)
@@ -68,7 +70,7 @@ func step() -> void:
 		won = true
 
 
-## Da chiamare se la luce regolata cambia tra un passo e l'altro.
+## Da chiamare se la luce scelta cambia tra un passo e l'altro.
 func refresh_light() -> void:
 	light = _effective_light()
 
@@ -90,7 +92,6 @@ func spawn(kind: StringName, angle: float, r: float) -> Enemy:
 	e.prev_r = r
 	e.max_hp = e.data.salute * _health_multiplier(e.is_boss)
 	e.hp = e.max_hp
-	e.marked = e.is_boss
 	enemies.append(e)
 	emit_event({type = &"spawn", uid = e.uid, enemy = e})
 	return e
@@ -125,22 +126,32 @@ func is_marked(e: Enemy) -> bool:
 	return e.marked and _has_passive(&"veggente")
 
 
+## La fascia in cui si trova un nemico con la luce di adesso, &"" se è al buio.
+func band_of(e: Enemy) -> StringName:
+	return Bands.at(e.r, light)
+
+
+## Vero se una fascia c'è, con la luce di adesso: chi accorcia la luce può coprire anche quelle scelte.
+func is_band_lit(band: StringName) -> bool:
+	return Bands.span(band, light) != Vector2.ZERO
+
+
 ## Aggiunge un evento a `events`, se si registrano.
 func emit_event(event: Dictionary) -> void:
 	if record_events:
 		events.append(event)
 
 
-## Le passive valgono solo in supporto.
+## Le passive valgono solo in supporto, e solo se la luce scelta accende la loro fascia.
 func _has_passive(id: StringName) -> bool:
-	return attackers_enabled and id != state.active() and id in state.char_order
+	return attackers_enabled and Abilities.is_passive_on(state, id)
 
 
 func _fill_queue(round_def: Dictionary) -> void:
 	var rules: Dictionary = Db.rules().composizione
 	var groups: Array = round_def.groups
 	if round_def.boss != &"":
-		_queue.append({t = 0.0, kind = round_def.boss, angle = groups[0].side, marked = true})
+		_queue.append({t = 0.0, kind = round_def.boss, angle = groups[0].side})
 	var spread := deg_to_rad(rules.ventaglio_gradi)
 	for i in groups.size():
 		var members: Array[StringName] = groups[i].enemies
@@ -149,14 +160,13 @@ func _fill_queue(round_def: Dictionary) -> void:
 				t = i * rules.pausa_gruppi_s + rules.durata_gruppo_s * j / maxi(1, members.size() - 1),
 				kind = members[j],
 				angle = groups[i].side + _rng.randf_range(-spread, spread),
-				marked = j == 0,
 			})
 
 
 func _spawn_due() -> void:
 	while not _queue.is_empty() and _queue[0].t <= t + EPSILON:
 		var next: Dictionary = _queue.pop_front()
-		spawn(next.kind, next.angle, Db.rules().luce.comparsa_m).marked = next.marked
+		spawn(next.kind, next.angle, Db.rules().luce.comparsa_m)
 
 
 func _update_light() -> void:
@@ -165,8 +175,6 @@ func _update_light() -> void:
 		var was_lit := e.lit
 		e.lit = e.r <= light
 		if e.lit and not was_lit:
-			if not e.entered and _has_passive(&"guardiano"):
-				e.slow_entry_t = Db.character(&"guardiano").passiva.durata_s
 			if not e.entered:
 				_count(e.kind, &"seen")
 			e.entered = true
@@ -175,7 +183,35 @@ func _update_light() -> void:
 			emit_event({type = &"leave", uid = e.uid})
 
 
-## La luce regolata, meno ciò che tolgono le Falene già entrate e il Soffio.
+## Segna in che fascia si trova ognuno e, la prima volta che è in quella, fa agire la passiva di chi aiuta.
+## Conta anche chi ci è nato, e chi ci si ritrova perché la luce si è spostata.
+func _enter_bands() -> void:
+	for e in enemies:
+		var band := band_of(e)
+		if band == &"" or band in e.bands_entered:
+			continue
+		e.bands_entered.append(band)
+		if band == &"centro":
+			e.marked = true
+		for id in state.supports():
+			if Db.character(id).fascia == band and _has_passive(id):
+				_apply_passive(Db.character(id).passiva.id, e)
+
+
+func _apply_passive(id: StringName, e: Enemy) -> void:
+	match id:
+		&"mani":
+			var duration := Abilities.hands_s(state, e.is_boss)
+			e.stun_t = maxf(e.stun_t, duration)
+			emit_event({type = &"hands", uid = e.uid, duration_s = duration})
+		&"marchio":
+			emit_event({type = &"mark", uid = e.uid})
+		&"risacca":
+			e.push_left_m = clampf(Db.rules().limiti.risacca_fino_a_m - e.r, 0.0, Abilities.push_m(state, e.is_boss))
+			emit_event({type = &"wave", uid = e.uid, push_m = e.push_left_m})
+
+
+## La luce scelta, meno ciò che tolgono le Falene già entrate e il Soffio.
 func _effective_light() -> float:
 	var by_moths := 0.0
 	var by_boss := 0.0
@@ -208,9 +244,13 @@ func _apply_tide() -> void:
 func _step_enemy(e: Enemy) -> void:
 	e.prev_r = e.r
 	e.slow = _slow(e)
-	e.slow_entry_t = maxf(0.0, e.slow_entry_t - TICK)
-	if e.stun_t > EPSILON:
+	var is_stunned := e.stun_t > EPSILON
+	if is_stunned:
 		e.stun_t -= TICK
+	if e.push_left_m > 0.0:
+		_push(e)
+		return
+	if is_stunned:
 		return
 	var stop := _stop_distance(e)
 	if e.r > stop:
@@ -226,6 +266,15 @@ func _step_enemy(e: Enemy) -> void:
 		e.attack_t = 0.0
 
 
+## La Risacca lo porta verso il buio: intanto non avanza e non attacca.
+func _push(e: Enemy) -> void:
+	var moved := minf(e.push_left_m, Db.rules().fasce.spinta_m_s * TICK)
+	e.r += moved
+	e.push_left_m -= moved
+	if e.push_left_m <= EPSILON:
+		e.push_left_m = 0.0
+
+
 ## Distanza a cui un nemico si ferma e attacca il faro.
 func _stop_distance(e: Enemy) -> float:
 	var contact: float = Db.rules().nemici.contatto_m
@@ -238,15 +287,8 @@ func _slow(e: Enemy) -> float:
 	var salt := Db.upgrade(&"sale")
 	if e.r <= light and e.r > light - salt.fascia_m:
 		total += salt.rallentamento * state.upgrades[&"sale"]
-	if e.slow_entry_t > EPSILON:
-		total += Abilities.passive_slow(state, &"guardiano")
-	if _has_passive(&"becchino"):
-		if e.r <= Db.character(&"becchino").passiva.raggio_m:
-			total += Abilities.passive_slow(state, &"becchino")
-	if attackers_enabled and state.synergy_on(&"ultimo_metro"):
-		var card := Db.card(&"ultimo_metro")
-		if state.light <= card.luce_max_m and e.r <= card.raggio_m:
-			total += card.rallentamento
+	if attackers_enabled and state.synergy_on(&"ultimo_metro") and band_of(e) == &"cuore":
+		total += Abilities.last_metre_slow(state)
 	return minf(total, Db.rules().limiti.rallentamento)
 
 

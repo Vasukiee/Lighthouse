@@ -2,10 +2,16 @@ extends TestCase
 ## Acquisti durante il combattimento, e ripresa dal punto in cui si era arrivati.
 
 const ORDER: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
-## Salvataggi scritti dal codice del commit d108c13, installato sul telefono prima di questa regola.
-const OLD_SAVES := "res://tests/salvataggi/versione_1_%s.dat"
-## Percorso → valore, per tutto ciò che è cambiato con le creature distribuite fino alla fine e con il bilanciamento.
-const OLD_VALUES := "res://tests/salvataggi/valori_di_prima.json"
+## Percorso → un valore diverso da quello di adesso, che cambia come va un combattimento.
+const OTHER_VALUES := {
+	"nemici.naufrago.salute": 20, "nemici.polena.salute": 35, "nemici.granchio.salute": 60,
+	"nemici.levriero.danno": 5, "boss.palombaro.salute": 300, "boss.banco.figli": 4,
+	"personaggi.becchino.danno": 21, "personaggi.becchino.passiva.durata_s": 0.5,
+	"personaggi.veggente.passiva.danno_subito": 0.3, "personaggi.guardiano.nemici": 2,
+	"personaggi.guardiano.passiva.spinta_m": 1, "carte.nome_sulla_lapide.barra": 0.03,
+	"regole.luce.modi.media.raggio_m": 5.5, "regole.fasce.bonus_danno": 0.1, "regole.composizione.base": 8,
+	"regole.faro.salute": 100,
+}
 
 
 func test_buy_needs_oil_and_level() -> void:
@@ -45,7 +51,7 @@ func test_mura_and_sale_work_at_once() -> void:
 	c.buy(&"mura", 0)
 	eq([c.state.hp, c.state.max_hp()], [80.0, 110.0])
 	c.combat.attackers_enabled = false
-	var e := c.combat.spawn(&"naufrago", 0.0, 5.5)
+	var e := c.combat.spawn(&"naufrago", 0.0, c.combat.light - 0.5)
 	_step(c, 1)
 	near(e.slow, 0.0)
 	c.buy(&"sale", 0)
@@ -66,38 +72,42 @@ func test_riparazione_and_riserva_work_at_the_end_of_this_round() -> void:
 	eq([c.state.hp, c.state.oil], [59.0, 21])
 
 
-## La Lente allarga la luce solo se era già al massimo.
+## La Lente allarga solo la luce Larga, e subito.
 func test_lente() -> void:
+	var step: float = Db.upgrade(&"lente").raggio_m
 	for fighting: bool in [false, true]:
-		for start: float in [7.0, 6.9, 4.0]:
+		for mode in Db.LIGHT_MODES:
 			var c := _in_prep(1)
-			c.set_light(start)
+			c.set_light(mode)
+			var start := c.state.light
+			var gain := step if mode == &"larga" else 0.0
 			if fighting:
 				c.ignite()
 				_step(c, 10)
 			c.state.oil = 55
 			eq(c.buy(&"lente", 0), true)
-			var expected := 7.6 if start == 7.0 else start
-			near(c.state.light, expected, 0.001, "da %s, in combattimento: %s" % [start, fighting])
+			var expected := start + gain
+			near(c.state.light, expected, 0.001, "%s, in combattimento: %s" % [mode, fighting])
 			if fighting:
 				near(c.combat.light, expected, 0.001, "subito")
 				_step(c, 1)
 				near(c.combat.light, expected)
 			c.buy(&"lente", 1)
-			near(c.state.light, 8.2 if start == 7.0 else start, 0.001, "ancora al massimo")
+			near(c.state.light, start + 2.0 * gain, 0.001, "%s: secondo livello" % mode)
 
 
-## Un livello ridà la luce tolta da una Falena, anche comprato quando è già entrata.
-func test_lente_makes_up_for_a_falena() -> void:
+## Un livello allarga anche la luce che una Falena sta accorciando.
+func test_lente_with_a_falena_inside() -> void:
 	var c := _fighting(14)
 	c.combat.attackers_enabled = false
 	var before := c.combat.light
 	c.combat.spawn(&"falena", 0.0, 5.0)
 	# Al primo passo entra nella luce, dal secondo la accorcia.
 	_step(c, 2)
-	near(c.combat.light, before - 0.5)
+	var shorter: float = before - Db.enemy(&"falena").accorcia_m
+	near(c.combat.light, shorter)
 	eq(c.buy(&"lente", 1), true)
-	ok(c.combat.light >= before, "%s m, prima %s" % [c.combat.light, before])
+	near(c.combat.light, shorter + Db.upgrade(&"lente").raggio_m)
 
 
 func test_nothing_after_the_end() -> void:
@@ -176,6 +186,46 @@ func test_resume_is_exact_with_hero_upgrades() -> void:
 		eq(resumed.state.to_dict(), c.state.to_dict(), "round %d: fine del round" % number)
 
 
+## Chiusa l'app con qualcuno afferrato, segnato o spinto, il combattimento riprende identico passo per passo.
+func test_resume_in_the_middle_of_the_passives() -> void:
+	# Ciò che le due passive in supporto stanno facendo a un nemico, con ciascun eroe attivo.
+	var busy := {
+		&"becchino": func(e: Enemy) -> bool: return e.bands_entered.has(&"cuore") and e.stun_t > 0.0,
+		&"veggente": func(e: Enemy) -> bool: return e.marked,
+		&"guardiano": func(e: Enemy) -> bool: return e.push_left_m > 0.0,
+	}
+	# Nei round con un boss: lui resta in piedi abbastanza da attraversare ogni fascia.
+	for active in ORDER:
+		var store := SaveStore.new(temp_dir())
+		var c := _in_prep(5 + 5 * ORDER.find(active), store)
+		c.set_light(&"larga")
+		c.ignite()
+		var pending := ORDER.filter(func(id: StringName) -> bool: return id != active)
+		# Le partite riprese, ciascuna da un salvataggio diverso: vanno avanti insieme a quella mai interrotta.
+		var resumed: Array[RunController] = []
+		while not c.combat.finished:
+			for game: RunController in resumed + [c]:
+				game.combat.events.clear()
+				_step(game, 1)
+			for game in resumed:
+				var label := "%s combatte, passo %d" % [active, c.combat.tick]
+				eq(_differences(_plain(game.combat.events), _plain(c.combat.events)), [], label)
+				if c.combat.tick % 10 == 0:
+					eq(_differences(_picture(game), _picture(c)), [], label)
+			for id: StringName in pending.duplicate():
+				if c.combat.enemies.any(busy[id]):
+					pending.erase(id)
+					c.save_fight()
+					resumed.append(_resumed(store))
+					eq(_differences(_picture(resumed[-1]), _picture(c)), [], "%s, passiva di %s" % [active, id])
+					ok(resumed[-1].combat.enemies.any(busy[id]), "%s, passiva di %s" % [active, id])
+		for game: RunController in resumed + [c]:
+			eq(game.finish_combat(), true)
+		for game in resumed:
+			eq(game.state.to_dict(), c.state.to_dict(), "%s: fine del round" % active)
+		eq(pending, [], "%s: viste tutte e due le passive" % active)
+
+
 ## Una partita con seme e scelte uguali, mai interrotta, fa da confronto per ogni passo di pausa.
 func test_resume_at_any_step() -> void:
 	var store := SaveStore.new(temp_dir())
@@ -207,46 +257,6 @@ func test_what_is_saved() -> void:
 	_step(c, 5)
 	c.save_fight()
 	eq(store.load_run(), _with_fight(at_ignite, 65, [{tick = 60, id = &"mura"}]))
-
-
-func test_old_saves_load() -> void:
-	var phases := {ordine = &"order", carta = &"card", preparazione = &"prep", combattimento = &"combat"}
-	for name: String in phases:
-		var store := SaveStore.new(temp_dir())
-		var bytes := FileAccess.get_file_as_bytes(OLD_SAVES % name)
-		FileAccess.open(temp_dir().path_join(SaveStore.RUN_FILE), FileAccess.WRITE).store_buffer(bytes)
-		var saved := store.load_run()
-		eq(store.last_error, "", name)
-		var c := _resumed(store)
-		eq(c.state.phase, phases[name], name)
-		eq(c.state.to_dict(), saved, name)
-		eq([c.state.eyes, c.state.hero_upgrades.values().max()], [0, 0], name)
-		eq(c.combat != null, name == "combattimento", name)
-		if c.combat == null:
-			continue
-		eq([c.combat.tick, c.state.round], [0, 10])
-		_step(c, 50)
-		c.save_fight()
-		eq(_differences(_picture(_resumed(store)), _picture(c)), [], "poi si salva come le altre")
-		while not c.combat.finished:
-			_step(c, 1)
-		eq(c.finish_combat(), true)
-
-
-## Scritto dal codice di 8f576b1: a metà combattimento, con acquisti e senza Occhi. Da "Accendi" in poi
-## si rifà con le regole di adesso, quindi le creature già uccise ne danno.
-func test_old_fight_with_purchases_loads() -> void:
-	var store := SaveStore.new(temp_dir())
-	var bytes := FileAccess.get_file_as_bytes(OLD_SAVES % "acquisti")
-	FileAccess.open(temp_dir().path_join(SaveStore.RUN_FILE), FileAccess.WRITE).store_buffer(bytes)
-	var saved := store.load_run()
-	eq(store.last_error, "")
-	eq([saved.eyes, saved.hero_upgrades.values().max()], [0, 0])
-	var c := _resumed(store)
-	eq([c.state.round, c.combat.tick], [7, 400])
-	eq(c.state.stats.upgrades_bought.slice(-2), [&"riparazione", &"riparazione"])
-	c.state.eyes = 35
-	eq(c.buy(Db.hero_upgrades_of(c.state.active())[0], 0), true)
 
 
 func test_impossible_fights() -> void:
@@ -307,16 +317,16 @@ func test_fight_shorter_than_saved() -> void:
 	eq(resumed.finish_combat(), true)
 
 
-## Salvate con i valori di prima. In preparazione si continua; a metà combattimento si riprende, o si
+## Salvate con valori diversi da quelli di adesso, come dopo un bilanciamento. In preparazione si continua; a metà combattimento si riprende, o si
 ## rifiuta con il solito avviso se ciò che era stato fatto non torna: gli acquisti dell'eroe costano di più.
-func test_saves_with_the_old_values() -> void:
+func test_saves_with_other_values() -> void:
 	var store := SaveStore.new(temp_dir())
 	var resumed := 0
 	for active: StringName in ORDER:
 		for number in range(11, 16):
 			for number_seed in range(1, 5):
 				var label := "%s, round %d, seme %d" % [active, number, number_seed]
-				var saved := _saved_with_old_values(active, number, number_seed)
+				var saved := _saved_with_other_values(active, number, number_seed)
 				store.save_run(saved[0])
 				var c := _resumed(store)
 				eq([c.state.phase, c.state.round], [&"prep", number], label)
@@ -333,17 +343,17 @@ func test_saves_with_the_old_values() -> void:
 	ok(resumed > 0, "nessun combattimento ripreso")
 
 
-## Una partita in preparazione e la stessa a metà combattimento, con acquisti e un ordine, come le salvava il
-## gioco prima del cambiamento.
-func _saved_with_old_values(active: StringName, number: int, number_seed: int) -> Array[Dictionary]:
-	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OLD_VALUES))
-	for path: String in old:
-		Db.override(path, old[path])
+## Una partita in preparazione e la stessa a metà combattimento, con acquisti e un ordine, salvate con OTHER_VALUES.
+func _saved_with_other_values(active: StringName, number: int, number_seed: int) -> Array[Dictionary]:
+	for path: String in OTHER_VALUES:
+		Db.override(path, OTHER_VALUES[path])
+	for id in Db.ids(&"potenziamenti_eroe"):
+		Db.override("potenziamenti_eroe.%s.costi" % id, [15, 30, 50])
 	var c := _in_prep(number)
 	c.state.seed = number_seed
 	c.state.char_order.assign(ORDER.filter(func(id: StringName) -> bool: return id != active) + [active])
 	c.state.cards.assign([&"nome_sulla_lapide", &"ultimo_metro", &"debito"])
-	c.set_light(5.0)
+	c.set_light(&"media")
 	c.state.eyes = 0
 	var preparing := c.state.to_dict()
 	c.ignite()
@@ -394,7 +404,7 @@ func _in_prep(number: int, store: SaveStore = null, boss := &"") -> RunControlle
 			c.state.upgrades[id] = 1
 		c.state.cards.assign([&"epitaffio", &"occhi_chiusi", &"faro_puntato"])
 		c.state.oil = 200
-	c.set_light(99.0)
+	c.set_light(&"larga")
 	return c
 
 

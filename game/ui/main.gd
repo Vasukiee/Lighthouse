@@ -65,7 +65,10 @@ func show_menu() -> void:
 	var menu: MenuScreen = MENU.instantiate()
 	menu.run = store.load_run()
 	menu.unreadable = not store.last_error.is_empty()
+	menu.outdated = store.run_outdated
 	menu.discovered = Bestiary.discovered_count(store.profile().bestiary)
+	menu.tutorial_seen = store.profile().tutorial_seen
+	menu.tutorial_closed.connect(_leave_tutorial)
 	menu.continue_requested.connect(_continue)
 	menu.new_requested.connect(_start)
 	menu.bestiary_requested.connect(_show_bestiary)
@@ -136,6 +139,14 @@ func _leave_play() -> void:
 func _leave_only_ambience() -> void:
 	sfx.stop_effects()
 	sfx.paused = false
+
+
+func _leave_tutorial(seen: bool) -> void:
+	_guard()
+	var profile := store.profile()
+	if seen and not profile.tutorial_seen:
+		profile.tutorial_seen = true
+		store.save_profile(profile)
 
 
 func _show_bestiary() -> void:
@@ -209,7 +220,7 @@ func _go_back() -> void:
 		_close_settings()
 	elif screen is MenuScreen:
 		# Appena aperto il menu, un gesto cominciato sulla schermata di prima non deve chiudere l'app.
-		if not screen.close_confirm() and _guard_left <= 0.0:
+		if not screen.go_back() and _guard_left <= 0.0:
 			quit.call()
 	elif not screen is Play and not (screen is BestiaryScreen and screen.close_sheet()):
 		show_menu()

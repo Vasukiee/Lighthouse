@@ -1,13 +1,15 @@
 class_name MenuScreen
 extends Control
-## Il menu iniziale. Chi lo usa imposta `run`, `unreadable` e `discovered` prima di
-## aggiungerlo.
+## Il menu iniziale, con il tutorial sopra. Chi lo usa imposta `run`, `unreadable`, `outdated`,
+## `discovered` e `tutorial_seen` prima di aggiungerlo.
 
 signal continue_requested
 ## Confermato, se c'era una partita in corso.
 signal new_requested
 signal bestiary_requested
 signal settings_requested
+## Con `seen`, letto o saltato; altrimenti solo chiuso. Sotto il dito c'è di nuovo il menu.
+signal tutorial_closed(seen: bool)
 
 const LIGHT_M := 6.0
 
@@ -15,8 +17,15 @@ const LIGHT_M := 6.0
 var run := {}
 ## C'era una partita salvata, ma non si legge.
 var unreadable := false
+## C'era una partita salvata, ma con le regole di una versione precedente.
+var outdated := false
 ## Quante creature del bestiario sono state scoperte.
 var discovered := 0
+## Senza averlo visto, "Nuova partita" apre prima il tutorial.
+var tutorial_seen := false
+
+## Vero se finito il tutorial comincia la partita.
+var _starting := false
 
 @onready var _arena: Arena = $Arena
 
@@ -24,11 +33,12 @@ var discovered := 0
 func _ready() -> void:
 	%Title.text = Db.text("menu.titolo")
 	%Motto.text = Db.text("menu.motto")
-	%Notice.text = Db.text("menu.illeggibile")
-	%Notice.visible = unreadable
+	%Notice.text = Db.text("menu.versione" if outdated else "menu.illeggibile")
+	%Notice.visible = unreadable or outdated
 	%Continue.text = Db.text("menu.continua")
 	%Continue.visible = not run.is_empty()
 	%New.text = Db.text("menu.nuova")
+	%HowTo.text = Db.text("menu.tutorial")
 	%Bestiary.text = Db.text("menu.bestiario") % [discovered, Bestiary.ids().size()]
 	%Settings.text = Db.text("menu.impostazioni")
 	%ConfirmTitle.text = Db.text("menu.conferma.titolo")
@@ -41,13 +51,24 @@ func _ready() -> void:
 		%ConfirmNote.text = Db.text("menu.conferma.nota") % run.round
 	%Continue.pressed.connect(continue_requested.emit)
 	%New.pressed.connect(_ask_new)
+	%HowTo.pressed.connect(_open_tutorial.bind(false))
 	%Bestiary.pressed.connect(bestiary_requested.emit)
 	%Settings.pressed.connect(settings_requested.emit)
-	%Yes.pressed.connect(new_requested.emit)
+	%Yes.pressed.connect(_start)
 	%No.pressed.connect(close_confirm)
+	%Tutorial.finished.connect(_close_tutorial.bind(true))
+	%Tutorial.dismissed.connect(_close_tutorial.bind(false))
 	_arena.set_light(LIGHT_M)
 	%Space.item_rect_changed.connect(_place_arena)
 	_place_arena()
+
+
+## Il gesto "indietro". Falso se non c'era niente da chiudere.
+func go_back() -> bool:
+	if %Tutorial.visible:
+		%Tutorial.go_back()
+		return true
+	return close_confirm()
 
 
 ## Chiude la richiesta di conferma. Falso se non era aperta.
@@ -60,10 +81,30 @@ func close_confirm() -> bool:
 
 func _ask_new() -> void:
 	if run.is_empty():
-		new_requested.emit()
+		_start()
 		return
 	%Confirm.visible = true
 	%Buttons.visible = false
+
+
+func _start() -> void:
+	if tutorial_seen:
+		new_requested.emit()
+	else:
+		_open_tutorial(true)
+
+
+func _open_tutorial(starting: bool) -> void:
+	_starting = starting
+	close_confirm()
+	%Tutorial.open()
+
+
+func _close_tutorial(seen: bool) -> void:
+	tutorial_seen = tutorial_seen or seen
+	tutorial_closed.emit(seen)
+	if seen and _starting:
+		new_requested.emit()
 
 
 func _place_arena() -> void:

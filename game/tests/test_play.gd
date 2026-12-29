@@ -109,58 +109,43 @@ func test_starts_from_a_running_combat() -> void:
 	_free()
 
 
-## Trascinando si muove solo il cerchio; si salva quando il dito si alza.
-func test_light_slider() -> void:
+## Un tocco sceglie la luce: il cerchio la segue subito, resta acceso solo quel pulsante e si salva.
+func test_light_buttons() -> void:
 	var play := await _play(1)
 	var changes := [0]
 	play.controller.changed.connect(func() -> void: changes[0] += 1)
-	var slider: Slider = play.get_node("%Panel").slider
-	_run(play, 1.0)
-	var rect := slider.get_global_rect()
-	_touch(rect.position + Vector2(rect.size.x - 4.0, rect.size.y / 2.0), true)
-	for i in range(4, int(rect.size.x), 4):
-		_move(rect.position + Vector2(rect.size.x - i, rect.size.y / 2.0))
-	eq(changes[0], 0, "durante il trascinamento non si salva")
-	eq(play.controller.state.light, 5.0)
-	near(_circle(play), 4.0 * Arena.PX_PER_M, 0.001, "il cerchio segue il dito")
-	_touch(rect.position + rect.size * Vector2(0.0, 0.5), false)
-	eq(changes[0], 1, "un solo salvataggio")
-	eq(play.controller.state.light, 4.0)
-	_free()
-
-
-## Se arriva una telefonata con il dito sul cursore, resta il valore che si vede.
-func test_interrupted_drag_is_kept() -> void:
-	var play := await _play(1)
-	var slider: Slider = play.get_node("%Panel").slider
-	slider.value = 43
-	eq(play.controller.state.light, 5.0)
-	play.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
-	eq(play.controller.state.light, 4.3)
-	play.get_node("%Resume").pressed.emit()
-	slider.value = 41
-	_buy(play, &"riserva")
-	eq(play.controller.state.light, 4.1)
-	slider.value = 47
+	var panel: ControlPanel = play.get_node("%Panel")
+	eq(panel.light_buttons.keys(), Db.LIGHT_MODES)
+	_run(play, Play.GUARD_S)
+	for mode: StringName in [&"larga", &"stretta", &"media"]:
+		changes[0] = 0
+		_tap(panel.light_buttons[mode].get_global_rect().get_center())
+		eq([play.controller.state.light_mode, panel.light_mode()], [mode, mode])
+		eq(changes[0], 1, "%s: un solo salvataggio" % mode)
+		near(_circle(play), Db.rules().luce.modi[mode].raggio_m * Arena.PX_PER_M, 0.001, mode)
+		var lit := panel.light_buttons.keys().filter(func(id: StringName) -> bool:
+			return panel.light_buttons[id].button_pressed)
+		eq(lit, [mode], "acceso solo quello")
+	_tap(panel.light_buttons[&"media"].get_global_rect().get_center())
+	eq(panel.light_mode(), &"media", "ritoccata resta scelta")
 	_ignite(play)
-	eq(play.controller.state.light, 4.7)
+	near(play.controller.combat.light, Db.rules().luce.modi.media.raggio_m)
 	_free()
 
 
-## Disciplina e Ultimo metro guardano 5 m esatti: ciò che si legge è ciò che vale.
-func test_light_values_are_exact() -> void:
+## Su ogni pulsante c'è il raggio che la luce ha adesso, e quanto è forte.
+func test_light_buttons_tell_the_radius() -> void:
 	var play := await _play(1)
-	var slider: Slider = play.get_node("%Panel").slider
-	slider.value = 50
-	slider.drag_ended.emit(true)
-	eq(play.get_node("%Panel").get_node("%Light").text, "Luce 5,0 m")
-	ok(play.controller.state.light <= Db.character(&"guardiano").crescita.luce_max_m)
-	for level in 6:
+	var buttons: Dictionary = play.get_node("%Panel").light_buttons
+	for level: int in [0, 3]:
 		play.controller.state.upgrades[&"lente"] = level
 		play.controller.changed.emit()
-		slider.value = slider.max_value
-		slider.drag_ended.emit(true)
-		near(play.controller.state.light, 7.0 + 0.6 * level, Combat.EPSILON, "Lente %d" % level)
+		var wide: float = Db.rules().luce.modi.larga.raggio_m + Db.upgrade(&"lente").raggio_m * level
+		eq(buttons.values().map(func(b: Button) -> String: return b.text), [
+			"Stretta
+4 m ×2", "Media
+6 m ×1,5", "Larga
+%s m ×1" % Db.number(wide)], "Lente %d" % level)
 	_free()
 
 
@@ -173,7 +158,7 @@ func test_upgrade_buttons_tell_everything() -> void:
 	var expected := {
 		&"mura": ["Mura", "Livello 1/5", "+30, poi +60 salute", "35 olio", false],
 		&"riparazione": ["Riparazione", "Livello 0/5", "fine round +0, poi +7 salute", "20 olio", false],
-		&"lente": ["Lente", "Livello 1/5", "7,6 m, poi 8,2 m", "35 olio", false],
+		&"lente": ["Lente", "Livello 1/5", "Larga 8,4 m, poi 8,8 m", "35 olio", false],
 		&"sale": ["Sale", "Livello 2/5", "frena 20%, poi 30%", "50 olio", true],
 		&"riserva": ["Riserva", "Livello 5/5", "a fine round +30 olio", "massimo", true],
 	}
@@ -315,20 +300,26 @@ func test_ground_goes_dark_with_the_light() -> void:
 	_run(play, 0.1)
 	eq(play.controller.state.phase, &"lost")
 	ok(not play.arena.effects.pits.is_empty(), "finché c'è luce si vedono")
-	# Segni appena nati a ogni distanza, con quanto sporgono dal loro centro.
-	var reach := {&"clods": 17.0, &"dust": 17.0, &"burst": 24.0}
-	for kind: StringName in reach:
+	# Segni appena nati a ogni distanza.
+	var kinds: Array[StringName] = [&"clods", &"dust", &"burst"]
+	for kind in kinds:
 		for px: float in [10.0, 25.0, 40.0]:
 			play.arena.effects.add(kind, Vector2(px, 0.0))
 	var last := {}
 	while _circle(play) > 0.0:
 		_run(play, FRAME_S)
 		for mark in play.arena.effects._marks:
-			if mark.kind not in reach:
+			if mark.kind not in kinds:
 				continue
 			last[mark.kind] = _circle(play)
-			ok(mark.at.length() + reach[mark.kind] <= _circle(play),
-					"%s a %.0f px, luce a %.0f" % [mark.kind, mark.at.length(), _circle(play)])
+			# L'esplosione è un cerchio, le zolle saltano di qua e di là e verso l'alto.
+			var far: float = mark.at.length() + 24.0
+			if mark.kind != &"burst":
+				far = 0.0
+				for way in Effects.CLODS:
+					for part: Vector2 in [Vector2.ZERO, Vector2(way.x * 0.5, way.y), Vector2(way.x, 0.0)]:
+						far = maxf(far, (mark.at + part).length() + 1.4)
+			ok(far <= _circle(play), "%s a %.0f px, luce a %.0f" % [mark.kind, mark.at.length(), _circle(play)])
 		for at in play.arena.effects.pits:
 			ok(at.length() + 9.0 <= _circle(play), "fossa a %.0f px, luce a %.0f" % [at.length(), _circle(play)])
 	eq(play.arena.effects.pits.size(), 0)
@@ -362,7 +353,7 @@ func test_crew() -> void:
 	s.growth[&"guardiano"] = 0.5
 	_ignite(play)
 	var texts := _texts(play)
-	for text: String in ["Il Becchino", "La Veggente", "Il Guardiano", "Disciplina 50%"]:
+	for text: String in ["Il Becchino", "La Veggente", "Il Guardiano", "Veglia 50%"]:
 		ok(text in texts, text)
 	for id: StringName in [&"becchino", &"veggente", &"guardiano"]:
 		eq(play.get_node("%Crew").cells[id].theme_type_variation == &"ActiveCell", id == &"guardiano", id)
@@ -377,6 +368,7 @@ func test_layout() -> void:
 	for canvas in CANVASES:
 		var play := await _play(15, canvas)
 		play.apply_safe_margins(PHONE_MARGINS)
+		await _open_tower(play)
 		var s := play.controller.state
 		s.char_card = longest[0]
 		s.cards = longest.slice(1, 3)

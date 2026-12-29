@@ -26,6 +26,13 @@ const SHAKE_PX := 2.0
 const SHAKES_PER_S := 14.0
 const SHAKE_S := 0.3
 const TOWER_HIT_COLOR := Color(2.2, 2.2, 2.4)
+## Quanto si vede la linea in fondo a una fascia, e quella attorno alla fascia di chi combatte.
+const LINE := 0.09
+const HOME_LINE := 0.22
+## Quanto restano staccate almeno due linee: due quadretti di fog.gdshader.
+const LINES_APART_PX := 4.0
+## Quanto si vedono le mani rimaste al buio.
+const HANDS_IN_DARK := 0.4
 
 const ENEMY_SCENE: PackedScene = preload("res://view/enemy_view.tscn")
 
@@ -42,6 +49,16 @@ var gentle := false:
 			view.gentle = value
 
 var _combat: Combat
+## Le fasce in cui dà il meglio chi combatte.
+var _home: Array[StringName] = []
+## Quanto sfuma il bordo della luce, in pixel.
+var _edge_px: float = Db.rules().luce.bordo_m * PX_PER_M
+var _least_light_m: float = Db.rules().luce.effettiva_min_m
+## Raggio della luce per cui sono già calcolate le fasce, in metri.
+var _bands_light := -1.0
+## Le passive di chi aiuta in questo round. Con le Mani la Fossa non c'è: è solo di chi combatte.
+var _hands_on := false
+var _marks_on := false
 ## Chi è appena morto e si sta spegnendo.
 var _dying: Array[EnemyView] = []
 ## Da 1, faro appena colpito, a 0.
@@ -58,12 +75,16 @@ var _rng := RandomNumberGenerator.new()
 @onready var effects: Effects = $Effects
 @onready var _enemies: Node2D = $Enemies
 @onready var _fog_material: ShaderMaterial = fog.material
+## Tutti quelli che dipendono dalla luce del faro.
+@onready var _lit_materials: Array[ShaderMaterial] = [
+	_fog_material, EnemyView.BODY_MATERIAL, EnemyView.HANDS_MATERIAL,
+]
 
 
 func _ready() -> void:
-	for shader_material: ShaderMaterial in [_fog_material, EnemyView.BODY_MATERIAL]:
-		shader_material.set_shader_parameter("edge_px", Db.rules().luce.bordo_m * PX_PER_M)
-	set_light(Db.rules().luce.regolabile_max_m)
+	for shader_material: ShaderMaterial in _lit_materials:
+		shader_material.set_shader_parameter("edge_px", _edge_px)
+	set_light(Db.rules().luce.modi.larga.raggio_m)
 	set_notify_transform(true)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -82,6 +103,14 @@ func _notification(what: int) -> void:
 func bind(c: Combat) -> void:
 	_clear()
 	_combat = c
+	_hands_on = Abilities.is_passive_on(c.state, &"becchino")
+	_marks_on = Abilities.is_passive_on(c.state, &"veggente")
+	var active := c.state.active()
+	var home: Array[StringName] = []
+	# Le prove dell'arena possono fare a meno degli eroi.
+	if active != &"":
+		home = Abilities.home_bands(c.state, active)
+	set_bands(c.light, home)
 
 
 ## Mostra gli occhi del primo gruppo: `p` viene da RoundGen.preview(). Le paia sono sempre quattro,
@@ -101,9 +130,25 @@ func show_preview(p: Dictionary) -> void:
 
 ## Raggio della luce, in metri. Nel buio i segni a terra non restano, anche se il combattimento è fermo.
 func set_light(m: float) -> void:
-	for shader_material: ShaderMaterial in [_fog_material, EnemyView.BODY_MATERIAL]:
+	for shader_material: ShaderMaterial in _lit_materials:
 		shader_material.set_shader_parameter("light_px", m * PX_PER_M)
+	# In combattimento la luce non scende mai sotto il minimo: più in basso il faro si sta spegnendo.
+	EnemyView.HANDS_MATERIAL.set_shader_parameter("dark_alpha", HANDS_IN_DARK * minf(1.0, m / _least_light_m))
 	effects.set_light(m * PX_PER_M)
+	_show_bands(m)
+
+
+## La luce, in metri, e le fasce in cui dà il meglio chi combatte, che si vedono più marcate.
+func set_bands(light_m: float, home: Array[StringName]) -> void:
+	_home = home
+	_bands_light = -1.0
+	set_light(light_m)
+
+
+## Scrive per un momento il nome di ogni fascia accesa. Solo in preparazione.
+func show_band_names() -> void:
+	if _combat == null:
+		effects.show_names()
 
 
 ## Mostra ciò che è successo: `events` viene da Combat.events. Va chiamato prima di sync(), che
@@ -137,13 +182,22 @@ func react(events: Array[Dictionary]) -> void:
 			&"fossa":
 				for uid: int in event.uids:
 					if uid in views:
-						effects.add(&"clods", _feet(views[uid]))
+						effects.add(&"clods", _ground(views[uid], Effects.CLODS_BOX))
+			&"hands" when _has_view(event.uid):
+				view = views[event.uid]
+				view.grab(event.duration_s)
+				effects.add(&"clods", _ground(view, Effects.CLODS_BOX))
+			&"mark" when _has_view(event.uid):
+				views[event.uid].stamp()
+			&"wave" when _has_view(event.uid):
+				effects.add(&"wave", views[event.uid].position)
 	if not pierced.is_empty():
-		# Il primo è il più vicino, quello a cui si mira: il raggio arriva fino all'ultimo.
+		# Il primo è quello a cui si mira, non per forza il più vicino. Il raggio arriva fino al più lontano.
 		var reach := 0.0
 		for place in pierced:
 			reach = maxf(reach, place.length())
-		effects.add(&"beam", pierced[0].normalized() * reach)
+		effects.beam_half_px = Abilities.beam_half_width_m(_combat.state) * PX_PER_M
+		effects.add(&"beam", Vector2.from_angle(_beam_angle(pierced[0])) * reach)
 
 
 ## Allinea nemici e luce al combattimento. `alpha` va da 0 (passo precedente) a 1 (passo attuale).
@@ -151,6 +205,7 @@ func sync(alpha: float) -> void:
 	set_light(_combat.light)
 	var gone := views.duplicate()
 	effects.pits.clear()
+	var lit_px := _lit_px()
 	for e in _combat.enemies:
 		gone.erase(e.uid)
 		if e.uid not in views:
@@ -161,16 +216,25 @@ func sync(alpha: float) -> void:
 		view.face_tower()
 		# I passi seguono la strada fatta: chi è fermo non cammina sul posto.
 		view.walk(e.uid - floori(r * STEPS_PER_M))
-		if e.stun_t > Combat.EPSILON and e.r <= _combat.light:
-			effects.pits.append(_feet(view))
+		# Come Combat.is_marked(), ma la passiva è già controllata in bind(): rifarlo qui, per ognuno e a ogni
+		# fotogramma, costa. A luce spenta il segno resta, anche se non conta più.
+		view.marked = e.marked and _marks_on
+		var stuck := e.stun_t > Combat.EPSILON
+		# Le mani si vedono finché tengono, anche se intanto la luce si è accorciata: si deve capire perché è
+		# fermo. La fossa invece al buio non c'è.
+		if _hands_on:
+			view.hold(e.stun_t + (1.0 - alpha) * Combat.TICK if stuck else 0.0, lit_px)
+		elif stuck and e.r <= _combat.light:
+			effects.pits.append(_ground(view, Effects.PIT_BOX))
 	show_orders()
 	for uid: int in gone:
 		var view := views[uid]
 		views.erase(uid)
 		_dying.append(view)
+		view.hold(0.0)
 		# Nel buio si spengono solo gli occhi.
 		if view.position.length() <= _combat.light * PX_PER_M:
-			effects.add(&"dust", _feet(view))
+			effects.add(&"dust", _ground(view, Effects.CLODS_BOX))
 
 
 ## Segna sul campo gli ordini in corso: chi è fissato e dove resta puntato il raggio.
@@ -212,7 +276,7 @@ func _layout() -> void:
 	var area := get_viewport_rect()
 	fog.size = area.size
 	fog.global_position = area.position
-	for shader_material: ShaderMaterial in [_fog_material, EnemyView.BODY_MATERIAL]:
+	for shader_material: ShaderMaterial in _lit_materials:
 		shader_material.set_shader_parameter("center_px", global_position)
 
 
@@ -227,6 +291,69 @@ func _clear() -> void:
 	_lit.clear()
 
 
+func _show_bands(light_m: float) -> void:
+	if light_m == _bands_light:
+		return
+	_bands_light = light_m
+	var spans: Dictionary[StringName, Vector2] = {}
+	var ends := Vector3.ZERO
+	var home := Vector3.ZERO
+	var lines := Vector3.ZERO
+	var lines_px := Vector3.ZERO
+	# La fascia prima di questa, verso il faro: la sua linea è anche il confine di questa.
+	var before := -1
+	var last_start := 0.0
+	for i in Bands.ALL.size():
+		var span := Bands.span(Bands.ALL[i], light_m) * PX_PER_M
+		if span == Vector2.ZERO:
+			continue
+		spans[Bands.ALL[i]] = span
+		ends[i] = span.y
+		lines[i] = LINE
+		lines_px[i] = span.y
+		if Bands.ALL[i] in _home:
+			home[i] = 1.0
+			lines[i] = HOME_LINE
+			if before >= 0:
+				lines[before] = HOME_LINE
+		last_start = lines_px[before] + LINES_APART_PX if before >= 0 else 0.0
+		before = i
+	# In fondo all'ultima fascia la luce è già spenta: la linea sta dove comincia a sfumare, ma non sopra
+	# quella prima.
+	if before >= 0:
+		lines_px[before] = maxf(last_start, lines_px[before] - _edge_px)
+	_fog_material.set_shader_parameter("ends_px", ends)
+	_fog_material.set_shader_parameter("home", home)
+	_fog_material.set_shader_parameter("lines_px", lines_px)
+	_fog_material.set_shader_parameter("lines", lines)
+	effects.bands = spans
+
+
+## Vero se il nemico ha un disegno. A chi è nato in questo fotogramma lo dà adesso: ciò che gli è già
+## successo si vede lo stesso.
+func _has_view(uid: int) -> bool:
+	if uid in views:
+		return true
+	for e in _combat.enemies:
+		if e.uid == uid:
+			views[uid] = _add_view(e.kind)
+			views[uid].position = Vector2.from_angle(e.angle) * e.r * PX_PER_M
+			return true
+	return false
+
+
+## Dove punta il raggio che ha colpito per primo chi sta in `first`: la direzione ordinata, se lo prende, o
+## lui. Senza nessuno in quella direzione l'eroe ignora l'ordine, vedi Attacks.targets().
+func _beam_angle(first: Vector2) -> float:
+	var order := _combat.state.standing_order
+	if order.get("kind") == &"direction":
+		var along := first.rotated(-order.angle)
+		# Un pixel in più: dal colpo a qui il nemico può essersi mosso.
+		if along.x > 0.0 and absf(along.y) <= effects.beam_half_px + 1.0:
+			return order.angle
+	return first.angle()
+
+
 func _show_attack(source: StringName, at: Vector2) -> void:
 	if source == &"becchino":
 		effects.add(&"shovel", at)
@@ -234,8 +361,15 @@ func _show_attack(source: StringName, at: Vector2) -> void:
 		effects.add(&"gaze", at, _combat.attacks.focus_bonus() / Db.character(source).abilita.bonus_max)
 
 
-static func _feet(view: EnemyView) -> Vector2:
-	return view.position + Vector2(0, view.body.texture.get_height() / 2.0)
+## Dove disegnare a terra, ai piedi di qualcuno, ciò che occupa `box`: sul bordo della luce si sposta verso
+## il faro, perché al buio non si vede nulla.
+func _ground(view: EnemyView, box: Rect2) -> Vector2:
+	return Effects.inside(view.position + Vector2(0, view.body.texture.get_height() / 2.0), box, _lit_px())
+
+
+## Fin dove la luce del combattimento è piena, in pixel: più in là sfuma.
+func _lit_px() -> float:
+	return _combat.light * PX_PER_M - _edge_px
 
 
 func _add_view(kind: StringName) -> EnemyView:

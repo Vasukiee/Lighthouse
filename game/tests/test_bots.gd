@@ -55,28 +55,32 @@ func test_reasoned_picks_best_card() -> void:
 func test_reasoned_light() -> void:
 	var s := RunState.new_run(1)
 	s.char_order = ORDER
-	s.upgrades[&"lente"] = 2
 	var bot := BotReasoned.new()
-	near(bot.light(s), 8.2)
-	s.round = 11
-	near(bot.light(s), 5.0)
-	bot.light_by_character = {&"guardiano": 20.0}
-	near(bot.light(s), 8.2, 0.001, "mai oltre il massimo")
+	for block in ORDER.size():
+		s.round = 1 + 5 * block
+		eq(bot.light(s), bot.light_by_character[ORDER[block]], ORDER[block])
+	s.char_card = &"stoppino_corto"
+	eq(bot.light(s), &"stretta", "la carta cambia la luce migliore")
+	s.round = 6
+	s.char_card = &"presagio"
+	eq(bot.light(s), &"media")
+	s.upgrades[&"lente"] = 1
+	eq(bot.light(s), &"larga", "con la Lente il Centro si allarga")
+	s.char_card = &"terzo_occhio"
+	eq(bot.light(s), &"larga")
 
 
-func test_random_light_within_limits() -> void:
+func test_random_light_uses_every_mode() -> void:
 	var s := RunState.new_run(1)
 	s.char_order = ORDER
-	s.char_card = &"stoppino_corto"
 	var bot := BotRandom.new(1)
-	var lowest := INF
-	var highest := 0.0
-	for i in 200:
-		var m := bot.light(s)
-		lowest = minf(lowest, m)
-		highest = maxf(highest, m)
-	ok(lowest >= 3.0 and lowest < 3.3, "minimo %s" % lowest)
-	ok(highest <= 7.0 and highest > 6.7, "massimo %s" % highest)
+	var count := {}
+	for i in 300:
+		var mode := bot.light(s)
+		count[mode] = count.get(mode, 0) + 1
+	eq(count.size(), 3)
+	for mode in Db.LIGHT_MODES:
+		ok(count.get(mode, 0) > 70, "%s: %s" % [mode, count])
 
 
 func test_reasoned_plan() -> void:
@@ -256,6 +260,27 @@ func test_attentive_direction() -> void:
 	eq(_answer(&"guardiano", line.slice(0, 2), {kind = &"direction", angle = 2.0}), {kind = &"auto"})
 
 
+## Con un raggio più largo vede una fila dove prima non c'era.
+func test_attentive_knows_how_wide_the_beam_is() -> void:
+	var c := _in_prep(11)
+	c.set_light(&"media")
+	c.ignite()
+	c.combat.attackers_enabled = false
+	# A 4 m, con 0,2 radianti tra loro, il secondo è a 0,79 m dal centro del raggio.
+	for angle: float in [1.0, 1.2]:
+		c.combat.spawn(&"naufrago", angle, 4.0)
+	c.combat.step()
+	for card: StringName in [&"", &"cristallo"]:
+		c.state.char_card = card
+		var view: Dictionary = Simulate.seen(c)
+		near(view.half_width, Abilities.beam_half_width_m(c.state), 0.0)
+		var bot := BotAttentive.new()
+		var answer := {}
+		for tick in BotAttentive.REACTION_TICKS + 1:
+			answer = bot.order(view.merged({tick = tick + 1}, true))
+		eq(answer.is_empty(), card == &"", "carta '%s': %s" % [card, answer])
+
+
 ## Riceve solo chi si può colpire: di chi è al buio non sa nulla.
 func test_attentive_does_not_see_in_the_dark() -> void:
 	var c := _in_prep(6)
@@ -328,6 +353,7 @@ func test_variants() -> void:
 	ok(ORDER not in orders, "l'ordine che ha perso non si riprova uguale")
 	var rankings := {}
 	var plans := {}
+	# Le terne possibili sono 27: ogni eroe prova tutte e tre le luci.
 	var lights := {}
 	for number in range(5, 60):
 		var v: Dictionary = Simulate.variant(9, ORDER, number)
@@ -335,9 +361,12 @@ func test_variants() -> void:
 		orders[v.order] = true
 		rankings[v.bot.ranking] = true
 		plans[v.bot.plan] = true
-		lights[v.bot.light_by_character] = true
+		for id in ORDER:
+			lights[[id, v.bot.light_by_character[id]]] = true
+		eq(v.bot.light_by_card, {}, "la luce provata non la cambia una carta")
 	eq(orders.size(), 6)
-	ok(rankings.size() == 55 and plans.size() > 50 and lights.size() == 55)
+	ok(rankings.size() == 55 and plans.size() > 50)
+	eq(lights.size(), ORDER.size() * Db.LIGHT_MODES.size())
 
 
 func _button() -> Dictionary:
@@ -349,7 +378,7 @@ func _seen(uid: int, r: float, angle := 0.0, kind := &"naufrago") -> Dictionary:
 
 
 func _view(hero: StringName, enemies: Array, tick := 100, order := {}, ready := true) -> Dictionary:
-	return {hero = hero, enemies = enemies, tick = tick, order = order, fossa_ready = ready}
+	return {hero = hero, enemies = enemies, tick = tick, order = order, fossa_ready = ready, half_width = 0.5}
 
 
 ## Cosa fa l'attento quando vede a lungo la stessa scena.

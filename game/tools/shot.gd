@@ -15,6 +15,8 @@ extends Node
 ##   scheda_eroe  la scheda di chi combatte con dei potenziamenti comprati
 ##   prima_preparazione  la stessa al round 1
 ##   menu, conferma, ordine, carte, fine, impostazioni  le altre schermate, senza salvataggi
+##   tutorial_notte, tutorial_occhi, tutorial_luce, tutorial_eroi, tutorial_risorse, tutorial_ordini
+##              le pagine del tutorial, sopra il menu
 ##   bestiario  la griglia con voci di ogni livello, alcune nuove
 ##   voce_studiata, voce_avvistata, voce_boss  le schede di tre voci del bestiario
 
@@ -30,6 +32,9 @@ const SCREENS := {
 	"voce_studiata": preload("res://ui/bestiary.tscn"), "voce_avvistata": preload("res://ui/bestiary.tscn"),
 	"voce_boss": preload("res://ui/bestiary.tscn"),
 	"impostazioni": preload("res://ui/settings.tscn"),
+	"tutorial_notte": preload("res://ui/menu.tscn"), "tutorial_occhi": preload("res://ui/menu.tscn"),
+	"tutorial_luce": preload("res://ui/menu.tscn"), "tutorial_eroi": preload("res://ui/menu.tscn"),
+	"tutorial_risorse": preload("res://ui/menu.tscn"), "tutorial_ordini": preload("res://ui/menu.tscn"),
 }
 ## Un bestiario a metà: id → [visti, uccisi, livello già letto].
 const BESTIARY := {
@@ -223,6 +228,10 @@ func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 		screen.tiles[SHEETS[case_name]].tapped.emit()
 	elif case_name == "conferma":
 		screen.get_node("%New").pressed.emit()
+	elif case_name.begins_with("tutorial_"):
+		screen.get_node("%HowTo").pressed.emit()
+		for i in TutorialPopup.PAGES.find(case_name.trim_prefix("tutorial_")):
+			screen.get_node("%Tutorial").get_node("%Next").pressed.emit()
 	elif case_name == "ordine":
 		screen.entries[&"veggente"].tapped.emit()
 	elif case_name == "carte":

@@ -3,11 +3,19 @@
 	"faro": {"salute": 80, "recupero": 2},
 	"olio": {"iniziale": 20, "fine_round": 15},
 	"luce": {
-		"comparsa_m": 14, "bordo_m": 0.5,
-		"regolabile_min_m": 4, "regolabile_max_m": 7, "effettiva_min_m": 3
+		"comparsa_m": 14, "bordo_m": 0.5, "effettiva_min_m": 3,
+		"modi": {
+			"stretta": {"raggio_m": 4, "forza": 2},
+			"media": {"raggio_m": 6, "forza": 1.5},
+			"larga": {"raggio_m": 8, "forza": 1}
+		}
 	},
+	"fasce": {"cuore_m": 4, "bordo_m": 2, "bonus_danno": 0.3, "spinta_m_s": 6},
 	"crescita": {"bonus_per_round": 0.02, "passiva_piena": 1.5},
-	"limiti": {"moltiplicatore_colpo": 3, "danno_subito": 0.5, "rallentamento": 0.6},
+	"limiti": {
+		"moltiplicatore_colpo": 3, "danno_subito": 0.5, "rallentamento": 0.6,
+		"mani_s": 3, "risacca_m": 3, "risacca_fino_a_m": 12
+	},
 	"nemici": {"crescita_salute": 0.06, "contatto_m": 0.5},
 	"boss": {"moltiplicatori_salute": [1, 1.25, 1.7]},
 	"composizione": {

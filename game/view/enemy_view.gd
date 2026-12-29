@@ -5,6 +5,8 @@ extends Node2D
 
 ## Uguale per tutti i nemici: Arena ci scrive centro e raggio della luce.
 const BODY_MATERIAL: ShaderMaterial = preload("res://view/body_material.tres")
+## Come BODY_MATERIAL, ma al buio resta un po' visibile: è delle mani.
+const HANDS_MATERIAL: ShaderMaterial = preload("res://view/hands_material.tres")
 const ART_PATH := "res://art/%s_%s.png"
 ## Fotogrammi della camminata in ogni disegno: gli stessi di Body nella scena.
 const BODY_FRAMES := 2
@@ -23,16 +25,50 @@ const RECOIL_PX := 2.0
 const FLASH_S := 0.16
 const DEATH_S := 0.45
 
+## Le Mani dalla terra: fotogrammi di come escono, quanto ci mettono a salire e a tornare sotto. Sono due,
+## ai lati per non coprire il corpo; sui corpi più larghi di così altre due stanno in mezzo.
+const HANDS_TEXTURE: Texture2D = preload("res://art/mani.png")
+const HAND_FRAMES := 4
+const RISE_S := 0.12
+const SINK_S := 0.15
+const WIDE_PX := 40.0
+## Quanto il loro centro sta fuori dal corpo: solo le dita ci passano sopra.
+const HAND_OUT_PX := 1.0
+## Quando ai piedi è già buio escono davanti al nemico, una accanto all'altra: a quanti radianti, visti
+## dal faro.
+const HANDS_APART := 0.46
+## Il segno del Marchio appena messo: quanto dura l'arrivo, e quanto è grande all'inizio.
+const STAMP_S := 0.35
+const STAMP_SCALE := 3.0
+
 var kind: StringName
 ## Niente lampi né sfarfallii.
 var gentle := false
 
+## Vero se ha il Marchio: il segno sta sopra la testa e si vede anche al buio.
+var marked := false:
+	set(value):
+		if value != marked:
+			marked = value
+			mark.visible = value
+
 var _movement: StringName
 ## Da 1, appena colpito, a 0.
 var _flash := 0.0
+## Da 1, segno appena messo, a 0.
+var _stamp := 0.0
+## Quanto dura la presa delle mani. Da un combattimento ripreso non si sa: sono già fuori.
+var _hold_s := INF
+## Create la prima volta che servono: a molti non servono mai.
+var _hands: Array[Sprite2D] = []
+## Dove sta ognuna ai piedi del nemico.
+var _hand_places := PackedVector2Array()
+## Per quale posto e quale luce sono già sistemate.
+var _placed_for := Vector3.INF
 
 @onready var body: Sprite2D = $Body
 @onready var eyes: Sprite2D = $Eyes
+@onready var mark: Sprite2D = $Mark
 
 
 ## Va chiamato quando il nodo è già nella scena.
@@ -44,6 +80,7 @@ func setup(new_kind: StringName) -> void:
 	eyes.hframes = eyes.texture.get_width() / (body.texture.get_width() / body.hframes)
 	var data := Db.boss(kind) if kind in Db.ids(&"boss") else Db.enemy(kind)
 	_movement = data.occhi.movimento
+	mark.position.y = -(body.texture.get_height() + mark.texture.get_height()) / 2.0
 	animate(0.0)
 
 
@@ -106,8 +143,49 @@ func hit() -> void:
 	_flash = 1.0
 
 
+## Le mani lo afferrano adesso, per tanti secondi di gioco.
+func grab(duration_s: float) -> void:
+	_hold_s = duration_s
+
+
+## Mostra le mani finché lo tengono: `left_s` sono i secondi di gioco che mancano, 0 se è libero.
+## `lit_px` è fin dove la luce è piena: le mani restano tutte lì dentro. Se però la luce si è accorciata e lui
+## è rimasto al buio, le mani restano accanto a lui.
+func hold(left_s: float, lit_px := INF) -> void:
+	if left_s <= 0.0:
+		_hold_s = INF
+		if is_held():
+			for hand in _hands:
+				hand.visible = false
+		return
+	if _hands.is_empty():
+		_add_hands()
+	_place_hands(lit_px)
+	var out := clampf(minf((_hold_s - left_s) / RISE_S, left_s / SINK_S), 0.0, 1.0)
+	for hand in _hands:
+		hand.visible = true
+		hand.frame = roundi(out * (HAND_FRAMES - 1))
+
+
+func is_held() -> bool:
+	return not _hands.is_empty() and _hands[0].visible
+
+
+func hands() -> Array[Sprite2D]:
+	return _hands
+
+
+## Il Marchio arriva adesso: il segno gli cala addosso. Con meno lampi compare piano.
+func stamp() -> void:
+	_stamp = 1.0
+
+
 ## Fa svanire il lampo del colpo. Va chiamato prima di animate().
 func recover(delta: float) -> void:
+	if _stamp > 0.0:
+		_stamp = maxf(0.0, _stamp - delta / STAMP_S)
+		mark.modulate.a = 1.0 - _stamp if gentle else 1.0
+		mark.scale = Vector2.ONE * (1.0 if gentle else lerpf(1.0, STAMP_SCALE, _stamp * _stamp))
 	_flash = maxf(0.0, _flash - delta / FLASH_S)
 	body.modulate = Color.WHITE if gentle else Color.WHITE.lerp(FLASH_COLOR, _flash)
 
@@ -117,3 +195,41 @@ func fade(delta: float) -> bool:
 	modulate.a = maxf(0.0, modulate.a - delta / DEATH_S)
 	recover(delta)
 	return modulate.a == 0.0
+
+
+## Le mani stanno ai piedi. Se anche una sola finisse al buio, escono tutte davanti al nemico, dalla parte
+## del faro: così si vedono sempre tutte, da qualunque lato arrivi. Quando l'hanno preso era alla luce, che
+## quindi arrivava almeno fino a lui: più vicino al faro di così non vanno.
+func _place_hands(lit_px: float) -> void:
+	var now := Vector3(position.x, position.y, lit_px)
+	if now == _placed_for:
+		return
+	_placed_for = now
+	lit_px = maxf(lit_px, position.length() - BODY_MATERIAL.get_shader_parameter("edge_px"))
+	var half := _hands[0].get_rect().size / 2.0
+	var fits := true
+	for place in _hand_places:
+		fits = fits and Effects.reach(position + place, half) <= lit_px
+	for i in _hands.size():
+		var hand := _hands[i]
+		hand.position = _hand_places[i]
+		if not fits:
+			var way := Vector2.from_angle(position.angle() + (i - (_hands.size() - 1) / 2.0) * HANDS_APART)
+			hand.position = way * minf(position.length(), Effects.farthest(way, half, lit_px)) - position
+		# Piegate verso il centro del corpo.
+		hand.flip_h = hand.position.x > 0.0
+
+
+## Crea le mani, piegate verso il centro del corpo, e segna il loro posto ai piedi.
+func _add_hands() -> void:
+	var width := body.texture.get_width() / float(body.hframes)
+	for side: float in ([-1.0, 1.0] if width <= WIDE_PX else [-1.0, -0.35, 0.35, 1.0]):
+		var hand := Sprite2D.new()
+		hand.texture = HANDS_TEXTURE
+		hand.hframes = HAND_FRAMES
+		hand.material = HANDS_MATERIAL
+		hand.z_index = mark.z_index
+		add_child(hand)
+		_hands.append(hand)
+		_hand_places.append(Vector2(side * (width / 2.0 + HAND_OUT_PX),
+				(body.texture.get_height() - hand.texture.get_height()) / 2.0 + 3.0))

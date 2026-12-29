@@ -17,9 +17,6 @@ const VARIANTS := 60
 const KILL_WINDOW_S := 10.0
 ## Ogni quanti passi di combattimento si prova a comprare: 2 secondi di gioco.
 const SHOP_TICKS := 40
-## Luce delle varianti, in metri: poi vale il massimo del momento.
-const VARIANT_LIGHT_MIN := 3.0
-const VARIANT_LIGHT_MAX := 9.0
 
 
 func _initialize() -> void:
@@ -125,6 +122,7 @@ static func seen(c: RunController) -> Dictionary:
 			return {uid = e.uid, kind = e.kind, r = e.r, angle = e.angle}),
 		order = {kind = &"target", uid = target.uid} if target != null else c.state.standing_order,
 		fossa_ready = attacks.fossa_ready(),
+		half_width = Abilities.beam_half_width_m(c.state),
 	}
 
 
@@ -162,7 +160,8 @@ static func variant(seed: int, order: Array[StringName], number: int) -> Diction
 		for i in bot.plan.size():
 			bot.plan[i] = upgrades[rng.randi_range(0, upgrades.size() - 1)]
 		for id in Db.ids(&"personaggi"):
-			bot.light_by_character[id] = rng.randf_range(VARIANT_LIGHT_MIN, VARIANT_LIGHT_MAX)
+			bot.light_by_character[id] = Db.LIGHT_MODES[rng.randi_range(0, Db.LIGHT_MODES.size() - 1)]
+		bot.light_by_card.clear()
 	return {order = orders[(orders.find(order) + 1 + number) % orders.size()], bot = bot}
 
 

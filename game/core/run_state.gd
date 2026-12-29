@@ -7,7 +7,7 @@ const FIELDS: Array[StringName] = [
 	&"seed", &"phase", &"boss_order", &"char_order", &"round", &"hp", &"oil", &"eyes", &"upgrades",
 	&"hero_upgrades", &"growth",
 	&"standing_order", &"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"closed_eyes_kills",
-	&"light", &"stats",
+	&"light_mode", &"stats",
 ]
 
 @warning_ignore("shadowed_global_identifier")
@@ -44,8 +44,14 @@ var offered: Array[StringName] = []
 var debt_rounds: int
 ## Nemici uccisi da quando si ha la carta Occhi chiusi.
 var closed_eyes_kills: int
-## Raggio regolato in preparazione, in metri.
-var light: float
+## La luce scelta in preparazione: stretta, media o larga.
+var light_mode := &"larga"
+## Il suo raggio in metri, di sola lettura.
+var light: float:
+	get:
+		return light_radius(light_mode)
+	set(_value):
+		push_error("RunState.light è di sola lettura: si cambia light_mode")
 ## kill_times: round → istanti delle uccisioni. upgrades_bought (faro ed eroe) e cards_taken: id in ordine.
 var stats := {
 	damage_by_char = {},
@@ -68,7 +74,6 @@ static func new_run(seed: int) -> RunState:
 	s.boss_order = shuffled(Db.ids(&"boss"), s.rng("boss"))
 	s.oil = Db.rules().olio.iniziale
 	s.hp = s.max_hp()
-	s.light = s.max_light()
 	return s
 
 
@@ -109,16 +114,17 @@ func max_hp() -> float:
 	return total
 
 
-## Raggio massimo regolabile, in metri.
-func max_light() -> float:
-	return Db.rules().luce.regolabile_max_m + Db.upgrade(&"lente").raggio_m * upgrades[&"lente"]
+## Quanti metri illumina una luce, con la Lente che si ha adesso: allarga solo la Larga.
+func light_radius(mode: StringName) -> float:
+	var radius: float = Db.rules().luce.modi[mode].raggio_m
+	if mode == &"larga":
+		radius += Db.upgrade(&"lente").raggio_m * upgrades[&"lente"]
+	return radius
 
 
-## Raggio minimo regolabile, in metri.
-func min_light() -> float:
-	if has_card(&"stoppino_corto"):
-		return Db.card(&"stoppino_corto").luce_min_m
-	return Db.rules().luce.regolabile_min_m
+## La forza della luce scelta, vedi Bands.strength().
+func light_strength() -> float:
+	return Bands.strength(light_mode)
 
 
 ## Livello comprato di un potenziamento, del faro o dell'eroe.
@@ -156,7 +162,7 @@ func level_bonus() -> float:
 	return Db.rules().crescita.bonus_per_round * (round - 1)
 
 
-## Moltiplicatore della passiva di un personaggio.
+## Moltiplicatore della passiva di un personaggio, senza la forza della luce.
 func passive_power(id: StringName) -> float:
 	var power := lerpf(1.0, Db.rules().crescita.passiva_piena, growth[id])
 	if has_card(&"voci_nella_nebbia"):
@@ -169,11 +175,6 @@ func rng(purpose: String) -> RandomNumberGenerator:
 	var generator := RandomNumberGenerator.new()
 	generator.seed = hash([seed, round, purpose])
 	return generator
-
-
-## Riporta la luce regolata tra il minimo e il massimo.
-func clamp_light() -> void:
-	light = clampf(light, min_light(), max_light())
 
 
 ## Una copia indipendente dello stato, adatta a store_var.

@@ -68,8 +68,8 @@ func _ready() -> void:
 	%Resume.pressed.connect(_resume)
 	%Settings.pressed.connect(settings_requested.emit)
 	%Menu.pressed.connect(menu_requested.emit)
-	_panel.light_moved.connect(arena.set_light)
-	_panel.light_chosen.connect(_commit_light)
+	_panel.light_chosen.connect(_choose_light)
+	_panel.light_previewed.connect(arena.show_band_names.unbind(1))
 	_panel.buy_requested.connect(_buy)
 	_panel.ignite_requested.connect(_ignite)
 	_panel.card_opened.connect(_show_card)
@@ -125,8 +125,9 @@ func show_phase() -> void:
 		_play_sound(&"campana")
 		_say(Db.text("gioco.inizio") % controller.state.round, "", START_S)
 	else:
-		arena.show_preview(RoundGen.preview(controller.state))
-		arena.set_light(controller.state.light)
+		var s := controller.state
+		arena.show_preview(RoundGen.preview(s))
+		arena.set_bands(s.light, Abilities.home_bands(s, s.active()))
 
 
 ## Fa scorrere il tempo. Lo chiama _process(): si può anche dare a mano.
@@ -160,7 +161,6 @@ func advance(delta: float) -> void:
 
 ## Ferma tutto, salva e apre il menu di pausa. Chiamarla più volte è come chiamarla una.
 func pause() -> void:
-	_commit_light()
 	if not ticker.paused:
 		controller.save_fight()
 		# Solo la prima volta: con le Impostazioni sopra il mare si deve sentire.
@@ -219,7 +219,7 @@ static func debug_controller(round_number: int) -> RunController:
 	s.char_card = [&"fame_di_terra", &"sguardo_lungo", &"cristallo"][s.char_order.find(s.active())]
 	s.hp = s.max_hp()
 	s.oil = 60
-	s.light = 5.0
+	s.light_mode = &"media"
 	return result
 
 
@@ -381,7 +381,6 @@ func _open_sheet(id: StringName) -> void:
 	# A fine round la partita è già a quello dopo, ma le caselle mostrano ancora chi ha combattuto.
 	if _moment == Moment.END:
 		return
-	_commit_light()
 	_sheet.open(controller.state, id, controller.combat)
 
 
@@ -398,18 +397,15 @@ func _resume() -> void:
 	%Pause.visible = false
 
 
-## Salva la luce scelta con il cursore, se non è già quella della partita.
-func _commit_light() -> void:
-	# Fuori dalla preparazione il cursore è nascosto, ma un secondo dito può averlo ancora in mano.
-	if _moment == Moment.PREP and controller.state != null \
-			and not is_equal_approx(_panel.light_m(), controller.state.light):
-		controller.set_light(_panel.light_m())
+func _choose_light(mode: StringName) -> void:
+	# Fuori dalla preparazione i pulsanti sono nascosti, ma un secondo dito può averne ancora uno sotto.
+	if _moment == Moment.PREP and controller.set_light(mode):
+		arena.set_light(controller.state.light)
 
 
 func _buy(id: StringName, from_level: int) -> void:
 	if _moment == Moment.END:
 		return
-	_commit_light()
 	if not controller.buy(id, from_level):
 		return
 	_play_sound(&"acquisto")
@@ -423,7 +419,6 @@ func _play_sound(id: StringName) -> void:
 
 
 func _ignite() -> void:
-	_commit_light()
 	if controller.ignite():
 		show_phase()
 

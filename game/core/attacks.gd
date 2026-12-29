@@ -45,10 +45,11 @@ func step() -> void:
 	if hit.is_empty():
 		_attack_t = 0.0
 		return
-	_attack_t = Combat.next_wait(_attack_t, 1.0 / attack_rate(hit[0]), was_waiting)
-	_attack(hit[0])
+	_attack_t = Combat.next_wait(_attack_t, 1.0 / attack_rate(), was_waiting)
+	# Quanti sono in fila si conta prima: un colpo può uccidere anche gli altri.
+	_attack(hit[0], hit.size())
 	for e: Enemy in hit.slice(1):
-		_attack(e, Db.card(&"doppia_pala").quota_danno if _has_card(&"doppia_pala") else 1.0)
+		_attack(e, hit.size(), Db.card(&"doppia_pala").quota_danno if _has_card(&"doppia_pala") else 1.0)
 
 
 ## Esegue un ordine già controllato, vedi Orders: vale dal prossimo passo. Un nemico che non si può
@@ -113,14 +114,12 @@ func vulnerability(e: Enemy) -> float:
 	return minf(total, Db.rules().limiti.danno_subito)
 
 
-## Attacchi al secondo contro un bersaglio.
-func attack_rate(target: Enemy) -> float:
+## Attacchi al secondo.
+func attack_rate() -> float:
 	var data := _active_data()
 	var bonus: float = Abilities.growth_speed(_c().state, _c().state.active())
 	if _has_card(&"vetro_incrinato"):
 		bonus += Db.card(&"vetro_incrinato").bonus_velocita
-	if _has_card(&"presagio") and target.hp > Db.card(&"presagio").soglia_salute * target.max_hp:
-		bonus += Db.card(&"presagio").bonus_velocita
 	return data.colpi_s * (1.0 + bonus)
 
 
@@ -128,13 +127,20 @@ func attack_rate(target: Enemy) -> float:
 func targets() -> Array[Enemy]:
 	var data := _active_data()
 	var result: Array[Enemy] = []
-	var main := _most_healthy() if data.bersaglio == &"piu_salute" else _nearest()
+	var main: Enemy
+	match data.bersaglio:
+		&"piu_salute":
+			main = _most_healthy()
+		&"bordo":
+			main = _nearest_at_home()
+		_:
+			main = _nearest()
 	if main == null:
 		return result
 	if "mezza_larghezza_m" in data:
 		var order := _c().state.standing_order
 		var line := _in_line(order.angle) if order.get("kind") == &"direction" else result
-		return line if not line.is_empty() else _in_line(main.angle)
+		return line if not line.is_empty() else _in_line(main.angle, main)
 	if _has_card(&"doppia_pala"):
 		return _by_distance(_c().enemies.filter(can_hit)).slice(0, 1 + Db.card(&"doppia_pala").nemici_extra)
 	result.append(main)
@@ -149,11 +155,14 @@ func focus_bonus() -> float:
 
 ## Da chiamare quando un nemico muore, chiunque l'abbia ucciso.
 func on_death(e: Enemy) -> void:
-	var growth: Dictionary = _active_data().crescita
-	if growth.id == &"anime":
-		if e.r <= Abilities.anime_radius_m(_c().state):
-			_grow(_c().state.active(), Abilities.anime_per_death(_c().state))
-	if _triggers(&"nome_sulla_lapide", e) and e.r <= Db.card(&"nome_sulla_lapide").raggio_m:
+	var state := _c().state
+	if _is_at_home(e):
+		match _active_data().crescita.id:
+			&"anime":
+				_grow(state.active(), Abilities.anime_per_death(state))
+			&"veglia":
+				_grow(state.active(), Abilities.veglia_per_death(state))
+	if _triggers(&"nome_sulla_lapide", e) and _c().band_of(e) == &"cuore":
 		for id: StringName in Db.card(&"nome_sulla_lapide").di:
 			_grow(id, Db.card(&"nome_sulla_lapide").barra)
 	if _triggers(&"epitaffio", e):
@@ -205,15 +214,16 @@ func _step_fossa() -> void:
 	_c().emit_event({type = &"fossa", uid = 0, uids = uids})
 
 
-## `share` è la quota del colpo che arriva a questo bersaglio.
-func _attack(e: Enemy, share := 1.0) -> void:
+## `in_line` sono i nemici colpiti insieme, `share` è la quota del colpo che arriva a questo.
+func _attack(e: Enemy, in_line: int, share := 1.0) -> void:
 	var data := _active_data()
 	var state := _c().state
 	var is_focus: bool = data.abilita.id == &"fissare"
 	if is_focus and e != _focus:
 		_set_focus(e)
 	var bonus: float = state.level_bonus() + Abilities.growth_damage(state, state.active())
-	bonus += _ability_bonus() + _card_bonus() + Abilities.hero_damage(state)
+	bonus += _ability_bonus(in_line) + _card_bonus() + Abilities.hero_damage(state)
+	bonus += Abilities.home_damage(state, _c().band_of(e))
 	var pointed := _synergy_on(&"faro_puntato") and e.uid not in _already_hit
 	_already_hit[e.uid] = true
 	if pointed and not is_focus:
@@ -222,18 +232,18 @@ func _attack(e: Enemy, share := 1.0) -> void:
 	if is_focus:
 		focus_stacks += Db.card(&"faro_puntato").colpi_fissare if pointed else 1
 		e.hits_in_row += 1
-		if data.crescita.id == &"visioni" and e.hits_in_row >= data.crescita.dal_colpo:
-			_grow(state.active(), data.crescita.per_colpo)
+		if data.crescita.id == &"visioni" and e.hits_in_row >= data.crescita.dal_colpo and _is_at_home(e):
+			_grow(state.active(), Abilities.visioni_per_hit(state))
 	_c().damage(e, amount, state.active())
 
 
 ## Bonus al danno dato dall'abilità.
-func _ability_bonus() -> float:
+func _ability_bonus(in_line: int) -> float:
 	match _active_data().abilita.id:
 		&"fissare":
 			return focus_bonus()
-		&"fuoco_stretto":
-			return Abilities.narrow_light_damage(_c().state)
+		&"lama_di_luce":
+			return Abilities.blade_damage(_c().state, in_line)
 	return 0.0
 
 
@@ -252,7 +262,7 @@ func _set_focus(e: Enemy) -> void:
 	# Tra un bersaglio e l'altro si passa anche da null: il bonus si dimezza solo lasciandone uno.
 	if _focus != null:
 		_focus.hits_in_row = 0
-		_kept_bonus = _ability_bonus() * Abilities.focus_kept(_c().state)
+		_kept_bonus = focus_bonus() * Abilities.focus_kept(_c().state)
 	_focus = e
 	focus_stacks = 0
 
@@ -277,22 +287,38 @@ func _most_healthy() -> Enemy:
 	return best
 
 
-## Il più vicino. A parità, il primo comparso.
-func _nearest() -> Enemy:
+## Vero se un nemico si trova in una fascia di chi combatte.
+func _is_at_home(e: Enemy) -> bool:
+	return _c().band_of(e) in Abilities.home_bands(_c().state, _c().state.active())
+
+
+## Il più vicino tra chi è nelle fasce di chi combatte, altrimenti tra tutti.
+func _nearest_at_home() -> Enemy:
+	var best := _nearest(_is_at_home)
+	return best if best != null else _nearest()
+
+
+## Il più vicino, tra quelli per cui `accepts` è vera se è data. A parità, il primo comparso.
+func _nearest(accepts := Callable()) -> Enemy:
 	var best: Enemy = null
 	for e in _c().enemies:
-		if can_hit(e) and (best == null or e.r < best.r):
+		if can_hit(e) and (accepts.is_null() or accepts.call(e)) and (best == null or e.r < best.r):
 			best = e
 	return best
 
 
-## I nemici attraversati dal raggio puntato a `angle`, dal più vicino, entro il numero massimo.
-func _in_line(angle: float) -> Array[Enemy]:
-	var data := _active_data()
+## I nemici attraversati dal raggio puntato a `angle`, dal più vicino, entro il numero massimo. Se il raggio
+## è puntato su `main`, lui viene prima di tutti: è colpito anche con troppi altri davanti.
+func _in_line(angle: float, main: Enemy = null) -> Array[Enemy]:
+	var half_width := Abilities.beam_half_width_m(_c().state)
 	var crossed := _c().enemies.filter(func(e: Enemy) -> bool:
 		var offset := e.angle - angle
-		return can_hit(e) and cos(offset) > 0.0 and absf(e.r * sin(offset)) <= data.mezza_larghezza_m)
-	return _by_distance(crossed).slice(0, Abilities.beam_targets(_c().state))
+		return can_hit(e) and cos(offset) > 0.0 and absf(e.r * sin(offset)) <= half_width)
+	_by_distance(crossed)
+	if main != null:
+		crossed.erase(main)
+		crossed.push_front(main)
+	return crossed.slice(0, Abilities.beam_targets(_c().state))
 
 
 ## Ordina dal più vicino a `from`, in metri dal faro. L'uid decide i pari: sort_custom da solo non
@@ -311,7 +337,9 @@ func _by_distance(list: Array[Enemy], from := Vector2.ZERO) -> Array[Enemy]:
 func can_hit(e: Enemy) -> bool:
 	if e.hp <= 0.0:
 		return false
-	return e.lit or (_synergy_on(&"occhio_nel_buio") and e.r <= _c().light + Db.card(&"occhio_nel_buio").oltre_luce_m)
+	# `lit` è di inizio passo: la Risacca può averlo già riportato al buio.
+	return (e.lit and e.r <= _c().light) \
+			or (_synergy_on(&"occhio_nel_buio") and e.r <= _c().light + Db.card(&"occhio_nel_buio").oltre_luce_m)
 
 
 func _has_card(id: StringName) -> bool:

@@ -32,10 +32,15 @@ func test_rules() -> void:
 		partita = {round_totali = 15, round_per_blocco = 5},
 		faro = {salute = 80, recupero = 2},
 		olio = {iniziale = 20, fine_round = 15},
-		luce = {comparsa_m = 14.0, bordo_m = 0.5, regolabile_min_m = 4.0, regolabile_max_m = 7.0,
-				effettiva_min_m = 3.0},
+		luce = {comparsa_m = 14.0, bordo_m = 0.5, effettiva_min_m = 3.0, modi = {
+			stretta = {raggio_m = 4.0, forza = 2.0},
+			media = {raggio_m = 6.0, forza = 1.5},
+			larga = {raggio_m = 8.0, forza = 1.0},
+		}},
+		fasce = {cuore_m = 4.0, bordo_m = 2.0, bonus_danno = 0.3, spinta_m_s = 6.0},
 		crescita = {bonus_per_round = 0.02, passiva_piena = 1.5},
-		limiti = {moltiplicatore_colpo = 3.0, danno_subito = 0.5, rallentamento = 0.6},
+		limiti = {moltiplicatore_colpo = 3.0, danno_subito = 0.5, rallentamento = 0.6, mani_s = 3.0,
+				risacca_m = 3.0, risacca_fino_a_m = 12.0},
 		nemici = {crescita_salute = 0.06, contatto_m = 0.5},
 		boss = {moltiplicatori_salute = [1.0, 1.25, 1.7]},
 		composizione = {base = 9.0, per_round = 1.4, quota_con_boss = 0.5, gruppi = 3, pausa_gruppi_s = 12.0,
@@ -47,22 +52,22 @@ func test_rules() -> void:
 
 func test_characters() -> void:
 	eq(Db.character(&"becchino"), {
-		danno = 30, colpi_s = 1.25, bersaglio = &"vicino",
+		danno = 30, colpi_s = 1.25, bersaglio = &"vicino", fascia = &"cuore",
 		abilita = {id = &"fossa", attesa_s = 12.0, durata_s = 3.0, durata_boss_s = 2.0, nemici = 3},
-		crescita = {id = &"anime", per_morte = 0.02, raggio_m = 5.0, bonus_danno = 0.5, attesa_s = 6.0},
-		passiva = {id = &"terra_smossa", raggio_m = 5.0, rallentamento = 0.2},
+		crescita = {id = &"anime", per_morte = 0.02, bonus_danno = 0.5, attesa_s = 6.0},
+		passiva = {id = &"mani", durata_s = 1.0, durata_boss_s = 0.5},
 	})
 	eq(Db.character(&"veggente"), {
-		danno = 22, colpi_s = 2.0, bersaglio = &"piu_salute",
+		danno = 22, colpi_s = 2.0, bersaglio = &"piu_salute", fascia = &"centro",
 		abilita = {id = &"fissare", per_colpo = 0.1, bonus_max = 1.0},
 		crescita = {id = &"visioni", per_colpo = 0.015, dal_colpo = 2, bonus_velocita = 0.1},
 		passiva = {id = &"marchio", danno_subito = 0.2},
 	})
 	eq(Db.character(&"guardiano"), {
-		danno = 15, colpi_s = 1.0, bersaglio = &"vicino", mezza_larghezza_m = 0.5, nemici = 3,
-		abilita = {id = &"fuoco_stretto", bonus_danno = 0.6, luce_larga_m = 10.0, luce_stretta_m = 4.0},
-		crescita = {id = &"disciplina", per_round = 0.15, luce_max_m = 5.0, bonus_danno = 0.5, nemici_extra = 2},
-		passiva = {id = &"luce_ferma", rallentamento = 0.3, durata_s = 1.5},
+		danno = 24, colpi_s = 1.0, bersaglio = &"bordo", fascia = &"bordo", mezza_larghezza_m = 0.5, nemici = 3,
+		abilita = {id = &"lama_di_luce", per_nemico = 0.15},
+		crescita = {id = &"veglia", per_morte = 0.03, bonus_danno = 0.5, nemici_extra = 2},
+		passiva = {id = &"risacca", spinta_m = 1.5, spinta_boss_m = 0.75},
 	})
 
 
@@ -113,7 +118,7 @@ func test_upgrades() -> void:
 	const COSTS := [20, 35, 50, 70, 90]
 	eq(Db.upgrade(&"mura"), {costi = COSTS, salute = 30})
 	eq(Db.upgrade(&"riparazione"), {costi = COSTS, salute = 7})
-	eq(Db.upgrade(&"lente"), {costi = COSTS, raggio_m = 0.6})
+	eq(Db.upgrade(&"lente"), {costi = COSTS, raggio_m = 0.4})
 	eq(Db.upgrade(&"sale"), {costi = COSTS, rallentamento = 0.1, fascia_m = 2.0})
 	eq(Db.upgrade(&"riserva"), {costi = [15, 25, 35, 45, 55], olio = 6})
 
@@ -128,8 +133,8 @@ func test_hero_upgrades() -> void:
 		&"pupilla_fissa": {eroe = &"veggente", per_colpo = 0.03},
 		&"memoria": {eroe = &"veggente", quota_mantenuta = 0.15, quota_max = 0.75},
 		&"lampada_rovente": {eroe = &"guardiano", bonus_danno = 0.15},
-		&"raggio_lungo": {eroe = &"guardiano", nemici_extra = 1},
-		&"fuoco_vivo": {eroe = &"guardiano", bonus_max = 0.1},
+		&"raggio_lungo": {eroe = &"guardiano", nemici_extra = 1, mezza_larghezza_m = 0.1},
+		&"fuoco_vivo": {eroe = &"guardiano", per_nemico = 0.05},
 	}
 	eq(Db.ids(&"potenziamenti_eroe"), expected.keys())
 	for id: StringName in expected:
@@ -139,21 +144,21 @@ func test_hero_upgrades() -> void:
 func test_cards() -> void:
 	var expected := {
 		doppia_pala = {nemici_extra = 1, quota_danno = 0.45},
-		fame_di_terra = {raggio_m = 7.0},
+		fame_di_terra = {anche = &"bordo"},
 		fossa_comune = {nemici = 6, durata_extra_s = 1.0},
 		terzo_occhio = {quota_mantenuta = 0.5},
 		sguardo_lungo = {per_colpo = 0.2},
-		presagio = {bonus_velocita = 0.3, soglia_salute = 0.5},
-		cristallo = {nemici_extra = 3},
-		stoppino_corto = {luce_min_m = 3.0, bonus_danno = 0.8},
-		turno_di_notte = {per_round = 1.0},
+		presagio = {anche = &"bordo"},
+		cristallo = {nemici_extra = 3, moltiplicatore_larghezza = 2.0},
+		stoppino_corto = {anche = &"cuore"},
+		turno_di_notte = {moltiplicatore = 2.0},
 		epitaffio = {colpi_di_seguito = 2, danno = 20, raggio_m = 2.0},
-		nome_sulla_lapide = {colpi_di_seguito = 2, raggio_m = 7.0, barra = 0.05},
+		nome_sulla_lapide = {colpi_di_seguito = 2, barra = 0.05},
 		fossa_luminosa = {danno_subito = 0.15},
-		ultimo_metro = {luce_max_m = 5.0, raggio_m = 4.0, rallentamento = 0.3},
+		ultimo_metro = {rallentamento = 0.15},
 		faro_puntato = {colpi_fissare = 3, bonus_danno = 1.0},
 		occhio_nel_buio = {oltre_luce_m = 1.5},
-		olio_nero = {bonus_danno = 0.5},
+		olio_nero = {bonus_danno = 0.4},
 		debito = {olio = 200, round_senza_olio = 2},
 		notte_corta = {meno_salute = 0.2, piu_velocita = 0.25},
 		voci_nella_nebbia = {moltiplicatore_passive = 2.0, meno_danno = 0.15},
@@ -228,25 +233,39 @@ func test_text() -> void:
 
 func test_text_numbers_come_from_data() -> void:
 	Db.reset()
-	ok(Db.text("carte.epitaffio.effetto").ends_with("esplodono: 20 danni entro 2 m."), Db.text("carte.epitaffio.effetto"))
-	ok(Db.text("personaggi.becchino.crescita").begins_with("Anime: +2% per ogni nemico morto entro 5 m dal faro."),
+	ok(Db.text("carte.epitaffio.effetto").ends_with("esplodono: 20 danni entro 2\u00a0m."), Db.text("carte.epitaffio.effetto"))
+	ok(Db.text("personaggi.becchino.crescita").begins_with("Anime: +2% per ogni nemico morto nel Cuore della luce."),
 			Db.text("personaggi.becchino.crescita"))
 	eq(Db.text("potenziamenti_eroe.fuoco_vivo.effetto"),
-			"Il massimo di Fuoco stretto sale di 10 punti percentuali, anche con Stoppino corto.")
-	eq(Db.text("carte.fame_di_terra.effetto"), "Le Anime contano entro 7 m invece di 5.")
+			"Lama di luce sale di altri 5 punti percentuali per ogni nemico in fila oltre al primo.")
+	eq(Db.text("carte.sguardo_lungo.effetto"), "Fissare sale di +20% a colpo invece di +10% (stesso tetto).")
 	Db.override("carte.epitaffio.danno", 14)
 	Db.override("carte.epitaffio.raggio_m", 2.25)
 	Db.override("personaggi.veggente.crescita.per_colpo", 0.025)
 	Db.override("personaggi.becchino.abilita.durata_boss_s", 1.5)
 	Db.override("potenziamenti.sale.rallentamento", 0.12)
-	ok(Db.text("carte.epitaffio.effetto").ends_with("esplodono: 14 danni entro 2,25 m."), Db.text("carte.epitaffio.effetto"))
+	ok(Db.text("carte.epitaffio.effetto").ends_with("esplodono: 14 danni entro 2,25\u00a0m."), Db.text("carte.epitaffio.effetto"))
 	ok("+2,5% per ogni colpo" in Db.text("personaggi.veggente.crescita"), Db.text("personaggi.veggente.crescita"))
-	ok("(i boss per 1,5 s)" in Db.text("personaggi.becchino.abilita"), Db.text("personaggi.becchino.abilita"))
+	ok("(i boss per 1,5\u00a0s)" in Db.text("personaggi.becchino.abilita"), Db.text("personaggi.becchino.abilita"))
 	ok(Db.text("potenziamenti.sale.effetto").begins_with("-12% velocità"), Db.text("potenziamenti.sale.effetto"))
 	# Una carta che cita il valore di un altro.
-	Db.override("personaggi.becchino.crescita.raggio_m", 3.5)
-	ok("invece di 3,5" in Db.text("carte.fame_di_terra.effetto"), Db.text("carte.fame_di_terra.effetto"))
+	Db.override("personaggi.veggente.abilita.per_colpo", 0.075)
+	ok("invece di +7,5%" in Db.text("carte.sguardo_lungo.effetto"), Db.text("carte.sguardo_lungo.effetto"))
 	Db.reset()
+
+
+## Nei testi di personaggi e potenziamenti il numero non va a capo senza la sua unità.
+func test_units_of_characters_and_upgrades_do_not_wrap() -> void:
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/testi.json"))
+	var split := RegEx.create_from_string("\\} [sm]\\b")
+	for key: String in raw:
+		if key.begins_with("personaggi.") or key.begins_with("potenziamenti"):
+			ok(split.search(raw[key]) == null, "%s: %s" % [key, raw[key]])
+
+
+func test_voci_nella_nebbia_names_the_limits() -> void:
+	ok(Db.text("carte.voci_nella_nebbia.effetto").ends_with("entro i limiti del gioco."),
+			Db.text("carte.voci_nella_nebbia.effetto"))
 
 
 func test_no_placeholder_left_and_no_handwritten_number() -> void:
@@ -268,7 +287,7 @@ func test_texts_mention_every_number() -> void:
 		for id in Db.ids(kind):
 			var entry: Dictionary = Db._entry(kind, id)
 			for field: String in entry:
-				if field not in ["tipo", "di", "eroe", "costi"]:
+				if field not in ["tipo", "di", "eroe", "costi", "anche"]:
 					expected["%s.%s" % [id, field]] = "%s.%s.effetto" % [kind, id]
 	for id in Db.ids(&"personaggi"):
 		for part: String in ["abilita", "crescita", "passiva"]:
@@ -346,15 +365,23 @@ func test_validate_finds_mistakes() -> void:
 		"potenziamenti_eroe.memoria.costi": [[15, 30], "potenziamenti_eroe.memoria: servono 3 costi interi e positivi"],
 		"potenziamenti_eroe.memoria.eroe": ["nessuno", "potenziamenti_eroe.memoria: personaggio sconosciuto: nessuno"],
 		"potenziamenti_eroe.fuoco_vivo": [{eroe = "guardiano", costi = [15, 30, 50]},
-				"potenziamenti_eroe.fuoco_vivo: manca bonus_max"],
+				"potenziamenti_eroe.fuoco_vivo: manca per_nemico"],
 		"boss.banco.occhi": [{}, "boss.banco.occhi: manca forma"],
 		"personaggi.veggente": [{}, "personaggi.veggente: manca passiva"],
-		"regole.luce": [{}, "regole.luce: nessun valore"],
+		"regole.olio": [{}, "regole.olio: nessun valore"],
 		"regole.marea": [{inizio_s = 90}, "regole.marea: manca danno_s"],
 		"personaggi.becchino.abilita": [{id = "fossa"}, "personaggi.becchino.abilita: manca attesa_s"],
 		"personaggi.veggente.crescita": [{id = "visioni"}, "personaggi.veggente.crescita: manca dal_colpo"],
-		"personaggi.guardiano.passiva": [{id = "luce_ferma"}, "personaggi.guardiano.passiva: manca durata_s"],
+		"personaggi.guardiano.passiva": [{id = "risacca"}, "personaggi.guardiano.passiva: manca spinta_m"],
 		"personaggi.guardiano.passiva.id": ["altro", "personaggi.guardiano.passiva: id sconosciuto: altro"],
+		"personaggi.becchino.fascia": ["alone", "personaggi.becchino: fascia sconosciuta: alone"],
+		"carte.presagio.anche": ["alone", "carte.presagio: fascia sconosciuta: alone"],
+		"regole.luce.modi": [{stretta = {raggio_m = 4, forza = 2}, larga = {raggio_m = 8, forza = 1}},
+				"regole.luce.modi.media: manca raggio_m"],
+		"regole.luce.modi.larga": [{raggio_m = 8}, "regole.luce.modi.larga: manca forza"],
+		"regole.luce": [{modi = {enorme = {raggio_m = 9, forza = 1}}}, "regole.luce.modi: luce sconosciuta: enorme"],
+		"regole.luce.modi.media": [{raggio_m = 6}, "regole.luce.modi.media: manca forza"],
+		"regole.fasce": [{cuore_m = 4, bordo_m = 2, bonus_danno = 0.3}, "regole.fasce: manca spinta_m_s"],
 		"carte.epitaffio": [{tipo = "sincronia", di = ["becchino", "veggente"], danno = 10},
 				"carte.epitaffio: manca raggio_m"],
 		"carte.epitaffio.danno": [10.5, "carte.epitaffio.danno: deve essere intero"],

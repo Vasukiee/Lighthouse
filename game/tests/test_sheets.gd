@@ -150,6 +150,8 @@ func test_what_works_now() -> void:
 	}
 	for number: int in expected:
 		var play := await _ready_play(number, false)
+		# Con tutte le fasce accese contano solo i round.
+		play.controller.set_light(&"larga")
 		for id: StringName in expected[number]:
 			_sheet(play).open(play.controller.state, id)
 			var parts := _parts(play)
@@ -165,46 +167,212 @@ func test_what_works_now() -> void:
 		_free()
 
 
+## Con una luce che non arriva alla fascia di chi aiuta, la sua passiva è spenta e si legge perché.
+func test_passive_of_an_unlit_band() -> void:
+	var play := await _ready_play(1, false)
+	# luce → le passive accese; il Becchino combatte, quindi la sua è spenta per un altro motivo.
+	var expected := {&"stretta": [], &"media": [&"guardiano"], &"larga": [&"veggente", &"guardiano"]}
+	for mode: StringName in expected:
+		play.controller.set_light(mode)
+		for id: StringName in TEAM:
+			_sheet(play).open(play.controller.state, id)
+			var part: SheetPart = _parts(play)[2]
+			var on: bool = id in expected[mode]
+			var status := "Attiva ora" if on else "Spenta: vale dal round 6" if id == &"becchino" \
+					else "Spenta: il %s è spento" % {&"veggente": "Centro", &"guardiano": "Bordo"}[id]
+			eq(part.get_node("%Status").text, status, "%s, %s" % [mode, id])
+			eq(part.get_node("%Body").modulate.a == 1.0, on, "%s, %s: attenuata" % [mode, id])
+	_free()
+
+
 ## I numeri sono quelli di adesso, con barra, luce, potenziamenti e carte.
 func test_values_of_now() -> void:
 	var play := await _ready_play(1, false)
 	var s := play.controller.state
 	s.char_card = &""
 	eq(_values(play, &"becchino"), ["Ogni 12 s ne blocca 3 per 3 s, i boss per 2 s.",
-			"+2% per ogni morte entro 5 m dal faro. Adesso dà +0% danno e una Fossa ogni 12 s.",
-			"Entro 5 m dal faro: -20% velocità. La sua barra la rafforza: forza ×1."])
+			"+3% per ogni morte nel Cuore. Adesso dà +0% danno e una Fossa ogni 12 s.",
+			"Lo tengono per 1,5 s, i boss per 0,75 s. Rafforzata da barra, carte e luce: ×1,5."])
 	s.growth = {&"becchino": 0.4, &"veggente": 0.5, &"guardiano": 0.5}
 	s.char_card = &"fossa_comune"
+	s.light_mode = &"larga"
 	eq(_values(play, &"becchino"), ["Ogni 9,6 s ne blocca 6 per 4 s, i boss per 2 s.",
-			"+2% per ogni morte entro 5 m dal faro. Adesso dà +20% danno e una Fossa ogni 9,6 s.",
-			"Entro 5 m dal faro: -24% velocità. La sua barra la rafforza: forza ×1,2."])
+			"+2% per ogni morte nel Cuore. Adesso dà +20% danno e una Fossa ogni 9,6 s.",
+			"Lo tengono per 1,2 s, i boss per 0,6 s. Rafforzata da barra, carte e luce: ×1,2."])
 	eq(_sheet(play).get_node("%Growth").get_node("%Amount").text, "Anime 40%")
 	s.char_card = &"fame_di_terra"
-	ok("entro 7 m" in _values(play, &"becchino")[1])
+	ok("per ogni morte nel Cuore o sul Bordo." in _values(play, &"becchino")[1])
 	s.round = 6
 	s.char_card = &""
 	eq(_values(play, &"veggente"), ["+10% danno a ogni colpo di seguito, fino a +100%. Cambiando nemico riparte da zero.",
-			"+1,5% a ogni colpo di seguito dal 2°. Adesso dà +5% velocità d'attacco.",
-			"I nemici segnati subiscono +25% danni. La sua barra la rafforza: forza ×1,25."])
+			"+1,5% a ogni colpo di seguito dal 2°, se il nemico è nel Centro. Adesso dà +5% velocità d'attacco.",
+			"I nemici segnati subiscono +25% danni. Rafforzata da barra, carte e luce: ×1,25."])
 	s.char_card = &"sguardo_lungo"
 	ok("+20% danno a ogni colpo" in _values(play, &"veggente")[0])
 	s.char_card = &"terzo_occhio"
 	ok("Cambiando nemico ne resta il 50%." in _values(play, &"veggente")[0])
+	s.char_card = &"presagio"
+	ok("se il nemico è nel Centro o sul Bordo." in _values(play, &"veggente")[1])
 	s.round = 11
 	s.char_card = &""
-	s.light = 7.0
-	eq(_values(play, &"guardiano"), ["Con la luce a 7 m: +30% danno.",
-			"+15% a ogni round finito con la luce a 5 m o meno. Adesso dà +25% danno e colpisce fino a 4 nemici in fila.",
-			"-37,5% velocità per 1,5 s. La sua barra la rafforza: forza ×1,25."])
+	eq(_values(play, &"guardiano"), ["+15% danno per ogni nemico in fila oltre al primo.",
+			"+3% per ogni morte sul Bordo. Adesso dà +25% danno e colpisce fino a 4 nemici in fila.",
+			"Lo spinge indietro di 1,88 m, i boss di 0,94 m, mai oltre 12 m dal faro. Rafforzata da barra, carte e luce: ×1,25."])
 	s.char_card = &"cristallo"
 	ok("fino a 7 nemici" in _values(play, &"guardiano")[1])
 	s.char_card = &"turno_di_notte"
-	ok("+100% a ogni round" in _values(play, &"guardiano")[1])
+	ok("+6% per ogni morte" in _values(play, &"guardiano")[1])
 	s.char_card = &"stoppino_corto"
-	s.light = 3.0
-	eq(_values(play, &"guardiano")[0], "Con la luce a 3 m: +80% danno.")
+	s.light_mode = &"stretta"
+	ok("+6% per ogni morte sul Bordo o nel Cuore." in _values(play, &"guardiano")[1])
 	s.cards.append(&"voci_nella_nebbia")
-	ok("-60% velocità" in _values(play, &"guardiano")[2], "entro il limite")
+	eq(_values(play, &"guardiano")[2], "Lo spinge indietro di 3 m (il massimo), i boss di 3 m (il massimo), mai oltre 12 m dal faro.")
+	_free()
+
+
+## Dove si arriva a un limite si legge, e la forza che non c'è non si vanta.
+func test_passives_at_the_limit() -> void:
+	var play := await _ready_play(1, false)
+	var s := play.controller.state
+	var limits: Dictionary = Db.rules().limiti
+	s.light_mode = &"stretta"
+	s.char_card = &""
+	s.cards = [&"voci_nella_nebbia"] as Array[StringName]
+	s.growth = {&"becchino": 1.0, &"veggente": 1.0, &"guardiano": 1.0}
+	var hold := "%s s (il massimo)" % Db.number(limits.mani_s)
+	eq(_values(play, &"becchino")[2], "Lo tengono per %s, i boss per %s." % [hold, hold])
+	eq(_values(play, &"veggente")[2], "I nemici segnati subiscono +%s%% danni (il massimo)."
+			% Db.number(limits.danno_subito * 100.0))
+	# Solo uno dei due valori è al limite: l'altro resta il suo.
+	s.growth[&"becchino"] = 0.0
+	eq(Abilities.hands_s(s, true) < limits.mani_s, true)
+	eq(_values(play, &"becchino")[2], "Lo tengono per %s, i boss per %s s." % [
+			hold, Db.number(Abilities.hands_s(s, true))])
+	_free()
+
+
+## Ogni scheda dice la fascia, se è accesa, e a chi combatte quanto danno in più dà.
+func test_band_line() -> void:
+	var play := await _ready_play(1, false)
+	var s := play.controller.state
+	s.char_card = &""
+	# Round, carta, luce, personaggio → riga. %s: il bonus al danno di adesso.
+	for case: Array in [
+		[1, &"", &"stretta", &"becchino", "Fascia: Cuore acceso. +%s%% danno lì."],
+		[1, &"", &"larga", &"becchino", "Fascia: Cuore acceso. +%s%% danno lì."],
+		[1, &"fame_di_terra", &"media", &"becchino", "Fascia: Cuore e Bordo accesi. +%s%% danno lì."],
+		[1, &"", &"media", &"guardiano", "Fascia: Bordo acceso. Forza ×1,5."],
+		[1, &"", &"media", &"veggente", "Fascia: Centro spento."],
+		[6, &"", &"media", &"veggente", "Fascia: Centro spento. Niente bonus."],
+		[6, &"presagio", &"stretta", &"veggente", "Fascia: Centro e Bordo spenti. Niente bonus."],
+		[6, &"presagio", &"media", &"veggente", "Fascia: Centro spento, Bordo acceso. +%s%% danno lì."],
+	]:
+		s.round = case[0]
+		s.char_card = case[1]
+		s.light_mode = case[2]
+		_sheet(play).open(s, case[3])
+		var text: String = case[4]
+		if "%s" in text:
+			text = text % Db.number(Db.rules().fasce.bonus_danno * Bands.strength(case[2]) * 100.0)
+		eq(_sheet(play).get_node("%Band").text, text, str(case.slice(0, 4)))
+	_free()
+
+
+## In combattimento Falene e Soffio accorciano la luce: la scheda dice com'è adesso. La forza e i valori
+## restano quelli della luce scelta, e chi è già segnato lo resta.
+func test_bands_covered_during_the_fight() -> void:
+	const ON := "Attiva ora"
+	const STOPPED := "Attiva ora, barra ferma"
+	# Round, carta, luce, metri in meno, personaggio → riga, stato di crescita e passiva, passiva leggibile.
+	for case: Array in [
+		[1, &"", &"larga", 2, &"veggente", "Fascia: Centro coperto ora. Forza ×%s.", "", "Vale per chi è già segnato", true],
+		[1, &"", &"larga", 2, &"guardiano", "Fascia: Bordo acceso. Forza ×%s.", "", ON, true],
+		[1, &"", &"larga", 4, &"guardiano", "Fascia: Bordo coperto ora. Forza ×%s.", "", "Ferma: il Bordo è coperto ora", false],
+		[1, &"", &"media", 1, &"guardiano", "Fascia: Bordo acceso. Forza ×%s.", "", ON, true],
+		[1, &"", &"media", 2, &"guardiano", "Fascia: Bordo coperto ora. Forza ×%s.", "", "Ferma: il Bordo è coperto ora", false],
+		[1, &"", &"media", 2, &"veggente", "Fascia: Centro spento.", "", "Spenta: il Centro è spento", false],
+		[1, &"", &"stretta", 1, &"becchino", "Fascia: Cuore acceso. +%s%% danno lì.", ON, "", false],
+		[1, &"fame_di_terra", &"media", 2, &"becchino", "Fascia: Bordo coperto ora, Cuore acceso. +%s%% danno lì.", ON, "", false],
+		[6, &"", &"larga", 2, &"veggente", "Fascia: Centro coperto ora. Niente bonus.", STOPPED, "", false],
+		[6, &"presagio", &"larga", 2, &"veggente", "Fascia: Centro coperto ora, Bordo acceso. +%s%% danno lì.", ON, "", false],
+		[6, &"presagio", &"larga", 4, &"veggente", "Fascia: Centro e Bordo coperti ora. Niente bonus.", STOPPED, "", false],
+		[6, &"presagio", &"media", 2, &"veggente", "Fascia: Centro spento, Bordo coperto ora. Niente bonus.", STOPPED, "", false],
+	]:
+		var play := await _ready_play(case[0], true)
+		var c := play.controller.combat
+		var s := c.state
+		s.char_card = case[1]
+		s.light_mode = case[2]
+		c.refresh_light()
+		_sheet(play).open(s, case[4], c)
+		var before := _now_texts(play)
+		_sheet(play).close()
+		_shorten(play, case[3])
+		_sheet(play).open(s, case[4], c)
+		var label := str(case.slice(0, 5))
+		var text: String = case[5]
+		if "%s" in text:
+			text = text % Db.number(Bands.strength(case[2]) if "Forza" in text \
+					else Db.rules().fasce.bonus_danno * Bands.strength(case[2]) * 100.0)
+		eq(_sheet(play).get_node("%Band").text, text, label)
+		for i: int in [1, 2]:
+			if case[5 + i] != "":
+				eq(_parts(play)[i].get_node("%Status").text, case[5 + i], label)
+		eq(_parts(play)[2].get_node("%Body").modulate.a == 1.0, case[8], label + ": attenuata")
+		eq(_parts(play)[2].theme_type_variation == &"Active", case[7] == ON, label + ": in evidenza")
+		eq(_now_texts(play), before, label + ": i valori sono della luce scelta")
+		_free()
+
+
+## Tornata la luce, la scheda riaperta lo dice, e così passando da un personaggio all'altro.
+func test_sheet_follows_the_light() -> void:
+	var play := await _ready_play(1, true)
+	var c := play.controller.combat
+	c.state.light_mode = &"larga"
+	_shorten(play, 2.0)
+	c.state.cards = [&"epitaffio"] as Array[StringName]
+	_sheet(play).open(c.state, &"veggente", c)
+	ok("coperto ora" in _sheet(play).get_node("%Band").text)
+	ok("Epitaffio" in _parts(play)[2].get_node("%Cards").text, "esplode ancora chi è già segnato")
+	c.enemies.clear()
+	c.refresh_light()
+	for id: StringName in [&"becchino", &"veggente"]:
+		_sheet(play).get_node("%Tabs").get_child(TEAM.find(id)).pressed.emit()
+		eq("coperto" in _sheet(play).get_node("%Band").text, false)
+	eq(_parts(play)[2].get_node("%Status").text, "Attiva ora")
+	_free()
+
+
+## Con la fascia spenta la barra non sale da lì, ma ciò che contiene vale ancora. Nome sulla lapide la fa
+## salire lo stesso: allora ferma non è.
+func test_stopped_bar() -> void:
+	var play := await _ready_play(6, false)
+	var s := play.controller.state
+	s.char_card = &""
+	for case: Array in [[&"larga", &"", "Attiva ora"], [&"media", &"", "Attiva ora, barra ferma"],
+			[&"media", &"nome_sulla_lapide", "Attiva ora"]]:
+		s.light_mode = case[0]
+		s.cards.assign([] if case[1] == &"" else [case[1]])
+		_sheet(play).open(s, &"veggente")
+		eq(_parts(play)[1].get_node("%Status").text, case[2], str(case))
+	_free()
+
+
+## Un numero e la sua unità stanno sempre sulla stessa riga.
+func test_units_stay_with_their_numbers() -> void:
+	var play := await _ready_play(1, false)
+	var s := play.controller.state
+	var split := RegEx.create_from_string("[0-9] [sm]\\b")
+	var joined := RegEx.create_from_string("[0-9]\u00a0[sm]\\b")
+	for case: Array in [[1, &"fossa_comune", []], [6, &"epitaffio", [&"occhio_nel_buio"]], [11, &"", [&"occhio_nel_buio"]]]:
+		s.round = case[0]
+		s.char_card = case[1]
+		s.cards.assign(case[2])
+		for id in TEAM:
+			_sheet(play).open(s, id)
+			var text := "\n".join(_texts(_sheet(play)))
+			ok(split.search(text) == null, text)
+			ok(joined.search(text) != null or id == &"veggente", text)
 	_free()
 
 
@@ -213,12 +381,13 @@ func test_values_with_hero_upgrades() -> void:
 	var play := await _ready_play(1, false)
 	var s := play.controller.state
 	s.char_card = &""
+	s.light_mode = &"larga"
 	var role: Label = _sheet(play).get_node("%Role")
 	_values(play, &"becchino")
 	eq(role.text, "Il Becchino combatte: usa abilità e crescita.")
 	s.hero_upgrades.merge({&"pala_affilata": 2, &"fossa_profonda": 1, &"anime_inquiete": 3}, true)
 	eq(_values(play, &"becchino").slice(0, 2), ["Ogni 12 s ne blocca 4 per 3,5 s, i boss per 2 s.",
-			"+5% per ogni morte entro 5 m dal faro. Adesso dà +0% danno e una Fossa ogni 12 s."])
+			"+5% per ogni morte nel Cuore. Adesso dà +0% danno e una Fossa ogni 12 s."])
 	eq(role.text, "Il Becchino combatte: usa abilità e crescita. Pala affilata: +50% danno.")
 	_values(play, &"veggente")
 	ok("danno" not in role.text, "chi aiuta non ne ha")
@@ -227,10 +396,9 @@ func test_values_with_hero_upgrades() -> void:
 	eq(_values(play, &"veggente")[0], "+16% danno a ogni colpo di seguito, fino a +100%. Cambiando nemico ne resta il 45%.")
 	ok(role.text.ends_with("Sguardo ardente: +20% danno."), role.text)
 	s.round = 11
-	s.light = 4.0
 	s.hero_upgrades.merge({&"lampada_rovente": 3, &"raggio_lungo": 2, &"fuoco_vivo": 1}, true)
 	var values := _values(play, &"guardiano")
-	eq(values[0], "Con la luce a 4 m: +70% danno.")
+	eq(values[0], "+20% danno per ogni nemico in fila oltre al primo.")
 	ok("fino a 5 nemici" in values[1], values[1])
 	ok(role.text.ends_with("Lampada rovente: +45% danno."), role.text)
 	_free()
@@ -240,15 +408,16 @@ func test_values_with_hero_upgrades() -> void:
 func test_cards_in_play() -> void:
 	var play := await _ready_play(1, false)
 	var s := play.controller.state
+	s.light_mode = &"larga"
 	s.char_card = &"doppia_pala"
 	s.cards = [&"nome_sulla_lapide", &"faro_puntato", &"voci_nella_nebbia"] as Array[StringName]
 	eq(_cards(play, &"becchino"), [[&"doppia_pala"], [&"nome_sulla_lapide"], [&"voci_nella_nebbia"]])
 	eq(_cards(play, &"veggente"), [[], [&"nome_sulla_lapide"], [&"voci_nella_nebbia"]], "la sua barra sale anche in supporto")
 	eq(_cards(play, &"guardiano"), [[], [], [&"voci_nella_nebbia"]])
 	s.cards = [&"epitaffio", &"fossa_luminosa", &"ultimo_metro"] as Array[StringName]
-	eq(_cards(play, &"becchino"), [[&"doppia_pala", &"fossa_luminosa"], [], []])
+	eq(_cards(play, &"becchino"), [[&"doppia_pala", &"fossa_luminosa", &"ultimo_metro"], [], []])
 	eq(_cards(play, &"veggente"), [[], [], [&"epitaffio"]])
-	eq(_cards(play, &"guardiano"), [[], [], [&"fossa_luminosa", &"ultimo_metro"]])
+	eq(_cards(play, &"guardiano"), [[], [], []])
 	s.round = 6
 	s.char_card = &""
 	eq(_cards(play, &"veggente"), [[&"epitaffio"], [], []])
@@ -265,7 +434,7 @@ func test_cards_in_play() -> void:
 	s.cards = [&"nome_sulla_lapide", &"faro_puntato", &"voci_nella_nebbia"] as Array[StringName]
 	s.char_card = &"cristallo"
 	eq(_cards(play, &"becchino"), [[], [], [&"voci_nella_nebbia"]], "la sincronia dorme")
-	eq(_cards(play, &"guardiano"), [[&"faro_puntato"], [&"cristallo"], [&"voci_nella_nebbia"]])
+	eq(_cards(play, &"guardiano"), [[&"cristallo", &"faro_puntato"], [], [&"voci_nella_nebbia"]])
 	_free()
 
 
@@ -303,13 +472,18 @@ func test_focus_hits_of_now() -> void:
 	_free()
 
 
-## La luce che si vede sul cursore è quella dei valori, anche se il dito non si è ancora alzato.
-func test_uses_the_shown_light() -> void:
+## I valori seguono la luce scelta un attimo prima di aprire la scheda.
+func test_uses_the_chosen_light() -> void:
 	var play := await _ready_play(11, false)
-	play.controller.state.char_card = &""
-	play.get_node("%Panel").slider.value = 40
-	await _open(play, &"guardiano")
-	ok("Con la luce a 4 m: +60% danno." in _texts(_sheet(play)))
+	for mode: StringName in [&"larga", &"stretta"]:
+		_tap(play.get_node("%Panel").light_buttons[mode].get_global_rect().get_center())
+		await _open(play, &"becchino")
+		var hold: float = Db.character(&"becchino").passiva.durata_s * play.controller.state.passive_power(&"becchino") \
+				* Bands.strength(mode)
+		var now := _plain(_parts(play)[2].get_node("%Now").text)
+		ok(now.begins_with("Lo tengono per %s s," % Db.number(hold)), "%s: %s" % [mode, now])
+		_sheet(play).close()
+		_run(play, Play.GUARD_S + FRAME_S)
 	_free()
 
 
@@ -324,25 +498,76 @@ func test_closed_while_the_round_ends() -> void:
 
 ## Con ogni terna di carte che si può avere, niente è tagliato e fuori resta dove toccare.
 func test_layout_becchino() -> void:
-	await _check_every_hand(1)
+	await _check_every_hand(1, &"larga")
 
 
 func test_layout_veggente() -> void:
-	await _check_every_hand(6)
+	await _check_every_hand(6, &"larga")
 
 
 func test_layout_guardiano() -> void:
-	await _check_every_hand(11)
+	await _check_every_hand(11, &"larga")
+
+
+## Con la luce più forte le passive arrivano al limite, e ci sono più fasce spente da nominare.
+func test_layout_becchino_stretta() -> void:
+	await _check_every_hand(1, &"stretta")
+
+
+func test_layout_veggente_stretta() -> void:
+	await _check_every_hand(6, &"stretta")
+
+
+func test_layout_guardiano_stretta() -> void:
+	await _check_every_hand(11, &"stretta")
+
+
+## Le mani più lunghe con una carta che dà una seconda fascia, anche quando la luce si accorcia e con un
+## bonus che ha i decimali. Poche: tutte costerebbero minuti.
+func test_layout_two_bands() -> void:
+	var hands := {
+		1: [&"fame_di_terra", &"nome_sulla_lapide", &"fossa_luminosa"],
+		6: [&"presagio", &"epitaffio", &"nome_sulla_lapide"],
+		11: [&"stoppino_corto", &"faro_puntato", &"occhio_nel_buio"],
+	}
+	for number: int in hands:
+		for case: Array in [[&"media", 0], [&"media", 2], [&"larga", 2], [&"larga", 4]]:
+			var play := await _ready_play(number, true, CANVASES[0])
+			play.apply_safe_margins(PHONE_MARGINS)
+			var c := play.controller.combat
+			var s := c.state
+			c.attacks.focus_stacks = 100
+			s.char_card = hands[number][0]
+			s.cards.assign(hands[number].slice(1))
+			for id in TEAM:
+				s.growth[id] = 0.985
+			for id in Db.hero_upgrades_of(s.active()):
+				s.hero_upgrades[id] = 3
+			s.light_mode = case[0]
+			_shorten(play, case[1])
+			var safe := Rect2(Vector2.ZERO, CANVASES[0]).grow_individual(0, -PHONE_MARGINS.y, 0, -PHONE_MARGINS.w)
+			# 37,5% con Media e con Larga.
+			for bonus: float in [Db.rules().fasce.bonus_danno, 0.375 / s.light_strength()]:
+				Db.override("regole.fasce.bonus_danno", bonus)
+				for id in TEAM:
+					_sheet(play).open(s, id, c)
+					await _check_sheet(play, safe, "%d %s %s %s" % [number, case, id, bonus])
+			Db.reset()
+			_free()
 
 
 ## Si prende una carta a personaggio: al massimo tre, e una sola di chi combatte.
-func _check_every_hand(number: int) -> void:
-	# Le due larghezze: a parità di larghezza la tela più alta lascia solo più spazio.
-	for canvas: Vector2i in [CANVASES[0], CANVASES[2]]:
+func _check_every_hand(number: int, mode: StringName) -> void:
+	# Le due larghezze: a parità di larghezza la tela più alta lascia solo più spazio. Con Stretta basta la
+	# più piccola: ogni tela in più sono decine di secondi.
+	for canvas: Vector2i in [CANVASES[0], CANVASES[2]] if mode == &"larga" else [CANVASES[0]]:
 		var play := await _ready_play(number, true, canvas)
 		play.apply_safe_margins(PHONE_MARGINS)
 		play.controller.combat.attacks.focus_stacks = 100
 		var s := play.controller.state
+		# Con Larga, tutte le passive accese, ci sono più carte da leggere.
+		s.light_mode = mode
+		play.controller.combat.refresh_light()
 		for id in TEAM:
 			s.growth[id] = 0.985
 		for id in Db.hero_upgrades_of(s.active()):
@@ -358,13 +583,37 @@ func _check_every_hand(number: int) -> void:
 					s.char_card = third
 					for id: StringName in TEAM if third == own[0] else [s.active()]:
 						_sheet(play).open(s, id, play.controller.combat)
-						await _settle()
-						var label := "%s %s %s %s" % [canvas, id, third, s.cards]
-						_check_controls(_sheet(play).get_node("%Safe"), safe, label)
-						var panel: Rect2 = _sheet(play).get_node("%Panel").get_global_rect()
-						ok(panel.position.y - safe.position.y >= MIN_TOUCH_PX, "%s: fuori restano %.0f" % [
-								label, panel.position.y - safe.position.y])
+						await _check_sheet(play, safe, "%s %s %s %s %s" % [canvas, mode, id, third, s.cards])
 		_free()
+
+
+## La scheda aperta sta nello schermo, e sopra resta dove toccare per chiuderla.
+func _check_sheet(play: Play, safe: Rect2, label: String) -> void:
+	await _settle()
+	_check_controls(_sheet(play).get_node("%Safe"), safe, label)
+	var free_px: float = _sheet(play).get_node("%Panel").get_global_rect().position.y - safe.position.y
+	ok(free_px >= MIN_TOUCH_PX, "%s: fuori restano %.0f" % [label, free_px])
+
+
+## Falene, e se non bastano il Soffio, tolgono alla luce questi metri.
+func _shorten(play: Play, metres: float) -> void:
+	var c := play.controller.combat
+	# Con la Lente la luce Larga arriva più in là, e servirebbero più metri.
+	c.state.upgrades[&"lente"] = 0
+	var moth := Db.enemy(&"falena")
+	var by_moths := minf(metres, moth.accorcia_max_m)
+	for i in roundi(by_moths / moth.accorcia_m):
+		c.spawn(&"falena", 0.0, 2.0).entered = true
+	if metres > by_moths:
+		c.spawn(&"soffio", 0.0, 12.0)
+		c.t = Db.boss(&"soffio").accorcia_ogni_s
+	c.refresh_light()
+	near(c.light, c.state.light - metres)
+
+
+## Senza gli spazi che non vanno a capo: nei testi attesi si leggono male.
+func _plain(text: String) -> String:
+	return text.replace("\u00a0", " ")
 
 
 func _sheet(play: Play) -> CharacterSheet:
@@ -378,6 +627,11 @@ func _parts(play: Play) -> Array:
 ## Cosa vale adesso in ciascuna delle tre parti.
 func _values(play: Play, id: StringName) -> Array:
 	_sheet(play).open(play.controller.state, id)
+	return _parts(play).map(func(p: SheetPart) -> String: return _plain(p.get_node("%Now").text))
+
+
+## Gli stessi testi della scheda già aperta.
+func _now_texts(play: Play) -> Array:
 	return _parts(play).map(func(p: SheetPart) -> String: return p.get_node("%Now").text)
 
 
@@ -409,6 +663,7 @@ func _close_by(play: Play, way: String) -> void:
 ## La schermata pronta da toccare, passato il riparo dai doppi tocchi.
 func _ready_play(number: int, fighting: bool, canvas := CANVASES[1]) -> Play:
 	var play := await _play(number, canvas)
+	await _open_tower(play)
 	if fighting:
 		_ignite(play)
 	_run(play, Play.START_S + 0.1)

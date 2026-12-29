@@ -8,6 +8,8 @@
 
 [sub_resource type="ButtonGroup" id="pages"]
 
+[sub_resource type="ButtonGroup" id="light"]
+
 [node name="ControlPanel" type="VBoxContainer"]
 theme_override_constants/separation = 4
 script = ExtResource("1")
@@ -19,31 +21,109 @@ layout_mode = 2
 [node name="LightRow" type="HBoxContainer" parent="Row"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
-[node name="Light" type="Label" parent="Row/LightRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(84, 0)
-layout_mode = 2
-theme_type_variation = &"Warm"
-
-[node name="MinLight" type="Label" parent="Row/LightRow"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"Small"
-
-[node name="Slider" type="HSlider" parent="Row/LightRow"]
+[node name="Stretta" type="Button" parent="Row/LightRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_vertical = 1
-scrollable = false
+theme_type_variation = &"Tab"
+toggle_mode = true
+button_group = SubResource("light")
 
-[node name="MaxLight" type="Label" parent="Row/LightRow"]
+[node name="Mark" type="Panel" parent="Row/LightRow/Stretta"]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 9.0
+offset_top = -6.0
+offset_right = 21.0
+offset_bottom = 6.0
+mouse_filter = 2
+theme_type_variation = &"Mark"
+
+[node name="Fill" type="ColorRect" parent="Row/LightRow/Stretta/Mark"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 3.0
+offset_top = 3.0
+offset_right = -3.0
+offset_bottom = -3.0
+mouse_filter = 2
+color = Color(0.949, 0.706, 0.361, 1)
+
+[node name="Media" type="Button" parent="Row/LightRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-theme_type_variation = &"Small"
+size_flags_horizontal = 3
+theme_type_variation = &"Tab"
+toggle_mode = true
+button_group = SubResource("light")
+
+[node name="Mark" type="Panel" parent="Row/LightRow/Media"]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 9.0
+offset_top = -6.0
+offset_right = 21.0
+offset_bottom = 6.0
+mouse_filter = 2
+theme_type_variation = &"Mark"
+
+[node name="Fill" type="ColorRect" parent="Row/LightRow/Media/Mark"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 3.0
+offset_top = 3.0
+offset_right = -3.0
+offset_bottom = -3.0
+mouse_filter = 2
+color = Color(0.949, 0.706, 0.361, 1)
+
+[node name="Larga" type="Button" parent="Row/LightRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Tab"
+toggle_mode = true
+button_group = SubResource("light")
+
+[node name="Mark" type="Panel" parent="Row/LightRow/Larga"]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 9.0
+offset_top = -6.0
+offset_right = 21.0
+offset_bottom = 6.0
+mouse_filter = 2
+theme_type_variation = &"Mark"
+
+[node name="Fill" type="ColorRect" parent="Row/LightRow/Larga/Mark"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 3.0
+offset_top = 3.0
+offset_right = -3.0
+offset_bottom = -3.0
+mouse_filter = 2
+color = Color(0.949, 0.706, 0.361, 1)
 
 [node name="Commands" parent="Row" instance=ExtResource("5")]
 unique_name_in_owner = true
@@ -54,8 +134,14 @@ layout_mode = 2
 layout_mode = 2
 size_flags_vertical = 3
 
+[node name="LightPage" type="VBoxContainer" parent="Pages"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
 [node name="TowerPage" type="GridContainer" parent="Pages"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 4
@@ -95,7 +181,6 @@ custom_minimum_size = Vector2(76, 48)
 layout_mode = 2
 theme_type_variation = &"Tab"
 toggle_mode = true
-button_pressed = true
 button_group = SubResource("pages")
 alignment = 0
 icon = ExtResource("3")

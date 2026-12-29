@@ -7,15 +7,15 @@ signal closed
 
 ## Le carte da leggere accanto a ogni parte. Le parti hanno l'id che hanno in personaggi.json.
 const CARDS := {
-	&"fossa": [&"doppia_pala", &"fossa_comune", &"fossa_luminosa"],
+	&"fossa": [&"doppia_pala", &"fossa_comune", &"fossa_luminosa", &"ultimo_metro"],
 	&"anime": [&"fame_di_terra", &"nome_sulla_lapide"],
-	&"terra_smossa": [&"fossa_luminosa", &"ultimo_metro", &"voci_nella_nebbia"],
-	&"fissare": [&"terzo_occhio", &"sguardo_lungo", &"presagio", &"epitaffio", &"faro_puntato", &"occhio_nel_buio"],
-	&"visioni": [&"nome_sulla_lapide", &"vetro_incrinato"],
+	&"mani": [&"fossa_luminosa", &"ultimo_metro", &"voci_nella_nebbia"],
+	&"fissare": [&"terzo_occhio", &"sguardo_lungo", &"epitaffio", &"faro_puntato", &"occhio_nel_buio"],
+	&"visioni": [&"presagio", &"nome_sulla_lapide", &"vetro_incrinato"],
 	&"marchio": [&"epitaffio", &"voci_nella_nebbia"],
-	&"fuoco_stretto": [&"stoppino_corto", &"faro_puntato", &"occhio_nel_buio"],
-	&"disciplina": [&"turno_di_notte", &"cristallo"],
-	&"luce_ferma": [&"fossa_luminosa", &"ultimo_metro", &"voci_nella_nebbia"],
+	&"lama_di_luce": [&"cristallo", &"faro_puntato", &"occhio_nel_buio"],
+	&"veglia": [&"turno_di_notte", &"stoppino_corto"],
+	&"risacca": [&"voci_nella_nebbia"],
 }
 ## Queste agiscono anche sulla parte spenta: la barra che sale in supporto, la forza che avrà la passiva.
 const ALWAYS_CARDS: Array[StringName] = [&"nome_sulla_lapide", &"voci_nella_nebbia"]
@@ -59,10 +59,18 @@ func _show(id: StringName) -> void:
 	%Role.text = Db.text("scheda.combatte" if fighting else "scheda.supporto") % Db.text("personaggi.%s.nome" % id)
 	if fighting and Abilities.hero_damage(_state) > 0.0:
 		%Role.text += " " + _damage()
+	%Band.text = _bands()
 	var data := Db.character(id)
 	_show_part(%Ability, "abilita", data.abilita.id, fighting)
 	_show_part(%Growth, "crescita", data.crescita.id, fighting)
-	_show_part(%Passive, "passiva", data.passiva.id, not fighting)
+	_show_part(%Passive, "passiva", data.passiva.id, Abilities.is_passive_on(_state, id))
+	if Abilities.is_passive_on(_state, id) and _band_state(data.fascia) == "coperta":
+		# Il Marchio non ne segna altri, ma chi è già segnato lo resta.
+		var still_works: bool = data.passiva.id == &"marchio"
+		%Passive.mark(false, Db.text("scheda.coperta.marchio") if still_works
+				else Db.text("scheda.coperta") % Db.text("fascia.%s" % data.fascia), still_works)
+	if fighting and Abilities.is_bar_still(_state, _lit_homes()):
+		%Growth.mark(true, Db.text("scheda.attiva.ferma"))
 	%Growth.show_bar(_state.growth[id], Crew.growth_text(_state, id))
 	if data.abilita.id == &"fissare" and fighting and _combat != null:
 		%Ability.show_live(Db.text("scheda.fissare.colpi") % [
@@ -82,11 +90,13 @@ func _show_part(part: SheetPart, kind: String, part_id: StringName, on: bool) ->
 
 
 ## Quando vale una parte spenta. Abilità e crescita valgono nei round in cui il personaggio combatte,
-## la passiva in tutti gli altri.
+## la passiva in tutti gli altri, se la luce accende la sua fascia.
 func _when(kind: String) -> String:
 	var rounds := _state.rounds_of(shown_id)
 	if kind != "passiva":
 		return Db.text("scheda.vale" if _state.round < rounds.x else "scheda.valeva") % [rounds.x, rounds.y]
+	if shown_id != _state.active():
+		return Db.text("scheda.spenta") % Db.text("fascia.%s" % Db.character(shown_id).fascia)
 	if rounds.y < Db.rules().partita.round_totali:
 		return Db.text("scheda.vale.dal") % (rounds.y + 1)
 	return Db.text("scheda.valeva.fino") % (rounds.x - 1)
@@ -109,31 +119,89 @@ func _now(part_id: StringName) -> String:
 			return text % [Db.number(Abilities.fossa_wait_s(s)), Abilities.fossa_targets(s),
 					Db.number(Abilities.fossa_duration_s(s, false)), Db.number(Abilities.fossa_duration_s(s, true))]
 		&"anime":
-			return text % [_percent(Abilities.anime_per_death(s)), Db.number(Abilities.anime_radius_m(s)),
+			return text % [_percent(Abilities.anime_per_death(s)), _where(),
 					_percent(Abilities.growth_damage(s, shown_id)), Db.number(Abilities.fossa_wait_s(s))]
-		&"terra_smossa":
-			return text % [Db.number(data.passiva.raggio_m), _percent(Abilities.passive_slow(s, shown_id)), _power()]
+		&"mani":
+			return (text % _limited(part_id, [Abilities.hands_s(s, false), Abilities.hands_s(s, true)])).strip_edges()
 		&"fissare":
 			var kept := Abilities.focus_kept(s)
 			var change := Db.text("scheda.fissare.resta") % _percent(kept) if kept > 0.0 else Db.text("scheda.fissare.zero")
 			return text % [_percent(Abilities.focus_per_hit(s)), _percent(data.abilita.bonus_max), change]
 		&"visioni":
-			return text % [_percent(data.crescita.per_colpo), data.crescita.dal_colpo,
+			return text % [_percent(Abilities.visioni_per_hit(s)), data.crescita.dal_colpo, _where(),
 					_percent(Abilities.growth_speed(s, shown_id))]
 		&"marchio":
-			return text % [_percent(Abilities.passive_vulnerability(s, shown_id)), _power()]
-		&"fuoco_stretto":
-			return text % [Db.number(s.light), _percent(Abilities.narrow_light_damage(s))]
-		&"disciplina":
-			return text % [_percent(Abilities.disciplina_per_round(s)), Db.number(data.crescita.luce_max_m),
+			return (text % _limited(part_id, [Abilities.passive_vulnerability(s, shown_id) * 100.0])).strip_edges()
+		&"lama_di_luce":
+			return text % _percent(Abilities.blade_damage(s, 2))
+		&"veglia":
+			return text % [_percent(Abilities.veglia_per_death(s)), _where(),
 					_percent(Abilities.growth_damage(s, shown_id)), Abilities.beam_targets(s)]
-		&"luce_ferma":
-			return text % [_percent(Abilities.passive_slow(s, shown_id)), Db.number(data.passiva.durata_s), _power()]
+		&"risacca":
+			var push := _limited(part_id, [Abilities.push_m(s, false), Abilities.push_m(s, true)])
+			# Vicino al limite dal faro la spinta si ferma prima: va detto prima della forza, che resta ultima.
+			push.insert(2, Db.number(Db.rules().limiti.risacca_fino_a_m))
+			return (text % push).strip_edges()
 	return text
 
 
-func _power() -> String:
-	return Db.text("scheda.forza") % Db.number(_state.passive_power(shown_id))
+## Dove si riempie la barra: "nel Cuore", o "nel Cuore o sul Bordo" con una carta.
+func _where() -> String:
+	var places := Abilities.home_bands(_state, shown_id).map(func(band: StringName) -> String:
+		return Db.text("fascia.%s.dove" % band))
+	return Db.text("fascia.o").join(places)
+
+
+## Le fasce del personaggio, se sono accese e cosa gli danno adesso. Una carta può dargliene un'altra.
+func _bands() -> String:
+	var groups := PackedStringArray()
+	# Le accese per ultime: il bonus che segue è il loro.
+	for state: String in ["spenta", "coperta", "accesa"]:
+		var names := Abilities.home_bands(_state, shown_id) \
+				.filter(func(band: StringName) -> bool: return _band_state(band) == state) \
+				.map(func(band: StringName) -> String: return Db.text("fascia.%s" % band))
+		if not names.is_empty():
+			groups.append(Db.text("scheda.fascia.%s%s" % [state, ".tutte" if names.size() > 1 else ""])
+					% Db.text("scheda.fascia.e").join(names))
+	var gives := ""
+	if shown_id != _state.active():
+		# La forza è della luce scelta: vale anche mentre la fascia è coperta.
+		if Abilities.is_passive_on(_state, shown_id):
+			gives = Db.text("scheda.fascia.forza") % Db.number(_state.light_strength())
+	elif _lit_homes().is_empty():
+		gives = Db.text("scheda.fascia.niente")
+	else:
+		gives = Db.text("scheda.fascia.danno") % _percent(Abilities.home_damage(_state, _lit_homes()[0]))
+	return (Db.text("scheda.fascia") % [", ".join(groups), gives]).strip_edges()
+
+
+## Come si trova adesso una fascia: spenta se la luce scelta non ci arriva, coperta se in questo momento del
+## combattimento qualcuno accorcia la luce e la nasconde.
+func _band_state(band: StringName) -> String:
+	if band not in Bands.lit_in(_state.light_mode):
+		return "spenta"
+	return "accesa" if _combat == null or _combat.is_band_lit(band) else "coperta"
+
+
+## Le fasce del personaggio che in questo momento sono accese.
+func _lit_homes() -> Array[StringName]:
+	return Abilities.home_bands(_state, shown_id).filter(func(band: StringName) -> bool:
+		return _band_state(band) == "accesa")
+
+
+## I valori di una passiva, prima sui nemici e poi sui boss, segnando quelli arrivati al limite del gioco. Alla
+## fine c'è quanto barra, carte e luce la rafforzano, ma se uno è al limite quel numero non sarebbe vero.
+func _limited(part_id: StringName, values: Array[float]) -> Array[String]:
+	var result: Array[String] = []
+	var capped := false
+	for i in values.size():
+		var text := Db.text("scheda.%s.valore" % part_id) % Db.number(values[i])
+		if Abilities.is_passive_capped(_state, shown_id, i == 1):
+			capped = true
+			text = Db.text("scheda.massimo") % text
+		result.append(text)
+	result.append("" if capped else Db.text("scheda.forza") % Db.number(Abilities.passive_multiplier(_state, shown_id)))
+	return result
 
 
 func _percent(share: float) -> String:

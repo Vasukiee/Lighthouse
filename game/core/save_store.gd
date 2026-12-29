@@ -3,18 +3,22 @@ extends RefCounted
 ## Legge e scrive la partita in corso, il profilo e lo storico.
 ## Ogni file contiene {version, data} e si sostituisce solo quando quello nuovo è completo.
 
-const VERSION := 1
 const RUN_FILE := "partita.dat"
 const PROFILE_FILE := "profilo.dat"
 const HISTORY_FILE := "storico.dat"
+## La versione di ogni file. Cambia solo quando quelli di prima non si possono più usare.
+const VERSIONS := {RUN_FILE: 2, PROFILE_FILE: 1, HISTORY_FILE: 1}
 const TEMP_SUFFIX := ".tmp"
 const HISTORY_MAX := 50
 ## Byte con cui store_var scrive la lunghezza del contenuto.
 const LENGTH_BYTES := 4
 const PHASES: Array[StringName] = [&"order", &"card", &"prep", &"combat", &"won", &"lost"]
 
-## Perché l'ultima load_run() non ha potuto leggere la partita. Vuoto se è riuscita o se non c'era.
+## Perché l'ultima load_run() non ha potuto leggere la partita. Vuoto se è riuscita, se non c'era o
+## se è di una versione precedente: quello lo dice `run_outdated`.
 var last_error := ""
+## Vero se l'ultima load_run() ha trovato una partita di una versione precedente: non si può continuare.
+var run_outdated := false
 
 var _dir: String
 ## La partita che load_run() ha rifatto per verificarne il combattimento, e i dati da cui l'ha rifatta.
@@ -36,13 +40,17 @@ func save_run(d: Dictionary) -> void:
 ## La partita salvata, {} se manca o non è valida. Gli stessi dati non si verificano due volte.
 func load_run() -> Dictionary:
 	last_error = ""
+	run_outdated = false
 	if not FileAccess.file_exists(_path(RUN_FILE)):
 		return {}
-	var data: Variant = _read(RUN_FILE)
+	var content := _read_content(RUN_FILE)
+	var version: Variant = content.get("version")
+	var data: Variant = content.get("data") if is_same(version, VERSIONS[RUN_FILE]) else null
 	if data == null:
-		last_error = "file rovinato o di un'altra versione"
+		run_outdated = version is int and version >= 1 and version < VERSIONS[RUN_FILE]
+		if not run_outdated:
+			last_error = "file rovinato o di un'altra versione"
 		return {}
-	_add_missing(data)
 	if _rebuilt != null and data is Dictionary and data == _rebuilt_from:
 		return data
 	_rebuilt = null
@@ -72,8 +80,8 @@ func clear_run() -> void:
 		DirAccess.remove_absolute(_path(RUN_FILE))
 
 
-## {bestiary, counted, settings}: le voci del bestiario, l'ultimo combattimento contato (vedi Bestiary) e
-## le impostazioni. Ciò che manca o non si legge è vuoto.
+## {bestiary, counted, settings, tutorial_seen}: le voci del bestiario, l'ultimo combattimento contato (vedi
+## Bestiary), le impostazioni e se il tutorial è già stato visto. Ciò che manca o non si legge è vuoto o falso.
 func profile() -> Dictionary:
 	var data: Variant = _read(PROFILE_FILE)
 	if not data is Dictionary:
@@ -83,6 +91,7 @@ func profile() -> Dictionary:
 		bestiary = Bestiary.read_entries(data),
 		counted = Bestiary.read_counted(data),
 		settings = saved_settings if saved_settings is Dictionary else {},
+		tutorial_seen = is_same(data.get("tutorial_seen"), true),
 	}
 
 
@@ -112,7 +121,7 @@ func _write(file: String, data: Variant) -> void:
 	if f == null:
 		push_error("%s: %s" % [temp, error_string(FileAccess.get_open_error())])
 		return
-	var content := {version = VERSION, data = data}
+	var content := {version = VERSIONS[file], data = data}
 	f.store_var(content)
 	f.close()
 	_replace(file, content)
@@ -137,26 +146,19 @@ func _replace(file: String, content: Dictionary) -> bool:
 
 ## I dati di un file, null se manca, è rovinato o ha un'altra versione.
 func _read(file: String) -> Variant:
+	var content := _read_content(file)
+	return content.get("data") if is_same(content.get("version"), VERSIONS[file]) else null
+
+
+## Tutto ciò che c'è in un file, {} se manca o è rovinato.
+func _read_content(file: String) -> Dictionary:
 	var f := FileAccess.open(_path(file), FileAccess.READ)
 	# La lunghezza si controlla prima: in un file rovinato può valere qualsiasi cosa.
 	if f == null or f.get_length() < LENGTH_BYTES or f.get_32() != f.get_length() - LENGTH_BYTES:
-		return null
+		return {}
 	f.seek(0)
 	var content: Variant = f.get_var()
-	if not content is Dictionary or not is_same(content.get("version"), VERSION):
-		return null
-	return content.get("data")
-
-
-## Le prime versioni non avevano né Occhi né potenziamenti dell'eroe: quelle partite ne hanno zero.
-## Se manca solo uno dei due, il file è rovinato. Quelle dopo non avevano ancora gli ordini.
-static func _add_missing(data: Variant) -> void:
-	if data is Dictionary and &"standing_order" not in data:
-		data[&"standing_order"] = {}
-	if data is Dictionary and &"eyes" not in data and &"hero_upgrades" not in data:
-		var model := RunState.new_run(0)
-		data[&"eyes"] = model.eyes
-		data[&"hero_upgrades"] = model.hero_upgrades
+	return content if content is Dictionary else {}
 
 
 ## Cosa impedisce di riprendere una partita, "" se è a posto.
@@ -185,9 +187,6 @@ static func _value_problem(data: Dictionary) -> String:
 	# Prima di tutto: con NAN ogni confronto è falso.
 	if not _is_finite(data):
 		return "un numero non è finito"
-	var light_rules: Dictionary = Db.rules().luce
-	var min_light := minf(light_rules.regolabile_min_m, Db.card(&"stoppino_corto").luce_min_m)
-	var max_light: float = light_rules.regolabile_max_m + Db.upgrade(&"lente").raggio_m * Db.COST_COUNT
 	var cards: Array = data.cards + data.seen_cards + data.offered + data.stats.cards_taken
 	if data.char_card != &"":
 		cards.append(data.char_card)
@@ -209,7 +208,7 @@ static func _value_problem(data: Dictionary) -> String:
 		hero_upgrades = _are_hero_upgrades_possible(data),
 		standing_order = Orders.is_standing_possible(data.standing_order, _active_in(data)),
 		stats = _are_stats_possible(data.stats),
-		light = data.light >= min_light - Combat.EPSILON and data.light <= max_light + Combat.EPSILON,
+		light_mode = data.light_mode in Db.LIGHT_MODES,
 	}
 	for field: String in valid:
 		if not valid[field]:

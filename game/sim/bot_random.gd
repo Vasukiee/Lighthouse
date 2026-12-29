@@ -44,5 +44,5 @@ func _shop_among(c: RunController, ids: Array[StringName], rng: RandomNumberGene
 		c.buy(id, c.state.upgrade_level(id))
 
 
-func light(s: RunState) -> float:
-	return _rng.randf_range(s.min_light(), s.max_light())
+func light(_s: RunState) -> StringName:
+	return Db.LIGHT_MODES[_rng.randi_range(0, Db.LIGHT_MODES.size() - 1)]

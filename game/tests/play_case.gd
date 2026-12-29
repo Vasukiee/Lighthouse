@@ -12,6 +12,12 @@ func _is_preparing(play: Play) -> bool:
 	return play.get_node("%Panel").get_node("%Ignite").is_visible_in_tree()
 
 
+## La pagina Faro: in preparazione si comincia da quella della luce.
+func _open_tower(play: Play) -> void:
+	play.get_node("%Panel").get_node("%TowerTab").button_pressed = true
+	await _settle()
+
+
 func _ignite(play: Play) -> void:
 	play.get_node("%Panel").get_node("%Ignite").pressed.emit()
 

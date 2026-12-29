@@ -7,12 +7,21 @@ uniform vec2 center_px;
 uniform float light_px;
 uniform float edge_px;
 uniform float time_s;
+// Le fasce, nell'ordine Cuore, Centro, Bordo: dove finiscono, 0 se sono spente, e quali sono di chi
+// combatte. Poi dove si disegna la linea in fondo a ognuna, e quanto si vede.
+uniform vec3 ends_px;
+uniform vec3 home;
+uniform vec3 lines_px;
+uniform vec3 lines;
 
 const vec3 WARM = vec3(0.949, 0.706, 0.361); // #f2b45c
 const vec3 NIGHT = vec3(0.016, 0.022, 0.034);
 const vec3 MIST = vec3(0.105, 0.130, 0.160);
 const float GRAIN_PX = 2.0; // lato dei quadretti, come la pixel art
 const float LEVELS = 40.0; // gradini di colore, sfumati dal retino
+const vec3 BAND_GLOW = vec3(0.10, 0.01, -0.05); // quanto ogni fascia è più o meno luminosa
+const float HOME_GLOW = 0.04;
+const float LINE_HALF_PX = GRAIN_PX / 2.0;
 
 varying vec2 canvas_pos;
 
@@ -46,6 +55,16 @@ float bayer4(vec2 a) {
 	return bayer2(a * 0.5) * 0.25 + bayer2(a);
 }
 
+// Quanto si aggiunge alla luce in questo punto per far vedere le fasce.
+float bands(float dist) {
+	float heart = step(dist, ends_px.x);
+	float middle = (1.0 - heart) * step(dist, ends_px.y);
+	float glow = dot(BAND_GLOW + HOME_GLOW * home, vec3(heart, middle, 1.0 - heart - middle));
+	// Il mezzo pixel in meno la tiene larga un quadretto anche dove ne toccherebbe due.
+	vec3 away = abs(dist + 0.5 - lines_px);
+	return glow + dot(lines * step(vec3(0.5), ends_px), step(away, vec3(LINE_HALF_PX)));
+}
+
 void fragment() {
 	vec2 grain = floor(canvas_pos / GRAIN_PX);
 	vec2 pos = (grain + 0.5) * GRAIN_PX;
@@ -66,6 +85,9 @@ void fragment() {
 
 	float falloff = max(1.0 - dist / light_px, 0.0);
 	float glow = 0.10 + 0.18 * falloff + 0.42 * falloff * falloff + 0.30 * fog * fog;
+	if (lit > 0.0) {
+		glow += bands(dist);
+	}
 	vec3 color = mix(dark, WARM * glow, lit);
 	color = floor(color * LEVELS + bayer4(grain)) / LEVELS;
 

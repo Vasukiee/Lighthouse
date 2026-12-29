@@ -8,12 +8,13 @@ func test_layout() -> void:
 	longest.sort_custom(func(a: StringName, b: StringName) -> bool:
 		return Db.card_effect(a).length() > Db.card_effect(b).length())
 	for canvas in CANVASES:
-		for unreadable: bool in [false, true]:
+		for problem: String in ["", "unreadable", "outdated"]:
 			var menu: MenuScreen = load("res://ui/menu.tscn").instantiate()
-			menu.unreadable = unreadable
-			menu.run = {} if unreadable else {round = 15}
-			await _check_screen(menu, canvas, "menu", false)
-			if not unreadable:
+			menu.unreadable = problem == "unreadable"
+			menu.outdated = problem == "outdated"
+			menu.run = {round = 15} if problem.is_empty() else {}
+			await _check_screen(menu, canvas, "menu " + problem, false)
+			if problem.is_empty():
 				menu.get_node("%New").pressed.emit()
 				await _settle()
 				_check_controls(menu, Rect2(Vector2.ZERO, canvas), "%s conferma" % canvas)
@@ -50,6 +51,9 @@ func test_layout() -> void:
 		play.apply_safe_margins(PHONE_MARGINS)
 		await _settle()
 		_check_controls(play.get_node("%Safe"), Rect2(Vector2.ZERO, canvas), "%s prima preparazione" % canvas)
+		play.get_node("%Panel").get_node("%TowerTab").button_pressed = true
+		await _settle()
+		_check_controls(play.get_node("%Safe"), Rect2(Vector2.ZERO, canvas), "%s prima preparazione, Faro" % canvas)
 		_viewport.free()
 
 

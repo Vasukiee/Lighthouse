@@ -208,7 +208,8 @@ func test_auto_forgets_the_target() -> void:
 ## Il raggio colpisce chi sta sulla linea scelta; se non c'è nessuno fa da solo, e poi si ricorda.
 func test_direction_is_held() -> void:
 	var c := _fighting(&"guardiano")
-	var nearest := _dummy(c, 3.0)
+	# Sul Bordo anche lui: da solo il Guardiano sceglierebbe il più vicino tra quelli.
+	var nearest := _dummy(c, 4.5)
 	var chosen := _dummy(c, 5.0, 2.0)
 	var behind := _dummy(c, 5.5, 2.02)
 	eq(c.give_order({kind = &"direction", angle = 2.0}), true)
@@ -296,12 +297,16 @@ func test_resume_is_exact() -> void:
 	for hero in HEROES:
 		var store := SaveStore.new(temp_dir())
 		var c := _fighting(hero, store, 4)
+		# Un ordine ogni 60 passi, o appena c'è qualcuno da bersagliare: la Risacca li tiene spesso al buio.
+		var given := 0
+		var next := 20
 		for i in 700:
 			_step(c, 1)
 			if c.combat.finished:
 				break
-			if i % 60 == 20:
-				_order_something(c, i)
+			if i >= next and _order_something(c, 20 + 60 * given):
+				given += 1
+				next = i + 60
 			if i in [100, 300]:
 				eq(c.buy(&"mura", c.state.upgrades[&"mura"]), true)
 				eq(_differences(_picture(_resumed(store)), _picture(c)), [], "%s %d: dopo l'acquisto" % [hero, i])
@@ -365,23 +370,6 @@ func test_bestiary_counts_once() -> void:
 			eq(counted, expected, "%s %s" % [hero, way])
 
 
-func test_old_saves_have_no_orders() -> void:
-	# Con i valori di allora: con quelli di adesso gli acquisti di "occhi" non si potrebbero pagare.
-	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/salvataggi/valori_di_prima.json"))
-	for path: String in old:
-		Db.override(path, old[path])
-	for name: String in ["ordine", "carta", "preparazione", "combattimento", "acquisti", "occhi"]:
-		var store := SaveStore.new(temp_dir())
-		var bytes := FileAccess.get_file_as_bytes("res://tests/salvataggi/versione_1_%s.dat" % name)
-		FileAccess.open(temp_dir().path_join(SaveStore.RUN_FILE), FileAccess.WRITE).store_buffer(bytes)
-		var c := _resumed(store)
-		eq([c.state.standing_order, c.has_order()], [{}, false], name)
-		if name == "occhi":
-			# Scritto dal codice di 8786bba: round 7, passo 400, acquisti per il faro e per l'eroe.
-			eq([c.state.round, c.combat.tick, c.state.eyes, c.state.oil, c.state.hp], [7, 400, 13, 25, 118.0])
-	Db.reset()
-
-
 func test_impossible_saves() -> void:
 	var rejected: Array = _malformed().map(func(order: Dictionary) -> Array: return [&"becchino", order])
 	rejected += [
@@ -443,8 +431,9 @@ func _malformed() -> Array[Dictionary]:
 	]
 
 
-## Un ordine adatto a chi combatte, ogni tanto Auto. Dipende solo da ciò che c'è in campo.
-func _order_something(c: RunController, i: int) -> void:
+## Un ordine adatto a chi combatte, ogni tanto Auto. Dipende solo da ciò che c'è in campo. Falso se non c'è
+## nessuno da bersagliare.
+func _order_something(c: RunController, i: int) -> bool:
 	match c.state.active():
 		&"becchino":
 			eq(c.give_order(_fossa(Vector2(i % 5 - 2.0, 1.5))), true)
@@ -452,10 +441,12 @@ func _order_something(c: RunController, i: int) -> void:
 			eq(c.give_order({kind = &"direction", angle = i * 0.7}), true)
 		&"veggente":
 			var lit := c.combat.enemies.filter(c.combat.attacks.can_hit)
-			if not lit.is_empty():
-				eq(c.give_order({kind = &"target", uid = lit[-1].uid}), true)
+			if lit.is_empty():
+				return false
+			eq(c.give_order({kind = &"target", uid = lit[-1].uid}), true)
 	if i % 180 == 80 and c.has_order():
 		eq(c.give_order({kind = &"auto"}), true)
+	return true
 
 
 func _fossa(at := Vector2.ZERO) -> Dictionary:
@@ -472,7 +463,7 @@ func _in_prep(hero: StringName, store: SaveStore = null, number := 1) -> RunCont
 	c.state.char_card = &""
 	c.state.round = number
 	c.state.oil = 200
-	c.set_light(6.0)
+	c.set_light(&"media")
 	return c
 
 
@@ -489,6 +480,8 @@ func _dummy(c: RunController, r: float, angle := 0.0) -> Enemy:
 	e.data = e.data.merged({velocita = 0.0, danno = 0}, true)
 	e.hp = HUGE_HP
 	e.max_hp = HUGE_HP
+	# Le passive, che agiscono all'ingresso in una fascia, lo spingerebbero altrove.
+	e.bands_entered.assign(Bands.ALL)
 	return e
 
 

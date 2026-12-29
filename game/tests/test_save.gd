@@ -1,6 +1,10 @@
 extends TestCase
 ## Salvataggi, profilo e storico. Tutto finisce in una cartella temporanea.
 
+## Partite scritte dalla 0.2, che aveva altre regole per la luce.
+const OLD_SAVES := "res://tests/salvataggi/versione_1_%s.dat"
+const OLD_RUNS: Array[String] = ["ordine", "carta", "preparazione", "combattimento", "acquisti", "occhi"]
+
 
 func test_run_roundtrip() -> void:
 	var store := SaveStore.new(temp_dir())
@@ -22,7 +26,10 @@ func test_run_roundtrip() -> void:
 func test_file_has_version() -> void:
 	SaveStore.new(temp_dir()).save_run(RunState.new_run(1).to_dict())
 	var file := FileAccess.open(_path(SaveStore.RUN_FILE), FileAccess.READ)
-	eq(file.get_var().version, 1)
+	eq(file.get_var().version, 2)
+	SaveStore.new(temp_dir()).save_profile({})
+	file = FileAccess.open(_path(SaveStore.PROFILE_FILE), FileAccess.READ)
+	eq(file.get_var().version, 1, "il profilo di prima si legge ancora")
 
 
 ## Un'interruzione durante la scrittura lascia solo un temporaneo a metà.
@@ -43,7 +50,7 @@ func test_incomplete_temp_keeps_old_save() -> void:
 	var store := SaveStore.new(temp_dir())
 	var saved := RunState.new_run(1).to_dict()
 	store.save_run(saved)
-	var content := {version = SaveStore.VERSION, data = RunState.new_run(2).to_dict()}
+	var content := {version = SaveStore.VERSIONS[SaveStore.RUN_FILE], data = RunState.new_run(2).to_dict()}
 	var bytes := _packed(content)
 	var altered := bytes.duplicate()
 	altered[-1] ^= 1
@@ -81,32 +88,61 @@ func test_corrupt_save() -> void:
 		"casuale": noise,
 		"version 99": _packed({version = 99, data = good}),
 		"senza version": _packed({data = good}),
-		"version di un altro tipo": _packed({version = "1", data = good}),
+		"version 0": _packed({version = 0, data = good}),
+		"version di un altro tipo": _packed({version = "2", data = good}),
+		"version con la virgola": _packed({version = 2.0, data = good}),
 		"non un dizionario": _packed([1, 2]),
-		"senza dati": _packed({version = 1}),
-		"dati di un altro tipo": _packed({version = 1, data = "partita"}),
+		"senza dati": _packed({version = 2}),
+		"dati di un altro tipo": _packed({version = 2, data = "partita"}),
 	}
 	var missing := good.duplicate(true)
 	missing.erase(&"debt_rounds")
-	cases["campo mancante"] = _packed({version = 1, data = missing})
+	cases["campo mancante"] = _packed({version = 2, data = missing})
 	var wrong := good.duplicate(true)
 	wrong.oil = "tanto"
-	cases["campo di un altro tipo"] = _packed({version = 1, data = wrong})
+	cases["campo di un altro tipo"] = _packed({version = 2, data = wrong})
 	var untyped := good.duplicate(true)
 	untyped.cards = [1]
-	cases["elenco di un altro tipo"] = _packed({version = 1, data = untyped})
+	cases["elenco di un altro tipo"] = _packed({version = 2, data = untyped})
 	var no_upgrade := good.duplicate(true)
 	no_upgrade.upgrades.erase(&"mura")
-	cases["potenziamento mancante"] = _packed({version = 1, data = no_upgrade})
+	cases["potenziamento mancante"] = _packed({version = 2, data = no_upgrade})
 	for label: String in cases:
 		_write_bytes(SaveStore.RUN_FILE, cases[label])
 		eq(store.load_run(), {}, label)
 		ok(not store.last_error.is_empty(), label + ": nessun avviso")
+		eq(store.run_outdated, false, label + ": non è una partita vecchia")
 		eq(RunController.new(store).resume(), false, label)
 	var c := RunController.new(store)
 	c.start(3)
 	eq(store.load_run(), c.state.to_dict(), "si può iniziare una partita nuova")
 	eq(store.last_error, "")
+
+
+## Partite vere salvate dalla 0.2, in ogni fase: non si continuano, ma non sono un guasto.
+func test_runs_of_the_previous_version() -> void:
+	var profile := {
+		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}}, counted = {}, settings = {volume = 0.5},
+		tutorial_seen = true,
+	}
+	for name: String in OLD_RUNS:
+		var store := SaveStore.new(temp_dir())
+		store.save_profile(profile)
+		_write_bytes(SaveStore.RUN_FILE, FileAccess.get_file_as_bytes(OLD_SAVES % name))
+		eq(store.load_run(), {}, name)
+		eq([store.run_outdated, store.last_error], [true, ""], name)
+		eq(store.profile(), profile, "%s: il profilo resta" % name)
+		var c := RunController.new(store)
+		eq(c.resume(), false, name)
+		c.start(3)
+		eq(store.load_run(), c.state.to_dict(), "%s: se ne comincia un'altra" % name)
+		eq([store.run_outdated, store.last_error], [false, ""], name)
+	var store := SaveStore.new(temp_dir())
+	_write_bytes(SaveStore.RUN_FILE, FileAccess.get_file_as_bytes(OLD_SAVES % OLD_RUNS[0]))
+	store.load_run()
+	store.clear_run()
+	eq(store.load_run(), {})
+	eq(store.run_outdated, false, "cancellata, non c'è più niente da dire")
 
 
 ## Tipi giusti e valori che una partita non può avere.
@@ -116,7 +152,8 @@ func test_impossible_values() -> void:
 	good.char_order.assign([&"becchino", &"veggente", &"guardiano"])
 	# Valori al limite, ma possibili.
 	var allowed := {
-		phase = [&"combat"], round = [1, 15], hp = [0.5], oil = [0], light = [3.0, 10.0],
+		phase = [&"combat"], round = [1, 15], hp = [0.5], oil = [0],
+		light_mode = [&"stretta", &"media", &"larga"],
 		upgrades = [_with(good.upgrades, &"lente", 5)], growth = [_with(good.growth, &"veggente", 1.0)],
 		cards = [_names([&"debito"])], char_card = [&"presagio"],
 		eyes = [0, 400], hero_upgrades = [_with(good.hero_upgrades, &"pala_affilata", 3)],
@@ -124,7 +161,7 @@ func test_impossible_values() -> void:
 	}
 	var rejected := {
 		phase = [&"", &"pausa"], round = [0, 16, -3], hp = [0.0, -5.0, NAN, INF], oil = [-1],
-		light = [2.9, 10.1, NAN, -INF],
+		light_mode = [&"", &"enorme", "larga", 5.0],
 		char_order = [_names([]), _names([&"becchino", &"veggente"]), _names([&"becchino", &"veggente", &"veggente"]),
 				_names([&"becchino", &"veggente", &"banco"]),
 				_names([&"becchino", &"veggente", &"guardiano", &"becchino"])],
@@ -167,12 +204,11 @@ func test_impossible_values() -> void:
 	choosing.offered = _names([&"presagio", &"epitaffio", &"debito"])
 	store.save_run(choosing)
 	eq(store.load_run(), choosing, "scelta della carta")
-	# I salvataggi di prima non hanno né gli Occhi né i potenziamenti: se ne manca uno solo il file è rovinato.
-	for field: StringName in [&"eyes", &"hero_upgrades"]:
+	for field: StringName in [&"eyes", &"hero_upgrades", &"light_mode"]:
 		var broken := good.to_dict()
 		broken.erase(field)
 		store.save_run(broken)
-		eq(store.load_run(), {}, "manca solo %s" % field)
+		eq(store.load_run(), {}, "manca %s" % field)
 
 
 ## Le statistiche rovinate si scoprono prima di rifare il combattimento, che ci scrive sopra.
@@ -248,11 +284,12 @@ func test_corrupt_content() -> void:
 
 func test_profile() -> void:
 	var store := SaveStore.new(temp_dir())
-	eq(store.profile(), {bestiary = {}, counted = {}, settings = {}})
+	eq(store.profile(), {bestiary = {}, counted = {}, settings = {}, tutorial_seen = false})
 	var profile := {
 		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}},
 		counted = {seed = 7, round = 3, discovered = [&"naufrago"]},
 		settings = {volume = 0.5},
+		tutorial_seen = true,
 	}
 	store.save_profile(profile)
 	eq(SaveStore.new(temp_dir()).profile(), profile)
@@ -261,9 +298,9 @@ func test_profile() -> void:
 func test_corrupt_profile() -> void:
 	var store := SaveStore.new(temp_dir())
 	for bytes: PackedByteArray in [PackedByteArray(), PackedByteArray([9, 9, 9, 9, 9]),
-			_packed({version = 1, data = {diary = 3, settings = []}}), _packed({version = 1, data = 3})]:
+			_packed({version = 1, data = {diary = 3, settings = [], tutorial_seen = "sì"}}), _packed({version = 1, data = 3})]:
 		_write_bytes(SaveStore.PROFILE_FILE, bytes)
-		eq(store.profile(), {bestiary = {}, counted = {}, settings = {}})
+		eq(store.profile(), {bestiary = {}, counted = {}, settings = {}, tutorial_seen = false})
 		eq(store.last_error, "", "last_error riguarda solo la partita")
 
 

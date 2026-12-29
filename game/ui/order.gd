@@ -36,7 +36,7 @@ func _add_entry(id: StringName) -> void:
 	var entry: Entry = ENTRY.instantiate()
 	%List.add_child(entry)
 	entry.setup(load("res://art/%s.png" % id), Db.text(path + "nome"), Db.text("ordine.statistiche") % [
-			role[0].to_lower() + role.substr(1), Db.number(data.danno), Db.number(data.colpi_s)])
+			role[0].to_lower() + role.substr(1), Db.text("fascia.%s" % data.fascia), Db.number(data.danno), Db.number(data.colpi_s)])
 	entry.add_line(Db.text(path + "abilita"))
 	entry.add_line(Db.text("ordine.crescita") % Db.text(path + "crescita"))
 	entry.add_line(Db.text("ordine.passiva") % Db.text(path + "passiva"))

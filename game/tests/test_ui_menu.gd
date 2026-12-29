@@ -33,6 +33,23 @@ func test_unreadable_save_is_announced() -> void:
 	await _close()
 
 
+## Una partita della 0.2: il menu lo dice, non propone "Continua" e tutto il resto funziona.
+func test_run_of_the_previous_version_is_announced() -> void:
+	const NOTICE := "La partita iniziata con la versione precedente non può continuare: le regole sono cambiate."
+	var bytes := FileAccess.get_file_as_bytes("res://tests/salvataggi/versione_1_combattimento.dat")
+	FileAccess.open(temp_dir().path_join(SaveStore.RUN_FILE), FileAccess.WRITE).store_buffer(bytes)
+	SaveStore.new(temp_dir()).save_profile({bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}}, settings = {}})
+	await _open()
+	ok(NOTICE in _texts(_main), str(_texts(_main)))
+	eq(_main.screen.get_node("%Continue").visible, false)
+	eq(_main.screen.get_node("%Bestiary").text, "Bestiario · 1 di 10", "il bestiario resta")
+	await _to_first_preparation()
+	await _reopen()
+	ok(NOTICE not in _texts(_main), "la partita nuova si continua")
+	eq(_main.screen.get_node("%Continue").visible, true)
+	await _close()
+
+
 ## Lo stesso dito, un attimo dopo, trova un'altra schermata.
 func test_second_tap_does_not_reach_the_next_screen() -> void:
 	await _open()
