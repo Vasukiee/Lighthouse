@@ -8,6 +8,8 @@ const HIS_TEAM: Array[StringName] = [&"cerusico", &"veggente", &"becchino"]
 ## I segni luminosi. Terra e polvere non sono lampi.
 const BRIGHT: Array[StringName] = [&"shovel", &"gaze", &"beam", &"burst", &"splinter", &"impact", &"wave",
 		&"cut", &"thread"]
+const ATTACKS: Array[StringName] = [&"shovel", &"gaze", &"beam", &"cut"]
+const TOGETHER := "segni insieme"
 ## Quanto si deve accendere qualcosa, da un fotogramma all'altro, per essere un lampo.
 const FLASH := 0.15
 
@@ -47,11 +49,7 @@ func test_no_denser_than_at_double_speed() -> void:
 	for gentle: bool in [false, true]:
 		var usual := await _peaks(2, gentle)
 		var fast := await _peaks(4, gentle)
-		var checked := 0
-		for id: String in fast:
-			checked += 1
-			ok(fast[id] <= usual.get(id, 0), "meno lampi %s, %s: %d al secondo a ×4, %d a ×2" % [
-					gentle, id, fast[id], usual.get(id, 0)])
+		var checked := _compare(gentle, usual, fast)
 		ok(checked > (15 if gentle else 18), "misurate %d cose" % checked)
 		eq("faro acceso" in fast, not gentle)
 
@@ -67,9 +65,7 @@ func test_his_marks_are_no_denser() -> void:
 		for id: String in ["segno cut", "segno thread", "suono colpo_veggente"]:
 			ok(id in fast or id not in usual, id)
 		ok("segno cut" in fast and "segno thread" in fast, str(fast))
-		for id: String in fast:
-			ok(fast[id] <= usual.get(id, 0), "meno lampi %s, %s: %d al secondo a ×4, %d a ×2" % [
-					gentle, id, fast[id], usual.get(id, 0)])
+		_compare(gentle, usual, fast)
 	Db.reset()
 
 
@@ -137,9 +133,22 @@ func test_the_fight_does_not_change() -> void:
 	eq(states[1], states[0])
 
 
-## Cosa succede → quante volte, al massimo, in un secondo vero.
+## Nulla è più fitto a ×4 che a ×2. Più fitto vuol dire più istanti: a ×4 il colpo taciuto si vede con il prossimo,
+## e in quell'istante i segni sono di più, al massimo il doppio. Restituisce quante cose ha confrontato.
+func _compare(gentle: bool, usual: Dictionary, fast: Dictionary) -> int:
+	ok(fast[TOGETHER] <= 2 * usual[TOGETHER], "meno lampi %s: %d segni di attacco insieme a ×4, %d a ×2" % [
+			gentle, fast[TOGETHER], usual[TOGETHER]])
+	for id: String in fast:
+		if id != TOGETHER:
+			ok(fast[id] <= usual.get(id, 0), "meno lampi %s, %s: %d al secondo a ×4, %d a ×2" % [
+					gentle, id, fast[id], usual.get(id, 0)])
+	return fast.size() - 1
+
+
+## Cosa succede → quante volte, al massimo, in un secondo vero. TOGETHER invece è quanti segni di attacco partono al
+## massimo nello stesso istante.
 func _peaks(speed: int, gentle: bool, team := TEAM, rounds := ROUNDS) -> Dictionary:
-	var result := {}
+	var result := {TOGETHER: 0}
 	for number in rounds:
 		var times := {}
 		var play := await _play_with(Play.debug_controller(number, team))
@@ -151,25 +160,34 @@ func _peaks(speed: int, gentle: bool, team := TEAM, rounds := ROUNDS) -> Diction
 		play.ticker.speed = speed
 		_ignite(play)
 		var tower := 1.0
+		# EnemyView → quanto era acceso.
 		var bodies := {}
 		while play.controller.state.phase == &"combat":
 			sfx.advance(FRAME_S)
 			play.advance(FRAME_S)
 			var new_marks := {}
 			for mark in play.arena.effects._marks:
-				if mark.kind in BRIGHT and mark.age <= FRAME_S * 1.01:
-					new_marks[mark.kind] = true
+				if mark.kind in BRIGHT and "seen" not in mark:
+					mark.seen = true
+					new_marks[mark.kind] = new_marks.get(mark.kind, 0) + 1
 			# Più segni uguali nello stesso istante sono un lampo solo.
-			for kind: String in new_marks:
+			var attacked := false
+			for kind: StringName in new_marks:
 				times.get_or_add("segno " + kind, []).append(sfx.now)
+				if kind in ATTACKS:
+					attacked = true
+					result[TOGETHER] = maxi(result[TOGETHER], new_marks[kind])
 			if play.arena.tower.modulate.r > tower + FLASH:
 				times.get_or_add("faro acceso", []).append(sfx.now)
 			tower = play.arena.tower.modulate.r
-			for uid in play.arena.views:
-				var lit: float = play.arena.views[uid].body.modulate.r
-				if lit > bodies.get(uid, 1.0) + FLASH:
-					times.get_or_add("corpo %d" % uid, []).append(sfx.now)
-				bodies[uid] = lit
+			for view: EnemyView in play.arena.views.values() + play.arena._dying:
+				var lit := view.body.modulate.r
+				if lit > bodies.get(view, 1.0) + FLASH:
+					times.get_or_add("corpo %d" % view.get_instance_id(), []).append(sfx.now)
+					attacked = true
+				bodies[view] = lit
+			if attacked:
+				times.get_or_add("colpi in tutto", []).append(sfx.now)
 		for id: StringName in sfx.started:
 			times["suono " + id] = sfx.started[id]
 			times.get_or_add("suoni in tutto", []).append_array(sfx.started[id])

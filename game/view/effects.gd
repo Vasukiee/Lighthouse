@@ -15,6 +15,8 @@ const DURATIONS := {
 	&"cut": 0.3, &"thread": 0.6,
 	&"campana": 1.0, &"razzo": 0.5, &"catrame": 1.4, &"conchiglia": 1.0,
 }
+## I segni degli attacchi, che `haste` accorcia.
+const ATTACKS: Array[StringName] = [&"shovel", &"gaze", &"beam", &"cut"]
 ## Gli artefatti che agiscono subito, o il loro inizio. Quelli che durano si vedono finché agiscono: `lasting`.
 const ARTIFACTS: Array[StringName] = [&"campana", &"razzo", &"catrame", &"conchiglia"]
 const RED := Color("cf4a3c")
@@ -91,6 +93,9 @@ var direction: Variant = null
 ## I bagliori si accendono piano e restano deboli.
 var gentle := false
 
+## Quante volte più in fretta del solito passano i segni degli attacchi che partono adesso, vedi Pace.haste().
+var haste := 1.0
+
 ## Le fasce accese → dove cominciano e finiscono, in pixel.
 var bands: Dictionary[StringName, Vector2] = {}
 ## Metà della larghezza vera del raggio del Guardiano, in pixel.
@@ -117,7 +122,7 @@ var _names_left := 0.0
 ## Forza del segno che si sta disegnando, da 0 a 1.
 var _glow := 1.0
 
-## {kind, at, power, age}.
+## {kind, at, power, age, lasts}: gli ultimi due in secondi.
 var _marks: Array[Dictionary] = []
 
 
@@ -125,7 +130,8 @@ var _marks: Array[Dictionary] = []
 func add(kind: StringName, at: Vector2, power := 1.0) -> void:
 	# Un artefatto si usa una volta per round: si deve vedere sempre.
 	if _marks.size() < MAX_MARKS or kind in ARTIFACTS:
-		_marks.append({kind = kind, at = at, power = power, age = 0.0})
+		var lasts: float = DURATIONS[kind] / (haste if kind in ATTACKS else 1.0)
+		_marks.append({kind = kind, at = at, power = power, age = 0.0, lasts = lasts})
 
 
 ## I segni visibili adesso, dal più vecchio.
@@ -217,7 +223,7 @@ func advance(delta: float) -> void:
 	_names_left = maxf(0.0, _names_left - delta)
 	for mark in _marks:
 		mark.age += delta
-	_marks = _marks.filter(func(mark: Dictionary) -> bool: return mark.age < DURATIONS[mark.kind])
+	_marks = _marks.filter(func(mark: Dictionary) -> bool: return mark.age < mark.lasts)
 	if lasting != &"":
 		_lasting_shown = lasting
 		_beyond_shown_px = beyond_px
@@ -251,7 +257,7 @@ func _draw() -> void:
 	if target_at != null:
 		_draw_target(target_at)
 	for mark in _marks:
-		var progress: float = mark.age / DURATIONS[mark.kind]
+		var progress: float = mark.age / mark.lasts
 		_glow = _glow_at(mark.kind, progress) if gentle else 1.0
 		match mark.kind:
 			&"shovel":

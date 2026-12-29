@@ -8,18 +8,28 @@ extends RefCounted
 ## squadra non si propongono. Finché non si sceglie, il risultato resta lo stesso.
 static func offer(s: RunState) -> Array[StringName]:
 	var rng := s.rng("cards")
-	var current := s.active()
 	var alone := s.char_order.size() == 1
 	var result: Array[StringName] = []
 	for type: StringName in [&"personaggio", &"personaggio" if alone else &"sincronia", &"patto"]:
-		var pool := Db.ids(&"carte").filter(func(id: StringName) -> bool:
-			var card := Db.card(id)
-			return card.tipo == type and id not in s.seen_cards and id not in result and not _is_out_of_place(s, id) \
-					and (card.di.is_empty() or current in card.di) \
-					and card.di.all(func(hero: StringName) -> bool: return hero in s.char_order))
+		var pool := _pool(s, type, result)
 		result.append(pool[rng.randi_range(0, pool.size() - 1)])
 	s.offered = result.duplicate()
 	return result
+
+
+## Cambia le proposte, una volta per partita. Quelle tolte non risultano già viste: possono tornare a una scelta dopo,
+## che altrimenti potrebbe restare senza. Restituisce false, senza effetti, se non si può.
+static func redraw(s: RunState) -> bool:
+	if not can_redraw(s):
+		return false
+	s.offered = _others(s)
+	s.redrawn = true
+	return true
+
+
+## Vero se il cambio c'è ancora e almeno una carta sarebbe un'altra.
+static func can_redraw(s: RunState) -> bool:
+	return not s.redrawn and _others(s) != s.offered
 
 
 ## Sceglie una carta: le proposte non torneranno più, e quella di chi è uscito decade.
@@ -42,6 +52,27 @@ static func take(s: RunState, id: StringName) -> bool:
 		&"vetro_incrinato":
 			s.hp = minf(s.hp, s.max_hp())
 	return true
+
+
+## Al posto di ogni proposta un'altra dello stesso tipo, sempre la stessa a parità di seme e round. Dove non ce ne sono
+## resta quella che c'è: un eroe solo ha tre carte, e due sono già proposte.
+static func _others(s: RunState) -> Array[StringName]:
+	var rng := s.rng("redraw")
+	var result: Array[StringName] = []
+	for id in s.offered:
+		var pool := _pool(s, Db.card(id).tipo, s.offered + result)
+		result.append(id if pool.is_empty() else pool[rng.randi_range(0, pool.size() - 1)])
+	return result
+
+
+## Le carte di un tipo che si possono proporre a chi entra, tranne `excluded`.
+static func _pool(s: RunState, type: StringName, excluded: Array[StringName]) -> Array[StringName]:
+	var current := s.active()
+	return Db.ids(&"carte").filter(func(id: StringName) -> bool:
+		var card := Db.card(id)
+		return card.tipo == type and id not in s.seen_cards and id not in excluded and not _is_out_of_place(s, id) \
+				and (card.di.is_empty() or current in card.di) \
+				and card.di.all(func(hero: StringName) -> bool: return hero in s.char_order))
 
 
 ## Vero se in questa partita di una carta resterebbe solo metà: il prezzo senza l'effetto, o l'effetto gratis.

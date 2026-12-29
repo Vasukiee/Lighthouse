@@ -38,8 +38,6 @@ var most_in_line := 0
 var most_in_fossa := 0
 var most_kills := 0
 var killed_in_dark := false
-## Vero se il faro ha perso salute, anche se poi l'ha recuperata.
-var tower_hurt := false
 var attacks: Attacks
 ## Vero se nel Cuore non c'è nessuno. Si guarda una volta per passo, dopo che ognuno ha preso posto.
 var heart_empty := true
@@ -343,7 +341,6 @@ func _apply_tide() -> void:
 		emit_event({type = &"tide", uid = 0})
 	var per_second: float = rules.danno_s + rules.aumento * floorf(elapsed / rules.aumento_ogni_s)
 	state.hp = maxf(0.0, state.hp - per_second * TICK)
-	tower_hurt = true
 
 
 func _step_enemy(e: Enemy) -> void:
@@ -392,9 +389,10 @@ func _slow(e: Enemy) -> float:
 	var salt := Db.upgrade(&"sale")
 	if e.r <= light and e.r > light - salt.fascia_m:
 		total += salt.rallentamento * state.upgrades[&"sale"]
-	if attackers_enabled and state.synergy_on(&"ultimo_metro") and band_of(e) == &"cuore":
+	# La fascia per prima: sapere se una sincronia vale costa di più, e qui si passa per ogni nemico.
+	if attackers_enabled and band_of(e) == &"cuore" and state.synergy_on(&"ultimo_metro"):
 		total += Abilities.last_metre_slow(state)
-	if attackers_enabled and heart_empty and state.synergy_on(&"luce_pulita") and band_of(e) == &"bordo":
+	if attackers_enabled and heart_empty and band_of(e) == &"bordo" and state.synergy_on(&"luce_pulita"):
 		total += Abilities.clean_light_slow(state)
 	if is_artifact_on(&"cassa_di_sale") and e.r <= light:
 		total += Db.artifact(&"cassa_di_sale").rallentamento
@@ -404,7 +402,6 @@ func _slow(e: Enemy) -> float:
 func _hit_tower(e: Enemy) -> void:
 	var dealt := minf(e.data.danno, state.hp)
 	state.hp -= dealt
-	tower_hurt = true
 	_add_stat(state.stats.damage_to_tower_by_enemy, e.kind, dealt)
 	emit_event({type = &"tower_hit", uid = e.uid, amount = e.data.danno})
 

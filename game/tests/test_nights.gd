@@ -300,7 +300,7 @@ func test_a_won_night_is_not_a_won_run() -> void:
 		_win(c)
 	var done: Dictionary = store.profile().achievements.done
 	ok(&"prima_campana" in done)
-	for id: StringName in [&"alba", &"nemmeno_un_graffio", &"mani_pulite", &"niente_mura", &"mai_troppa_luce"]:
+	for id: StringName in [&"alba", &"mai_colpito", &"mani_pulite", &"niente_mura", &"mai_troppa_luce"]:
 		ok(id not in done, id)
 	eq(store.profile().achievements.last_heroes.size(), 0)
 

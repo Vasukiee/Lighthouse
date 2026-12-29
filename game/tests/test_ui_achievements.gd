@@ -265,6 +265,46 @@ func test_won_run_lists_them() -> void:
 	await _close()
 
 
+## Il profilo della 0.6 di chi aveva "Nemmeno un graffio" con la regola vecchia: aperto due volte manca solo quello, e
+## una partita già vinta senza colpi non lo ridà. Vincendone una adesso si legge alla fine e resta.
+func test_mai_colpito_is_won_again() -> void:
+	var store := SaveStore.new(temp_dir())
+	var profile := store.profile()
+	profile.bestiary = {&"naufrago": {seen = 9, kills = 7, read = 1}}
+	profile.settings = {volume = 0.5, vibration = false, fewer_flashes = false}
+	profile.tutorial_seen = true
+	profile.campagna.vinte[Campaign.NORMAL][1] = false
+	profile.campagna.lette[1] = Campaign.PARTS.duplicate()
+	profile.achievements.last_heroes.append(ORDER[-1])
+	for id: StringName in [&"prima_campana", &"alba", &"mani_pulite", &"niente_mura"]:
+		profile.achievements.done[id] = {seed = 5, read = id != &"alba"}
+	var old := profile.duplicate(true)
+	old.achievements.done[&"nemmeno_un_graffio"] = {seed = 5, read = true}
+	store.save_profile(old)
+	store.append_history({outcome = &"won", order = ORDER, cards = [&"cristallo", &"epitaffio", &"presagio"],
+			lights = [], stats = {upgrades_bought = [], damage_to_tower_by_enemy = {}}})
+	for time in 2:
+		await _open()
+		eq(_main.screen.get_node("%Achievements").text, "Obiettivi · 4 di 18")
+		eq(_main.store.profile(), profile, "tutto il resto è identico")
+		if time == 0:
+			await _free_app()
+	# Lenti e deboli: nessuno arriva a colpire.
+	_set_enemy_health(1)
+	for kind in Db.ids(&"nemici"):
+		Db.override("nemici.%s.velocita" % kind, 0.2)
+	await _to_first_preparation()
+	await _play_until_end()
+	eq(_main.controller.state.phase, &"won")
+	eq(_main.controller.state.stats.damage_to_tower_by_enemy, {})
+	ok("Nemmeno un graffio" in _listed(_main.screen), str(_listed(_main.screen)))
+	await _reopen()
+	ok(Achievements.is_done(_main.store.profile(), &"mai_colpito"))
+	await _tap_on(_main.screen.get_node("%Achievements"))
+	ok(&"mai_colpito" in _marked(), "nella pagina è nuovo")
+	await _close()
+
+
 func test_result_without_any() -> void:
 	var screen := _result_screen({})
 	await _open_alone(screen)

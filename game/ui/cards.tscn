@@ -71,11 +71,26 @@ texture = ExtResource("3")
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Guide" type="Label" parent="Page/Column"]
+[node name="Choice" type="HBoxContainer" parent="Page/Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="Guide" type="Label" parent="Page/Column/Choice"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
 horizontal_alignment = 1
 autowrap_mode = 3
+
+[node name="Redraw" type="Button" parent="Page/Column/Choice"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 52)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/line_spacing = -2
+theme_override_font_sizes/font_size = 14
 
 [node name="Scroll" type="ScrollContainer" parent="Page/Column"]
 layout_mode = 2

@@ -229,6 +229,7 @@ static func _value_problem(data: Dictionary) -> String:
 					and Db.card(id).di.all(func(hero: StringName) -> bool: return hero in data.char_order)),
 		# Senza proposte non si potrebbe scegliere, e la partita resterebbe ferma lì.
 		offered = data.phase != &"card" or not data.offered.is_empty(),
+		redrawn = data.phase != &"order" or not data.redrawn,
 		upgrades = Db.ids(&"potenziamenti").all(func(id: StringName) -> bool:
 			return data.upgrades[id] >= 0 and data.upgrades[id] <= Db.COST_COUNT),
 		growth = Db.ids(&"personaggi").all(func(id: StringName) -> bool:

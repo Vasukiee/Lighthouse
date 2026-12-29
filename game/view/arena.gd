@@ -31,6 +31,8 @@ const LINE := 0.09
 const HOME_LINE := 0.22
 ## Quanto restano staccate almeno due linee: due quadretti di fog.gdshader.
 const LINES_APART_PX := 4.0
+## Sotto quanti radianti di differenza due raggi insieme si disegnano come uno.
+const SAME_BEAM := 0.02
 ## Quanto si vedono le mani rimaste al buio.
 const HANDS_IN_DARK := 0.4
 
@@ -64,6 +66,13 @@ var _hands_on := false
 var _marks_on := false
 ## Chi è appena morto e si sta spegnendo.
 var _dying: Array[EnemyView] = []
+## Chi ha ricevuto un colpo che il ritmo ha taciuto → {source, power, angle, explodes}: da chi, &"" se da
+## un'esplosione, quanto era forte lo sguardo, dove puntava il raggio e se morendo è esploso. Si vede con il
+## prossimo attacco, o da solo.
+var _withheld: Dictionary[EnemyView, Dictionary] = {}
+## Quanto passa tra due attacchi a ×2, e quanto manca a mostrare da soli i colpi taciuti.
+var _attack_wait_s := 0.0
+var _alone_left := 0.0
 ## Da 1, faro appena colpito, a 0.
 var _shake := 0.0
 var _time := 0.0
@@ -167,27 +176,35 @@ func react(events: Array[Dictionary]) -> void:
 	# Chi è attivo firma anche i danni delle esplosioni: tra l'esplosione di un nemico e la sua morte
 	# i colpi non sono attacchi.
 	var exploding: Array[int] = []
-	var pierced := PackedVector2Array()
+	var pierced: Array[EnemyView] = []
 	# Ciò che si può mostrare in questo fotogramma: tutto, se il gioco non corre.
 	var shown := {}
+	# Con meno lampi no: i segni si accenderebbero in metà tempo, più bruschi.
+	effects.haste = 1.0 if gentle else pace.haste()
 	for event in events:
 		var view: EnemyView = views.get(event.uid)
 		match event.type:
 			&"hit" when view != null:
 				if not exploding.is_empty():
-					if _is_shown(&"explosion", Pace.CROWD_GAP_S, shown):
+					# Si vede con l'attacco che ha provocato l'esplosione: nello stesso istante, senza un lampo in più.
+					if _is_shown(&"attack", Pace.attack_gap_s(_combat), shown):
 						view.hit()
+					elif view not in _withheld:
+						_withheld[view] = {source = &""}
 					continue
-				if not _is_shown(&"attack", Pace.attack_gap_s(_combat), shown):
-					continue
-				view.hit()
 				if event.source == &"guardiano":
-					pierced.append(view.position)
-				else:
-					_show_attack(event.source, view.position)
+					pierced.append(view)
+				if not _is_shown(&"attack", Pace.attack_gap_s(_combat), shown):
+					_withheld[view] = {source = event.source, power = _focus_power(event.source)}
+					continue
+				_withheld.erase(view)
+				view.hit()
+				_show_attack(event.source, view.position, _focus_power(event.source))
 			&"explosion":
 				exploding.append(event.uid)
-				if view != null and _is_shown(&"explosion", Pace.CROWD_GAP_S, shown):
+				if view in _withheld:
+					_withheld[view].explodes = true
+				elif view != null and _is_shown(&"explosion", Pace.CROWD_GAP_S, shown):
 					effects.add(&"burst", view.position)
 			&"die":
 				exploding.erase(event.uid)
@@ -211,13 +228,20 @@ func react(events: Array[Dictionary]) -> void:
 				effects.add(&"thread", views[event.uid].position)
 			&"artifact" when event.id in Effects.DURATIONS:
 				effects.add(event.id, Vector2.ZERO)
+	# Direzione → fin dove arriva il raggio.
+	var beams: Dictionary[float, float] = {}
 	if not pierced.is_empty():
-		# Il primo è quello a cui si mira, non per forza il più vicino. Il raggio arriva fino al più lontano.
-		var reach := 0.0
-		for place in pierced:
-			reach = maxf(reach, place.length())
 		effects.beam_half_px = Abilities.beam_half_width_m(_combat.state) * PX_PER_M
-		effects.add(&"beam", Vector2.from_angle(_beam_angle(pierced[0])) * reach)
+		# Il primo è quello a cui si mira, non per forza il più vicino. Il raggio arriva fino al più lontano.
+		var angle := _beam_angle(pierced[0].position)
+		for view in pierced:
+			if view in _withheld:
+				_withheld[view].angle = angle
+			else:
+				_lengthen(beams, angle, view)
+	if shown.get(&"attack", false):
+		_attack_wait_s = Pace.attack_wait_s(_combat)
+		_show_withheld(beams, shown)
 
 
 ## Allinea nemici e luce al combattimento. `alpha` va da 0 (passo precedente) a 1 (passo attuale).
@@ -256,9 +280,8 @@ func sync(alpha: float) -> void:
 		views.erase(uid)
 		_dying.append(view)
 		view.hold(0.0)
-		# Nel buio si spengono solo gli occhi.
-		if view.position.length() <= _combat.light * PX_PER_M:
-			effects.add(&"dust", _ground(view, Effects.CLODS_BOX))
+		if view not in _withheld:
+			_raise_dust(view)
 
 
 ## Segna sul campo gli ordini in corso: chi è fissato e dove resta puntato il raggio.
@@ -276,6 +299,11 @@ func show_orders() -> void:
 func advance(delta: float) -> void:
 	_time += delta
 	pace.advance(delta)
+	_alone_left -= delta
+	if _alone_left <= 0.0 and not _withheld.is_empty():
+		# Un'attesa intera prima del prossimo: così nemmeno questo lampo è più fitto che a ×2.
+		pace.allows(&"attack", _attack_wait_s)
+		_show_withheld({}, {})
 	_fog_material.set_shader_parameter("time_s", _time)
 	_sea_time += delta / (Sea.GENTLE_SLOWDOWN if gentle else 1.0)
 	_fog_material.set_shader_parameter("sea_drift", Sea.drift(_sea_time))
@@ -283,7 +311,10 @@ func advance(delta: float) -> void:
 		views[uid].recover(delta)
 		views[uid].animate(_time + uid * PHASE_S)
 	for view in _dying:
-		if view.fade(delta):
+		# Chi è morto di un colpo che ancora non si è visto aspetta.
+		if view in _withheld:
+			view.recover(delta)
+		elif view.fade(delta):
 			view.queue_free()
 	_dying = _dying.filter(func(view: EnemyView) -> bool: return not view.is_queued_for_deletion())
 	effects.advance(delta)
@@ -312,6 +343,7 @@ func _clear() -> void:
 		view.queue_free()
 	views.clear()
 	_dying.clear()
+	_withheld.clear()
 	effects.clear()
 	preview_views.clear()
 	_blink_left.clear()
@@ -389,13 +421,53 @@ func _is_shown(kind: StringName, gap_s: float, shown: Dictionary) -> bool:
 	return shown[kind]
 
 
-func _show_attack(source: StringName, at: Vector2) -> void:
+## Quanto è forte lo sguardo di chi colpisce adesso, da 0 a 1. Gli altri attacchi sono sempre uguali.
+func _focus_power(source: StringName) -> float:
+	return _combat.attacks.focus_bonus() / Db.character(source).abilita.bonus_max if source == &"veggente" else 1.0
+
+
+## Il segno di un attacco su un nemico. Il raggio del Guardiano è uno per tutti: lo fa _show_withheld().
+func _show_attack(source: StringName, at: Vector2, power: float) -> void:
 	if source == &"becchino":
 		effects.add(&"shovel", at)
 	elif source == &"veggente":
-		effects.add(&"gaze", at, _combat.attacks.focus_bonus() / Db.character(source).abilita.bonus_max)
+		effects.add(&"gaze", at, power)
 	elif source == &"cerusico":
 		effects.add(&"cut", at)
+
+
+## Mostra i colpi taciuti, ognuno dove il nemico si trova adesso, insieme ai raggi di questo attacco: `beams`,
+## direzione → fin dove. Un raggio taciuto tiene la sua direzione, e se è la stessa ne basta uno.
+func _show_withheld(beams: Dictionary[float, float], shown: Dictionary) -> void:
+	_alone_left = Pace.ALONE_SHARE * _attack_wait_s
+	for view in _withheld:
+		var hit := _withheld[view]
+		view.hit()
+		if hit.source == &"guardiano":
+			_lengthen(beams, hit.angle, view)
+		else:
+			_show_attack(hit.source, view.position, hit.get("power", 1.0))
+		if hit.get("explodes", false) and _is_shown(&"explosion", Pace.CROWD_GAP_S, shown):
+			effects.add(&"burst", view.position)
+		if view in _dying:
+			_raise_dust(view)
+	_withheld.clear()
+	for angle in beams:
+		effects.add(&"beam", Vector2.from_angle(angle) * beams[angle])
+
+
+## Fa arrivare fino a un nemico il raggio che punta ad `angle`. Due direzioni quasi uguali sono la stessa.
+func _lengthen(beams: Dictionary[float, float], angle: float, view: EnemyView) -> void:
+	for other in beams:
+		if absf(angle_difference(other, angle)) < SAME_BEAM:
+			angle = other
+	beams[angle] = maxf(beams.get(angle, 0.0), view.position.length())
+
+
+## La polvere di chi muore. Nel buio si spengono solo gli occhi.
+func _raise_dust(view: EnemyView) -> void:
+	if view.position.length() <= _combat.light * PX_PER_M:
+		effects.add(&"dust", _ground(view, Effects.CLODS_BOX))
 
 
 ## Dove disegnare a terra, ai piedi di qualcuno, ciò che occupa `box`: sul bordo della luce si sposta verso

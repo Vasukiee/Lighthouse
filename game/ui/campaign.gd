@@ -1,7 +1,7 @@
 class_name CampaignScreen
 extends Control
 ## La pagina della campagna: la scala del faro, un gradino per notte, e sotto il riquadro della notte scelta.
-## Chi la usa imposta `profile`, `run`, `unreadable` e `outdated` prima di aggiungerla.
+## Chi la usa imposta `profile`, `run`, `unreadable`, `outdated` e, se vuole, `first_night` prima di aggiungerla.
 
 ## Comincia una notte da capo. Se ce n'era una in corso si sa già che andrà persa.
 signal night_requested(night: int, aid: bool)
@@ -20,8 +20,11 @@ var profile := {}
 var run := {}
 ## C'era una notte in corso, ma non si legge.
 var unreadable := false
-## C'era una notte in corso, ma con le regole di una versione precedente.
+## C'era una notte in corso, ma con le regole di una versione precedente. Finché NIGHT_FILE resta alla sua prima
+## versione, vedi SaveStore.VERSIONS, non succede mai.
 var outdated := false
+## La notte su cui aprirsi. Con 0, o se è chiusa, quella in corso; se non c'è, quella da giocare.
+var first_night := 0
 ## La notte scelta: è quella raccontata nel riquadro.
 var night := 1
 
@@ -53,7 +56,7 @@ func _ready() -> void:
 	%Aid.toggled.connect(func(_on: bool) -> void: _show_aid())
 	%Stair.setup(profile, run)
 	%Stair.chosen.connect(_choose)
-	_show_night(run.night if _is_running() else mini(Campaign.current(profile), Nights.count()))
+	_show_night(_opening_night())
 	# Quando il riquadro cresce la scala si accorcia: il gradino scelto resta in vista.
 	_scroll.resized.connect(_keep_in_sight, CONNECT_DEFERRED)
 
@@ -70,7 +73,16 @@ func _is_running() -> bool:
 	return not run.is_empty()
 
 
+func _opening_night() -> int:
+	if first_night > 0 and Campaign.is_open(profile, first_night):
+		return first_night
+	return run.night if _is_running() else mini(Campaign.current(profile), Nights.count())
+
+
 func _choose(new_night: int) -> void:
+	if new_night == night:
+		close_confirm()
+		return
 	_just_opened = false
 	_show_night(new_night)
 	_show_confirm(false)
@@ -90,7 +102,8 @@ func _show_night(new_night: int) -> void:
 	%Rules.text = "\n".join(rules)
 	%Rules.visible = not rules.is_empty()
 	%AidRow.visible = Campaign.may_have_aid(profile, night)
-	%Aid.button_pressed = false
+	# Chi la sta già usando la tiene anche ricominciando, come con "Riprova".
+	%Aid.button_pressed = is_this and run.get("aid", false)
 	_show_aid()
 	%Start.visible = not is_this
 	%Start.text = Db.text("campagna.rigioca" if Campaign.is_won(profile, night) else "campagna.comincia")
@@ -105,7 +118,7 @@ func _show_aid() -> void:
 	var aid: Dictionary = Db.rules().campagna.scorta
 	%Aid.text = Db.text("impostazioni.si" if %Aid.button_pressed else "impostazioni.no")
 	%AidNote.text = Db.text("campagna.scorta.nota") % [aid.salute, aid.olio]
-	if _is_running() and run.night == night:
+	if _is_running() and run.night == night and not run.get("aid", false):
 		%AidNote.text += " " + Db.text("campagna.scorta.da_capo")
 
 

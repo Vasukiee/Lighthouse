@@ -8,7 +8,7 @@
 	"mani_pulite": {"nascosto": false},
 	"tre_firme": {"nascosto": false, "patti": 3},
 	"niente_mura": {"nascosto": false},
-	"nemmeno_un_graffio": {"nascosto": false},
+	"mai_colpito": {"nascosto": false},
 	"filo_di_fumo": {"nascosto": true, "salute": 5},
 	"fila_indiana": {"nascosto": false, "nemici": 5},
 	"tutti_dentro": {"nascosto": false, "nemici": 4},

@@ -143,9 +143,10 @@ func test_niente_mura() -> void:
 		eq(&"niente_mura" in _announced, not buying)
 
 
-func test_nemmeno_un_graffio() -> void:
-	ok(&"nemmeno_un_graffio" in _after_round({round = LAST}))
-	ok(&"nemmeno_un_graffio" not in _after_round({round = 5}), "un boss prima")
+func test_mai_colpito() -> void:
+	ok(&"mai_colpito" in _after_round({round = LAST}))
+	ok(&"mai_colpito" not in _after_round({round = LAST - 1}), "non è ancora finita")
+	ok(&"mai_colpito" not in _after_round({round = LAST}, _lose), "persa")
 	# Un colpo, anche se poi la salute torna tutta.
 	var hit := func(c: RunController) -> void:
 		c.combat.attackers_enabled = false
@@ -154,13 +155,84 @@ func test_nemmeno_un_graffio() -> void:
 		ok(c.state.hp < c.state.max_hp(), "ha colpito")
 		c.state.hp = c.state.max_hp()
 		_kill(c.combat, e)
-	ok(&"nemmeno_un_graffio" not in _after_round({round = LAST}, hit))
-	var tide := func(c: RunController) -> void: c.combat.t = Db.rules().marea.inizio_s
-	ok(&"nemmeno_un_graffio" not in _after_round({round = LAST}, tide), "la marea")
+	ok(&"mai_colpito" not in _after_round({round = LAST}, hit))
+	var tide := func(c: RunController) -> void:
+		c.combat.t = Db.rules().marea.inizio_s
+		c.combat.step()
+		ok(c.state.hp < c.state.max_hp(), "la marea sale")
+	ok(&"mai_colpito" in _after_round({round = LAST}, tide), "la marea non è un colpo")
+	ok(&"mai_colpito" in _after_round({round = LAST, cards = [&"vetro_incrinato"] as Array[StringName], hp = 40.0}), "né un patto")
+
+
+## Un colpo in qualunque round vale fino alla fine, anche se l'app si chiude nel mezzo.
+func test_mai_colpito_looks_at_the_whole_run() -> void:
+	for hurt: bool in [true, false]:
+		var store := _store()
+		var c := _in_prep(store, {})
+		_fight(c, func(fight: RunController) -> void:
+			fight.combat.attackers_enabled = false
+			var e := fight.combat.spawn(&"larva", 0.0, 0.5 if hurt else 2.0)
+			fight.combat.step()
+			_kill(fight.combat, e))
+		c.state.hp = c.state.max_hp()
+		c.state.round = LAST
+		c.set_light(&"media")
+		c = RunController.new(SaveStore.new(temp_dir()))
+		eq(c.resume(), true)
+		_fight(c)
+		eq(&"mai_colpito" in _done(store), not hurt)
+
+
+## Le partite già cominciate con la 0.5.1 possono darlo: i colpi li hanno annotati dal primo round.
+func test_mai_colpito_in_an_older_run() -> void:
+	for untouched: bool in [false, true]:
+		var store := _store()
+		FileAccess.open(temp_dir().path_join(SaveStore.RUN_FILE), FileAccess.WRITE) \
+				.store_buffer(FileAccess.get_file_as_bytes("res://tests/salvataggi/versione_2_0.5.1_preparazione.dat"))
+		var c := RunController.new(store)
+		eq(c.resume(), true)
+		eq(c.state.stats.damage_to_tower_by_enemy.is_empty(), false, "questa è stata colpita")
+		if untouched:
+			c.state.stats.damage_to_tower_by_enemy.clear()
+		c.choose_artifact(&"")
+		c.state.round = LAST
+		_fight(c)
+		eq(&"mai_colpito" in _done(store), untouched)
+
+
+## Chi aveva "Nemmeno un graffio" con la regola della 0.6 lo riconquista giocando: sparisce solo quello, e lo storico non
+## lo ridà.
+func test_mai_colpito_replaces_the_old_one() -> void:
+	var store := _store()
+	var profile := {
+		bestiary = {&"naufrago": _entry(4, 2)}, counted = {seed = 7, round = 3, discovered = [&"naufrago"]},
+		counted_night = {}, achievements = {
+			done = {&"alba": {seed = 7, read = true}, &"nemmeno_un_graffio": {seed = 7, read = true},
+					&"prima_campana": {seed = 7, read = false}, &"niente_mura": {seed = 7, read = true},
+					&"mani_pulite": {seed = 7, read = true}},
+			last_heroes = [&"guardiano"] as Array[StringName], full_bars = [&"becchino"] as Array[StringName],
+		},
+		campagna = {vinte = {normale = {1: false}}, sconfitte = {2: 1}, lette = {1: [&"prima", &"dopo"]}, finita = 8},
+		settings = {volume = 0.5}, tutorial_seen = true,
+	}
+	store.save_profile(profile)
+	var untouched := _run(&"won", [&"cristallo", &"epitaffio", &"cristallo"])
+	untouched.stats.damage_to_tower_by_enemy = {}
+	store.append_history(untouched)
+	profile.achievements.done.erase(&"nemmeno_un_graffio")
+	for time in 2:
+		store = SaveStore.new(temp_dir())
+		var read := store.profile()
+		eq(read, profile)
+		eq(Achievements.record_past(read, store.history()), false, "dallo storico non arriva nulla")
+		store.save_profile(read)
+		eq(store.profile(), profile)
+	eq(_after_round({round = LAST}, _nothing, store).has(&"mai_colpito"), true, "adesso sì")
+	ok(Achievements.is_done(SaveStore.new(temp_dir()).profile(), &"mai_colpito"))
 
 
 ## Il Catrame ripara, ma non cancella il colpo. Usare un artefatto non è un graffio.
-func test_nemmeno_un_graffio_with_an_artifact() -> void:
+func test_mai_colpito_with_an_artifact() -> void:
 	for hurt: bool in [true, false]:
 		var use := func(c: RunController) -> void:
 			c.combat.attackers_enabled = false
@@ -171,7 +243,7 @@ func test_nemmeno_un_graffio_with_an_artifact() -> void:
 			_kill(c.combat, e)
 			eq(c.state.hp, c.state.max_hp())
 		var reached := _after_round({round = LAST, artifact = &"catrame" if hurt else &"campana"}, use)
-		eq(&"nemmeno_un_graffio" in reached, not hurt)
+		eq(&"mai_colpito" in reached, not hurt)
 
 
 ## Un round abbandonato non è superato.
@@ -411,20 +483,14 @@ func test_rebuilt_fight_keeps_the_facts() -> void:
 	var store := _store()
 	var c := _in_prep(store, {round = 5})
 	c.ignite()
-	c.combat.attackers_enabled = false
-	while not c.combat.tower_hurt:
-		c.combat.step()
-	var straight := [c.combat.most_kills, c.combat.tower_hurt]
-	c = _in_prep(store, {round = 5})
-	c.ignite()
 	for i in 700:
 		c.combat.step()
 	c.save_fight()
-	var facts := [c.combat.most_kills, c.combat.most_in_fossa, c.combat.killed_in_dark, c.combat.tower_hurt]
-	ok(facts[0] > 0 and straight[1], str(facts))
+	var facts := [c.combat.most_kills, c.combat.most_in_fossa, c.combat.killed_in_dark, c.state.stats.damage_to_tower_by_enemy.duplicate()]
+	ok(facts[0] > 0, str(facts))
 	c = RunController.new(SaveStore.new(temp_dir()))
 	eq(c.resume(), true)
-	eq([c.combat.most_kills, c.combat.most_in_fossa, c.combat.killed_in_dark, c.combat.tower_hurt], facts)
+	eq([c.combat.most_kills, c.combat.most_in_fossa, c.combat.killed_in_dark, c.state.stats.damage_to_tower_by_enemy.duplicate()], facts)
 
 
 ## L'app muore tra il profilo e la partita: il round si rifà, l'obiettivo c'è già e la fine lo elenca.

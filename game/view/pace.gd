@@ -12,6 +12,9 @@ const WAVE_GAP_S := 0.2
 const SOUNDS_PER_S := 10
 ## Quanta parte dell'attesa tra due attacchi a ×2 si pretende: i fotogrammi non cadono mai precisi.
 const ATTACK_SHARE := 0.9
+## Un colpo taciuto si vede da solo se il prossimo attacco non è arrivato dopo tante attese di quelle a ×2: un
+## po' più di una, perché un attacco puntuale faccia in tempo a portarlo con sé.
+const ALONE_SHARE := 1.1
 
 ## La velocità del gioco adesso.
 var speed := 1
@@ -22,12 +25,23 @@ var _left: Dictionary[StringName, float] = {}
 var _recent: Array[float] = []
 
 
-## Ogni quanto, in tempo vero, si mostra un attacco: a ×4 ne resta uno su due.
-static func attack_gap_s(combat: Combat) -> float:
+## Quanto passa, in tempo vero, tra due attacchi a ×2.
+static func attack_wait_s(combat: Combat) -> float:
 	# Le prove della grafica possono fare a meno degli eroi.
 	if combat.state.active() == &"":
 		return 0.0
-	return ATTACK_SHARE / (combat.attacks.attack_rate() * FREE_SPEED)
+	return 1.0 / (combat.attacks.attack_rate() * FREE_SPEED)
+
+
+## Ogni quanto, in tempo vero, si mostra un attacco: a ×4 ne resta uno su due.
+static func attack_gap_s(combat: Combat) -> float:
+	return ATTACK_SHARE * attack_wait_s(combat)
+
+
+## Quante volte più in fretta che a ×2 corre il gioco: i segni degli attacchi durano altrettanto di meno, e in
+## tempo di gioco mai più che a ×2.
+func haste() -> float:
+	return maxf(1.0, float(speed) / FREE_SPEED)
 
 
 ## Il tempo vero, non quello della partita.

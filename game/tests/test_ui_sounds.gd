@@ -56,6 +56,8 @@ func test_each_moment_sounds_once() -> void:
 	await _tap_on(_main.screen.get_node("%Free"))
 	await _choose_order()
 	eq(_spy.take(), [], "menu e ordine tacciono")
+	await _tap_on(_main.screen.get_node("%Redraw"))
+	eq(_spy.take(), [&"carta"], "le carte cambiate")
 	await _tap_on(_main.screen.entries.values()[0].get_node("%Tap"))
 	eq(_spy.take(), [], "la carta è solo indicata")
 	await _tap_on(_main.screen.get_node("%Confirm"))

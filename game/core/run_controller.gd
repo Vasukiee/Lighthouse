@@ -121,6 +121,14 @@ func choose_card(id: StringName) -> bool:
 	return true
 
 
+## Cambia le carte proposte, una volta per partita: vedi Deck.redraw().
+func redraw_cards() -> bool:
+	if not _in_phase(&"card") or not Deck.redraw(state):
+		return false
+	_commit()
+	return true
+
+
 ## Prende uno degli artefatti portati dal mare, o con &"" tiene quello che ha. Finché non si sceglie non si può
 ## fare altro.
 func choose_artifact(id: StringName) -> bool:

@@ -106,6 +106,10 @@ func show_phase() -> void:
 				if controller.choose_card(id):
 					sfx.play(&"carta")
 					show_phase())
+			cards.redraw_requested.connect(func() -> void:
+				if controller.redraw_cards():
+					sfx.play(&"carta")
+					show_phase())
 			_show(cards)
 		&"prep", &"combat":
 			var play: Play = PLAY.instantiate()
@@ -134,10 +138,23 @@ func _show_result() -> void:
 	result.aid_available = state.phase == &"lost" and not state.aid and Campaign.may_have_aid(store.profile(), state.night)
 	# Di una notte si ripete tutto, anche la scorta.
 	result.retry_requested.connect(_start.bind(state.night, state.aid))
-	result.next_requested.connect(_begin_night.bind(state.night + 1, false))
-	result.campaign_requested.connect(_show_campaign)
+	result.next_requested.connect(_go_to_next_night)
+	result.campaign_requested.connect(_leave_night)
 	result.menu_requested.connect(show_menu)
 	_show(result)
+
+
+## Se la vittoria non si è potuta scrivere la notte dopo è ancora chiusa: nella pagina c'è l'ultimo round da rifare.
+func _go_to_next_night() -> void:
+	if Campaign.is_won(store.profile(), controller.state.night):
+		_begin_night(controller.state.night + 1, false)
+	else:
+		_show_campaign()
+
+
+## Dalla notte alla scala. Chi ha appena perso ritrova scelta quella notte: se può avere la scorta, è lì.
+func _leave_night() -> void:
+	_show_campaign(controller.state.night if controller.state.phase == &"lost" else 0)
 
 
 ## Chi aveva chiuso l'app prima di leggere com'è finita una notte lo legge adesso.
@@ -145,24 +162,27 @@ func _open_campaign() -> void:
 	_tell(Campaign.unread_fragment(store.profile()), &"dopo", _show_campaign)
 
 
-func _show_campaign() -> void:
+## `first_night` come in CampaignScreen.
+func _show_campaign(first_night := 0) -> void:
 	var page: CampaignScreen = CAMPAIGN.instantiate()
+	page.first_night = first_night
 	page.profile = store.profile()
 	page.run = store.load_run(true)
 	page.unreadable = not store.last_error.is_empty()
 	page.outdated = store.run_outdated
 	page.night_requested.connect(_begin_night)
 	page.continue_requested.connect(_continue.bind(true))
-	page.diary_requested.connect(_show_diary)
+	page.diary_requested.connect(func() -> void: _show_diary(page.night))
 	page.page_changed.connect(_guard)
 	page.closed.connect(show_menu)
 	_show(page)
 
 
-func _show_diary() -> void:
+## Chiuso il diario, la pagina torna su `night`.
+func _show_diary(night: int) -> void:
 	var diary: DiaryScreen = DIARY.instantiate()
 	diary.profile = store.profile()
-	diary.closed.connect(_show_campaign)
+	diary.closed.connect(_show_campaign.bind(night))
 	_show(diary)
 
 
@@ -328,9 +348,12 @@ func _go_back() -> void:
 	elif screen is CampaignScreen:
 		if not is_new and not screen.close_confirm():
 			show_menu()
-	elif screen is DiaryScreen or _is_in_night():
+	elif screen is DiaryScreen:
 		if not is_new:
-			_show_campaign()
+			screen.closed.emit()
+	elif _is_in_night():
+		if not is_new:
+			_leave_night()
 	elif not screen is Play and not (screen is BestiaryScreen and screen.close_sheet()):
 		show_menu()
 

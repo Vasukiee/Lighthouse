@@ -21,6 +21,7 @@ extends Node
 ##   campagna_CASO  la pagina della campagna, vedi CAMPAIGNS; con _cima o _fondo in più, i due estremi della scala
 ##   fine_scorta  una notte persa quando si può accendere la scorta: va usato come notte_NOTTE_fine_scorta
 ##   ordine, carte, fine, fine_vinta, impostazioni  le altre schermate, senza salvataggi
+##   carte_cambiate  le carte appena cambiate, al posto di quelle di prima
 ##   tutorial_notte, tutorial_occhi, tutorial_luce, tutorial_eroi, tutorial_risorse, tutorial_ordini
 ##              le pagine del tutorial, sopra il menu
 ##   bestiario  la griglia con voci di ogni livello, alcune nuove
@@ -40,6 +41,7 @@ const SCREENS := {
 	"menu_notte": preload("res://ui/menu.tscn"),
 	"menu_finita": preload("res://ui/menu.tscn"), "conferma": preload("res://ui/menu.tscn"),
 	"ordine": preload("res://ui/order.tscn"), "carte": preload("res://ui/cards.tscn"),
+	"carte_cambiate": preload("res://ui/cards.tscn"),
 	"fine_scorta": preload("res://ui/result.tscn"),
 	"fine": preload("res://ui/result.tscn"), "fine_vinta": preload("res://ui/result.tscn"),
 	"bestiario": preload("res://ui/bestiary.tscn"),
@@ -61,12 +63,13 @@ const DIARY: PackedScene = preload("res://ui/diary.tscn")
 const CAMPAIGN: PackedScene = preload("res://ui/campaign.tscn")
 const PHONE_FROM_PX := 800.0
 const PHONE_MARGINS := Vector4(0, 47, 0, 21)
-## Caso → quante notti sono vinte, quali con la scorta, quale è in corso e in quale si è perso tre volte. `ask`: si è
-## chiesto di cominciarne un'altra.
+## Caso → quante notti sono vinte, quali con la scorta, quale è in corso e in quale si è perso tre volte. `aid`:
+## quella in corso ha la scorta. `ask`: si è chiesto di cominciarne un'altra.
 const CAMPAIGNS := {
 	"inizio": {won = 0}, "meta": {won = 3}, "finita": {won = 99}, "segno": {won = 4, aided = [2, 4]},
 	"scorta": {won = 2, lost = 3}, "corso": {won = 4, run = 5}, "corsoscorta": {won = 5, run = 6, lost = 6},
 	"conferma": {won = 4, run = 5, ask = 2}, "nebbia": {won = 5},
+	"scortata": {won = 5, run = 6, lost = 6, aid = true},
 }
 ## Fino a che notte è letto il diario.
 const DIARIES := {"vuoto": 0, "meta": 3, "pieno": 99}
@@ -299,6 +302,8 @@ func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 	state.stats.cards_taken = [&"fame_di_terra", &"epitaffio"]
 	state.stats.damage_by_char = {&"becchino": 1900.0, &"veggente": 1400.0}
 	state.stats.damage_to_tower_by_enemy = {&"naufrago": 40.0, &"polena": 75.0, &"levriero": 20.0}
+	if case_name == "carte_cambiate":
+		Deck.redraw(state)
 	var screen: Control = SCREENS[case_name].instantiate()
 	match case_name:
 		"menu", "conferma", "menu_notte", "menu_finita":
@@ -307,7 +312,7 @@ func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 			screen.discovered = BESTIARY.size()
 			if case_name == "menu_notte":
 				screen.night_run = {night = 4, round = 3}
-		"ordine", "carte", "fine", "fine_vinta", "fine_scorta":
+		"ordine", "carte", "carte_cambiate", "fine", "fine_vinta", "fine_scorta":
 			screen.state = state
 			if case_name == "fine_scorta":
 				screen.aid_available = true
@@ -358,7 +363,7 @@ func _shoot_campaign(viewport: SubViewport, parts: PackedStringArray) -> Image:
 	if "lost" in case:
 		screen.profile.campagna.sconfitte[case.lost] = Db.rules().campagna.scorta.dopo_sconfitte
 	if "run" in case:
-		screen.run = {night = case.run, round = 4}
+		screen.run = {night = case.run, round = 4, aid = case.get("aid", false)}
 	# Come sul telefono: sopra la fotocamera, sotto la barra. Gli schermi corti non le hanno.
 	var box := MarginContainer.new()
 	box.size = viewport.get_visible_rect().size

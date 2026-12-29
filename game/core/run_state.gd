@@ -8,12 +8,13 @@ const FIELDS: Array[StringName] = [
 	&"hero_upgrades", &"growth",
 	&"standing_order", &"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"closed_eyes_kills",
 	&"light_mode", &"lights_used", &"stats", &"artifact", &"offered_artifacts", &"seen_artifacts", &"night", &"aid",
+	&"redrawn",
 ]
 ## Quelli che le prime partite della versione 2 dei salvataggi non hanno, con il valore che prendono.
 const LATER_FIELDS := {
 	&"eyes_back": 0, &"lights_used": [] as Array[StringName], &"artifact": &"",
 	&"offered_artifacts": [] as Array[StringName], &"seen_artifacts": [] as Array[StringName],
-	&"night": 0, &"aid": false,
+	&"night": 0, &"aid": false, &"redrawn": false,
 }
 ## Gli eroi arrivati dopo quelle partite: a loro mancano la barra e i potenziamenti.
 const LATER_HEROES: Array[StringName] = [&"cerusico"]
@@ -54,6 +55,8 @@ var char_card := &""
 var seen_cards: Array[StringName] = []
 ## Le proposte tra cui scegliere adesso.
 var offered: Array[StringName] = []
+## Vero se le proposte si sono già cambiate: si può una volta per partita, vedi Deck.redraw().
+var redrawn := false
 ## Round in cui solo i boss danno ancora olio.
 var debt_rounds: int
 ## Nemici uccisi da quando si ha la carta Occhi chiusi.

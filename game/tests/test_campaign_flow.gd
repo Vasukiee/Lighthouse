@@ -2,10 +2,12 @@ extends CampaignCase
 ## Il percorso di una notte, dal menu alla notte dopo, con tocchi veri.
 
 
-## Un profilo che non si può scrivere, come con la memoria piena.
+## Un profilo che non si può scrivere, come con la memoria piena, finché `full` è vero.
 class FullStore extends SaveStore:
-	func save_profile(_d: Dictionary) -> bool:
-		return false
+	var full := true
+
+	func save_profile(d: Dictionary) -> bool:
+		return not full and super(d)
 
 
 func test_from_the_menu_to_the_second_night() -> void:
@@ -24,6 +26,7 @@ func test_from_the_menu_to_the_second_night() -> void:
 	_check_story(1, &"dopo")
 	await _read_story()
 	ok(_main.screen is ResultScreen)
+	ok(not _main.screen.discoveries.is_empty(), "anche di una notte si leggono le creature nuove")
 	await _tap_on(_main.screen.get_node("%Next"))
 	_check_story(2, &"prima")
 	await _read_story()
@@ -202,6 +205,76 @@ func test_aid_after_the_defeats() -> void:
 	await _close()
 
 
+## Perdendo una notte già vinta la pagina si apre su quella, dove c'è la scorta, e non su quella da giocare.
+func test_from_a_defeat_to_that_night() -> void:
+	for by_gesture: bool in [false, true]:
+		# Chiudendo l'app di prova i valori tornano quelli veri.
+		_set_enemy_health(999)
+		_start_clean()
+		await _open_with(3)
+		var profile := _main.store.profile()
+		_lose(profile, 1, _aid_after() - 1)
+		_main.store.save_profile(profile)
+		await _tap_on(_main.screen.get_node("%Campaign"))
+		await _tap_on(_step(1))
+		await _tap_on(_main.screen.get_node("%Start"))
+		await _choose_card()
+		await _play_until_end()
+		eq(_says_aid(), true)
+		if by_gesture:
+			await _back()
+		else:
+			await _tap_on(_main.screen.get_node("%Campaign"))
+		eq([_main.screen.night, _main.screen.get_node("%AidRow").visible], [1, true])
+		# Dal menu si torna su quella da giocare.
+		await _back()
+		await _tap_on(_main.screen.get_node("%Campaign"))
+		eq(_main.screen.night, 4)
+		await _close()
+
+
+func test_from_the_diary_to_the_same_night() -> void:
+	for by_gesture: bool in [false, true]:
+		_start_clean()
+		await _open_with(4)
+		await _tap_on(_main.screen.get_node("%Campaign"))
+		await _tap_on(_step(2))
+		await _tap_on(_main.screen.get_node("%Diary"))
+		if by_gesture:
+			await _back()
+		else:
+			await _tap_on(_main.screen.get_node("%Close"))
+		eq([_main.screen is CampaignScreen, _main.screen.night], [true, 2])
+		await _close()
+
+
+## Il profilo non si scrive proprio alla vittoria, poi torna a scriversi: la notte non risulta vinta, e la partita
+## tenuta per rifare l'ultimo round deve restare.
+func test_win_not_recorded_keeps_the_run() -> void:
+	_easy()
+	await _open()
+	await _start_night()
+	await _choose_card()
+	await _play_to_the_last_fight()
+	var store := FullStore.new(temp_dir())
+	_main.controller._store = store
+	_main.store = store
+	await _play_until_end()
+	var left := store.load_run(true)
+	eq(left.get("round"), Nights.rounds(1))
+	store.full = false
+	await _read_story()
+	await _tap_on(_main.screen.get_node("%Next"))
+	ok(_main.screen is CampaignScreen, "la seconda notte è ancora chiusa")
+	eq([_main.screen.night, store.load_run(true)], [1, left])
+	await _tap_on(_main.screen.get_node("%Continue"))
+	await _play_until_end()
+	eq(Campaign.is_won(store.profile(), 1), true)
+	await _tap_on(_main.screen.get_node("%Next"))
+	_check_story(2, &"prima")
+	await _close()
+
+
 func test_won_with_the_aid_leaves_a_mark() -> void:
 	_easy()
 	await _open()
@@ -223,6 +296,26 @@ func test_won_with_the_aid_leaves_a_mark() -> void:
 	ok(_main.screen is ResultScreen, "rivincendola non si rilegge")
 	await _tap_on(_main.screen.get_node("%Campaign"))
 	eq(_step(1).get_node("%Note").text, "")
+	await _close()
+
+
+## La scorta vale per la notte in cui la si accende: la prossima comincia senza.
+func test_the_aid_does_not_follow() -> void:
+	_easy()
+	await _open()
+	var profile := _main.store.profile()
+	_lose(profile, 1, _aid_after())
+	_main.store.save_profile(profile)
+	await _tap_on(_main.screen.get_node("%Campaign"))
+	await _tap_on(_main.screen.get_node("%Aid"))
+	await _tap_on(_main.screen.get_node("%Start"))
+	await _read_story()
+	eq(_main.controller.state.aid, true)
+	await _win()
+	await _read_story()
+	await _tap_on(_main.screen.get_node("%Next"))
+	await _read_story()
+	eq([_main.controller.state.night, _main.controller.state.aid], [2, false])
 	await _close()
 
 
@@ -300,8 +393,10 @@ func test_back_gesture_everywhere() -> void:
 	await _ready_to_tap()
 	await _tap_on(_main.screen.get_node("%Campaign"))
 	await _tap_on(_main.screen.get_node("%Start"))
-	await _back()
-	ok(_main.screen is CardsScreen, "dalla prima pagina esce come Salta")
+	_main._go_back()
+	_main._go_back()
+	ok(_main.screen is CardsScreen, "dalla prima pagina esce come Salta, e il secondo gesto non vale")
+	await _ready_to_tap()
 	await _back()
 	ok(_main.screen is CampaignScreen, "dalle carte")
 	await _tap_on(_main.screen.get_node("%Restart"))

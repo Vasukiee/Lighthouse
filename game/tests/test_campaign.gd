@@ -7,7 +7,7 @@ const TEAM: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 ## artefatti da scegliere, e a metà del round 9, dopo un acquisto, un artefatto usato e un ordine.
 const SAVES_0_5_1 := "res://tests/salvataggi/versione_2_0.5.1_%s.dat"
 const FREE_ONLY: Array[StringName] = [&"alba", &"cambio_della_guardia", &"mai_troppa_luce", &"mani_pulite", &"tre_firme",
-		&"niente_mura", &"nemmeno_un_graffio"]
+		&"niente_mura", &"mai_colpito"]
 const EMPTY := {vinte = {normale = {}}, sconfitte = {}, lette = {}, finita = -1}
 
 ## Il seme della prossima notte finita: ognuna è un'altra partita.

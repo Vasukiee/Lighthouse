@@ -119,7 +119,7 @@ func test_run_in_progress() -> void:
 	eq(_sent, ["continue"])
 	await _press("%Restart")
 	eq(_text("%ConfirmTitle"), "Cominciare da capo?")
-	eq(_text("%ConfirmNote"), "La notte 3, arrivata al round 7, andrà persa.")
+	eq(_text("%ConfirmNote"), "La notte 3 è al round 7: dovrai ricominciarla.")
 	eq(_screen.get_node("%Details").visible, false)
 	await _press("%No")
 	eq([_screen.get_node("%Confirm").visible, _screen.get_node("%Details").visible], [false, true])
@@ -147,12 +147,51 @@ func test_another_night_asks_before_replacing() -> void:
 ## Con la scorta e una notte in corso, l'interruttore dice che vale solo ricominciando.
 func test_aid_with_a_run_in_progress() -> void:
 	await _page(2, [], {night = 3, round = 2}, {3: _aid_after()})
-	ok(_text("%AidNote").ends_with("Vale se cominci da capo."))
+	ok(_text("%AidNote").ends_with("La notte conta lo stesso. Per averla, comincia da capo."))
 	await _press("%Aid")
 	await _press("%Restart")
 	await _press("%Yes")
 	eq(_sent[-1], [3, true])
 	_viewport.free()
+
+
+## Chi sta già giocando con la scorta la tiene anche da capo, se non la spegne.
+func test_run_with_the_aid_keeps_it() -> void:
+	await _page(2, [], {night = 3, round = 2, aid = true}, {3: _aid_after(), 1: _aid_after()})
+	eq([_screen.get_node("%Aid").button_pressed, _text("%Aid")], [true, "Sì"])
+	ok(_text("%AidNote").ends_with("La notte conta lo stesso."), "ce l'ha già")
+	await _choose(1)
+	eq(_screen.get_node("%Aid").button_pressed, false, "vale solo per quella notte")
+	await _choose(3)
+	await _press("%Restart")
+	await _press("%Yes")
+	eq(_sent[-1], [3, true])
+	_viewport.free()
+
+
+## Ritoccare il gradino già scelto non cambia niente: chiude solo la domanda.
+func test_touching_the_chosen_step_again() -> void:
+	await _page(2, [], {night = 1, round = 2}, {3: _aid_after()})
+	await _choose(3)
+	await _press("%Aid")
+	await _choose(3)
+	eq([_screen.night, _screen.get_node("%Aid").button_pressed], [3, true])
+	await _press("%Start")
+	eq(_screen.get_node("%Confirm").visible, true)
+	await _choose(3)
+	eq([_screen.get_node("%Confirm").visible, _screen.get_node("%Aid").button_pressed], [false, true])
+	_viewport.free()
+
+
+## Si può aprire su una notte precisa, che viene prima di quella in corso. Una ancora chiusa non conta.
+func test_opening_on_a_given_night() -> void:
+	for case: Array in [[0, {}, 5], [2, {}, 2], [2, {night = 3, round = 2}, 2], [0, {night = 3, round = 2}, 3], [6, {}, 5]]:
+		_screen = _new_page(4, [], case[1])
+		_screen.first_night = case[0]
+		await _open_alone(_screen)
+		eq(_screen.night, case[2], str(case))
+		_check_in_sight(str(case))
+		_viewport.free()
 
 
 func test_problems_with_the_saved_night() -> void:

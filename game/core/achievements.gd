@@ -95,7 +95,8 @@ static func record_round(profile: Dictionary, c: Combat) -> Array[StringName]:
 	return award(profile, _where({
 		&"prima_campana": s.round >= Db.achievement(&"prima_campana").round,
 		&"lume_di_candela": with_boss and s.light_mode == &"stretta",
-		&"nemmeno_un_graffio": s.night == 0 and s.is_last_round() and not c.tower_hurt,
+		# I colpi sono annotati dal primo round. Solo per chi vince adesso: dallo storico non si ricava.
+		&"mai_colpito": s.night == 0 and s.is_last_round() and s.stats.damage_to_tower_by_enemy.is_empty(),
 		&"filo_di_fumo": s.hp <= Db.achievement(&"filo_di_fumo").salute,
 	}), s.seed)
 

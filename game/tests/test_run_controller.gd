@@ -69,7 +69,7 @@ func test_wrong_phase_does_nothing() -> void:
 	c.start(4)
 	eq(_accepted(c, ["choose_order"]), [], "order")
 	c.choose_order(ORDER)
-	eq(_accepted(c, ["choose_card"]), [], "card")
+	eq(_accepted(c, ["choose_card", "redraw_cards"]), [], "card")
 	c.choose_card(c.state.offered[0])
 	eq(_accepted(c, ["buy", "set_light", "ignite"]), [], "prep")
 	c.ignite()
@@ -372,6 +372,7 @@ func _accepted(c: RunController, allowed: Array) -> Array[String]:
 	var card: StringName = c.state.offered[0] if c.state != null and not c.state.offered.is_empty() else &"debito"
 	var actions := {
 		"choose_order": c.choose_order.bind(ORDER),
+		"redraw_cards": c.redraw_cards,
 		"choose_card": c.choose_card.bind(card),
 		"buy": c.buy.bind(&"mura", 0),
 		"set_light": c.set_light.bind(&"media"),

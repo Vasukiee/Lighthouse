@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://brvjn06xyycr2"
-path="res://.godot/imported/icona_nemmeno_un_graffio.png-564ee524e53f2379f99ec8e2e67672ef.ctex"
+path="res://.godot/imported/icona_mai_colpito.png-d455b7a9fd3e22d902e562fa4aa400f2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/icona_nemmeno_un_graffio.png"
-dest_files=["res://.godot/imported/icona_nemmeno_un_graffio.png-564ee524e53f2379f99ec8e2e67672ef.ctex"]
+source_file="res://art/icona_mai_colpito.png"
+dest_files=["res://.godot/imported/icona_mai_colpito.png-d455b7a9fd3e22d902e562fa4aa400f2.ctex"]
 
 [params]
 

@@ -4,6 +4,8 @@ extends Control
 ## Chi la usa imposta `state` prima di aggiungerla.
 
 signal chosen(id: StringName)
+## Chiede altre carte. Chi la usa mostra una schermata nuova.
+signal redraw_requested
 
 const ENTRY: PackedScene = preload("res://ui/entry.tscn")
 
@@ -22,6 +24,9 @@ func _ready() -> void:
 	%EyesLeft.text = Db.text("carta.occhi") % Hud.shown(state.eyes) if state.eyes_back == 0 \
 			else Db.text("carta.occhi.tornati") % [Hud.shown(state.eyes), state.eyes_back]
 	%Guide.text = Db.text("carta.guida")
+	%Redraw.text = Db.text("carta.cambia")
+	%Redraw.visible = Deck.can_redraw(state)
+	%Redraw.pressed.connect(redraw_requested.emit)
 	%Confirm.text = Db.text("carta.conferma")
 	%Confirm.disabled = true
 	%Confirm.pressed.connect(func() -> void: chosen.emit(selected))
