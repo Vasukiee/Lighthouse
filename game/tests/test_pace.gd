@@ -46,12 +46,16 @@ class ClockSfx extends Sfx:
 ## Il massimo in un secondo vero, in qualunque momento di questi round.
 func test_no_denser_than_at_double_speed() -> void:
 	seed(1)
+	# Si confrontano pochi round, e i lanci delle Polene sono rari: con un'altra salute a ×2 se ne vede uno solo al
+	# secondo per caso, non perché a ×4 il limite (uno ogni Pace.CROWD_GAP_S) sia cambiato.
+	Db.override("regole.nemici.crescita_salute_libera", 0.09)
 	for gentle: bool in [false, true]:
 		var usual := await _peaks(2, gentle)
 		var fast := await _peaks(4, gentle)
 		var checked := _compare(gentle, usual, fast)
 		ok(checked > (15 if gentle else 18), "misurate %d cose" % checked)
 		eq("faro acceso" in fast, not gentle)
+	Db.reset()
 
 
 ## Anche i tagli e i fili del Cerusico. Le toppe del Rattoppo non sono lampi: appaiono e spariscono sfumando.

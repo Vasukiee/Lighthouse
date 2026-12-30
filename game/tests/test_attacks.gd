@@ -138,6 +138,62 @@ func test_veggente_keeps_target() -> void:
 		eq(hit.uid, strong.uid)
 
 
+## Chi sta già colpendo il faro viene prima di chi fissa e di chi ha più salute, larve comprese.
+func test_veggente_first_hits_who_bites() -> void:
+	var contact: float = Db.rules().nemici.contatto_m
+	var c := _combat(&"veggente")
+	var strong := _dummy(c, 5.0)
+	_hits(c, 1.2)
+	eq(c.attacks.focus_stacks, 3)
+	var close := _dummy(c, contact + 0.1, PI, &"larva")
+	for hit in _hits(c, 1.2):
+		eq(hit.uid, strong.uid, "vicino al faro, ma non lo colpisce ancora")
+	var stacks := c.attacks.focus_stacks
+	close.r = contact
+	close.hp = 1.0
+	var hits := _hits(c, 1.0)
+	eq([hits[0].uid, hits[1].uid], [close.uid, strong.uid], "morta la larva torna da chi ha più salute")
+	near(hits[0].amount, Db.character(&"veggente").danno, 0.001, "cambiando bersaglio la serie riparte")
+	ok(stacks > c.attacks.focus_stacks)
+
+
+## Una volta su uno che colpisce il faro ci resta finché muore, anche se ne arrivano altri più in salute.
+func test_veggente_stays_on_who_bites() -> void:
+	var contact: float = Db.rules().nemici.contatto_m
+	var c := _combat(&"veggente")
+	var first := _dummy(c, contact, 0.0, &"larva")
+	eq(_hits(c, TICK)[0].uid, first.uid)
+	var second := _dummy(c, contact, PI)
+	second.hp = 3.0 * HUGE_HP
+	_dummy(c, 4.0).hp = 5.0 * HUGE_HP
+	for hit in _hits(c, 3.0):
+		eq(hit.uid, first.uid)
+	c.damage(first, 2.0 * HUGE_HP, &"veggente")
+	eq(_hits(c, 0.5)[0].uid, second.uid, "poi l'altro che lo colpisce")
+
+
+## L'ordine del giocatore vale più di chi colpisce il faro.
+func test_veggente_obeys_before_who_bites() -> void:
+	var c := _combat(&"veggente")
+	var far := _dummy(c, 5.0)
+	var biting := _dummy(c, Db.rules().nemici.contatto_m, PI)
+	eq(_hits(c, TICK)[0].uid, biting.uid)
+	c.attacks.obey({kind = &"target", uid = far.uid})
+	for hit in _hits(c, 3.0):
+		eq(hit.uid, far.uid)
+	c.attacks.obey({kind = &"auto"})
+	eq(_hits(c, 0.5)[0].uid, biting.uid, "in automatico torna da chi colpisce il faro")
+
+
+## La Polena lancia da lontano: finché non è a contatto non passa davanti.
+func test_veggente_ignores_who_throws_from_afar() -> void:
+	var c := _combat(&"veggente")
+	var strong := _dummy(c, 3.0)
+	strong.hp = 2.0 * HUGE_HP
+	_dummy(c, 5.0, PI, &"polena")
+	eq(_hits(c, TICK)[0].uid, strong.uid)
+
+
 func test_veggente_loses_target_in_dark() -> void:
 	var c := _combat(&"veggente")
 	var e := _dummy(c, 5.0)

@@ -443,8 +443,10 @@ func test_profile_of_the_0_5_1() -> void:
 	eq(profile.bestiary[&"larva"].kills, 1, "già contato")
 
 
-## Riprendono come partite libere allo stesso passo, e finiscono come nella 0.5.1.
+## Riprendono come partite libere allo stesso passo, e finiscono come nella 0.5.1: la salute dei nemici cresce come allora,
+## con quella di adesso ripartono allo stesso modo ma finiscono qualche passo dopo.
 func test_runs_of_the_0_5_1_go_on() -> void:
+	Db.override("regole.nemici.crescita_salute_libera", 0.09)
 	var c := _resume_0_5_1("preparazione")
 	eq([c.state.night, c.state.aid, c.state.phase, c.state.round], [0, false, &"prep", 8])
 	eq([c.state.hp, c.state.oil, c.state.eyes, c.state.artifact], [175.0, 36, 46, &"lanterna_rossa"])
@@ -467,6 +469,7 @@ func test_runs_of_the_0_5_1_go_on() -> void:
 	eq(again.resume(), true)
 	eq(again.state.to_dict(), c.state.to_dict())
 	eq(again.resume(true), false, "nessuna notte in corso")
+	Db.reset()
 
 
 # --- Obiettivi e storico ---

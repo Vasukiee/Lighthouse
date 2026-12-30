@@ -44,7 +44,7 @@ func test_rules() -> void:
 		crescita = {bonus_per_round = 0.02, passiva_piena = 1.5},
 		limiti = {moltiplicatore_colpo = 3.0, danno_subito = 0.5, rallentamento = 0.6, mani_s = 3.0,
 				risacca_m = 3.0, risacca_fino_a_m = 12.0, riparazione = 60.0},
-		nemici = {crescita_salute = 0.09, contatto_m = 0.5},
+		nemici = {crescita_salute = 0.09, crescita_salute_libera = 0.1, contatto_m = 0.5},
 		boss = {moltiplicatori_salute = [1.0, 1.25, 1.7, 1.7]},
 		composizione = {base = 9.0, per_round = 1.4, quota_con_boss = 0.5, gruppi = 3, pausa_gruppi_s = 12.0,
 				durata_gruppo_s = 2.0, ventaglio_gradi = 12.0, tipi_max = 3, nuovi_max = 3, quota_limitati = 0.25},

@@ -262,8 +262,8 @@ func test_the_last_night_stops_halfway() -> void:
 
 ## Il campo rifatto dal resoconto è uguale a quello lasciato dalla partita.
 func test_still_shows_the_end() -> void:
-	for won: bool in [true, false]:
-		var play := await _ended(won)
+	for how: Array in [[true, 0], [false, 0], [true, 1]]:
+		var play := await _ended(how[0], how[1])
 		_ending(play).finish()
 		var fog: ShaderMaterial = play.arena.fog.material
 		var looks: Array = Ending.LOOKS.keys().map(func(look: String) -> float: return fog.get_shader_parameter(look))
@@ -295,6 +295,42 @@ func test_the_day_comes_slowly() -> void:
 		before = now
 	eq(before, 1.0)
 	_free()
+
+
+## A notte vinta, in campagna, la luce passa la riva piano, senza tornare indietro e senza scatti, e non viene giorno.
+func test_the_light_spreads_slowly() -> void:
+	for gentle: bool in [false, true]:
+		var play := await _ended(true, 1, &"guardiano", gentle)
+		var fog: ShaderMaterial = play.arena.fog.material
+		_run(play, Play.SCENE_AT_S)
+		var before := 0.0
+		var light: float = fog.get_shader_parameter("light_px")
+		for i in 60 * 5:
+			play.advance(FRAME_S)
+			var now: float = fog.get_shader_parameter("spread")
+			ok(now >= before and now - before < 0.02, "%.3f dopo %.3f" % [now, before])
+			var light_now: float = fog.get_shader_parameter("light_px")
+			ok(light_now >= light, "la luce non si stringe")
+			eq(fog.get_shader_parameter("day"), 0.0)
+			eq(fog.get_shader_parameter("burning"), 1.0, "il faro resta acceso")
+			before = now
+			light = light_now
+		eq(before, 1.0)
+		ok(light > Coast.CELLS * Coast.CELL_PX / 2.0, "oltre la riva più lontana: %.0f" % light)
+		_free()
+
+
+## I riflessi sull'acqua sono solo di quella fine: mai in gioco, né nelle altre due.
+func test_the_sea_is_lit_only_then() -> void:
+	for how: Array in [[true, 0], [false, 0], [true, Nights.total()]]:
+		var play := await _ended(how[0], how[1])
+		var fog: ShaderMaterial = play.arena.fog.material
+		eq(fog.get_shader_parameter("spread"), 0.0, "appena finito di combattere")
+		_ending(play).finish()
+		_ending(play).go_on()
+		_ending(play).finish()
+		eq(fog.get_shader_parameter("spread"), 0.0)
+		_free()
 
 
 ## Il boss che chiude la partita si guarda morire prima che la scena cominci.

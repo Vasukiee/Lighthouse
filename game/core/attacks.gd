@@ -309,11 +309,18 @@ func _hittable(uid: int) -> Enemy:
 	return null
 
 
-## Quello scelto dal giocatore o già fissato, altrimenti quello con più salute. A parità, il primo comparso.
+## Quello scelto dal giocatore, altrimenti chi sta già colpendo il faro, quello già fissato o quello con più salute.
+## Se il fissato è uno che colpisce il faro resta lui finché muore. A parità, il primo comparso.
 func _most_healthy() -> Enemy:
-	for held: Enemy in [_ordered, _focus]:
-		if held != null and can_hit(held):
-			return held
+	if _ordered != null and can_hit(_ordered):
+		return _ordered
+	var held := _focus if _focus != null and can_hit(_focus) else null
+	if held == null or not _is_at_tower(held):
+		var biting := _nearest(_is_at_tower)
+		if biting != null:
+			return biting
+	if held != null:
+		return held
 	var best: Enemy = null
 	for e in _c().enemies:
 		if can_hit(e) and (best == null or e.hp > best.hp):
@@ -336,6 +343,11 @@ func _least_healthy() -> Enemy:
 func _side_card() -> Dictionary:
 	var id := _c().state.char_card
 	return Db.card(id) if id != &"" and "quota_danno" in Db.card(id) else {}
+
+
+## Vero se un nemico è addosso al faro e lo colpisce. Chi lancia da lontano non conta.
+func _is_at_tower(e: Enemy) -> bool:
+	return e.r <= Db.rules().nemici.contatto_m + Combat.EPSILON
 
 
 ## Vero se un nemico si trova in una fascia di chi combatte.

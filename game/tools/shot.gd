@@ -14,6 +14,7 @@ extends Node
 ##   crollo, crollo_lato, buio  una partita appena persa: il faro che sprofonda, che si rovescia, e quando è a terra
 ##   uscita, giorno  una partita appena vinta: chi l'ha chiusa fa il suo gesto, e la fine. In una notte la fine è la sua,
 ##              e non va consegnata
+##   luce_un_terzo, luce_due_terzi  a che punto è la luce che si allarga, a notte vinta: va usato come notte_NOTTE_luce_un_terzo
 ##   carta_aperta  il combattimento con l'effetto di una carta aperto
 ##   scheda, scheda_supporto  il combattimento con la scheda di chi combatte e di chi aiuta
 ##   eroe, eroe_combattimento  la pagina Eroe in preparazione, e in combattimento all'ultimo round
@@ -46,9 +47,10 @@ const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "carta_apert
 		"prima_preparazione", "scheda", "scheda_supporto",
 		"eroe", "eroe_combattimento", "scheda_eroe", "faro", "anteprima",
 		"ordine_becchino", "ordine_veggente", "ordine_guardiano",
-		"crollo", "crollo_lato", "buio", "uscita", "giorno"]
+		"crollo", "crollo_lato", "buio", "uscita", "giorno", "luce_un_terzo", "luce_due_terzi"]
 ## A che punto della sua scena si ferma ogni caso, in secondi.
-const ENDINGS := {"crollo": 0.8, "crollo_lato": 0.8, "buio": 2.5, "uscita": 1.4, "giorno": 10.0}
+const ENDINGS := {"crollo": 0.8, "crollo_lato": 0.8, "buio": 2.5, "uscita": 1.4, "giorno": 10.0,
+		"luce_un_terzo": 2.87, "luce_due_terzi": 3.43}
 const SCREENS := {
 	"menu": preload("res://ui/menu.tscn"), "menu_prima": preload("res://ui/menu.tscn"),
 	"menu_notte": preload("res://ui/menu.tscn"),
@@ -316,7 +318,7 @@ func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
 
 ## Chiude la partita così com'è e porta la scena al punto voluto.
 func _end_run(play: Play, case_name: String) -> void:
-	if case_name in ["uscita", "giorno"]:
+	if case_name in ["uscita", "giorno", "luce_un_terzo", "luce_due_terzi"]:
 		play.controller.combat.enemies.clear()
 		play.controller.combat.finished = true
 		play.controller.combat.won = true

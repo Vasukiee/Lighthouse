@@ -478,6 +478,32 @@ func test_runs_of_the_0_6_1_go_on() -> void:
 		ok(c.state.phase != &"lost", name)
 
 
+## Salvate davvero dalla 0.8.1 mentre combatte la Veggente. Adesso colpisce prima chi è già al faro, e nella partita
+## libera i nemici hanno un poco più di salute: il combattimento può andare in un altro modo, ma non si perde mai.
+func test_runs_of_the_0_8_1_go_on() -> void:
+	# File → la notte, il round, il passo e la salute del faro che si vedeva nella 0.8.1.
+	var saves := {
+		"versione_2_0.8.1_combattimento": [0, 11, 250, 210.0],
+		"notte_versione_1_0.8.1_combattimento": [24, 14, 500, 40.0],
+	}
+	for name: String in saves:
+		var campaign: bool = saves[name][0] != 0
+		var file := SaveStore.NIGHT_FILE if campaign else SaveStore.RUN_FILE
+		FileAccess.open(temp_dir().path_join(file), FileAccess.WRITE) \
+				.store_buffer(FileAccess.get_file_as_bytes("res://tests/salvataggi/%s.dat" % name))
+		var store := SaveStore.new(temp_dir())
+		var saved := store.load_run(campaign)
+		var c := _resumed(store, campaign)
+		eq([c.state.night, c.state.round, c.state.phase, c.state.active()], [saves[name][0], saves[name][1], &"combat", &"veggente"], name)
+		eq([c.combat.tick, c._actions], [saves[name][2], Array(saved.fight.purchases, TYPE_DICTIONARY, &"", null)], name)
+		ok(c.state.hp >= saves[name][3], "%s: il faro non sta peggio di prima" % name)
+		if campaign:
+			ok(c.state.hp > saves[name][3], "chi era al faro è morto prima")
+		_step(c, 1)
+		c.save_fight()
+		eq(_differences(_picture(_resumed(store, campaign)), _picture(c)), [], "%s: da qui in poi torna uguale" % name)
+
+
 ## Le due regole della 0.6.1 che cambiano come va un combattimento non ci sono. Poi serve Db.reset().
 func _as_before_0_6_1() -> void:
 	Db.override("personaggi.guardiano.passiva.vicino_m", 0)

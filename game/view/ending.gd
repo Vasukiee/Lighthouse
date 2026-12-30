@@ -9,7 +9,8 @@ extends Node2D
 enum Kind {FALL, DAWN, GLOW}
 
 ## Come stanno le cose finché la partita non è finita, vedi fog.gdshader. Arena li rimette così quando nasce.
-const LOOKS := {burning = 1.0, lamp = 1.0, lines_seen = 1.0, zones_seen = 1.0, day = 0.0, dawn = 0.0}
+const LOOKS := {burning = 1.0, lamp = 1.0, lines_seen = 1.0, zones_seen = 1.0, day = 0.0, dawn = 0.0,
+		spread = 0.0}
 ## Quanto dura ognuna, in secondi.
 const LENGTHS := {Kind.FALL: 2.5, Kind.DAWN: 4.4, Kind.GLOW: 4.2}
 
@@ -47,9 +48,10 @@ const DAY_LAG := 0.75
 ## Il legno e le mura alla luce del giorno, che è fredda.
 const DAY_TINT := Color(0.74, 0.86, 0.98)
 const LAMP_OUT := Color(0.42, 0.50, 0.60)
-## La luce che si allarga, e fin dove: tutta l'isola, che finisce prima di 10,8 metri. Il mare resta com'è.
+## La luce che si allarga, e fin dove: tutta l'isola, che finisce prima di 10,8 metri, e l'acqua sotto la riva. Più
+## in là il mare resta com'è: a spegnere i riflessi pensa fog.gdshader.
 const GLOW_S := Vector2(2.3, 4.0)
-const GLOW_M := 11.4
+const GLOW_M := 17.0
 ## Quella notte va più piano, dopo la porta.
 const SLOW := 0.45
 
@@ -425,7 +427,8 @@ func _break_day() -> void:
 	_day_material.set_shader_parameter("center_px", _arena.global_position)
 
 
-## La luce si allarga fino alla riva: si vede l'isola intera, e il mare resta nero.
+## La luce si allarga dal faro e passa appena la riva: si vede l'isola intera, più scura lontano dal faro, e l'acqua
+## vicina ne riflette un po'. Il mare aperto resta nero.
 func _glow() -> void:
 	var wide := smoothstep(0.0, 1.0, _part(GLOW_S))
 	_arena.set_light(lerpf(_light_m, maxf(_light_m, GLOW_M), wide))
@@ -436,5 +439,6 @@ func _glow() -> void:
 	var bands := 1.0 - smoothstep(0.0, 0.35, wide)
 	_arena.show_look("lines_seen", bands)
 	_arena.show_look("zones_seen", bands)
+	_arena.show_look("spread", wide)
 	for pit in _pits:
 		pit.modulate.a = wide

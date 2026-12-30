@@ -11,14 +11,16 @@ extends TestCase
 ## carta restano quelli di prima, vedi SLEEPING. Nella 0.6.1 tutti quelli in cui il Guardiano aiuta, per la Risacca
 ## condivisa, e quelli con una Polena, che aspetta prima di lanciare: con `vicino_m` e `attesa_s` a zero il test passava.
 ## Nella 0.7 solo quelli in cui combatte la Veggente, per le Visioni: con `per_morte` a zero e il premio di prima il test passava.
+## Nella 0.8.2 solo la Veggente contro Palombaro e Soffio, perché colpisce prima chi è già al faro: senza quella riga il
+## test passava. La salute che nella partita libera cresce di più qui resta quella di prima, vedi _fight().
 const EXPECTED := {
 	"becchino ": [141, 715, "89a6de15ae689757"],
 	"becchino palombaro": [136, 866, "29f80a7599176756"],
 	"becchino soffio": [138, 866, "8c18896ace403fdc"],
 	"becchino banco": [226, 866, "1b3616112cf6bb42"],
 	"veggente ": [132, 648, "590ad430e7259d09"],
-	"veggente palombaro": [116, 723, "b16e704a68fd6747"],
-	"veggente soffio": [124, 723, "ac9d354eb50f4351"],
+	"veggente palombaro": [117, 723, "2f8bdcfdb96fd973"],
+	"veggente soffio": [124, 723, "b85d0314fdd1ee81"],
 	"veggente banco": [182, 723, "59047a6873eac8e6"],
 	"guardiano ": [103, 642, "b6b152795db6050d"],
 	"guardiano palombaro": [129, 723, "4a54ac124ea64b06"],
@@ -54,6 +56,7 @@ func test_only_the_card_changed() -> void:
 
 ## Un round intero, normale o con un boss, con carte e potenziamenti che toccano quasi tutte le regole.
 func _fight(hero: StringName, boss: StringName, cards: Array = [&"epitaffio", &"occhio_nel_buio"]) -> Array:
+	Db.override("regole.nemici.crescita_salute_libera", 0.09)
 	var s := RunState.new_run(11)
 	s.char_order.assign(HEROES.filter(func(id: StringName) -> bool: return id != hero))
 	s.char_order.insert(1, hero)
@@ -81,6 +84,7 @@ func _fight(hero: StringName, boss: StringName, cards: Array = [&"epitaffio", &"
 		c.events.clear()
 	var totals: Dictionary = s.stats.damage_by_char
 	var growth := HEROES.map(func(id: StringName) -> String: return _rounded(s.growth[id]))
+	Db.reset()
 	lines.append("%.6f %d %d %s %s" % [s.hp, s.oil, s.eyes, growth, totals.values().map(_rounded)])
 	return [lines.size() - 1, c.tick, "\n".join(lines).sha256_text().left(16)]
 

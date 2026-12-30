@@ -1,6 +1,7 @@
 class_name Sea
 ## Il mare attorno all'isola del faro: i suoi colori e il moto delle onde. Lo disegna fog.gdshader, che è già a
-## tutto schermo, dove la costa finisce: vedi coast.gd. La luce del faro non lo tocca mai.
+## tutto schermo, dove la costa finisce: vedi coast.gd. In gioco la luce del faro non lo tocca mai; a notte vinta,
+## in campagna, si riflette sull'acqua vicino alla riva: vedi Ending.
 ## Solo due colori, a quadretti: le onde sono linee spezzate che si disfano in puntini.
 
 ## Lato di sea.png, il disegno delle onde fatto da tools/make_sea.gd, in quadretti. Si ripete. Rosso: quanto
