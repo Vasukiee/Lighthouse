@@ -8,8 +8,13 @@ extends Control
 
 signal menu_requested
 signal settings_requested
+## Un eroe mette, o toglie, il suo aspetto nuovo: chi tiene il profilo lo segna e poi chiama refresh_looks().
+signal look_requested(hero: StringName, on: bool)
 ## Il momento di fine round è passato e la partita aspetta un'altra schermata: card, won o lost.
 signal left(phase: StringName)
+
+## Argomento di avvio delle copie di prova, vedi Main.TEST_DIR.
+const FORCED := "--nemesi="
 
 enum Moment { PREP, START, FIGHT, END }
 
@@ -31,6 +36,15 @@ const FINGER_PX := 32.0
 const TOWER_PX := 10.0
 ## Aperta una Fossa con un tocco, per questi secondi veri un altro è lo stesso tocco dato due volte: non vale.
 const DOUBLE_TAP_S := 0.5
+## Un duello: in quanto tacciono mare e musica, quanto si legge il nome, e quanto si guarda la fine prima
+## di dire com'è andata. Mentre dura non si va oltre questa velocità.
+const HUSH_S := 0.6
+const NAME_S := 2.0
+const DUEL_END_S := 1.5
+const DUEL_SPEED_MAX := 2
+## Chi va toccato di preferenza e le figure della Riflessa sono alti, e la distanza si conta dal mezzo: vale anche un dito
+## più lontano. Non il Lungo: un tocco sul faro, o appena accanto a lui, deve puntare lì e non su di lui.
+const NEMESIS_PX := 48.0
 ## Finita la partita: quanto resta tutto fermo, quanto ci mette a sparire il pannello in basso, e quando comincia la
 ## scena. Prima, se è appena morto un boss, lo si guarda morire.
 const STILL_S := 0.45
@@ -45,6 +59,8 @@ var controller: RunController
 var ticker := Ticker.new()
 ## Chi suona: lo imposta chi usa la schermata, prima di aggiungerla. Senza, si gioca in silenzio.
 var sfx: Sfx
+## La musica: come `sfx`. La schermata la usa solo per i duelli.
+var music: Music
 
 var _moment := Moment.PREP
 ## Tempo passato dall'inizio del momento.
@@ -67,6 +83,11 @@ var _refusal_shown := false
 ## Vero da quando il giocatore chiede la Fossa a quando il passo dopo risponde.
 var _fossa_asked := false
 var _double_tap_left := 0.0
+## La velocità di prima del duello, 0 se non c'è un duello.
+var _speed_before := 0
+## Il suggerimento che il duello dà in questo passo, e per quanti secondi veri si legge ancora l'ultimo comparso.
+var _hint := &""
+var _hint_left := 0.0
 ## La carta o l'artefatto di cui si legge l'effetto, &"" se nessuno.
 var _info := &""
 
@@ -118,6 +139,7 @@ func _ready() -> void:
 	%Skip.gui_input.connect(_on_skip_input)
 	_crew.opened.connect(_open_sheet)
 	_sheet.closed.connect(_guard)
+	_sheet.look_requested.connect(look_requested.emit)
 	controller.changed.connect(_refresh)
 	controller.achieved.connect(func(id: StringName) -> void: notice.waiting.append(id))
 	%Space.item_rect_changed.connect(_place_arena)
@@ -161,6 +183,9 @@ func show_phase() -> void:
 	var top_slot: Control = _hud.get_node("%Slot")
 	top_slot.visible = not fighting
 	%Controls.reparent(_panel.get_node("%Slot") if fighting else top_slot, false)
+	var duel := controller.combat as Duel if fighting else null
+	if duel == null:
+		_leave_duel()
 	if fighting:
 		_combat = controller.combat
 		arena.bind(_combat)
@@ -169,6 +194,10 @@ func show_phase() -> void:
 		arena.set_light(0.0)
 		_panel.refuse_fossa(&"")
 		_panel.show_orders(_combat, false)
+		if duel != null:
+			# Ripreso da un salvataggio: niente campana, e niente che dica che cosa sta per succedere.
+			_enter_duel(0.0)
+			return
 		_play_sound(&"campana")
 		_say(Db.text("gioco.inizio") % controller.state.round, "", START_S)
 	else:
@@ -196,13 +225,22 @@ func advance(delta: float) -> void:
 			if _moment_t >= _verdict_at:
 				_say_verdict()
 			if _moment_t >= _verdict_at + END_S:
-				_leave_round()
+				if controller.state.phase == &"won":
+					# Dopo un duello la fine della partita aspetta che si legga com'è andato.
+					_moment_t = 0.0
+					_play_sound(&"vittoria")
+					_begin_ending()
+				else:
+					_leave_round()
 	arena.advance(delta)
 	if _ending != null and _moment == Moment.END:
 		_advance_ending(delta)
 	_hud.advance(delta)
 	_panel.advance(delta)
 	notice.advance(delta)
+	_hint_left = maxf(0.0, _hint_left - delta)
+	%DuelHint.visible = _hint_left > 0.0
+	%DuelHint.modulate.a = minf(1.0, _hint_left / BANNER_FADE_S)
 	_banner_left = maxf(0.0, _banner_left - delta)
 	%BannerBox.modulate.a = minf(1.0, _banner_left / BANNER_FADE_S)
 	if _banner_left == 0.0:
@@ -219,6 +257,7 @@ func pause() -> void:
 		if sfx != null:
 			sfx.paused = true
 	ticker.paused = true
+	_show_pause_hints()
 	%Pause.visible = true
 
 
@@ -343,6 +382,19 @@ func _fight(delta: float) -> void:
 				_panel.notify("", "")
 				if event.alone:
 					_say(Db.text("artefatti.%s.nome" % event.id), Db.text("gioco.artefatto.solo"), ALONE_S)
+			&"open":
+				_say_name()
+				_play_theme()
+			&"duel_end":
+				_hint_left = 0.0
+				if music != null:
+					music.end_theme()
+			&"fossa_empty":
+				_panel.refuse_fossa(&"empty")
+				_refusal_shown = false
+				if _fossa_asked:
+					_double_tap_left = DOUBLE_TAP_S
+				_fossa_asked = false
 			&"fossa":
 				_panel.refuse_fossa(&"")
 				_refusal_shown = false
@@ -360,6 +412,7 @@ func _fight(delta: float) -> void:
 	_panel.show_upgrades(_combat.state)
 	_panel.show_orders(_combat, true)
 	_panel.show_artifact(_combat, true)
+	_follow_hint()
 	controller.check_achievements()
 	if _combat.finished:
 		_end_round()
@@ -389,7 +442,7 @@ func _tap_field(at: Vector2) -> void:
 		&"direction" when at.length() >= TOWER_PX:
 			order = {kind = &"direction", angle = at.angle()}
 	# Al buio la risposta è la stessa, che ci sia qualcuno o no.
-	arena.effects.add(&"order" if _give_order(order) else &"refused", at)
+	_mark_tap(_give_order(order), at)
 
 
 ## Chiede la Fossa vicino a un punto, in unità dal centro del faro. Se si sa già che non può aprirsi lo si
@@ -401,12 +454,18 @@ func _ask_fossa(at: Vector2) -> void:
 	var why := &""
 	if not attacks.fossa_ready():
 		why = &"recharge"
-	elif not _combat.enemies.any(attacks.can_trap):
+	elif not _is_dueling() and not _combat.enemies.any(attacks.can_trap):
 		why = &"nobody"
 	_refusal_shown = why != &""
 	_panel.refuse_fossa(why)
-	arena.effects.add(&"order" if why == &"" else &"refused", at)
+	_mark_tap(why == &"", at)
 	_fossa_asked = _give_order({kind = &"fossa", x = at.x / Arena.PX_PER_M, y = at.y / Arena.PX_PER_M})
+
+
+## Il segno di un tocco sul campo. Nel silenzio prima di un duello nessuno risponde.
+func _mark_tap(obeyed: bool, at: Vector2) -> void:
+	if not _combat is Duel or _is_dueling():
+		arena.effects.add(&"order" if obeyed else &"refused", at)
 
 
 ## In combattimento usa l'artefatto, o dice perché adesso non serve. In preparazione dice cosa fa.
@@ -424,7 +483,10 @@ func _tap_artifact() -> void:
 	if controller.use_artifact():
 		_panel.show_artifact(_combat, true)
 	elif not _combat.artifact_used:
-		_panel.notify(Db.text("artefatti.%s.nome" % id), Db.text("artefatti.%s.inutile" % id))
+		var why := "artefatti.%s.inutile" % id
+		if _combat is Duel and (id != &"catrame" or not _is_dueling()):
+			why = "nemesi.artefatto"
+		_panel.notify(Db.text("artefatti.%s.nome" % id), Db.text(why))
 		_panel.show_orders(_combat, true)
 
 
@@ -453,13 +515,18 @@ func _can_order() -> bool:
 
 ## Il nemico colpibile più vicino a un punto, dove lo si vede. Null se è più lontano di un dito.
 func _enemy_near(at: Vector2) -> Enemy:
+	var preferred := (_combat as Duel).preferred_target() if _combat is Duel else null
+	if preferred != null and preferred.uid in arena.views and _combat.attacks.can_hit(preferred) \
+			and arena.views[preferred.uid].position.distance_to(at) <= NEMESIS_PX:
+		return preferred
 	var result: Enemy = null
-	var best := FINGER_PX
+	var best := INF
 	for e in _combat.enemies:
 		if e.uid not in arena.views or not _combat.attacks.can_hit(e):
 			continue
 		var distance := arena.views[e.uid].position.distance_to(at)
-		if distance <= best:
+		var reach := NEMESIS_PX if e.kind == &"riflessa" else FINGER_PX
+		if distance <= reach and distance <= best:
 			best = distance
 			result = e
 	return result
@@ -474,6 +541,8 @@ func _end_round() -> void:
 	_moment = Moment.END
 	_moment_t = 0.0
 	# La partita è già alla preparazione dopo, ma finché non se ne vede il pannello non si compra.
+	var duel := _combat as Duel
+	var was_beaten: bool = duel != null and duel.nemesis in s.nemeses.beaten
 	_panel.lock_upgrades()
 	_panel.lock_orders()
 	arena.effects.hide_orders()
@@ -481,6 +550,12 @@ func _end_round() -> void:
 	arena.effects.lasting = &""
 	arena.effects.patching = false
 	controller.finish_combat()
+	if controller.combat is Duel:
+		_start_duel()
+		return
+	if duel != null:
+		_tell_duel(duel, number, hp, oil, was_beaten)
+		return
 	if s.phase in [&"won", &"lost"]:
 		_play_sound(&"vittoria" if s.phase == &"won" else &"sconfitta")
 		_begin_ending()
@@ -499,6 +574,128 @@ func _end_round() -> void:
 	_verdict_at = arena.deaths_left_s()
 	if _verdict_at == 0.0:
 		_say_verdict()
+
+
+## Vero da quando si aprono gli occhi di una Nemesi. Prima niente deve dire che c'è.
+func _is_dueling() -> bool:
+	return _combat is Duel and (_combat as Duel).is_open()
+
+
+## Il duello comincia nel buio, senza dirlo: il campo lascia finire di morire l'ultimo nemico, e la lampada resta com'è.
+func _start_duel() -> void:
+	_moment = Moment.FIGHT
+	_moment_t = 0.0
+	_fossa_asked = false
+	_combat = controller.combat
+	arena.bind(_combat)
+	arena.sync(1.0)
+	_panel.refuse_fossa(&"")
+	_enter_duel(HUSH_S)
+
+
+## Musica e mare tacciono, il gioco rallenta e gli avvisi aspettano.
+func _hush(fade_s: float) -> void:
+	if music != null:
+		music.stop(fade_s)
+	notice.postpone()
+	if _speed_before == 0:
+		_speed_before = ticker.speed
+		_set_speed(1)
+
+
+## Ciò che un duello cambia nella schermata, anche se lo si riprende a metà.
+func _enter_duel(fade_s: float) -> void:
+	_hush(fade_s)
+	_hint = &""
+	if _is_dueling():
+		if _combat.t < NAME_S:
+			_say_name()
+		_play_theme()
+
+
+## La velocità di prima, gli avvisi rimasti e la musica.
+func _leave_duel() -> void:
+	_hint_left = 0.0
+	if _speed_before == 0:
+		return
+	var before := _speed_before
+	_speed_before = 0
+	_set_speed(before)
+	notice.release()
+	if music != null:
+		music.start()
+
+
+## La velocità scelta dal giocatore, che un duello mette da parte.
+func chosen_speed() -> int:
+	return _speed_before if _speed_before > 0 else ticker.speed
+
+
+func _set_speed(speed: int) -> void:
+	ticker.speed = speed
+	for other in Ticker.SPEEDS:
+		var button: Button = get_node("%%Speed%d" % other)
+		button.visible = _speed_before == 0 or other <= DUEL_SPEED_MAX
+		button.button_pressed = other == speed
+
+
+func _say_name() -> void:
+	_say(Db.text(Db.creature_path((_combat as Duel).nemesis) + ".nome"), "", NAME_S)
+
+
+func _play_theme() -> void:
+	if music != null:
+		music.start_theme(controller.duel_theme(), (_combat as Duel).nemesis)
+
+
+## Quando il duello dà un suggerimento lo si legge per i suoi secondi, che sono veri: a ×2 il duello li conta doppi.
+func _follow_hint() -> void:
+	var duel := _combat as Duel
+	var now := duel.hint() if duel != null else &""
+	if now == _hint:
+		return
+	_hint = now
+	if now != &"":
+		%DuelHint.text = _hint_text(duel, now)
+		_hint_left = Db.duel_rules().suggerimento_s
+
+
+static func _hint_text(duel: Duel, hint: StringName) -> String:
+	return Db.text(Db.creature_path(duel.nemesis) + {&"primo": ".suggerimento", &"chiaro": ".suggerimento.chiaro"}[hint])
+
+
+## In pausa si rileggono i suggerimenti già comparsi.
+func _show_pause_hints() -> void:
+	var lines := PackedStringArray()
+	if _is_dueling() and not _combat.finished:
+		for hint in (_combat as Duel).hints_shown():
+			lines.append(_hint_text(_combat, hint))
+	%PauseHints.text = "\n".join(lines)
+	%PauseHints.visible = not lines.is_empty()
+
+
+## Com'è finito un duello. Anche se ha vinto lei il round è superato, e all'ultimo la partita è vinta.
+func _tell_duel(duel: Duel, number: int, hp: int, oil: int, was_beaten: bool) -> void:
+	var s := controller.state
+	var end := "nemesi.vinto" if duel.won else "nemesi.perso"
+	var lines := PackedStringArray([Db.text(end + ".round") % number])
+	var gains := PackedStringArray()
+	if s.oil > oil:
+		gains.append(Db.text("gioco.guadagno.olio") % (s.oil - oil))
+	if duel.won:
+		gains.append(Db.text("nemesi.guadagno.occhi") % Db.duel_rules().valore_occhi)
+	if Hud.shown(s.hp) > hp:
+		gains.append(Db.text("gioco.guadagno.salute") % (Hud.shown(s.hp) - hp))
+	if not gains.is_empty():
+		lines.append(", ".join(gains))
+	if s.phase == &"card" and s.eyes_back > 0:
+		lines.append(Db.text("gioco.guadagno.occhi") % s.eyes_back)
+	if duel.won and not was_beaten:
+		var hero := Db.text("personaggi.%s.nome" % Db.nemesis(duel.nemesis).eroe)
+		lines.append(Db.text("nemesi.vinto.aspetto") % (hero[0].to_lower() + hero.substr(1)))
+	_verdict = [Db.text(end), "\n".join(lines)]
+	notice.release()
+	_verdict_at = maxf(DUEL_END_S, arena.deaths_left_s())
 
 
 ## Tutto resta com'è, e nessuna scritta copre il campo: com'è andata lo si vede, poi lo dice il resoconto.
@@ -551,6 +748,7 @@ static func ending_s(kind: Ending.Kind) -> float:
 
 func _say_verdict() -> void:
 	if not _verdict.is_empty():
+		_hud.show_totals(controller.state)
 		_say(_verdict[0], _verdict[1], END_S)
 	_verdict.clear()
 
@@ -568,7 +766,9 @@ func _refresh() -> void:
 		return
 	# Si legge ancora com'è finito il round: quello nuovo compare dopo.
 	if _moment == Moment.END:
-		_hud.show_totals(controller.state)
+		# Dopo un duello la salute torna con le parole: prima si vede il faro a zero.
+		if not _combat is Duel:
+			_hud.show_totals(controller.state)
 		return
 	arena.upgrades.show_levels(controller.state.upgrades)
 	_hud.show_state(controller.state)
@@ -593,6 +793,12 @@ func _open_sheet(id: StringName) -> void:
 	if _moment == Moment.END:
 		return
 	_sheet.open(controller.state, id, controller.combat)
+
+
+## Ridisegna i ritratti con gli aspetti di adesso.
+func refresh_looks() -> void:
+	_crew.show_state(controller.state)
+	_sheet.refresh_looks()
 
 
 ## Per un attimo non si tocca nulla.
@@ -665,12 +871,31 @@ func _update_safe_margins() -> void:
 	apply_safe_margins(device_margins(self))
 
 
+## Per le prove: la Nemesi chiesta all'avvio con --nemesi=ID, &"" se non se n'è chiesta nessuna.
+static func forced_nemesis(args := OS.get_cmdline_user_args()) -> StringName:
+	for arg in args:
+		var id := StringName(arg.trim_prefix(FORCED))
+		if arg.begins_with(FORCED) and id in Db.nemesis_ids():
+			return id
+	return &""
+
+
 func _start_debug_run() -> void:
 	var round_number := 1
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--round="):
 			round_number = clampi(arg.trim_prefix("--round=").to_int(), 1, Db.rules().partita.round_totali)
 	controller = debug_controller(round_number)
+	var forced := forced_nemesis()
+	if forced != &"":
+		var hero: StringName = Db.nemesis(forced).eroe
+		var team: Array[StringName] = [hero]
+		team.append_array(Db.ids(&"personaggi").filter(func(id: StringName) -> bool: return id != hero).slice(0, 2))
+		controller.state.char_order.assign(team)
+		controller.state.round = 1
+		controller.state.char_card = &""
+		controller.state.cards.clear()
+		controller.skip_to_duel()
 	menu_requested.connect(func() -> void: get_tree().quit())
 	left.connect(func(phase: StringName) -> void:
 		# Le altre schermate qui non ci sono: prende la prima carta, o ricomincia.

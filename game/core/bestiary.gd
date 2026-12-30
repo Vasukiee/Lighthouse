@@ -106,6 +106,13 @@ static func read_entries(data: Dictionary) -> Dictionary:
 	return result
 
 
+## Vero se un conteggio letto dal disco può essere quello di un combattimento.
+static func is_tally(tally: Dictionary) -> bool:
+	return tally.keys().all(func(id: Variant) -> bool:
+		return _is_id(id) and tally[id] is Dictionary and ["seen", "kills"].all(func(field: String) -> bool:
+			return tally[id].get(field) is int and tally[id][field] >= 0))
+
+
 ## Il segno dell'ultimo combattimento contato, {} se manca o non è valido.
 static func read_counted(data: Dictionary, campaign := false) -> Dictionary:
 	var counted: Variant = data.get(mark(campaign))

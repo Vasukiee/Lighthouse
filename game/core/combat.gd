@@ -166,6 +166,7 @@ func spawn(kind: StringName, angle: float, r: float) -> Enemy:
 	e.angle = angle
 	e.r = r
 	e.prev_r = r
+	e.prev_angle = angle
 	e.max_hp = e.data.salute * _health_multiplier(e.is_boss)
 	e.hp = e.max_hp
 	e.attack_t = e.data.get("attesa_s", 0.0)
@@ -371,6 +372,7 @@ func _step_enemy(e: Enemy) -> void:
 	if e.r != e.prev_r and "attesa_s" in e.data:
 		e.attack_t = maxf(e.attack_t, e.data.attesa_s)
 	e.prev_r = e.r
+	e.prev_angle = e.angle
 	e.slow = _slow(e)
 	var is_stunned := e.stun_t > EPSILON
 	if is_stunned:

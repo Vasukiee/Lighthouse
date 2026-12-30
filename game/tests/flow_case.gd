@@ -6,6 +6,9 @@ const ORDER: Array[StringName] = [&"guardiano", &"becchino", &"veggente"]
 const PHONE := Vector2i(360, 808)
 
 var _main: Main
+## Gli indirizzi chiesti e quelli aperti nel browser: nelle prove niente esce davvero dal computer.
+var _asked: Array[String] = []
+var _browsed: Array[String] = []
 ## Falso per provare il tutorial: altrimenti si comincia subito.
 var _tutorial_seen := true
 ## I nomi delle creature che non si devono ancora leggere si cercano a ogni schermata.
@@ -29,8 +32,16 @@ func _open() -> void:
 	if _tutorial_seen:
 		_mark_tutorial(_main.store, true)
 	_main.sfx = _make_sfx()
+	_main.updates = _make_updates()
 	_viewport.add_child(_main)
 	await _ready_to_tap()
+
+
+func _make_updates() -> UpdateChecker:
+	var updates := UpdateChecker.new()
+	updates.fetch = func(url: String) -> void: _asked.append(url)
+	updates.open = func(url: String) -> void: _browsed.append(url)
+	return updates
 
 
 func _mark_tutorial(store: SaveStore, seen: bool) -> void:

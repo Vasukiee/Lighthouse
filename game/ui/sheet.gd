@@ -4,6 +4,8 @@ extends Control
 ## di adesso. Legge la partita e non la cambia; a fermare il gioco ci pensa Play.
 
 signal closed
+## Il personaggio aperto mette, o toglie, il suo aspetto nuovo.
+signal look_requested(hero: StringName, on: bool)
 
 ## Le carte da leggere accanto a ogni parte. Le parti hanno l'id che hanno in personaggi.json.
 const CARDS := {
@@ -37,6 +39,7 @@ func _ready() -> void:
 	%Close.text = Db.text("scheda.chiudi")
 	%Close.pressed.connect(close)
 	%Tap.pressed.connect(close)
+	%Look.pressed.connect(func() -> void: look_requested.emit(shown_id, shown_id not in Looks.worn))
 	for i in %Tabs.get_child_count():
 		%Tabs.get_child(i).pressed.connect(func() -> void: _show(_state.char_order[i]))
 
@@ -53,10 +56,24 @@ func open(s: RunState, id: StringName, combat: Combat = null) -> void:
 		tab.visible = i < s.char_order.size()
 		if not tab.visible:
 			continue
-		tab.icon = load("res://art/%s.png" % s.char_order[i]) if s.char_order.size() <= Crew.WIDE else null
 		tab.text = Crew.short_name(s.char_order[i], s.char_order.size())
+	refresh_looks()
 	_show(id)
 	visible = true
+
+
+## I ritratti sulle linguette e il pulsante dell'aspetto, che c'è solo per chi ne ha uno nuovo.
+func refresh_looks() -> void:
+	if _state == null:
+		return
+	for i in _state.char_order.size():
+		%Tabs.get_child(i).icon = Looks.portrait(_state.char_order[i]) if _state.char_order.size() <= Crew.WIDE else null
+	_show_look()
+
+
+func _show_look() -> void:
+	%Look.visible = shown_id in Looks.owned
+	%Look.text = Db.text("scheda.aspetto.vecchio" if shown_id in Looks.worn else "scheda.aspetto.nuovo")
 
 
 func close() -> void:
@@ -66,6 +83,7 @@ func close() -> void:
 
 func _show(id: StringName) -> void:
 	shown_id = id
+	_show_look()
 	%Tabs.get_child(_state.char_order.find(id)).button_pressed = true
 	var fighting := id == _state.active()
 	%Role.text = Db.text("scheda.combatte" if fighting else "scheda.supporto") % Db.text("personaggi.%s.nome" % id)

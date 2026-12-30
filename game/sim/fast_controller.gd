@@ -20,6 +20,5 @@ class FastCombat extends Combat:
 		return super(e)
 
 
-func _begin_combat() -> void:
-	super()
-	combat = FastCombat.new(state, RoundGen.generate(state))
+func _make_combat() -> Combat:
+	return super() if state.duel != &"" else FastCombat.new(state, RoundGen.generate(state))

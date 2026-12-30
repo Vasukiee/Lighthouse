@@ -58,7 +58,6 @@ const SLOW := 0.45
 const PITS: Texture2D = preload("res://art/scena_fosse.png")
 const SHADOW: Texture2D = preload("res://art/scena_ombra.png")
 const SHADOW_AT := Vector2(1.5, 3.5)
-const HERO_PATH := "res://art/scena_%s.png"
 const DAY_SHADER: Shader = preload("res://view/day.gdshader")
 ## Le fosse del Becchino: quale delle tre, e dove.
 const PIT_PLACES: Array[Vector3] = [
@@ -305,8 +304,11 @@ func _add_eyes_at(who: StringName, at: Vector2, margin: float, taken: Array[Rect
 ## Le creature già viste in questa partita: {kinds, bosses}. Di questo round solo quelle in campo: le altre non erano
 ## ancora arrivate, e il suo boss, se c'è, guarda già da dov'è.
 func _met() -> Dictionary:
+	# Delle Nemesi non si dice niente: non stanno né tra le creature né tra i boss.
 	var past := RunState.new_run(_state.seed, _state.night, _state.aid)
 	past.boss_order = _state.boss_order
+	# Dove è arrivata una Nemesi il boss non c'era.
+	past.nemeses.round = _state.nemeses.round
 	var kinds: Array[StringName] = []
 	var bosses: Array[StringName] = []
 	for number in range(1, _state.round):
@@ -316,7 +318,7 @@ func _met() -> Dictionary:
 			_add_new(group.enemies, kinds)
 		bosses.append_array(made.bosses)
 	for view: EnemyView in _arena.views.values():
-		if view.kind not in Db.ids(&"boss"):
+		if view.kind not in Db.ids(&"boss") and not NemesisView.has(view.kind):
 			_add_new([view.kind], kinds)
 	if kinds.is_empty():
 		# Persa al primo round senza nessuno in campo.
@@ -352,7 +354,7 @@ func _build_island() -> void:
 		var tower := _add_sprite(_arena.upgrades.tower_image(&"giorno"))
 		for sprite: Sprite2D in _pits + [shadow, tower]:
 			sprite.material = _day_material
-	_hero = _add_sprite(load(HERO_PATH % _state.active()), HERO_FRAMES)
+	_hero = _add_sprite(Looks.figure(_state.active()), HERO_FRAMES)
 	_hero.centered = false
 	# Passa davanti a tutto ciò che sta attorno al faro.
 	_hero.z_index = 0

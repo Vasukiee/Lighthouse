@@ -8,7 +8,7 @@ const EMPTY_ALPHA := 0.45
 ## `id` &"" lascia il posto vuoto. `caption` sta sopra il ritratto, `label` sotto; vuoti non occupano spazio.
 func show_hero(id: StringName, caption: String, label: String, chosen: bool) -> void:
 	theme_type_variation = &"ActiveCell" if chosen else &"TapCell"
-	%Portrait.texture = null if id == &"" else load("res://art/%s.png" % id)
+	%Portrait.texture = null if id == &"" else Looks.portrait(id)
 	for part: Array in [[%Caption, caption], [%Name, label]]:
 		part[0].text = part[1]
 		part[0].visible = part[1] != ""

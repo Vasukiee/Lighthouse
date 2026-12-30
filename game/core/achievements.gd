@@ -88,15 +88,18 @@ static func record_fight(profile: Dictionary, c: Combat) -> Array[StringName]:
 	}), c.state.seed)
 
 
-## Assegna quelli di un round superato. Va chiamata prima che il faro si ripari.
+## Assegna quelli di un round superato, anche con un duello perso. Va chiamata prima che il faro si ripari.
 static func record_round(profile: Dictionary, c: Combat) -> Array[StringName]:
 	var s := c.state
-	var with_boss := RoundGen.is_boss_round(s.round)
+	# Contro una Nemesi vale come contro il boss, ma solo battendola.
+	var with_boss := RoundGen.is_boss_round(s.round) and c.won
 	return award(profile, _where({
 		&"prima_campana": s.round >= Db.achievement(&"prima_campana").round,
 		&"lume_di_candela": with_boss and s.light_mode == &"stretta",
 		# I colpi sono annotati dal primo round. Solo per chi vince adesso: dallo storico non si ricava.
-		&"mai_colpito": s.night == 0 and s.is_last_round() and s.stats.damage_to_tower_by_enemy.is_empty(),
+		# Una Nemesi arriva senza preavviso: i suoi non contano.
+		&"mai_colpito": s.night == 0 and s.is_last_round() and s.stats.damage_to_tower_by_enemy.keys().all(
+				func(id: StringName) -> bool: return id in Db.nemesis_ids()),
 		&"filo_di_fumo": s.hp <= Db.achievement(&"filo_di_fumo").salute,
 	}), s.seed)
 

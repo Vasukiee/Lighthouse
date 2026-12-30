@@ -146,6 +146,23 @@ theme_override_fonts/font = ExtResource("font_titoli")
 theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1
 
+[node name="DuelHint" type="Label" parent="Safe/Column/Space"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 4.0
+offset_top = 4.0
+offset_right = -4.0
+theme_type_variation = &"Small"
+theme_override_colors/font_color = Color(1, 0.941, 0.784, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.027, 0.04, 1)
+theme_override_constants/outline_size = 6
+theme_override_constants/line_spacing = -2
+horizontal_alignment = 1
+autowrap_mode = 3
+
 [node name="Notice" parent="Safe/Column/Space" instance=ExtResource("8")]
 unique_name_in_owner = true
 layout_mode = 1
@@ -269,6 +286,14 @@ autowrap_mode = 3
 unique_name_in_owner = true
 layout_mode = 2
 horizontal_alignment = 1
+
+[node name="PauseHints" type="Label" parent="Pause/Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"Warm"
+horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="Resume" type="Button" parent="Pause/Box"]
 unique_name_in_owner = true

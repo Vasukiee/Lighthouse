@@ -11,6 +11,11 @@ const DIR := "res://audio/musica/"
 ## dev'essere acceso.
 const TRACKS: Array[StringName] = [&"lampada", &"nebbia", &"turno", &"fondale", &"isola"]
 const BUS := &"Musica"
+## I temi dei duelli: il numero, da 1 a Nemeses.THEMES, e di chi è lo strumento che si sente. Cominciano con un'apertura,
+## che nel giro dopo non torna: `loop_offset` nell'import.
+const THEME_PATH := DIR + "nemesi/tema_%d_%s.ogg"
+## Quanto ci mette un tema a sfumare quando il duello finisce.
+const THEME_FADE_S := 1.2
 ## Come il limite dei suoni: insieme non superano il massimo, nemmeno mentre due brani si incrociano.
 const LIMIT_DB := -6.0
 ## Quanto ci mettono mare e musica, o due brani, a darsi il cambio.
@@ -55,6 +60,14 @@ var _key := []
 var _fade_s := FADE_S
 var _pause_level := 1.0
 var _in_background := false
+## Il tema del duello: c'è da quando comincia. Suona solo nel silenzio, cioè dopo stop().
+var _theme: Track
+var _theme_on := false
+
+
+## Il file di un tema.
+static func theme_path(number: int, nemesis: StringName) -> String:
+	return THEME_PATH % [number, nemesis]
 
 
 ## Il file di un brano.
@@ -122,11 +135,40 @@ func start(fade_s := FADE_S) -> void:
 		_switch(Mode.MUSIC, fade_s)
 
 
+## Nel silenzio di stop() fa partire il tema di un duello, dall'inizio e subito a piena forza.
+func start_theme(number: int, nemesis: StringName) -> void:
+	if mode != Mode.SILENCE:
+		return
+	if _theme == null:
+		_theme = Track.new()
+		_theme.player.bus = BUS
+		add_child(_theme.player)
+	_theme.player.stream = load(theme_path(number, nemesis))
+	_theme.level = 1.0
+	_theme_on = true
+	_theme.player.play()
+	_apply()
+
+
+## Il duello è finito: il tema sfuma, e resta il silenzio.
+func end_theme() -> void:
+	_theme_on = false
+	_fade_s = THEME_FADE_S
+
+
+func is_theme_on() -> bool:
+	return _theme_on and mode == Mode.SILENCE
+
+
+func theme_player() -> AudioStreamPlayer:
+	return _theme.player if _theme != null else null
+
+
 ## Fa scorrere le dissolvenze, a tempo vero: la velocità della partita non c'entra. Lo chiama _process().
 func advance(delta: float) -> void:
 	_move(delta / _fade_s if _fade_s > 0.0 else 1.0)
 	# Chi lascia la partita dalla pausa non deve sentire la musica risalire prima di sfumare.
-	if mode == Mode.MUSIC:
+	if mode == Mode.MUSIC or is_theme_on():
 		var paused := sfx != null and sfx.paused
 		_pause_level = move_toward(_pause_level, PAUSED_LEVEL if paused else 1.0, delta / PAUSED_FADE_S)
 	_apply()
@@ -153,6 +195,8 @@ func _move(step: float) -> void:
 	sea_level = move_toward(sea_level, 1.0 if mode == Mode.SEA else 0.0, step)
 	for i in _voices.size():
 		_voices[i].level = move_toward(_voices[i].level, 1.0 if _is_wanted(i) else 0.0, step)
+	if _theme != null:
+		_theme.level = move_toward(_theme.level, 1.0 if is_theme_on() else 0.0, step)
 
 
 func _is_wanted(index: int) -> bool:
@@ -170,6 +214,12 @@ func _apply() -> void:
 		if is_silent and i != current:
 			track.player.stop()
 		track.player.stream_paused = _in_background or is_silent
+	if _theme != null:
+		_theme.player.volume_linear = _loudness(_theme.level) * _pause_level
+		if _theme.level == 0.0:
+			_theme_on = false
+			_theme.player.stop()
+		_theme.player.stream_paused = _in_background
 
 
 ## A metà strada chi esce e chi entra valgono ognuno il 71%: insieme hanno sempre la stessa forza.

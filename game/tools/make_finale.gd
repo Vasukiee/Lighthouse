@@ -1,9 +1,10 @@
 extends SceneTree
-## Disegna le immagini della fine della partita con finale_art.gd e le scrive in res://art: scena_EROE.png,
-## scena_fosse.png e scena_ombra.png. Le strisce hanno i fotogrammi nell'ordine di finale_art.gd.
+## Disegna le immagini della fine della partita con finale_art.gd e finale_looks_art.gd e le scrive in res://art:
+## scena_EROE.png, scena_EROE_nuovo.png, scena_fosse.png e scena_ombra.png. Le strisce hanno i fotogrammi nell'ordine di finale_art.gd.
 ## Uso: godot --headless --path game -s tools/make_finale.gd, poi un import del progetto.
 
 const Art := preload("res://tools/finale_art.gd")
+const LooksArt := preload("res://tools/finale_looks_art.gd")
 const MakeSprites := preload("res://tools/make_sprites.gd")
 
 
@@ -22,7 +23,9 @@ func _initialize() -> void:
 static func build() -> Dictionary[String, Image]:
 	var images: Dictionary[String, Image] = {}
 	for hero: String in Art.HEROES:
-		images["scena_" + hero] = _draw_hero(hero)
+		images["scena_" + hero] = _draw_hero(hero, Art.HEROES[hero], MakeSprites.PALETTE)
+		images["scena_%s_nuovo" % hero] = _draw_hero(hero, LooksArt.HEROES[hero],
+				MakeSprites.PALETTE.merged(LooksArt.MORE))
 	var palette := MakeSprites.PALETTE.merged(Art.MORE)
 	var pits: Array[Image] = []
 	for rows: Array in Art.PITS:
@@ -34,10 +37,10 @@ static func build() -> Dictionary[String, Image]:
 
 
 ## I piedi stanno sull'ultima riga, e il corpo sempre sulla stessa colonna: da un fotogramma all'altro non salta.
-static func _draw_hero(hero: String) -> Image:
+static func _draw_hero(hero: String, poses: Dictionary, palette: Dictionary) -> Image:
 	var frames: Array[Image] = []
 	for pose in Art.POSES:
-		var drawing := MakeSprites._draw(Art.HEROES[hero][pose])
+		var drawing := MakeSprites._draw(poses[pose], palette)
 		var middle: int = Art.HERO_MIDDLES.get(hero, {}).get(pose, Art.MIDDLES.get(pose, Art.FRONT))
 		frames.append(_in_cell(drawing, Art.CELL, Vector2i(Art.MIDDLE - middle, Art.CELL.y - drawing.get_height())))
 	return MakeSprites._strip(frames)

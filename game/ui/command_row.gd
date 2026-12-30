@@ -8,7 +8,7 @@ signal auto_requested
 
 ## Per quanto si legge perché la Fossa non si è aperta.
 const REFUSAL_S := 1.5
-const REASONS := {&"recharge": "ordini.fossa.presto", &"nobody": "ordini.fossa.nessuno"}
+const REASONS := {&"recharge": "ordini.fossa.presto", &"nobody": "ordini.fossa.nessuno", &"empty": "ordini.fossa.vuota"}
 
 ## Per quanto si legge un avviso.
 const NOTICE_S := 1.8
@@ -37,7 +37,8 @@ func show_state(c: Combat, on: bool) -> void:
 	if kind == &"fossa":
 		_show_fossa(c.attacks, ordered)
 	else:
-		%Hint.text = Db.text("ordini.%s.%s" % [Db.character(c.state.active()).abilita.id, "attivo" if ordered else "guida"])
+		%Hint.text = Db.text("ordini.%s.%s" % [Db.character(c.state.active()).abilita.id, "attivo" if ordered else "guida"]
+				+ (".duello" if c is Duel and (c as Duel).is_open() else ""))
 	if not _notice.is_empty():
 		_show_notice(kind == &"fossa")
 	_enable(on)
@@ -48,7 +49,7 @@ func lock() -> void:
 	_enable(false)
 
 
-## Dice per un attimo perché la Fossa non si è aperta: recharge o nobody. Con &"" smette.
+## Dice per un attimo perché la Fossa non si è aperta, recharge o nobody, o che non ha preso nessuno, empty. Con &"" smette.
 func refuse(why: StringName) -> void:
 	_refusal = why
 	_refusal_left = REFUSAL_S

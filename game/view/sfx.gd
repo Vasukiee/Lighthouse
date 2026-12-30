@@ -18,6 +18,9 @@ const ARTIFACTS: Dictionary[StringName, StringName] = {
 	&"campana": &"campana", &"razzo": &"esplosione", &"cassa_di_sale": &"fossa",
 	&"lanterna_rossa": &"carta", &"catrame": &"acquisto", &"conchiglia": &"carta",
 }
+## I suoni delle Nemesi stanno a parte: verso_ID quando si aprono gli occhi, momento_ID quando riesce il momento
+## giusto, morte_ID. Si leggono solo quando comincia un duello.
+const NEMESIS := "nemesi/%s_%s"
 ## Chi colpisce con il suono di un altro.
 const SAME_HIT: Dictionary[StringName, StringName] = {&"cerusico": &"veggente"}
 ## Senza voci libere, questi e i versi dei boss prendono il posto di un suono qualunque.
@@ -179,6 +182,9 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 	if combat != _combat:
 		_combat = combat
 		_known.clear()
+		if combat is Duel:
+			for part: String in ["verso", "momento", "morte"]:
+				_load(NEMESIS % [part, combat.nemesis])
 	for e in combat.enemies:
 		_known[e.uid] = e
 	# Ogni suono parte una volta sola per chiamata: copie identiche insieme fanno solo più rumore.
@@ -191,6 +197,20 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 			_known[event.uid] = event.enemy
 		var enemy: Enemy = _known.get(event.uid)
 		match event.type:
+			&"spawn" when combat is Duel:
+				# Chi arriva in un duello non si annuncia: il verso è uno solo, all'apertura degli occhi.
+				pass
+			&"open":
+				# Dal centro: il lato direbbe quale figura è quella vera.
+				_play_at(NEMESIS % ["verso", combat.nemesis], null, started)
+				_vibrate()
+			&"right_moment":
+				_play_at(NEMESIS % ["momento", combat.nemesis], enemy, started)
+			&"fossa_empty":
+				_play_at(&"fossa", null, started)
+			&"die" when combat is Duel and enemy != null and enemy.kind == combat.nemesis:
+				_play_at(NEMESIS % ["morte", combat.nemesis], enemy, started)
+				_known.erase(event.uid)
 			&"spawn":
 				_play_at("verso_" + enemy.kind, enemy, started, Pace.CROWD_GAP_S)
 			&"hit" when exploding.is_empty():
@@ -246,7 +266,7 @@ func _voice_for(id: StringName) -> Voice:
 
 
 func _is_important(id: StringName) -> bool:
-	return id in IMPORTANT or StringName(id.trim_prefix("verso_")) in Db.ids(&"boss")
+	return id in IMPORTANT or id.begins_with("nemesi/") or StringName(id.trim_prefix("verso_")) in Db.ids(&"boss")
 
 
 func _vibrate() -> void:

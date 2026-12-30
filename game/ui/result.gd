@@ -294,7 +294,7 @@ func _show_damage() -> void:
 		row.visible = i < parts.size()
 		if not row.visible:
 			continue
-		row.get_node("Portrait").texture = load("res://art/%s.png" % state.char_order[i])
+		row.get_node("Portrait").texture = Looks.portrait(state.char_order[i])
 		row.get_node("Name").text = Db.text("personaggi.%s.nome" % state.char_order[i])
 		row.get_node("Bar").value = parts[i]
 		row.get_node("Amount").text = Db.text("fine.percento") % parts[i]

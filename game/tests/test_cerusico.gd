@@ -547,6 +547,8 @@ func test_same_result_after_resuming() -> void:
 		if active == &"guardiano":
 			while not whole.combat.finished:
 				whole.combat.step()
+			# Senza salvataggi non arrivano Nemesi.
+			c.state.nemeses.rolls = []
 			eq(c.state.to_dict(), whole.state.to_dict(), "come se non si fosse mai chiusa")
 
 

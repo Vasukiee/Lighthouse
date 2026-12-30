@@ -1,0 +1,9 @@
+{
+	"cella": [32, 16],
+	"piedi": [14, 14],
+	"pose": {
+		"striscia": {"riga": 0, "fotogrammi": 4, "durata_s": 0.6, "ripete": true},
+		"torna": {"riga": 1, "fotogrammi": 4, "durata_s": 0.4, "ripete": true},
+		"si_disfa": {"riga": 2, "fotogrammi": 6, "durata_s": 0.72, "ripete": false}
+	}
+}

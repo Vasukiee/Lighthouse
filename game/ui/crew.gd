@@ -32,7 +32,7 @@ func show_state(s: RunState) -> void:
 		var is_active := id == s.active()
 		cell.theme_type_variation = &"ActiveCell" if is_active else &"TapCell"
 		var rows := cell.get_node(ROWS)
-		rows.get_node("Top/Portrait").texture = load("res://art/%s.png" % id)
+		rows.get_node("Top/Portrait").texture = Looks.portrait(id)
 		rows.get_node("Top/Portrait").visible = s.char_order.size() <= WIDE
 		rows.get_node("Top/Texts/Name").text = short_name(id, s.char_order.size())
 		rows.get_node("Growth").value = s.growth[id]

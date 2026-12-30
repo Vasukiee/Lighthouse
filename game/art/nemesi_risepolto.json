@@ -1,0 +1,54 @@
+{
+  "cella": [
+    112,
+    108
+  ],
+  "piedi": [
+    55,
+    96
+  ],
+  "pose": {
+    "cammina": {
+      "riga": 0,
+      "fotogrammi": 4,
+      "durata_s": 0.8,
+      "ripete": true
+    },
+    "scava": {
+      "riga": 1,
+      "fotogrammi": 6,
+      "durata_s": 0.72,
+      "ripete": false
+    },
+    "terra": {
+      "riga": 2,
+      "fotogrammi": 6,
+      "durata_s": 0.75,
+      "ripete": true
+    },
+    "esce": {
+      "riga": 3,
+      "fotogrammi": 6,
+      "durata_s": 0.72,
+      "ripete": false
+    },
+    "preso": {
+      "riga": 4,
+      "fotogrammi": 4,
+      "durata_s": 0.72,
+      "ripete": true
+    },
+    "colpisce": {
+      "riga": 5,
+      "fotogrammi": 5,
+      "durata_s": 0.7,
+      "ripete": false
+    },
+    "muore": {
+      "riga": 6,
+      "fotogrammi": 18,
+      "durata_s": 1.98,
+      "ripete": false
+    }
+  }
+}

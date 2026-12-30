@@ -91,9 +91,9 @@ func clear_run(campaign := false) -> void:
 		DirAccess.remove_absolute(path)
 
 
-## {bestiary, counted, counted_night, achievements, campagna, settings, tutorial_seen}: le voci del bestiario,
-## l'ultimo combattimento contato di ogni tipo di partita (vedi Bestiary), gli obiettivi (vedi Achievements), i
-## progressi della campagna (vedi Campaign), le impostazioni e se il tutorial è già stato visto. Ciò che manca o non
+## {bestiary, counted, counted_night, achievements, nemesi, campagna, settings, tutorial_seen}: le voci del bestiario,
+## l'ultimo combattimento contato di ogni tipo di partita (vedi Bestiary), gli obiettivi (vedi Achievements), le
+## Nemesi incontrate (vedi Nemeses), i progressi della campagna (vedi Campaign), le impostazioni e se il tutorial è già stato visto. Ciò che manca o non
 ## si legge è vuoto o falso.
 func profile() -> Dictionary:
 	var data: Variant = _read(PROFILE_FILE)
@@ -105,6 +105,7 @@ func profile() -> Dictionary:
 		counted = Bestiary.read_counted(data),
 		counted_night = Bestiary.read_counted(data, true),
 		achievements = Achievements.read(data),
+		nemesi = Nemeses.read(data),
 		campagna = Campaign.read(data),
 		settings = saved_settings if saved_settings is Dictionary else {},
 		tutorial_seen = is_same(data.get("tutorial_seen"), true),
@@ -122,8 +123,11 @@ func history() -> Array:
 	return data if data is Array else []
 
 
+## Se l'ultima voce è della stessa partita, con lo stesso `seed`, ne prende il posto: la sua fine si è rifatta.
 func append_history(entry: Dictionary) -> void:
 	var entries := history()
+	if "seed" in entry and not entries.is_empty() and entries[-1] is Dictionary and is_same(entries[-1].get("seed"), entry.seed):
+		entries.pop_back()
 	entries.append(entry)
 	_write(HISTORY_FILE, entries.slice(-HISTORY_MAX))
 
@@ -243,6 +247,8 @@ static func _value_problem(data: Dictionary) -> String:
 		eyes_back = data.eyes_back >= 0,
 		hero_upgrades = _are_hero_upgrades_possible(data),
 		standing_order = Orders.is_standing_possible(data.standing_order, _active_in(data)),
+		nemeses = Nemeses.is_possible(data),
+		duel = Nemeses.is_duel_possible(data, _active_in(data)),
 		stats = _are_stats_possible(data.stats, data.night),
 		light_mode = data.light_mode in light_modes,
 		artifact = data.artifact == &"" or (not no_artifacts and data.artifact in Db.ids(&"artefatti")),
@@ -306,7 +312,7 @@ static func _are_stats_possible(stats: Dictionary, night: int) -> bool:
 	return stats.upgrades_bought.all(func(id: Variant) -> bool:
 				return id is StringName and id in _purchasable(night)) \
 			and _are_totals(stats.damage_by_char, Db.ids(&"personaggi")) \
-			and _are_totals(stats.damage_to_tower_by_enemy, Db.ids(&"nemici") + Db.ids(&"boss"))
+			and _are_totals(stats.damage_to_tower_by_enemy, Db.ids(&"nemici") + Db.ids(&"boss") + Db.nemesis_ids())
 
 
 ## Vero se `totals` dà a ciascun id, tra quelli in `ids`, una quantità.

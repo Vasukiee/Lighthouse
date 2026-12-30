@@ -23,6 +23,7 @@ extends Node
 ##   prima_preparazione  la stessa al round 1
 ##   menu_prima, menu, menu_notte, menu_finita, conferma  il menu la prima volta, con una partita libera in corso, con
 ##              una notte in corso, con tutte le notti vinte, e la scelta tra continuare e ricominciare
+##   menu_aggiornamento  il menu quando c'è una versione nuova da scaricare
 ##   campagna_CASO  la pagina della campagna, vedi CAMPAIGNS; con _cima o _fondo in più, i due estremi della scala
 ##   campagna_NOTTE[_corso]  la stessa pagina aperta su una notte qualunque; con _corso, nel suo caso più alto: in
 ##              corso, persa tre volte e senza la scorta. Mostra i titoli delle notti: non va consegnata
@@ -40,6 +41,9 @@ extends Node
 ##   notte_NOTTE_faro, notte_NOTTE_squadra  la pagina Faro in preparazione, e la squadra piena ma senza chi non può
 ##              mancare
 ##   storia_NOTTE_PARTE[_PAGINA]  una pagina della storia, per esempio storia_6_dopo_2
+##   nemesi_NOME_MOMENTO[_GRADI]  il campo di un duello: silenzio, occhi (appena aperti), una posa (cammina, terra...), frusta,
+##              una posa con _tardi quando sta per finire, momento, muore, svanita, guarda (ha vinto lei). GRADI è da
+##              che parte sta: 0 a destra, 90 in basso
 ##   diario_vuoto, diario_meta, diario_pieno  il diario; con _fondo in più, l'ultima parte
 
 const PLAY: PackedScene = preload("res://ui/play.tscn")
@@ -53,6 +57,7 @@ const ENDINGS := {"crollo": 0.8, "crollo_lato": 0.8, "buio": 2.5, "uscita": 1.4,
 		"luce_un_terzo": 2.87, "luce_due_terzi": 3.43}
 const SCREENS := {
 	"menu": preload("res://ui/menu.tscn"), "menu_prima": preload("res://ui/menu.tscn"),
+	"menu_aggiornamento": preload("res://ui/menu.tscn"),
 	"menu_notte": preload("res://ui/menu.tscn"),
 	"menu_finita": preload("res://ui/menu.tscn"), "conferma": preload("res://ui/menu.tscn"),
 	"ordine": preload("res://ui/order.tscn"), "squadra": preload("res://ui/order.tscn"), "carte": preload("res://ui/cards.tscn"),
@@ -95,6 +100,9 @@ const FOUR_NIGHT := 3
 const ROUNDS := {"prima_preparazione": 1, "eroe": 12, "ordine_becchino": 4, "ordine_veggente": 9, "ordine_guardiano": 13}
 const HERO_LEVELS := {&"lampada_rovente": 2, &"raggio_lungo": 1, &"fuoco_vivo": 3}
 const FRAME_S := 1.0 / 60.0
+## Da quanto dura la posa di un duello nell'immagine, quando non basta un attimo.
+const DUEL_POSE_S := {"risepolto_colpisce": 0.7, "riflessa_colpisce": 0.8, "riflessa_palpebre": 0.1, "lungo_fila": 1.4,
+		"scucito_aperto": 1.0, "scucito_colpito": 0.05, "riflessa_colpita": 0.1, "riflessa_chiude": 0.2}
 ## Quando ci sono in campo due gruppi e il boss.
 const FIGHT_S := 16.0
 const ORDER_WAIT_S := 30.0
@@ -192,6 +200,8 @@ func _shoot(case_name: String, size_text: String) -> Image:
 		return await _shoot_story(viewport, case_name.split("_"))
 	if case_name.begins_with("campagna_"):
 		return await _shoot_campaign(viewport, case_name.split("_"))
+	if case_name.begins_with("nemesi_"):
+		return await _shoot_duel(viewport, case_name.split("_"))
 	if case_name.begins_with("diario_"):
 		return await _shoot_diary(viewport, case_name.split("_"))
 	var arena: Arena = ARENA.instantiate()
@@ -367,10 +377,12 @@ func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 		Deck.redraw(state)
 	var screen: Control = SCREENS[case_name].instantiate()
 	match case_name:
-		"menu", "conferma", "menu_notte", "menu_finita":
+		"menu", "menu_aggiornamento", "conferma", "menu_notte", "menu_finita":
 			screen.run = {round = 9}
 			screen.night = Nights.count() + 1 if case_name == "menu_finita" else 4
 			screen.discovered = BESTIARY.size()
+			if case_name == "menu_aggiornamento":
+				screen.update = "0.8.4"
 			if case_name == "menu_notte":
 				screen.night_run = {night = 4, round = 3}
 		"ordine", "squadra", "carte", "carte_cambiate", "fine", "fine_vinta", "fine_scorta":
@@ -409,6 +421,87 @@ func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 	var image := await _capture(viewport)
 	viewport.free()
 	return image
+
+
+## `parts`: "nemesi", nome, momento, e da che parte. Il duello va avanti da solo finché non ci arriva.
+func _shoot_duel(viewport: SubViewport, parts: PackedStringArray) -> Image:
+	var id := StringName(parts[1])
+	var what := StringName(parts[2])
+	var hero: StringName = Db.nemesis(id).eroe
+	var s := RunState.new_run(7)
+	s.char_order.assign([hero] + Db.ids(&"personaggi").filter(func(other: StringName) -> bool: return other != hero).slice(0, 2))
+	s.round = 5
+	s.phase = &"combat"
+	s.light_mode = &"media"
+	s.duel = id
+	s.hp = s.max_hp()
+	var arena: Arena = ARENA.instantiate()
+	viewport.add_child(arena)
+	arena.set_process(false)
+	arena.position = (viewport.get_visible_rect().size / 2.0).floor()
+	var duel := Duel.create(s)
+	arena.bind(duel)
+	for i in 6000:
+		_step_duel(arena, duel)
+		# Le prove guardano, non perdono.
+		s.hp = s.max_hp()
+		if what == &"silenzio" and duel.silence_left < 1.0:
+			break
+		if not duel.is_open():
+			continue
+		if parts.size() > 3 and what not in [&"cammina", &"occhi"] or what in [&"cammina", &"occhi"] and duel.t <= Combat.TICK and parts.size() > 3:
+			duel.main.angle = deg_to_rad(parts[-1].to_float())
+			duel.main.prev_angle = duel.main.angle
+		if what in [&"fila", &"colpisce", &"trapassato"] and id == &"lungo":
+			var aside := PI if what != &"trapassato" or duel.pose_of(duel.main).pose != &"fila" else 0.0
+			duel.attacks.obey({kind = &"direction", angle = duel.main.angle + aside})
+		if what == &"preso" and duel.pose_of(duel.main).pose == &"terra" and duel.attacks.fossa_ready():
+			duel.attacks.obey({kind = &"fossa", x = 0.0, y = 0.0})
+		if what == &"frusta" and duel.pose_of(duel.main).get("whip", 0.0) > 0.8:
+			break
+		if what == &"occhi" and duel.t >= 0.45 or what in [&"muore", &"svanita", &"guarda", &"momento", &"raggio"] and duel.t > 2.5:
+			break
+		var who := duel.main
+		if id == &"riflessa":
+			for e in duel.enemies:
+				who = e if duel.pose_of(e).pose == what else who
+		var pose := duel.pose_of(who)
+		if what == &"terra" and parts[-1] == "tardi" and pose.pose == what and pose.time_s > 1.2:
+			break
+		if parts[-1] != "tardi" and pose.pose == what and pose.time_s >= DUEL_POSE_S.get("%s_%s" % [id, what], 0.3) \
+				and duel.t > 2.0:
+			break
+	var wait := 0.0
+	match what:
+		&"momento":
+			duel.succeed()
+			wait = 0.35
+		&"raggio":
+			duel.attacks.obey({kind = &"direction", angle = duel.main.angle + PI * 0.6})
+			wait = 0.1
+			arena.react([{type = &"beam_idle", uid = 0, angle = duel.main.angle + PI * 0.6}] as Array[Dictionary])
+		&"muore", &"svanita":
+			duel.main.hp = 0.0
+			wait = 0.8 if what == &"muore" else 0.4
+		&"guarda":
+			s.hp = 0.0
+			wait = 1.8
+	if what in [&"momento", &"muore", &"svanita", &"guarda"]:
+		_step_duel(arena, duel)
+	for i in roundi(wait / FRAME_S):
+		arena.advance(FRAME_S)
+	var image := await _capture(viewport)
+	viewport.free()
+	return image
+
+
+func _step_duel(arena: Arena, duel: Duel) -> void:
+	duel.step()
+	var events := duel.events.duplicate()
+	duel.events.clear()
+	arena.react(events)
+	arena.sync(1.0)
+	arena.advance(Combat.TICK)
 
 
 ## `parts`: "storia", notte, parte e, se non è la prima, pagina.

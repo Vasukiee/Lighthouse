@@ -55,8 +55,21 @@ func test_name_and_identity() -> void:
 			preset.get_value("preset.0.options", "package/name")]:
 		eq(name, "Lighthouse")
 	eq(preset.get_value("preset.0.options", "package/unique_name"), "it.faronellanebbia.gioco")
-	eq(preset.get_value("preset.0.options", "version/code"), 14)
-	eq(preset.get_value("preset.0.options", "version/name"), "0.8.3")
+	eq(preset.get_value("preset.0.options", "version/code"), 15)
+	eq(preset.get_value("preset.0.options", "version/name"), "0.8.4")
+	eq(Updates.current(), "0.8.4", "in project.godot, che si legge anche sul telefono")
+
+
+## Internet serve a sapere se c'è una versione nuova, la vibrazione ai colpi. Nient'altro.
+func test_permissions() -> void:
+	var preset := ConfigFile.new()
+	eq(preset.load("res://export_presets.cfg"), OK)
+	var given: Array[String] = []
+	for key in preset.get_section_keys("preset.0.options"):
+		if key.begins_with("permissions/") and preset.get_value("preset.0.options", key):
+			given.append(key)
+	given.sort()
+	eq(given, ["permissions/internet", "permissions/vibrate"] as Array[String])
 
 
 func _files(dir: String) -> Array[String]:

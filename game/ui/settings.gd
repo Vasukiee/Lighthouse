@@ -8,9 +8,9 @@ signal changed(values: Dictionary)
 signal released
 signal closed
 
-const DEFAULTS := {volume = 0.8, music = 0.8, vibration = true, fewer_flashes = false}
+const DEFAULTS := {volume = 0.8, music = 0.8, vibration = true, fewer_flashes = false, updates = true}
 
-## {volume e music: float da 0 a 1, vibration: bool, fewer_flashes: bool}.
+## {volume e music: float da 0 a 1, vibration: bool, fewer_flashes: bool, updates: bool}.
 var values := DEFAULTS.duplicate()
 
 
@@ -20,11 +20,14 @@ func _ready() -> void:
 	%VibrationNote.text = Db.text("impostazioni.vibrazione.nota")
 	%FlashesTitle.text = Db.text("impostazioni.lampi")
 	%FlashesNote.text = Db.text("impostazioni.lampi.nota")
+	%UpdatesTitle.text = Db.text("impostazioni.aggiornamenti")
+	%UpdatesNote.text = Db.text("impostazioni.aggiornamenti.nota")
 	%Close.text = Db.text("impostazioni.chiudi")
 	%Volume.value = values.volume * 100.0
 	%Music.value = values.music * 100.0
 	%Vibration.button_pressed = values.vibration
 	%Flashes.button_pressed = values.fewer_flashes
+	%Updates.button_pressed = values.updates
 	_refresh()
 	%Volume.value_changed.connect(func(value: float) -> void: _change("volume", value / 100.0))
 	%Volume.drag_ended.connect(func(_moved: bool) -> void: released.emit())
@@ -32,7 +35,8 @@ func _ready() -> void:
 	%Music.drag_ended.connect(func(_moved: bool) -> void: released.emit())
 	%Vibration.toggled.connect(func(on: bool) -> void: _change("vibration", on))
 	%Flashes.toggled.connect(func(on: bool) -> void: _change("fewer_flashes", on))
-	for button: Button in [%Vibration, %Flashes]:
+	%Updates.toggled.connect(func(on: bool) -> void: _change("updates", on))
+	for button: Button in [%Vibration, %Flashes, %Updates]:
 		button.toggled.connect(func(_on: bool) -> void: released.emit())
 	%Close.pressed.connect(closed.emit)
 
@@ -57,5 +61,5 @@ func _change(key: String, value: Variant) -> void:
 func _refresh() -> void:
 	%VolumeTitle.text = Db.text("impostazioni.volume") % roundi(values.volume * 100.0)
 	%MusicTitle.text = Db.text("impostazioni.musica") % roundi(values.music * 100.0)
-	for button: Button in [%Vibration, %Flashes]:
+	for button: Button in [%Vibration, %Flashes, %Updates]:
 		button.text = Db.text("impostazioni.si" if button.button_pressed else "impostazioni.no")

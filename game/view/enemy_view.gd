@@ -94,6 +94,8 @@ func setup(new_kind: StringName) -> void:
 ## Gli occhi di una creatura, tutti aperti e fermi, da mostrare fuori dall'arena. Senza bordi vuoti,
 ## così stanno al centro del loro riquadro.
 static func eyes_texture(new_kind: StringName) -> AtlasTexture:
+	if NemesisView.has(new_kind):
+		return NemesisView.still_eyes(new_kind)
 	var result := AtlasTexture.new()
 	result.atlas = load(ART_PATH % [new_kind, "occhi"])
 	var body_texture: Texture2D = load(ART_PATH % [new_kind, "corpo"])
@@ -101,6 +103,16 @@ static func eyes_texture(new_kind: StringName) -> AtlasTexture:
 	var frame := Rect2i(0, 0, body_texture.get_width() / BODY_FRAMES, body_texture.get_height())
 	result.region = result.atlas.get_image().get_region(frame).get_used_rect()
 	return result
+
+
+## Dove posa i piedi, dal suo centro.
+func feet() -> Vector2:
+	return Vector2(0, body.texture.get_height() / 2.0)
+
+
+## Dove si vedono arrivare i colpi, dal centro del faro.
+func middle() -> Vector2:
+	return position
 
 
 ## I disegni guardano a destra: chi sta a destra del faro si gira verso sinistra.

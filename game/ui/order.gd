@@ -4,6 +4,8 @@ extends Control
 ## round, e gli eroi da toccare. Chi la usa imposta `state` prima di aggiungerla.
 
 signal chosen(ids: Array[StringName])
+## Vuole mettere o togliere l'aspetto nuovo a un eroe.
+signal look_requested(hero: StringName, on: bool)
 
 const ENTRY: PackedScene = preload("res://ui/entry.tscn")
 const TILE: PackedScene = preload("res://ui/hero_tile.tscn")
@@ -11,6 +13,8 @@ const TILE: PackedScene = preload("res://ui/hero_tile.tscn")
 const REQUIRED_PX := 16.0
 
 var state: RunState
+## Un eroe già messo al primo posto, &"" se nessuno.
+var first := &""
 ## Chi sta in ogni posto, &"" se è libero.
 var places: Array[StringName] = []
 ## I posti, dal primo a combattere: toccandone uno pieno si libera.
@@ -19,6 +23,8 @@ var slots: Array[HeroTile] = []
 var tiles: Dictionary[StringName, HeroTile] = {}
 ## Id del personaggio → il riquadro che lo racconta. Si vede solo quello dell'ultimo toccato.
 var entries: Dictionary[StringName, Entry] = {}
+## L'eroe che si sta leggendo, &"" se nessuno: il pulsante dell'aspetto è per lui.
+var shown := &""
 
 
 func _ready() -> void:
@@ -26,6 +32,7 @@ func _ready() -> void:
 	%Bosses.show_bosses(state.boss_order, Nights.together(state.night))
 	%Confirm.text = Db.text("ordine.conferma")
 	%Confirm.pressed.connect(func() -> void: chosen.emit(places))
+	%Look.pressed.connect(func() -> void: look_requested.emit(shown, shown not in Looks.worn))
 	%Hint.text = Db.text("ordine.tocca")
 	for i in Nights.places(state.night):
 		places.append(&"")
@@ -38,6 +45,8 @@ func _ready() -> void:
 		tiles[id].pressed.connect(_toggle.bind(id))
 		_add_entry(id)
 	_refresh()
+	if first != &"":
+		_toggle(first)
 
 
 func _add_tile(row: Control) -> HeroTile:
@@ -78,10 +87,16 @@ func _toggle(id: StringName) -> void:
 
 
 func _read(id: StringName) -> void:
+	shown = id
 	%Hint.visible = false
 	for other in entries:
 		entries[other].visible = other == id
 	(%List.get_parent() as ScrollContainer).scroll_vertical = 0
+
+
+## Ridisegna i ritratti con gli aspetti di adesso.
+func refresh_looks() -> void:
+	_refresh()
 
 
 ## `refused`: si è toccato un eroe di troppo.
@@ -107,6 +122,8 @@ func _refresh(refused := false) -> void:
 			label += "\n" + (Db.text("ordine.obbligato") if id in required else "")
 		tiles[id].show_hero(id, "", label, id in places)
 		tiles[id].show_place(str(places.find(id) + 1) if id in places else "")
+	%Look.visible = shown in Looks.owned
+	%Look.text = Db.text("scheda.aspetto.vecchio" if shown in Looks.worn else "scheda.aspetto.nuovo")
 	%Confirm.disabled = not Nights.is_team(places, state.night)
 
 

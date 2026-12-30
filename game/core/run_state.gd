@@ -8,13 +8,15 @@ const FIELDS: Array[StringName] = [
 	&"hero_upgrades", &"growth",
 	&"standing_order", &"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"closed_eyes_kills",
 	&"light_mode", &"lights_used", &"stats", &"artifact", &"offered_artifacts", &"seen_artifacts", &"night", &"aid",
-	&"redrawn",
+	&"redrawn", &"duel", &"nemeses",
 ]
 ## Quelli che le prime partite della versione 2 dei salvataggi non hanno, con il valore che prendono.
 const LATER_FIELDS := {
 	&"eyes_back": 0, &"lights_used": [] as Array[StringName], &"artifact": &"",
 	&"offered_artifacts": [] as Array[StringName], &"seen_artifacts": [] as Array[StringName],
-	&"night": 0, &"aid": false, &"redrawn": false,
+	&"night": 0, &"aid": false, &"redrawn": false, &"duel": &"",
+	&"nemeses": {"rolls": [], "bosses": 0, "rematch": [] as Array[StringName], "beaten": [] as Array[StringName],
+		"round": 0, "artifact_used": false, "tally": {}, "outcome": &""},
 }
 ## Gli eroi arrivati dopo quelle partite: a loro mancano la barra e i potenziamenti.
 const LATER_HEROES: Array[StringName] = [&"cerusico"]
@@ -57,6 +59,10 @@ var seen_cards: Array[StringName] = []
 var offered: Array[StringName] = []
 ## Vero se le proposte si sono già cambiate: si può una volta per partita, vedi Deck.redraw().
 var redrawn := false
+## La Nemesi con cui si sta combattendo, &"" se nessuna: allora il combattimento in corso è un Duel.
+var duel := &""
+## Quando arriva una Nemesi, vedi Nemeses.empty_run().
+var nemeses := Nemeses.empty_run()
 ## Round in cui solo i boss danno ancora olio.
 var debt_rounds: int
 ## Nemici uccisi da quando si ha la carta Occhi chiusi.
@@ -132,11 +138,7 @@ func enemy_round() -> int:
 
 ## Il personaggio attivo nel round, &"" se l'ordine non è ancora scelto.
 func active() -> StringName:
-	if char_order.is_empty():
-		return &""
-	var rounds_per_block: int = Db.rules().partita.round_per_blocco
-	@warning_ignore("integer_division")
-	return char_order[(round - 1) / rounds_per_block]
+	return &"" if char_order.is_empty() else hero_in(round)
 
 
 ## Chi combatte adesso e chi verrà dopo.
@@ -149,6 +151,14 @@ func rounds_of(id: StringName) -> Vector2i:
 	var rounds_per_block: int = Db.rules().partita.round_per_blocco
 	var first := char_order.find(id) * rounds_per_block
 	return Vector2i(first + 1, first + rounds_per_block)
+
+
+## Chi combatte in un round.
+@warning_ignore("shadowed_variable")
+func hero_in(round: int) -> StringName:
+	var rounds_per_block: int = Db.rules().partita.round_per_blocco
+	@warning_ignore("integer_division")
+	return char_order[(round - 1) / rounds_per_block]
 
 
 func supports() -> Array[StringName]:

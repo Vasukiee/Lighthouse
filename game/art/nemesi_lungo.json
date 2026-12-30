@@ -1,0 +1,98 @@
+{
+  "cella": [
+    96,
+    88
+  ],
+  "piedi": [
+    48,
+    78
+  ],
+  "pose": {
+    "testa": {
+      "riga": 0,
+      "fotogrammi": 4,
+      "durata_s": 0.48,
+      "ripete": true
+    },
+    "gobba": {
+      "riga": 1,
+      "fotogrammi": 4,
+      "durata_s": 0.48,
+      "ripete": true
+    },
+    "coda": {
+      "riga": 2,
+      "fotogrammi": 4,
+      "durata_s": 0.48,
+      "ripete": true
+    },
+    "fila_lontano": {
+      "riga": 3,
+      "fotogrammi": 4,
+      "durata_s": 0.6,
+      "ripete": true
+    },
+    "fila_medio": {
+      "riga": 4,
+      "fotogrammi": 4,
+      "durata_s": 0.52,
+      "ripete": true
+    },
+    "fila_vicino": {
+      "riga": 5,
+      "fotogrammi": 4,
+      "durata_s": 0.44,
+      "ripete": true
+    },
+    "colpisce": {
+      "riga": 6,
+      "fotogrammi": 5,
+      "durata_s": 0.6,
+      "ripete": false
+    },
+    "trapassato": {
+      "riga": 7,
+      "fotogrammi": 5,
+      "durata_s": 0.55,
+      "ripete": false
+    },
+    "muore": {
+      "riga": 8,
+      "fotogrammi": 18,
+      "durata_s": 1.98,
+      "ripete": false
+    }
+  },
+  "distanza": {
+    "raggio": 96,
+    "pezzi": [
+      "testa",
+      "gobba",
+      "gobba",
+      "gobba",
+      "coda"
+    ],
+    "dalla_testa": [
+      0,
+      20,
+      38,
+      56,
+      74
+    ],
+    "ritardo_fotogrammi": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "velocita_senza_scivolare": 25,
+    "nota_velocita": "Unità al secondo (circa 2 metri) a cui le punte piantate non scivolano, con un giro di fotogrammi in 0,48 s. Se va più veloce o più piano, si accorcia o si allunga il giro in proporzione.",
+    "nota": "Unità lungo la curva, misurate dai piedi della testa ai piedi del pezzo. Il pezzo i mostra il fotogramma (f - ritardo) mod 4: così l'onda corre dalla testa alla coda."
+  },
+  "ordine_disegno": {
+    "corpi": "y dei piedi crescente: chi sta più in basso copre gli altri; a parità di y prima il pezzo più vicino alla coda",
+    "occhi": "tutti dopo tutti i corpi",
+    "specchio": "i pezzi guardano a destra; flip_h, uno per uno, quando quel pezzo va verso sinistra. Non ruotano mai"
+  }
+}

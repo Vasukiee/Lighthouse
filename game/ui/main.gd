@@ -4,6 +4,11 @@ extends Control
 
 ## Cambiata schermata, per un attimo non si tocca nulla: sotto il dito c'è un altro pulsante.
 const GUARD_S := 0.35
+## Le copie di prova si avviano con --nemesi=ID: in ogni partita libera nuova quella Nemesi arriva al posto del boss del
+## suo eroe, che si trova già scelto per primo. Con --subito il duello comincia appena scelta la carta. I salvataggi
+## stanno in una cartella a parte: quelli veri non si leggono e non si toccano.
+const TEST_DIR := "user://prova-nemesi"
+const AT_ONCE := "--subito"
 const MENU: PackedScene = preload("res://ui/menu.tscn")
 const CAMPAIGN: PackedScene = preload("res://ui/campaign.tscn")
 const STORY: PackedScene = preload("res://ui/story.tscn")
@@ -22,6 +27,8 @@ var store: SaveStore
 ## Le prove possono metterne uno loro prima di aggiungere la scena.
 var sfx: Sfx
 var music: Music
+## Le prove ne mettono uno finto prima di aggiungere la scena.
+var updates: UpdateChecker
 var controller: RunController
 var settings: Dictionary
 ## La schermata che si vede.
@@ -40,11 +47,20 @@ var _guard_left := 0.0
 var _field: Arena
 ## Vero se le impostazioni in uso non sono ancora nel profilo.
 var _settings_unsaved := false
+## La Nemesi delle copie di prova, &"" in quella vera, e se il suo duello comincia subito.
+var _forced := &""
+var _at_once := false
 
 
 func _ready() -> void:
 	if store == null:
-		store = SaveStore.new()
+		_forced = Play.forced_nemesis()
+		_at_once = _forced != &"" and AT_ONCE in OS.get_cmdline_user_args()
+		if _forced == &"":
+			store = SaveStore.new()
+		else:
+			DirAccess.make_dir_recursive_absolute(TEST_DIR)
+			store = SaveStore.new(TEST_DIR)
 	controller = RunController.new(store)
 	controller.changed.connect(_end_music)
 	if sfx == null:
@@ -54,8 +70,13 @@ func _ready() -> void:
 	music.sfx = sfx
 	add_child(music)
 	_award_past()
+	Looks.follow(store.profile())
 	settings = SettingsScreen.read(store.profile().settings)
 	_apply_settings()
+	if updates == null:
+		updates = UpdateChecker.new()
+	updates.updated.connect(_tell_update)
+	add_child(updates)
 	sfx.start_ambience()
 	get_viewport().size_changed.connect(_update_safe_margins)
 	_update_safe_margins()
@@ -93,16 +114,31 @@ func show_menu() -> void:
 	menu.bestiary_requested.connect(_show_bestiary)
 	menu.achievements_requested.connect(_show_achievements)
 	menu.settings_requested.connect(_show_settings)
+	menu.update_requested.connect(updates.download)
 	_show(menu)
+	if settings.updates:
+		_tell_update()
+		updates.check()
+
+
+## La risposta può arrivare quando non si è più nel menu: la si trova tornandoci.
+func _tell_update() -> void:
+	if screen is MenuScreen and settings.updates:
+		screen.update = updates.available()
 
 
 ## Mostra la schermata della fase in cui è la partita.
 func show_phase() -> void:
 	match controller.state.phase:
 		&"order":
+			Looks.follow(store.profile())
 			var order: OrderScreen = ORDER.instantiate()
 			order.state = controller.state
+			if _forced != &"" and controller.state.night == 0:
+				order.first = Db.nemesis(_forced).eroe
+			order.look_requested.connect(_change_look)
 			order.chosen.connect(func(ids: Array[StringName]) -> void:
+				_force_nemesis(ids)
 				if controller.choose_order(ids):
 					show_phase())
 			_show(order)
@@ -119,13 +155,18 @@ func show_phase() -> void:
 					show_phase())
 			_show(cards)
 		&"prep", &"combat":
+			if _at_once and controller.state.nemeses.round == 0:
+				controller.skip_to_duel()
+			Looks.follow(store.profile())
 			var play: Play = PLAY.instantiate()
 			play.controller = controller
 			play.sfx = sfx
+			play.music = music
 			play.ticker.speed = _speed
 			play.left.connect(func(_phase: StringName) -> void: show_phase())
 			play.menu_requested.connect(_leave_play)
 			play.settings_requested.connect(_show_settings)
+			play.look_requested.connect(_change_look)
 			_show(play)
 			play.arena.gentle = settings.fewer_flashes
 			play.notice.waiting.assign(_notices)
@@ -137,6 +178,24 @@ func show_phase() -> void:
 			_tell(controller.state.night, &"dopo", _show_result)
 		&"won", &"lost":
 			_show_result()
+
+
+## Per le copie di prova: la Nemesi chiesta arriva quando combatte il suo eroe, e nessun'altra. Senza il suo eroe
+## arriva quella del primo.
+func _force_nemesis(team: Array[StringName]) -> void:
+	if _forced == &"" or controller.state.night != 0:
+		return
+	var place := maxi(0, team.find(Db.nemesis(_forced).eroe))
+	for i in controller.state.nemeses.rolls.size():
+		controller.state.nemeses.rolls[i] = 0.0 if i == place else 1.0
+
+
+func _change_look(hero: StringName, on: bool) -> void:
+	var profile := store.profile()
+	if Nemeses.wear(profile, hero, on) and store.save_profile(profile):
+		Looks.follow(profile)
+		if screen is Play or screen is OrderScreen:
+			screen.refresh_looks()
 
 
 ## Toglie la schermata di gioco ma ne tiene il campo, così il resoconto comincia da ciò che si stava guardando.
@@ -284,7 +343,12 @@ func _show_bestiary() -> void:
 	var page: BestiaryScreen = BESTIARY.instantiate()
 	# Una copia: i segni "nuovo" restano per tutta la visita, nel profilo sono già letti.
 	page.bestiary = profile.bestiary.duplicate(true)
-	if Bestiary.mark_read(profile):
+	page.nemeses = {}
+	for id: StringName in profile.nemesi.met:
+		page.nemeses[id] = {level = Nemeses.level(profile, id), is_new = Nemeses.is_new(profile, id)}
+	# Tutte e due: con `or` la seconda si salterebbe.
+	var read_nemeses := Nemeses.mark_read(profile)
+	if Bestiary.mark_read(profile) or read_nemeses:
 		store.save_profile(profile)
 	page.page_changed.connect(_guard)
 	page.closed.connect(show_menu)
@@ -360,6 +424,8 @@ func _apply_settings() -> void:
 	AudioServer.set_bus_mute(0, settings.volume == 0.0)
 	music.volume = settings.music
 	sfx.vibration = settings.vibration
+	if not settings.updates and updates != null:
+		updates.cancel()
 	if _covered != null:
 		_covered.arena.gentle = settings.fewer_flashes
 
@@ -419,7 +485,7 @@ func _remove_screen() -> void:
 	if screen == null:
 		return
 	if screen is Play:
-		_speed = screen.ticker.speed
+		_speed = screen.chosen_speed()
 		_notices.assign(screen.notice.unread())
 	screen.get_parent().remove_child(screen)
 	screen.queue_free()

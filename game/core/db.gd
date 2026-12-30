@@ -41,6 +41,10 @@ const REQUIRED := {
 	&"artefatti": [],
 	&"obiettivi": ["nascosto"],
 }
+const DUEL_FIELDS: Array[String] = [
+	"luce_m", "silenzio_s", "fuori_momento", "salute_dopo_sconfitta", "probabilita", "aumento", "rivincita", "olio",
+	"valore_occhi", "suggerimento_dopo_s", "suggerimento_s", "suggerimento_chiaro_s",
+]
 const EYE_FIELDS: Array[String] = ["colore", "forma", "numero", "dimensione", "movimento", "disposizione"]
 ## Servono solo ai nemici estratti nei round, non a quelli generati da altri.
 const DRAWN_FIELDS: Array[String] = ["dal_round", "peso", "limitato", "garantito"]
@@ -198,8 +202,10 @@ static func boss(id: StringName) -> Dictionary:
 	return _entry(&"boss", id)
 
 
-## Dove stanno i testi di un nemico o di un boss: "nemici.larva", "boss.banco".
+## Dove stanno i testi di un nemico, di un boss o di una Nemesi: "nemici.larva", "boss.banco", "nemesi.lungo".
 static func creature_path(kind: StringName) -> String:
+	if kind in nemesis_ids():
+		return "nemesi.%s" % kind
 	return "%s.%s" % [&"boss" if kind in ids(&"boss") else &"nemici", kind]
 
 
@@ -231,6 +237,32 @@ static func achievement(id: StringName) -> Dictionary:
 ## Una notte della campagna, da 1 in su. Si legge attraverso Nights.
 static func night(number: int) -> Dictionary:
 	return _entry(&"notti", StringName(str(number)))
+
+
+## Una Nemesi, vedi Duel. Non stanno tra i boss: cambierebbero semi, ordine dei boss e bestiario.
+static func nemesis(id: StringName) -> Dictionary:
+	return _entry(&"nemesi", id)
+
+
+## Le regole comuni a tutti i duelli.
+static func duel_rules() -> Dictionary:
+	return _entry(&"nemesi", &"regole")
+
+
+static func nemesis_ids() -> Array[StringName]:
+	var result: Array[StringName] = []
+	for id: String in _data[&"nemesi"]:
+		if id != "regole":
+			result.append(StringName(id))
+	return result
+
+
+## La Nemesi di un eroe.
+static func nemesis_of(hero: StringName) -> StringName:
+	for id in nemesis_ids():
+		if nemesis(id).eroe == hero:
+			return id
+	return &""
 
 
 static func night_count() -> int:
@@ -300,6 +332,7 @@ static func validate() -> PackedStringArray:
 	_check_cards(problems)
 	_check_artifacts(problems)
 	_check_nights(problems)
+	_check_nemeses(problems)
 	for id in ids(&"obiettivi"):
 		_check_fields(achievement(id), ACHIEVEMENT_FIELDS.get(id, []), "obiettivi.%s" % id, problems)
 	return problems
@@ -363,7 +396,7 @@ static func _entry(kind: StringName, id: StringName) -> Dictionary:
 
 static func _load_all() -> Dictionary:
 	var all := {}
-	for file: StringName in [&"regole", &"testi", &"notti"] + KINDS:
+	for file: StringName in [&"regole", &"testi", &"notti", &"nemesi"] + KINDS:
 		all[file] = _convert(_read(DATA_DIR.path_join(file + ".json")), "")
 	_freeze(all)
 	return all
@@ -544,6 +577,20 @@ static func _check_artifacts(problems: PackedStringArray) -> void:
 	if rounds is Array and "round_per_blocco" in rules and not rounds.all(func(number: Variant) -> bool:
 			return number is int and number > 1 and (number - 1) % rules.round_per_blocco != 0):
 		problems.append("regole.artefatti.ai_round: round impossibili")
+
+
+## Ogni eroe ha una Nemesi e una sola. Ciò che serve a ognuna lo sanno i suoi test.
+static func _check_nemeses(problems: PackedStringArray) -> void:
+	_check_fields(duel_rules(), DUEL_FIELDS, "nemesi.regole", problems)
+	_check_integers(_data[&"nemesi"], "nemesi", problems)
+	for id in nemesis_ids():
+		_check_fields(nemesis(id), ["eroe", "momenti", "occhi"], "nemesi.%s" % id, problems)
+		for field: String in ["nome", "suggerimento", "suggerimento.chiaro"]:
+			if "nemesi.%s.%s" % [id, field] not in _data[&"testi"]:
+				problems.append("testi: manca nemesi.%s.%s" % [id, field])
+	for hero in ids(&"personaggi"):
+		if nemesis_ids().filter(func(id: StringName) -> bool: return nemesis(id).get("eroe") == hero).size() != 1:
+			problems.append("nemesi: %s deve averne una" % hero)
 
 
 static func _check_nights(problems: PackedStringArray) -> void:

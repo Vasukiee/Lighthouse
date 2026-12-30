@@ -555,6 +555,8 @@ func test_volume_zero_is_silence() -> void:
 	store.save_profile({settings = {volume = 0.0, vibration = true, fewer_flashes = false}})
 	var main: Main = load("res://ui/main.tscn").instantiate()
 	main.store = store
+	main.updates = UpdateChecker.new()
+	main.updates.fetch = func(_url: String) -> void: pass
 	if not _tree().root.is_inside_tree():
 		await _tree().process_frame
 	_tree().root.add_child(main)

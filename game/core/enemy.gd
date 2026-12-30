@@ -12,6 +12,8 @@ var angle: float
 var r: float
 ## Distanza al passo precedente: serve alla grafica per interpolare, e dice se si è mosso.
 var prev_r: float
+## Il lato al passo precedente, per la grafica: i nemici comuni non lo cambiano, i pezzi e le Nemesi sì.
+var prev_angle: float
 var hp: float
 var max_hp: float
 ## Vero se adesso è illuminato.

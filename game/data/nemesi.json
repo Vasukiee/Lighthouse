@@ -1,0 +1,41 @@
+{
+	"regole": {
+		"luce_m": 8, "silenzio_s": 3, "fuori_momento": 0.12, "salute_dopo_sconfitta": 0.25,
+		"probabilita": 0.01, "aumento": 0.001, "rivincita": 0.15,
+		"olio": 30, "valore_occhi": 10,
+		"suggerimento_dopo_s": 3, "suggerimento_s": 6, "suggerimento_chiaro_s": 20
+	},
+	"risepolto": {
+		"eroe": "becchino", "momenti": 6.1, "occhi": {"colore": "a9ab5a"},
+		"cammina_s": [1.2, 2], "passo_m_s": 0.95, "scava_s": 0.5, "sotto_s": [0.8, 3.6], "terra_s": 1.4, "esce_s": 0.4,
+		"buio_m": 0.6, "uscita_m": [2.8, 3.6], "uscita_corta_m": [4.8, 5.4], "corta": 0.1, "avanza_min_m": 1,
+		"uscita_min_m": 1.8, "scarto_gradi": [20, 55], "vicino_m": 4, "braccio_m": 1.1,
+		"preso_s": 3.6, "torna_s": 0.6, "carica_s": 0.9, "dopo_colpo_s": 0.4, "colpo": 0.75, "colpo_prima": 0.45,
+		"fossa_raggio_m": 2.5, "automatica_m": 5, "fossa_ricarica_s": 7, "fossa_vuota_s": 10
+	},
+	"riflessa": {
+		"eroe": "veggente", "momenti": 6.1, "occhi": {"colore": "e58ac0"},
+		"scambio_s": 9, "chiude_s": 0.4, "scambia_s": 0.9, "apre_s": 0.4, "respiro_s": 1.5,
+		"prima_s": 0.6, "palpebre_s": 3, "ritardo_s": 0.5, "palpebra_s": 0.25, "varia_s": 0.4,
+		"pausa_s": 0.8, "attesa_s": 0.8, "ritira_s": 0.3,
+		"colpo": 0.12, "calma_s": 12, "colpo_cresce": 2, "colpo_max": 0.9, "risposta": 0.25,
+		"fissata_s": 5.5, "serie_cresce": 0.1, "serie_max": 1.2, "serie_buona": 5,
+		"distanza": 0.68, "rientra": 0.2, "giro": 0.12, "scarto_gradi": 12
+	},
+	"lungo": {
+		"eroe": "guardiano", "momenti": 5.3, "occhi": {"colore": "5b7cff"},
+		"in_fila": 5, "mira_gradi": 15, "sguardo_gradi": 25,
+		"giro": 0.92, "gira_m_s": 2, "pezzi_m": [3.17, 1.5, 0, -1.5, -3], "attende_s": [1, 6.5],
+		"raccoglie_s": 0.9, "anticipo_s": 0.25, "arriva_s": [2.2, 1.9], "arrivo_m": 2.8, "colpo_avviso_s": 0.35, "colpisce_s": 0.6,
+		"trapassato_s": 0.55, "indietro_m_s": 4, "torna_m_s": 5,
+		"colpo": 0.5, "frusta": 0.035, "frusta_ogni_s": [2.6, 3.6], "frusta_avviso_s": 0.6, "dopo_frusta_s": 0.4
+	},
+	"scucito": {
+		"eroe": "cerusico", "momenti": 3.3, "occhi": {"colore": "c6f04a"},
+		"attese_s": [[1, 5], [1, 2], [1, 5], [1.1, 1.5]], "occhi_ordine": 6, "primo_occhio_s": 3, "aperto_s": 4, "trema_s": 1, "riuscito": 0.5, "colpito_s": 0.25,
+		"posto_m": 7.2, "pezzo_colpi": 2, "pezzo_ogni_s": 1, "primo_pezzo_s": 0.8, "fretta": 0.95, "quiete_s": 1,
+		"sciame": 8, "stacco_m": 1.5, "ventaglio_gradi": 85, "pezzo_m_s": 1.2, "sbanda": 0.12, "varia": 0.15,
+		"carica_s": 0.6, "colpo": 0.04, "colpo_cresce": 1.3, "colpo_max": 0.05, "ritorno_m_s": 3.5, "cuce_m": 0.6, "ricuce": 0.03,
+		"disfa_s": 0.6, "tardi_s": 1, "chiuso": 0.05
+	}
+}

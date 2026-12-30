@@ -134,6 +134,37 @@ layout_mode = 2
 size_flags_vertical = 4
 toggle_mode = true
 
+[node name="UpdatesRow" type="HBoxContainer" parent="Page/Column/Rows"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="Texts" type="VBoxContainer" parent="Page/Column/Rows/UpdatesRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="UpdatesTitle" type="Label" parent="Page/Column/Rows/UpdatesRow/Texts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_fonts/font = ExtResource("font_titoli")
+theme_override_font_sizes/font_size = 16
+
+[node name="UpdatesNote" type="Label" parent="Page/Column/Rows/UpdatesRow/Texts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Small"
+autowrap_mode = 3
+
+[node name="Updates" type="Button" parent="Page/Column/Rows/UpdatesRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 52)
+layout_mode = 2
+size_flags_vertical = 4
+toggle_mode = true
+
 [node name="Close" type="Button" parent="Page/Column"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)

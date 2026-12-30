@@ -1,7 +1,7 @@
 class_name MenuScreen
 extends Control
 ## Il menu iniziale, con il tutorial sopra. Chi lo usa imposta `run`, `unreadable`, `outdated`, `night`, `night_run`,
-## `discovered`, `achieved`, `fewer_flashes` e `tutorial_seen` prima di aggiungerlo.
+## `discovered`, `achieved`, `fewer_flashes`, `update` e `tutorial_seen` prima di aggiungerlo.
 
 signal campaign_requested
 signal continue_requested
@@ -10,6 +10,7 @@ signal new_requested
 signal bestiary_requested
 signal achievements_requested
 signal settings_requested
+signal update_requested
 ## Con `seen`, letto o saltato; altrimenti solo chiuso. Sotto il dito c'è di nuovo il menu.
 signal tutorial_closed(seen: bool)
 
@@ -31,6 +32,12 @@ var discovered := 0
 var achieved := 0
 ## L'impostazione "Meno lampi".
 var fewer_flashes := false
+## La versione nuova che si può scaricare, "" se non c'è. Può arrivare anche dopo.
+var update := "":
+	set(value):
+		update = value
+		if is_node_ready():
+			_refresh_update()
 ## Senza averlo visto, la prima volta che si gioca si apre prima il tutorial.
 var tutorial_seen := false
 
@@ -46,6 +53,8 @@ func _ready() -> void:
 	%Motto.text = Db.text("menu.motto")
 	%Notice.text = Db.text("menu.versione" if outdated else "menu.illeggibile")
 	%Notice.visible = unreadable or outdated
+	%Download.text = Db.text("menu.scarica")
+	_refresh_update()
 	%Campaign.text = _campaign_text()
 	%Free.text = Db.text("menu.libera")
 	%HowTo.text = Db.text("menu.tutorial")
@@ -69,6 +78,7 @@ func _ready() -> void:
 	%Bestiary.pressed.connect(bestiary_requested.emit)
 	%Achievements.pressed.connect(achievements_requested.emit)
 	%Settings.pressed.connect(settings_requested.emit)
+	%Download.pressed.connect(update_requested.emit)
 	%Tutorial.finished.connect(_close_tutorial.bind(true))
 	%Tutorial.dismissed.connect(_close_tutorial.bind(false))
 	_arena.gentle = fewer_flashes
@@ -90,7 +100,14 @@ func close_confirm() -> bool:
 	var was_open: bool = %Confirm.visible
 	%Confirm.visible = false
 	%Buttons.visible = true
+	_refresh_update()
 	return was_open
+
+
+## Mentre si sceglie se ricominciare, l'avviso si fa da parte.
+func _refresh_update() -> void:
+	%UpdateText.text = Db.text("menu.aggiornamento") % update
+	%Update.visible = not update.is_empty() and not %Confirm.visible
 
 
 ## Cosa si sta giocando, o la prima notte da giocare.
@@ -108,6 +125,7 @@ func _ask_free() -> void:
 		return
 	%Confirm.visible = true
 	%Buttons.visible = false
+	_refresh_update()
 
 
 ## Entra in una delle due modalità; la prima volta si legge prima il tutorial.

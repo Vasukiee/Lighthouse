@@ -177,7 +177,7 @@ func test_roundtrip() -> void:
 	var saved: Dictionary = bytes_to_var(var_to_bytes(s.to_dict()))
 	var copy := RunState.from_dict(saved)
 	var fields := _fields(s)
-	eq(fields.size(), 28)
+	eq(fields.size(), 30)
 	for field in fields:
 		eq(copy.get(field), s.get(field), field)
 		ok(s.get(field) != RunState.new().get(field), "%s ha ancora il valore iniziale" % field)
@@ -223,6 +223,7 @@ func _full_state() -> RunState:
 	s.round = 7
 	s.hp = 63.5
 	s.oil = 41
+	s.nemeses = {rolls = [0.5, 0.2, 0.9], bosses = 3, rematch = [&"lungo"], beaten = [&"scucito"], round = 5, artifact_used = true}
 	s.upgrades[&"mura"] = 2
 	s.growth[&"becchino"] = 0.35
 	s.eyes = 23
@@ -237,6 +238,7 @@ func _full_state() -> RunState:
 	s.offered_artifacts.assign([&"razzo", &"catrame"])
 	s.seen_artifacts.assign([&"campana", &"conchiglia"])
 	s.redrawn = true
+	s.duel = &"risepolto"
 	s.debt_rounds = 3
 	s.closed_eyes_kills = 2
 	s.light_mode = &"media"

@@ -13,6 +13,7 @@ const NO_ACHIEVEMENTS := {
 }
 const EMPTY_PROFILE := {
 	bestiary = {}, counted = {}, counted_night = {}, achievements = NO_ACHIEVEMENTS,
+	nemesi = {met = [], beaten = [], rematch = [], bosses = 0, counted = {}, theme = {}, read = {}, looks = []},
 	campagna = {vinte = {normale = {}}, sconfitte = {}, lette = {}, finita = -1}, settings = {}, tutorial_seen = false,
 }
 
@@ -134,7 +135,7 @@ func test_corrupt_save() -> void:
 func test_runs_of_the_previous_version() -> void:
 	var profile := {
 		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}}, counted = {}, counted_night = {},
-		achievements = NO_ACHIEVEMENTS, campagna = Campaign.read({}),
+		achievements = NO_ACHIEVEMENTS, nemesi = Nemeses.read({}), campagna = Campaign.read({}),
 		settings = {volume = 0.5}, tutorial_seen = true,
 	}
 	for name: String in OLD_RUNS:
@@ -338,6 +339,8 @@ func test_profile() -> void:
 			done = {&"alba": {seed = 7, read = true}}, last_heroes = [&"veggente"] as Array[StringName],
 			full_bars = [&"becchino", &"guardiano"] as Array[StringName],
 		},
+		nemesi = {met = [&"lungo", &"scucito"], beaten = [&"scucito"], rematch = [&"lungo"], bosses = 12, counted = {seed = 7, round = 5},
+			theme = {seed = 7, number = 3}, read = {&"scucito": 2}, looks = [&"cerusico"]},
 		campagna = {vinte = {normale = {1: false, 2: true}}, sconfitte = {3: 2}, lette = {1: [&"prima", &"dopo"]}, finita = 8},
 		settings = {volume = 0.5},
 		tutorial_seen = true,

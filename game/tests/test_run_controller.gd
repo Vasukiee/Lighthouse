@@ -7,6 +7,14 @@ const GUARDIANO_FIRST: Array[StringName] = [&"guardiano", &"becchino", &"veggent
 const GUARDIANO_SECOND: Array[StringName] = [&"becchino", &"guardiano", &"veggente"]
 
 
+## Si ferma quando si deve cancellare la partita, come se l'app si chiudesse lì.
+class NeverCleared extends SaveStore:
+	var entries_at_clear := -1
+
+	func clear_run(_campaign := false) -> void:
+		entries_at_clear = history().size()
+
+
 func test_full_run_phases() -> void:
 	var store := SaveStore.new(temp_dir())
 	var c := RunController.new(store)
@@ -39,7 +47,7 @@ func test_full_run_phases() -> void:
 	eq(store.last_error, "")
 	eq(store.history(), [{
 		outcome = &"won", order = ORDER, cards = c.state.stats.cards_taken, lights = c.state.lights_used,
-		stats = c.state.stats,
+		stats = c.state.stats, seed = c.state.seed,
 	}])
 	eq(c.state.stats.cards_taken.size(), 3)
 
@@ -61,6 +69,27 @@ func test_defeat() -> void:
 	eq(store.history()[0].outcome, &"lost")
 	eq(c.finish_combat(), false)
 	eq(store.history().size(), 1)
+
+
+## Chiusa l'app tra lo storico e la cancellazione della partita, la voce c'è già. Rifacendo il round non raddoppia.
+func test_closed_before_the_run_is_cleared() -> void:
+	var store := SaveStore.new(temp_dir())
+	var c := _in_prep(ORDER, store)
+	c.state.hp = 1.0
+	c.ignite()
+	var path := temp_dir().path_join(SaveStore.RUN_FILE)
+	var fighting := FileAccess.get_file_as_bytes(path)
+	for time in 2:
+		c.combat.attackers_enabled = false
+		_play(c)
+		var closed := NeverCleared.new(temp_dir())
+		c._store = closed
+		c.finish_combat()
+		eq(closed.entries_at_clear, 1, "volta %d" % time)
+		eq(store.history().size(), 1, "volta %d" % time)
+		FileAccess.open(path, FileAccess.WRITE).store_buffer(fighting)
+		c = RunController.new(store)
+		eq(c.resume(), true, store.last_error)
 
 
 func test_wrong_phase_does_nothing() -> void:

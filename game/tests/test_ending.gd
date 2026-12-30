@@ -219,6 +219,17 @@ func test_who_closed_the_last_round_goes_out() -> void:
 		_free()
 
 
+## Con l'aspetto nuovo esce vestito così, e solo chi lo porta.
+func test_who_goes_out_wears_the_chosen_look() -> void:
+	Looks.worn.assign([&"guardiano"])
+	for hero: StringName in [&"guardiano", &"becchino"]:
+		var play := await _ended(true, 0, hero)
+		ok(_ending(play)._hero.texture.resource_path.ends_with(
+				"scena_guardiano_nuovo.png" if hero == &"guardiano" else "scena_becchino.png"), hero)
+		_free()
+	Looks.worn.clear()
+
+
 ## I passi: il disegno sta sempre su un pixel intero, e non salta mai.
 func test_the_walk_is_smooth() -> void:
 	var play := await _ended(true)

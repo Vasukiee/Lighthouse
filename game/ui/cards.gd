@@ -17,7 +17,7 @@ var entries: Dictionary[StringName, Card] = {}
 
 
 func _ready() -> void:
-	%Portrait.texture = load("res://art/%s.png" % state.active())
+	%Portrait.texture = Looks.portrait(state.active())
 	%Lead.text = Db.text("carta.titolo")
 	%Title.text = _name(state.active())
 	# Al primo round non ce ne sono ancora: la riga serve a chi entra dopo.

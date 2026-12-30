@@ -1,0 +1,21 @@
+{
+	"cella": [162, 76],
+	"piedi": [72, 74],
+	"pose": {
+		"chiuso": {"riga": 0, "fotogrammi": 4, "durata_s": 1.6, "ripete": true},
+		"due": {"riga": 1, "fotogrammi": 4, "durata_s": 1.4, "ripete": true},
+		"quattro": {"riga": 2, "fotogrammi": 4, "durata_s": 1.2, "ripete": true},
+		"sei": {"riga": 3, "fotogrammi": 4, "durata_s": 0.8, "ripete": true},
+		"aperto": {"riga": 4, "fotogrammi": 4, "durata_s": 0.7, "ripete": true},
+		"perde": {"riga": 5, "fotogrammi": 4, "durata_s": 0.6, "ripete": false},
+		"ricuce": {"riga": 6, "fotogrammi": 4, "durata_s": 0.7, "ripete": false},
+		"colpito": {"riga": 7, "fotogrammi": 3, "durata_s": 0.3, "ripete": false},
+		"muore": {"riga": 8, "fotogrammi": 18, "durata_s": 1.98, "ripete": false},
+		"perde_0": {"riga": 9, "fotogrammi": 4, "durata_s": 0.6, "ripete": false},
+		"perde_2": {"riga": 10, "fotogrammi": 4, "durata_s": 0.6, "ripete": false},
+		"perde_6": {"riga": 11, "fotogrammi": 4, "durata_s": 0.6, "ripete": false},
+		"ricuce_2": {"riga": 12, "fotogrammi": 4, "durata_s": 0.7, "ripete": false},
+		"ricuce_4": {"riga": 13, "fotogrammi": 4, "durata_s": 0.7, "ripete": false},
+		"perde_8": {"riga": 14, "fotogrammi": 4, "durata_s": 0.6, "ripete": false}
+	}
+}

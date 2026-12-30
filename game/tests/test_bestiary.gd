@@ -334,7 +334,7 @@ func test_without_store() -> void:
 func _profile(bestiary := {}, settings := {}) -> Dictionary:
 	return {
 		bestiary = bestiary, counted = {}, counted_night = {}, achievements = Achievements.read({}),
-		campagna = Campaign.read({}), settings = settings, tutorial_seen = false,
+		nemesi = Nemeses.read({}), campagna = Campaign.read({}), settings = settings, tutorial_seen = false,
 	}
 
 

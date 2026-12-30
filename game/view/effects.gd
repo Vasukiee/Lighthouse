@@ -14,6 +14,7 @@ const DURATIONS := {
 	&"wave": 0.6, &"clods": 0.45, &"dust": 0.45, &"order": 0.5, &"refused": 0.5,
 	&"cut": 0.3, &"thread": 0.6,
 	&"campana": 1.0, &"razzo": 0.5, &"catrame": 1.4, &"conchiglia": 1.0,
+	&"moment": 1.1,
 }
 ## I segni degli attacchi, che `haste` accorcia.
 const ATTACKS: Array[StringName] = [&"shovel", &"gaze", &"beam", &"cut"]
@@ -45,6 +46,8 @@ const PIT_HALF_PX := 9.0
 ## Da dove parte la linea della direzione, e metà del riquadro di chi è fissato.
 const ORDER_FROM_PX := 14.0
 const TARGET_HALF_PX := 15.0
+## Il momento giusto riuscito: da dove a dove si allarga il cerchio.
+const MOMENT_PX := Vector2(16.0, 58.0)
 ## Quanto durano i nomi delle fasce, quanto ci mettono a comparire e a sparire, e come sono scritti.
 const NAMES_S := 1.5
 const NAMES_FADE_S := 0.25
@@ -88,6 +91,8 @@ var pits := PackedVector2Array()
 
 ## Dov'è il nemico scelto dal giocatore, null se non c'è.
 var target_at: Variant = null
+## Metà del riquadro attorno a lui.
+var target_half := Vector2.ONE * TARGET_HALF_PX
 ## Dove il giocatore tiene puntato il raggio, in radianti. Null se non l'ha scelto.
 var direction: Variant = null
 
@@ -271,6 +276,8 @@ func _draw() -> void:
 				_draw_cut(mark.at, progress)
 			&"thread":
 				_draw_thread(mark.at, progress)
+			&"moment":
+				_draw_moment(mark.at, progress)
 			&"wave":
 				_draw_wave(mark.at, progress)
 			&"burst":
@@ -392,7 +399,7 @@ func _draw_direction(angle: float) -> void:
 ## Quattro angoli intorno a chi è fissato, che non coprono il disegno.
 func _draw_target(at: Vector2) -> void:
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-		var tip := at + corner * TARGET_HALF_PX
+		var tip := at + corner * target_half
 		draw_line(tip, tip - Vector2(corner.x * 6.0, 0), WARM, 2.0)
 		draw_line(tip, tip - Vector2(0, corner.y * 6.0), WARM, 2.0)
 
@@ -552,6 +559,16 @@ func _arc(center: Vector2, radius: float, angle: float, half: float) -> PackedVe
 
 func _draw_crest(points: PackedVector2Array, color: Color, width: float) -> void:
 	draw_polyline(points, color, width)
+
+
+## Il momento giusto è riuscito: un chiarore caldo che si apre piano, senza lampi, e due cerchi. Con meno lampi stanno
+## fermi e sfumano.
+func _draw_moment(at: Vector2, progress: float) -> void:
+	var seen := sin(sqrt(progress) * PI)
+	var radius := MOMENT_PX.y * 0.7 if gentle else lerpf(MOMENT_PX.x, MOMENT_PX.y, sqrt(progress))
+	draw_circle(at, radius, _tint(WARM, 0.16 * seen))
+	draw_arc(at, radius, 0.0, TAU, 40, _tint(PALE, 0.85 * seen), 3.0)
+	draw_arc(at, radius * 0.68, 0.0, TAU, 32, _tint(WARM, 0.6 * seen), 2.0)
 
 
 func _draw_burst(at: Vector2, progress: float) -> void:

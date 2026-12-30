@@ -173,7 +173,7 @@ func _show_heroes() -> void:
 
 func _add_portrait(id: StringName) -> void:
 	var portrait := TextureRect.new()
-	portrait.texture = load("res://art/%s.png" % id)
+	portrait.texture = Looks.portrait(id)
 	portrait.custom_minimum_size = PORTRAIT_SIZE
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

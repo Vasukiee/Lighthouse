@@ -74,6 +74,24 @@ theme_type_variation = &"Price"
 horizontal_alignment = 1
 autowrap_mode = 3
 
+[node name="Update" type="HBoxContainer" parent="Page/Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="UpdateText" type="Label" parent="Page/Column/Update"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Download" type="Button" parent="Page/Column/Update"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 48)
+layout_mode = 2
+
 [node name="Buttons" type="VBoxContainer" parent="Page/Column"]
 unique_name_in_owner = true
 layout_mode = 2

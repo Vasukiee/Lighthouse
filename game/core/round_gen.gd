@@ -7,6 +7,7 @@ const FALLBACK := &"naufrago"
 
 
 ## {groups: [{side: float (radianti), enemies: Array[StringName]}], bosses: Array[StringName]}.
+## Se al posto del boss arriva una Nemesi il round è lo stesso, senza di lui: vedi Nemeses.
 ## Senza boss l'elenco è vuoto, con più di uno il primo è quello del blocco. Da che lato arrivano lo dice boss_sides().
 static func generate(s: RunState) -> Dictionary:
 	var rules: Dictionary = Db.rules().composizione
@@ -27,6 +28,8 @@ static func generate(s: RunState) -> Dictionary:
 	if Nights.rule(s.night, &"un_solo_lato"):
 		for group in groups:
 			group.side = groups[0].side
+	if Nemeses.is_coming(s):
+		bosses.clear()
 	return {groups = groups, bosses = bosses}
 
 

@@ -337,7 +337,7 @@ func test_its_own_volume() -> void:
 ## Un profilo di prima non ha il volume della musica: prende quello iniziale e tiene il resto.
 func test_old_profiles() -> void:
 	var old := {volume = 0.3, vibration = false, fewer_flashes = true}
-	eq(SettingsScreen.read(old), old.merged({music = SettingsScreen.DEFAULTS.music}))
+	eq(SettingsScreen.read(old), old.merged({music = SettingsScreen.DEFAULTS.music, updates = true}))
 	eq(SettingsScreen.read({music = NAN}), SettingsScreen.DEFAULTS)
 	eq(SettingsScreen.read({music = -3.0}).music, 0.0)
 	var store := SaveStore.new(temp_dir())
@@ -345,7 +345,7 @@ func test_old_profiles() -> void:
 	profile.settings = old
 	store.save_profile(profile)
 	await _open()
-	eq(_main.settings, old.merged({music = SettingsScreen.DEFAULTS.music}))
+	eq(_main.settings, old.merged({music = SettingsScreen.DEFAULTS.music, updates = true}))
 	await _close()
 
 

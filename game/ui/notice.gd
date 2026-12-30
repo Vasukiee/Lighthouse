@@ -35,6 +35,16 @@ func hold() -> void:
 	_left = minf(_left, FADE_S)
 
 
+## Come hold(), ma solo per un po': chi non si è fatto in tempo a leggere tornerà dopo release().
+func postpone() -> void:
+	waiting = unread()
+	hold()
+
+
+func release() -> void:
+	_held = false
+
+
 ## Quelli che nessuno ha potuto leggere, compreso uno appena comparso: chi cambia schermata li passa alla prossima.
 func unread() -> Array[StringName]:
 	var ids := waiting.duplicate()

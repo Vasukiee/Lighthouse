@@ -26,6 +26,8 @@ var _actions: Array[Dictionary] = []
 var _known_profile := {}
 ## Il passo in cui si sono cercati obiettivi l'ultima volta.
 var _checked_tick := 0
+## Vero se si è già scritto che in questo duello si sono aperti gli occhi.
+var _meeting_written := false
 
 var _store: SaveStore
 
@@ -41,6 +43,8 @@ func _init(store: SaveStore = null) -> void:
 func start(seed: int, night := 0, aid := false) -> void:
 	_record_abandoned(night != 0)
 	state = RunState.new_run(seed, night, aid)
+	if _store != null and night == 0:
+		Nemeses.prepare(state, _store.profile())
 	combat = null
 	var teams := Nights.teams(night)
 	if teams.size() == 1:
@@ -190,6 +194,7 @@ func ignite() -> bool:
 	if not _is_preparing():
 		return false
 	state.phase = &"combat"
+	Nemeses.decide(state)
 	# Ogni round comincia in automatico. Non in _begin_combat(): un combattimento salvato si rifà da ciò che aveva.
 	state.standing_order = {}
 	_begin_combat()
@@ -204,6 +209,7 @@ func check_achievements() -> void:
 	if _store == null or not _in_phase(&"combat") or combat.tick < _checked_tick + CHECK_TICKS:
 		return
 	_checked_tick = combat.tick
+	_write_meeting()
 	if _known_profile.is_empty():
 		_known_profile = _store.profile()
 	# Su una copia: il bestiario si scrive solo a combattimento finito.
@@ -219,11 +225,18 @@ func check_achievements() -> void:
 	_announce(fresh)
 
 
-## Chiude un combattimento finito: passa al round successivo o termina la partita.
+## Chiude un combattimento finito: passa al round successivo o termina la partita. Se invece al posto del boss c'è
+## una Nemesi comincia il duello: la fase resta combat, e `combat` è un Duel. Chi lo perde ha superato il round lo stesso.
 func finish_combat() -> bool:
 	if not _in_phase(&"combat") or not combat.finished:
 		return false
-	var won := combat.won
+	var duel := combat as Duel
+	if duel == null and combat.won and Nemeses.is_coming(state):
+		_begin_duel()
+		return true
+	var won := combat.won or duel != null
+	if duel != null:
+		_settle_duel(duel)
 	if won:
 		state.lights_used.append(state.light_mode)
 	# Prima di annotare: una notte finita va nel profilo insieme al suo ultimo combattimento.
@@ -232,10 +245,14 @@ func finish_combat() -> bool:
 	elif state.is_last_round():
 		state.phase = &"won"
 	var recorded := _record_fight(self, true)
+	if duel != null and not recorded:
+		state.nemeses.outcome = &"won" if duel.won else &"lost"
 	combat = null
 	if not won:
 		_end(recorded)
 		return true
+	if _has_normal_boss(state):
+		state.nemeses.bosses += 1
 	_add_round_oil()
 	_repair()
 	if state.phase == &"won":
@@ -251,6 +268,59 @@ func finish_combat() -> bool:
 	return true
 
 
+## Per le prove: dalla preparazione di una partita libera comincia subito il duello di chi combatte, in qualunque round.
+func skip_to_duel() -> bool:
+	if not _is_preparing() or state.night != 0:
+		return false
+	state.phase = &"combat"
+	state.nemeses.round = state.round
+	_begin_duel()
+	return true
+
+
+## Il tema musicale di questo duello, da 1 a Nemeses.THEMES.
+func duel_theme() -> int:
+	return Nemeses.theme(_store.profile() if _store != null else {nemesi = Nemeses.read({})}, state.seed)
+
+
+## Muore l'ultimo nemico del round e la Nemesi è ancora al buio: il duello è un combattimento nuovo, che si salva da qui.
+func _begin_duel() -> void:
+	if combat != null:
+		# Prima il profilo, come a fine round: se l'app si chiude nel mezzo si rifà la fine del combattimento.
+		# Se non si scrive il conto lo tiene la partita: da qui il round non si rifà più.
+		if not _record_fight(self):
+			state.nemeses.tally = combat.tally.duplicate(true)
+		state.nemeses.artifact_used = combat.artifact_used
+	state.duel = Db.nemesis_of(state.active())
+	state.standing_order = {}
+	_begin_combat()
+	_commit()
+
+
+## Ciò che un duello finito lascia al faro. Chi l'ha perso riparte con una parte della salute, prima che si guardino
+## gli obiettivi e che il faro si ripari.
+func _settle_duel(duel: Duel) -> void:
+	state.duel = &""
+	if duel.won:
+		state.oil += Db.duel_rules().olio
+		state.eyes += Db.duel_rules().valore_occhi
+	else:
+		state.hp = Db.duel_rules().salute_dopo_sconfitta * state.max_hp()
+
+
+## Appena si aprono gli occhi lo si scrive nel profilo e si salva il duello: chi chiude l'app ricomincia da lì, e chi
+## lascia la partita l'ha incontrata.
+func _write_meeting() -> void:
+	if _meeting_written or not combat is Duel or not (combat as Duel).is_open():
+		return
+	_meeting_written = true
+	var profile := _store.profile()
+	var met := Nemeses.record_meeting(profile, state.duel)
+	if (Nemeses.record_theme(profile, state.seed) or met) and _store.save_profile(profile):
+		_known_profile = profile
+	save_fight()
+
+
 func _adopt(other: RunController) -> void:
 	state = other.state
 	combat = other.combat
@@ -258,6 +328,7 @@ func _adopt(other: RunController) -> void:
 	_actions = other._actions
 	_known_profile = {}
 	_checked_tick = 0
+	_meeting_written = false
 
 
 func _in_phase(phase: StringName) -> bool:
@@ -274,7 +345,12 @@ func _begin_combat() -> void:
 	_actions = []
 	_known_profile = {}
 	_checked_tick = 0
-	combat = Combat.new(state, RoundGen.generate(state))
+	_meeting_written = false
+	combat = _make_combat()
+
+
+func _make_combat() -> Combat:
+	return Combat.new(state, RoundGen.generate(state)) if state.duel == &"" else Duel.create(state)
 
 
 ## Rimette il combattimento di un salvataggio al momento di "Accendi".
@@ -400,9 +476,17 @@ func _record_fight(fight: RunController, closed := false) -> bool:
 		return true
 	var c := fight.combat
 	var profile := _store.profile()
+	Nemeses.record_unwritten(profile, c.state)
 	Bestiary.record(profile, c.tally, c.state.seed, c.state.round, c.state.night != 0)
 	var fresh := Achievements.record_fight(profile, c)
-	if closed and c.won:
+	var duel := c as Duel
+	if duel != null and closed:
+		Nemeses.record_end(profile, duel.nemesis, duel.won)
+	elif duel != null and duel.is_open():
+		Nemeses.record_meeting(profile, duel.nemesis)
+	elif closed and _has_normal_boss(c.state):
+		Nemeses.record_boss(profile, c.state.seed, c.state.round)
+	if closed and (c.won or duel != null):
 		fresh += Achievements.record_round(profile, c)
 		# Una notte vinta non è una partita vinta.
 		if c.state.night == 0 and c.state.is_last_round():
@@ -411,8 +495,14 @@ func _record_fight(fight: RunController, closed := false) -> bool:
 		Campaign.record_end(profile, c.state)
 	if not _store.save_profile(profile):
 		return false
+	c.state.nemeses.tally = {}
+	c.state.nemeses.outcome = &""
 	_announce(fresh)
 	return true
+
+
+static func _has_normal_boss(s: RunState) -> bool:
+	return s.night == 0 and RoundGen.is_boss_round(s.round) and not Nemeses.is_coming(s)
 
 
 func _announce(ids: Array[StringName]) -> void:
@@ -421,14 +511,21 @@ func _announce(ids: Array[StringName]) -> void:
 
 
 ## Il combattimento che si sta per buttare via conta per il bestiario, anche se è solo sul disco. Se in memoria c'è
-## una partita dell'altro tipo, quella non si butta.
+## una partita dell'altro tipo, quella non si butta. Tra un round e l'altro resta solo ciò che non si era potuto scrivere.
 func _record_abandoned(campaign: bool) -> void:
 	if combat != null and (state.night != 0) == campaign:
 		_record_fight(self)
-	elif _store != null and not _store.load_run(campaign).is_empty():
+	elif _store != null:
+		var data := _store.load_run(campaign)
+		if data.is_empty():
+			return
 		var saved := _store.take_rebuilt(campaign)
 		if saved != null:
 			_record_fight(saved)
+		elif Nemeses.has_unwritten(RunState.from_dict(data)):
+			var profile := _store.profile()
+			Nemeses.record_unwritten(profile, RunState.from_dict(data))
+			_store.save_profile(profile)
 
 
 ## Comincia un'altra partita, che può avere lo stesso seme: né i suoi round né la sua fine sono già contati. I segni
@@ -443,18 +540,20 @@ func _forget_counted() -> void:
 	profile[Bestiary.mark(campaign)] = {}
 	if campaign:
 		profile.campagna.finita = Campaign.NO_SEED
+	else:
+		profile.nemesi.counted = {}
 	if profile != before:
 		_store.save_profile(profile)
 
 
 ## La partita è finita. Se nel profilo non c'è (`recorded` falso, come con il disco pieno) resta salvata: riprendendola
 ## se ne rifà l'ultimo round. Una notte non va nello storico: da lì si ricavano gli obiettivi di chi vince una partita
-## libera.
+## libera. Prima lo storico: se l'app si chiude nel mezzo si rifà l'ultimo round, e la voce resta una.
 func _end(recorded: bool) -> void:
 	if _store != null and recorded:
-		_store.clear_run(state.night != 0)
 		if state.night == 0:
 			_store.append_history(_summary())
+		_store.clear_run(state.night != 0)
 	changed.emit()
 
 
@@ -466,4 +565,5 @@ func _summary() -> Dictionary:
 		cards = state.stats.cards_taken,
 		lights = state.lights_used,
 		stats = state.stats,
+		seed = state.seed,
 	}

@@ -1,0 +1,66 @@
+{
+  "cella": [
+    80,
+    112
+  ],
+  "piedi": [
+    40,
+    105
+  ],
+  "pose": {
+    "ferma": {
+      "riga": 0,
+      "fotogrammi": 4,
+      "durata_s": 1.0,
+      "ripete": true
+    },
+    "palpebre": {
+      "riga": 1,
+      "fotogrammi": 7,
+      "durata_s": 0.35,
+      "ripete": false
+    },
+    "chiude": {
+      "riga": 2,
+      "fotogrammi": 4,
+      "durata_s": 0.44,
+      "ripete": false
+    },
+    "apre": {
+      "riga": 3,
+      "fotogrammi": 4,
+      "durata_s": 0.44,
+      "ripete": false
+    },
+    "colpisce": {
+      "riga": 4,
+      "fotogrammi": 4,
+      "durata_s": 0.64,
+      "ripete": false
+    },
+    "colpita": {
+      "riga": 5,
+      "fotogrammi": 3,
+      "durata_s": 0.36,
+      "ripete": false
+    },
+    "falsa": {
+      "riga": 6,
+      "fotogrammi": 3,
+      "durata_s": 0.42,
+      "ripete": false
+    },
+    "svanisce": {
+      "riga": 7,
+      "fotogrammi": 8,
+      "durata_s": 0.96,
+      "ripete": false
+    },
+    "muore": {
+      "riga": 8,
+      "fotogrammi": 17,
+      "durata_s": 1.87,
+      "ripete": false
+    }
+  }
+}

@@ -182,6 +182,8 @@ func test_alternated_fights() -> void:
 		eq(c.combat.tally, expected.combat.tally)
 		c.finish_combat()
 		expected.finish_combat()
+		# Senza salvataggi non arrivano Nemesi.
+		c.state.nemeses.rolls = []
 		eq(c.state.to_dict(), expected.state.to_dict())
 	var counts := {}
 	for one: RunController in [_fighting(null, 0), _fighting(null, 2)]:
