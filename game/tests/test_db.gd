@@ -5,7 +5,7 @@ extends TestCase
 
 func test_values() -> void:
 	eq(Db.validate(), PackedStringArray())
-	eq(Db.character(&"veggente").danno, 22)
+	eq(Db.character(&"veggente").danno, 19)
 	near(Db.character(&"becchino").colpi_s, 1.25)
 	eq(Db.enemy(&"granchio").salute, 85)
 	eq(Db.enemy(&"larva").danno, 3)
@@ -44,7 +44,7 @@ func test_rules() -> void:
 		crescita = {bonus_per_round = 0.02, passiva_piena = 1.5},
 		limiti = {moltiplicatore_colpo = 3.0, danno_subito = 0.5, rallentamento = 0.6, mani_s = 3.0,
 				risacca_m = 3.0, risacca_fino_a_m = 12.0, riparazione = 60.0},
-		nemici = {crescita_salute = 0.09, crescita_salute_libera = 0.1, contatto_m = 0.5},
+		nemici = {crescita_salute = 0.09, contatto_m = 0.5},
 		boss = {moltiplicatori_salute = [1.0, 1.25, 1.7, 1.7]},
 		composizione = {base = 9.0, per_round = 1.4, quota_con_boss = 0.5, gruppi = 3, pausa_gruppi_s = 12.0,
 				durata_gruppo_s = 2.0, ventaglio_gradi = 12.0, tipi_max = 3, nuovi_max = 3, quota_limitati = 0.25},
@@ -63,7 +63,7 @@ func test_characters() -> void:
 		passiva = {id = &"mani", durata_s = 1.0, durata_boss_s = 0.5},
 	})
 	eq(Db.character(&"veggente"), {
-		danno = 22, colpi_s = 2.0, bersaglio = &"piu_salute", fascia = &"centro",
+		danno = 19, colpi_s = 2.0, bersaglio = &"piu_salute", fascia = &"centro",
 		abilita = {id = &"fissare", per_colpo = 0.1, bonus_max = 1.0},
 		crescita = {id = &"visioni", per_colpo = 0.015, dal_colpo = 2, per_morte = 0.03, bonus_danno = 0.5},
 		passiva = {id = &"marchio", danno_subito = 0.2},

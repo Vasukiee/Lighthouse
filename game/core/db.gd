@@ -55,7 +55,7 @@ const RULE_FIELDS := {
 		"moltiplicatore_colpo", "danno_subito", "rallentamento", "mani_s", "risacca_m", "risacca_fino_a_m",
 		"riparazione",
 	],
-	"nemici": ["crescita_salute", "crescita_salute_libera", "contatto_m"],
+	"nemici": ["crescita_salute", "contatto_m"],
 	"boss": ["moltiplicatori_salute"],
 	"composizione": [
 		"base", "per_round", "quota_con_boss", "gruppi", "pausa_gruppi_s", "durata_gruppo_s",

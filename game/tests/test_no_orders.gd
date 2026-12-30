@@ -56,7 +56,7 @@ func test_only_the_card_changed() -> void:
 
 ## Un round intero, normale o con un boss, con carte e potenziamenti che toccano quasi tutte le regole.
 func _fight(hero: StringName, boss: StringName, cards: Array = [&"epitaffio", &"occhio_nel_buio"]) -> Array:
-	Db.override("regole.nemici.crescita_salute_libera", 0.09)
+	Db.override("personaggi.veggente.danno", 22)
 	var s := RunState.new_run(11)
 	s.char_order.assign(HEROES.filter(func(id: StringName) -> bool: return id != hero))
 	s.char_order.insert(1, hero)

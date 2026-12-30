@@ -16,7 +16,7 @@
 		"moltiplicatore_colpo": 3, "danno_subito": 0.5, "rallentamento": 0.6,
 		"mani_s": 3, "risacca_m": 3, "risacca_fino_a_m": 12, "riparazione": 60
 	},
-	"nemici": {"crescita_salute": 0.09, "crescita_salute_libera": 0.1, "contatto_m": 0.5},
+	"nemici": {"crescita_salute": 0.09, "contatto_m": 0.5},
 	"boss": {"moltiplicatori_salute": [1, 1.25, 1.7, 1.7]},
 	"composizione": {
 		"base": 9, "per_round": 1.4, "quota_con_boss": 0.5,

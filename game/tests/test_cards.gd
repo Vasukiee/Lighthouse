@@ -377,8 +377,8 @@ func test_occhio_nel_buio() -> void:
 ## Con ciascuno dei suoi due che combatte, e con il terzo se la luce accende tutti e due: allora ha un effetto vero.
 ## Altrimenti il combattimento è lo stesso di chi non ha la carta.
 func test_every_synergy_works() -> void:
-	# I combattimenti di prova sono scelti con questa crescita: con un'altra in qualcuno la carta non trova l'occasione.
-	Db.override("regole.nemici.crescita_salute_libera", 0.09)
+	# I combattimenti di prova sono scelti con questo danno: con un altro in qualcuno la carta non trova l'occasione.
+	Db.override("personaggi.veggente.danno", 22)
 	# Sangue amaro serve solo contro i boss: uno fragile, e la carta vale dal primo colpo invece che da metà salute.
 	Db.override("regole.boss.moltiplicatori_salute", [0.3, 0.3, 0.3])
 	Db.override("carte.sangue_amaro.sotto_salute", 1.0)

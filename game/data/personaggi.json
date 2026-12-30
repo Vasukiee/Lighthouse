@@ -6,7 +6,7 @@
 		"passiva": {"id": "mani", "durata_s": 1, "durata_boss_s": 0.5}
 	},
 	"veggente": {
-		"danno": 22, "colpi_s": 2, "bersaglio": "piu_salute", "fascia": "centro",
+		"danno": 19, "colpi_s": 2, "bersaglio": "piu_salute", "fascia": "centro",
 		"abilita": {"id": "fissare", "per_colpo": 0.1, "bonus_max": 1},
 		"crescita": {"id": "visioni", "per_colpo": 0.015, "dal_colpo": 2, "per_morte": 0.03, "bonus_danno": 0.5},
 		"passiva": {"id": "marchio", "danno_subito": 0.2}

@@ -502,9 +502,7 @@ func _health_multiplier(is_boss: bool) -> float:
 	if is_boss:
 		@warning_ignore("integer_division")
 		return multiplier * _boss_share * Db.rules().boss.moltiplicatori_salute[(state.round - 1) / Db.rules().partita.round_per_blocco]
-	# La partita libera cresce per conto suo: così la si regola senza toccare le notti.
-	var growth: float = Db.rules().nemici["crescita_salute" if state.night > 0 else "crescita_salute_libera"]
-	return multiplier * (1.0 + growth * (state.enemy_round() - 1))
+	return multiplier * (1.0 + Db.rules().nemici.crescita_salute * (state.enemy_round() - 1))
 
 
 func _speed_multiplier() -> float:

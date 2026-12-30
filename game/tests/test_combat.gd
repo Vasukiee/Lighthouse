@@ -299,27 +299,12 @@ func test_spawn_schedule() -> void:
 func test_health() -> void:
 	for number: int in [1, 5, 10, 15]:
 		var c := _combat(number)
-		var growth := 1.0 + 0.1 * (number - 1)
+		var growth := 1.0 + 0.09 * (number - 1)
 		near(c.spawn(&"naufrago", 0.0, 14.0).hp, 26.0 * growth, 0.001, "naufrago, round %d" % number)
 		near(c.spawn(&"larva", 0.0, 14.0).hp, 10.0 * growth, 0.001, "larva, round %d" % number)
 	near(_combat(5).spawn(&"palombaro", 0.0, 14.0).hp, 580.0)
 	near(_combat(10).spawn(&"palombaro", 0.0, 14.0).hp, 725.0)
 	near(_combat(15).spawn(&"palombaro", 0.0, 14.0).hp, 986.0)
-
-
-## La crescita della partita libera è un valore a parte: le notti non la guardano, e il primo round ha sempre la salute
-## scritta nel bestiario.
-func test_free_game_grows_on_its_own() -> void:
-	Db.override("regole.nemici.crescita_salute_libera", 0.5)
-	for night in Nights.count() + 1:
-		for number: int in [1, 5]:
-			var c := Combat.new(RunState.new_run(3, night), {groups = [], bosses = []})
-			c.state.round = number
-			var growth: float = Db.rules().nemici.crescita_salute if night > 0 else 0.5
-			near(c.spawn(&"naufrago", 0.0, 14.0).max_hp, Db.enemy(&"naufrago").salute * (1.0 + growth * (c.state.enemy_round() - 1)),
-					0.001, "notte %d, round %d" % [night, number])
-			near(c.spawn(&"palombaro", 0.0, 14.0).max_hp, float(Db.boss(&"palombaro").salute), 0.001, "i boss non cambiano")
-	Db.reset()
 
 
 func test_mark_needs_support() -> void:

@@ -159,6 +159,7 @@ func test_runs_of_the_previous_version() -> void:
 
 ## Una partita della 0.3 a metà combattimento riprende, e gli Occhi spesi tornano ai prezzi nuovi.
 func test_fight_of_the_0_3_goes_on() -> void:
+	Db.override("personaggi.veggente.danno", 22)
 	_write_bytes(SaveStore.RUN_FILE, FileAccess.get_file_as_bytes(LAST_SAVES % "combattimento"))
 	var store := SaveStore.new(temp_dir())
 	var c := RunController.new(store)
