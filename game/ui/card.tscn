@@ -1,0 +1,143 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/card.gd" id="1"]
+[ext_resource type="FontFile" path="res://ui/caratteri/titoli.res" id="font_titoli"]
+[ext_resource type="Texture2D" path="res://art/carta_chiodo.png" id="3"]
+
+[sub_resource type="StyleBoxEmpty" id="empty"]
+
+[node name="Card" type="PanelContainer"]
+mouse_filter = 1
+theme_override_styles/panel = SubResource("empty")
+script = ExtResource("1")
+
+[node name="Tap" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+theme_type_variation = &"Tap"
+
+[node name="Frame" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Art" type="Control" parent="Frame"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Icon" type="TextureRect" parent="Frame/Art"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+expand_mode = 1
+
+[node name="Column" type="VBoxContainer" parent="Frame"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Body" type="PanelContainer" parent="Frame/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("empty")
+
+[node name="Texts" type="MarginContainer" parent="Frame/Column/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+size_flags_vertical = 0
+
+[node name="Lines" type="VBoxContainer" parent="Frame/Column/Body/Texts"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Head" type="VBoxContainer" parent="Frame/Column/Body/Texts/Lines"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Title" type="Label" parent="Frame/Column/Body/Texts/Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"Warm"
+theme_override_constants/line_spacing = -2
+theme_override_fonts/font = ExtResource("font_titoli")
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+
+[node name="Tag" type="Label" parent="Frame/Column/Body/Texts/Lines/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"Small"
+theme_override_constants/line_spacing = -2
+autowrap_mode = 3
+
+[node name="Effect" type="Label" parent="Frame/Column/Body/Texts/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/line_spacing = -2
+autowrap_mode = 3
+
+[node name="Duration" type="Label" parent="Frame/Column/Body/Texts/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"Small"
+theme_override_constants/line_spacing = -2
+autowrap_mode = 3
+
+[node name="Band" type="PanelContainer" parent="Frame/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Room" type="MarginContainer" parent="Frame/Column/Band"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 4
+
+[node name="Row" type="HBoxContainer" parent="Frame/Column/Band/Room"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="NailLeft" type="TextureRect" parent="Frame/Column/Band/Room/Row"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("3")
+
+[node name="Price" type="Label" parent="Frame/Column/Band/Room/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"Price"
+theme_override_constants/line_spacing = -2
+size_flags_horizontal = 3
+autowrap_mode = 3
+
+[node name="NailRight" type="TextureRect" parent="Frame/Column/Band/Room/Row"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("3")
+
+[node name="Below" type="MarginContainer" parent="Frame/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 1
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 5
+

@@ -82,8 +82,9 @@ func test_leaving_after_the_last_round_shows_the_result() -> void:
 	for i in 1000:
 		if _main.controller.state.phase == &"combat":
 			_run_play(Ticker.MAX_DELTA_S)
-	ok(_main.screen is Play, "si legge l'esito")
-	await _tap_on(_main.screen.get_node("%PauseButton"))
+	ok(_main.screen is Play, "si guarda com'è finita")
+	# I pulsanti spariscono con il pannello: resta il gesto per tornare indietro.
+	await _back()
 	await _tap_on(_main.screen.get_node("%Menu"))
 	ok(_main.screen is ResultScreen)
 	await _close()

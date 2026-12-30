@@ -101,7 +101,7 @@ func test_end_of_the_run() -> void:
 		_end_fight(won)
 		var sound := &"vittoria" if won else &"sconfitta"
 		eq(_spy.started, [sound])
-		_run_play(Play.END_S + 0.3)
+		_run_play(Play.ending_s(Ending.Kind.DAWN) + 0.3)
 		ok(_main.screen is ResultScreen)
 		eq(_spy.started, [sound], "una volta sola")
 		eq(_spy.voices_of(sound).size(), 1, "cambiando schermata continua")
@@ -203,7 +203,7 @@ func test_pause_and_leaving() -> void:
 	await _close()
 
 
-## Dalla pausa le Impostazioni fanno sentire il mare, così il volume ha un riscontro.
+## Dalla pausa le Impostazioni riaccendono il sottofondo (in partita è la musica), così il volume ha un riscontro.
 func test_settings_from_pause_play_the_sea() -> void:
 	await _open()
 	await _to_first_preparation()

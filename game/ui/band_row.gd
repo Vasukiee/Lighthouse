@@ -3,10 +3,7 @@ extends PanelContainer
 ## Una fascia della luce scelta: se è accesa, quanto è forte e a chi serve. Spenta è attenuata, e dice
 ## cosa si perde. Il riquadro è sempre alto uguale.
 
-const UNLIT_ALPHA := 0.6
-## Quanto sono alte le scritte di chi usa la fascia, e quanto se sono in tre: succede solo nel Cuore, con una carta.
-const FONT_PX := 13
-const SMALL_FONT_PX := 11
+const UNLIT_ALPHA := 0.72
 
 ## La fascia mostrata, una di Bands.ALL.
 var band := &""
@@ -26,7 +23,6 @@ func show_state(s: RunState) -> void:
 		var label: Label = %Who.get_child(i)
 		label.visible = i < lines.size()
 		label.text = lines[i] if label.visible else ""
-		label.add_theme_font_size_override("font_size", FONT_PX if lines.size() < 3 else SMALL_FONT_PX)
 
 
 ## Chi usa la fascia: prima chi ci sta di casa, poi chi ci arriva con una carta.

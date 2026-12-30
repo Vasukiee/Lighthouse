@@ -45,6 +45,9 @@ var kind: StringName
 ## Niente lampi né sfarfallii.
 var gentle := false
 
+## A partita persa: il corpo non si muove più dal suo posto, gli occhi sì.
+var still := false
+
 ## Vero se ha il Marchio: il segno sta sopra la testa e si vede anche al buio.
 var marked := false:
 	set(value):
@@ -63,6 +66,8 @@ var _hold_s := INF
 var _hands: Array[Sprite2D] = []
 ## Dove sta ognuna ai piedi del nemico.
 var _hand_places := PackedVector2Array()
+## Come muore un boss: c'è da quando comincia a morire.
+var _death: BossDeath
 ## Per quale posto e quale luce sono già sistemate.
 var _placed_for := Vector3.INF
 
@@ -80,6 +85,8 @@ func setup(new_kind: StringName) -> void:
 	eyes.hframes = eyes.texture.get_width() / (body.texture.get_width() / body.hframes)
 	var data := Db.boss(kind) if kind in Db.ids(&"boss") else Db.enemy(kind)
 	_movement = data.occhi.movimento
+	if BossDeath.has(kind):
+		BossDeath.prepare(kind)
 	mark.position.y = -(body.texture.get_height() + mark.texture.get_height()) / 2.0
 	animate(0.0)
 
@@ -127,15 +134,15 @@ func animate(time: float, keep_open := false) -> void:
 		&"nuoto_in_cerchio":
 			frame = int(time * 9.0)
 		&"sobbalzo":
-			offset.y = -2.5 * absf(sin(time * 9.0))
+			offset.y = -absf(sin(time * 2.2)) if still else -2.5 * absf(sin(time * 9.0))
 		&"guizzo":
 			offset.x = DARTS[int(time / DART_S) % DARTS.size()]
 	if keep_open and _movement in CLOSING:
 		frame = 0
 	eyes.frame = frame % eyes.hframes
-	offset += position.normalized() * RECOIL_PX * _flash
-	eyes.position = offset
-	body.position = offset
+	var recoil := position.normalized() * RECOIL_PX * _flash
+	eyes.position = offset + recoil
+	body.position = recoil if still else offset + recoil
 
 
 ## Un lampo sul corpo, che nel buio resta coperto. Gli occhi rinculano, ma non cambiano colore.
@@ -190,11 +197,31 @@ func recover(delta: float) -> void:
 	body.modulate = Color.WHITE if gentle else Color.WHITE.lerp(FLASH_COLOR, _flash)
 
 
-## Si spegne poco a poco dopo la morte. Vero quando non si vede più.
+## Si spegne poco a poco dopo la morte, o se è un boss muore a modo suo. Vero quando non si vede più.
 func fade(delta: float) -> bool:
+	if BossDeath.has(kind):
+		return _die(delta)
 	modulate.a = maxf(0.0, modulate.a - delta / DEATH_S)
 	recover(delta)
 	return modulate.a == 0.0
+
+
+## Per quanto ancora lo si guarda morire, in secondi: 0 per chi sfuma e basta.
+func death_left_s() -> float:
+	if not BossDeath.has(kind):
+		return 0.0
+	return BossDeath.DURATIONS[kind] if _death == null else _death.left_s()
+
+
+func _die(delta: float) -> bool:
+	if _death == null:
+		_death = BossDeath.new()
+		_death.setup(self)
+		add_child(_death)
+		for part: Sprite2D in [body, eyes, mark]:
+			part.visible = false
+	recover(delta)
+	return _death.advance(delta, body.modulate)
 
 
 ## Le mani stanno ai piedi. Se anche una sola finisse al buio, escono tutte davanti al nemico, dalla parte

@@ -1,5 +1,5 @@
 shader_type canvas_item;
-// Nebbia a tutto schermo: buio freddo fuori dalla luce, bagliore caldo dentro. Oltre la costa dell'isola, il mare.
+// Nebbia a tutto schermo: terra scura fuori dalla luce, bagliore caldo dentro. Oltre la costa dell'isola, il mare.
 // Alfa premoltiplicato: il colore è la luce diffusa, l'alfa quanto si copre sotto.
 render_mode unshaded, blend_premul_alpha;
 
@@ -13,35 +13,59 @@ uniform vec3 ends_px;
 uniform vec3 home;
 uniform vec3 lines_px;
 uniform vec3 lines;
-// Il mare, vedi sea.gd: la costa in COAST_POINTS direzioni, gli scogli, i due colori, il disegno delle onde e
-// di quanti quadretti l'ha spostato la corrente.
-uniform float coast_px[128];
-uniform vec3 rocks_px[5];
-uniform float rock_half_px;
+// La costa, vedi coast.gd: di che cosa è fatto ogni quadretto e i colori al buio di ogni materiale.
+uniform sampler2D coast_map : filter_nearest, hint_default_black;
+uniform vec3 night[10];
+// Il mare, vedi sea.gd: i due colori, il disegno delle onde e di quanti quadretti l'ha spostato la corrente.
 uniform vec3 sea_deep;
 uniform vec3 sea_wave;
 uniform sampler2D sea_pattern : filter_nearest;
 uniform float sea_drift;
+// La fine della partita, vedi ending.gd. Quanto resta della luce del faro, quanto arde la lanterna, e quanto si
+// vedono ancora le linee delle fasce e la differenza tra una e l'altra.
+uniform float burning = 1.0;
+uniform float lamp = 1.0;
+uniform float lines_seen = 1.0;
+uniform float zones_seen = 1.0;
+// Quanto è avanzato il giorno, da 0 a 1, i suoi colori per ogni materiale e per le onde, e quanto è già forte il
+// chiaro che viene dal largo.
+uniform float day = 0.0;
+uniform vec3 day_colours[10];
+uniform vec3 day_wave;
+uniform float dawn = 0.0;
 
 const vec3 WARM = vec3(0.949, 0.706, 0.361); // #f2b45c
-const vec3 NIGHT = vec3(0.016, 0.022, 0.034);
-const vec3 MIST = vec3(0.105, 0.130, 0.160);
 const float GRAIN_PX = 2.0; // lato dei quadretti, come la pixel art
 const float LEVELS = 40.0; // gradini di colore, sfumati dal retino
 const vec3 BAND_GLOW = vec3(0.10, 0.01, -0.05); // quanto ogni fascia è più o meno luminosa
 const float HOME_GLOW = 0.04;
 const float LINE_HALF_PX = GRAIN_PX / 2.0;
 
-const float COAST_POINTS = 128.0;
+// I materiali di coast.gd che servono qui.
+const int SEA = 0;
+const int LAND = 1;
+const int SPECK = 2;
+const int FOAM = 9;
+const float COAST_CELLS = 160.0; // lato di coast_map
+const float SHORE_STEPS = 8.0;
+const float LINE_MORE = 0.25;
+const float NUDGE_PX = 0.01;
+const float FAR_PX = 1000.0;
 const float SEA_CELLS = 256.0; // lato di sea_pattern
 const float SWELL_STEPS = 16.0;
 // Quanto una riga è avanti o indietro rispetto alle altre, in quadretti, e ogni quante righe si ricomincia.
 const float SWAY = 2.0;
 const float SWAY_LENGTH = 70.0;
 const float SHORE_FADE_PX = 12.0;
-const float ROCKS_WITHIN_PX = 14.0; // più in là dalla riva non ci sono scogli
+const float SPECK_S = 2.0; // ogni quanto un quadretto al buio guarda la nebbia
+const float FAINT = 0.012; // sotto, il chiarore non si vede: la terra resta dei suoi colori
 const float SURF = 0.8; // quanto è fitta la risacca a riva
 const float SURF_PX = 7.0; // in quanti pixel si perde
+const vec3 DAWN = vec3(0.827, 0.863, 0.863);
+const vec2 DAWN_FROM = vec2(-0.80, -0.60);
+const float DAWN_SEEN = 0.42;
+
+#include "day.gdshaderinc"
 
 varying vec2 canvas_pos;
 
@@ -65,98 +89,92 @@ float noise(vec2 p) {
 			f.y);
 }
 
-// Retino ordinato 4x4: evita le bande nelle sfumature scure.
-float bayer2(vec2 a) {
-	a = floor(a);
-	return fract(a.x * 0.5 + a.y * a.y * 0.75);
-}
-
-float bayer4(vec2 a) {
-	return bayer2(a * 0.5) * 0.25 + bayer2(a);
-}
-
-// Quanto si aggiunge alla luce in questo punto per far vedere le fasce.
-float bands(float dist) {
+// Quanto si aggiunge alla luce in questo punto per far vedere le fasce. `line_more`: quanto le linee sono più
+// forti del solito.
+float bands(float dist, float line_more) {
 	float heart = step(dist, ends_px.x);
 	float middle = (1.0 - heart) * step(dist, ends_px.y);
 	float glow = dot(BAND_GLOW + HOME_GLOW * home, vec3(heart, middle, 1.0 - heart - middle));
 	// Il mezzo pixel in meno la tiene larga un quadretto anche dove ne toccherebbe due.
 	vec3 away = abs(dist + 0.5 - lines_px);
-	return glow + dot(lines * step(vec3(0.5), ends_px), step(away, vec3(LINE_HALF_PX)));
+	return glow * zones_seen
+			+ lines_seen * dot((lines + line_more) * step(vec3(0.5), ends_px), step(away, vec3(LINE_HALF_PX)));
 }
 
-// Dove comincia il mare in questa direzione.
-float coast(vec2 way) {
-	float turn = fract(atan(way.y, way.x) / TAU) * COAST_POINTS;
-	int i = int(turn);
-	return mix(coast_px[i % 128], coast_px[(i + 1) % 128], fract(turn));
-}
-
-// 2 su uno scoglio, 1 nell'acqua scura che lo stacca dalla risacca, 0 altrove.
-int rock(vec2 way) {
-	int found = 0;
-	for (int i = 0; i < 5; i++) {
-		vec2 out_way = normalize(rocks_px[i].xy);
-		vec2 aside = way - rocks_px[i].xy;
-		float across = abs(dot(aside, out_way));
-		float along = abs(dot(aside, vec2(-out_way.y, out_way.x)));
-		// Le punte sono smussate.
-		float corner = max(along + 0.6 * across - rocks_px[i].z, across - rock_half_px);
-		found = max(found, corner < 0.0 ? 2 : corner < GRAIN_PX ? 1 : 0);
-	}
-	return found;
-}
-
-// Solo due colori. Ogni riga avanza di un quadretto intero al momento suo, sempre nello stesso verso, e le
-// creste cambiano solo in quel momento: un quadretto resta com'è almeno finché la sua riga non avanza ancora.
+// Vero dove c'è un'onda: i colori sono solo due. Ogni riga avanza di un quadretto intero al momento suo, sempre
+// nello stesso verso, e le creste cambiano solo in quel momento: un quadretto resta com'è almeno finché la sua riga
+// non avanza ancora.
 // `out_px` è la distanza dalla riva: lì la risacca, a tratti, è più fitta.
-vec3 sea(vec2 cell, vec2 way, float out_px, float dither) {
+bool is_wave(vec2 cell, float out_px, float dither) {
 	float moved = floor(sea_drift + SWAY * sin(cell.y * TAU / SWAY_LENGTH));
 	vec3 waves = texelFetch(sea_pattern, ivec2(mod(cell - vec2(moved, 0.0), SEA_CELLS)), 0).rgb;
 	float whole = 0.5 + 0.5 * sin(waves.g * 2.0 * TAU + moved * TAU / SWELL_STEPS);
 	float crest = waves.r * mix(0.05, 1.3, whole) * mix(0.45, 1.1, waves.b);
 	float surf = SURF * exp(-out_px / SURF_PX) * whole;
-	bool light = crest + surf > dither + 0.05;
-	if (out_px < ROCKS_WITHIN_PX) {
-		int stone = rock(way);
-		light = stone == 0 ? light : stone == 2;
-	}
-	return light ? sea_wave : sea_deep;
+	return crest + surf > dither + 0.05;
 }
 
 void fragment() {
-	vec2 grain = floor(canvas_pos / GRAIN_PX);
-	vec2 pos = (grain + 0.5) * GRAIN_PX;
-	float dist = distance(pos, center_px);
-	float dither = bayer4(grain);
-	vec2 way = pos - center_px;
-	float shore = coast(way);
-	if (dist > max(light_px, shore)) {
-		COLOR = vec4(sea(grain - floor(center_px / GRAIN_PX), way, dist - shore, dither), 1.0);
+	// I quadretti si contano dal faro: l'isola è la stessa dovunque stia.
+	vec2 cell = floor((canvas_pos - center_px + NUDGE_PX) / GRAIN_PX);
+	vec2 way = (cell + 0.5) * GRAIN_PX;
+	vec2 pos = center_px + way;
+	float dist = length(way);
+	float dither = bayer4(cell);
+	int land = SEA;
+	float shore_px = FAR_PX;
+	float line_more = 0.0;
+	if (max(abs(way.x), abs(way.y)) < COAST_CELLS * GRAIN_PX / 2.0) {
+		vec3 found = texelFetch(coast_map, ivec2(cell + COAST_CELLS / 2.0), 0).rgb;
+		land = int(found.r * 255.0 + 0.5);
+		shore_px = found.g * 255.0 / SHORE_STEPS;
+		line_more = found.b * LINE_MORE;
+	}
+	vec3 by_day;
+	if (land == SEA) {
+		bool wave = is_wave(cell, shore_px, dither);
+		COLOR = vec4(wave ? sea_wave : sea_deep, 1.0);
+		by_day = wave ? day_wave : day_colours[SEA];
+	} else if (land == FOAM) {
+		COLOR = vec4(night[land], 1.0);
+		by_day = day_colours[land];
 	} else {
-		float lit = 1.0 - smoothstep(light_px - edge_px, light_px, dist);
+		float lit = burning * (1.0 - smoothstep(light_px - edge_px, light_px, dist));
 
+		// Al buio ogni quadretto guarda la nebbia solo ogni tanto, al momento suo: nessun granello va e viene.
+		float now = dist < light_px ? time_s : (floor(time_s / SPECK_S + dither) - dither) * SPECK_S;
 		// Due strati: banchi larghi e lenti, sfilacci più piccoli in senso opposto.
 		// Gli assi ruotati nascondono la griglia del rumore; gli sfilacci piegano i banchi.
 		vec2 slant = vec2(pos.x * 0.80 + pos.y * 0.60, pos.y * 0.80 - pos.x * 0.60);
-		float wisps = noise(slant * vec2(0.029, 0.040) - time_s * vec2(0.15, -0.04));
-		float banks = noise(pos * vec2(0.009, 0.016) + time_s * vec2(0.09, 0.02) + wisps * 0.75);
+		float wisps = noise(slant * vec2(0.029, 0.040) - now * vec2(0.15, -0.04));
+		float banks = noise(pos * vec2(0.009, 0.016) + now * vec2(0.09, 0.02) + wisps * 0.75);
 		float fog = banks * 0.65 + wisps * 0.35;
 
-		vec3 dark = mix(NIGHT, MIST, smoothstep(0.30, 0.90, fog));
-		// Il chiarore si spegne nella nebbia appena oltre il bordo.
-		float spill = exp(-max(dist - light_px, 0.0) / 20.0) * (0.30 + 0.70 * fog) * 0.13;
-		// Verso la riva si perde del tutto: un gradino sembrerebbe un'altra fascia.
-		dark += WARM * spill * smoothstep(shore, shore - SHORE_FADE_PX, dist);
-
-		float falloff = max(1.0 - dist / light_px, 0.0);
-		float glow = 0.10 + 0.18 * falloff + 0.42 * falloff * falloff + 0.30 * fog * fog;
-		if (lit > 0.0) {
-			glow += bands(dist);
+		// Al buio la nebbia sulla terra sono granelli in più, con lo stesso retino del mare.
+		if (land == LAND && fog * 1.15 - 0.42 > dither * 0.85) {
+			land = SPECK;
 		}
-		vec3 color = mix(dark, WARM * glow, lit);
-		color = floor(color * LEVELS + dither) / LEVELS;
-
+		vec3 color = night[land];
+		// Il chiarore si spegne nella nebbia appena oltre il bordo. Verso la riva si perde del tutto: un gradino
+		// sembrerebbe un'altra fascia.
+		float spill = exp(-max(dist - light_px, 0.0) / 20.0) * (0.30 + 0.70 * fog) * 0.13 * lamp * burning;
+		spill *= smoothstep(0.0, SHORE_FADE_PX, shore_px);
+		if (dist < light_px || spill > FAINT) {
+			float falloff = max(1.0 - dist / max(light_px, 0.01), 0.0);
+			float glow = 0.10 + 0.18 * falloff + 0.42 * falloff * falloff + 0.30 * fog * fog;
+			if (lit > 0.0) {
+				glow += bands(dist, line_more);
+			}
+			glow *= mix(0.55, 1.0, lamp);
+			color = mix(color + WARM * spill, WARM * glow, lit);
+			color = floor(color * LEVELS + dither) / LEVELS;
+		}
 		COLOR = vec4(color, mix(1.0, 0.12 + 0.30 * fog, lit));
+		by_day = day_colours[land];
+	}
+	if (day > 0.0) {
+		COLOR = mix(COLOR, vec4(by_day, 1.0), daylight(day, way, dither));
+		float from_sea = clamp((dot(way, DAWN_FROM) + 30.0) / 260.0, 0.0, 1.0);
+		COLOR.rgb = mix(COLOR.rgb, DAWN, floor(from_sea * 6.0 + dither) / 6.0 * DAWN_SEEN * dawn);
 	}
 }

@@ -5,7 +5,7 @@ extends HBoxContainer
 
 signal opened(id: StringName)
 
-const SUPPORT_ALPHA := 0.6
+const SUPPORT_ALPHA := 0.72
 const ROWS := "Content/Rows"
 ## Oltre questo numero le caselle sono strette: ci sta il nome breve, senza ritratto.
 const WIDE := 3

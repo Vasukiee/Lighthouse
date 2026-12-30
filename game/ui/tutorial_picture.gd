@@ -10,6 +10,7 @@ const WARM := Color("f2b45c")
 const PALE := Color("fff0c8")
 const BONE := Color("d9e2e4")
 const INK := Color(0.078, 0.063, 0.043)
+const FONT: Font = preload("res://ui/caratteri/piccolo.res")
 const TEXT_SIZE := 12
 ## Quanto è forte la luce del faro nei disegni, dal bordo al centro.
 const GLOW: Array[float] = [0.22, 0.36, 0.54]
@@ -204,7 +205,8 @@ func _draw_orders() -> void:
 	_draw_pixels(HAND, TOUCH - Vector2(12, 0), 3.0)
 	var button := Rect2(232, 118, 72, 44)
 	draw_style_box(get_theme_stylebox(&"normal", &"Button"), button)
-	_draw_text(Db.text("ordini.auto"), button.get_center(), get_theme_color(&"font_color", &"Button"), 16)
+	_draw_text(Db.text("ordini.auto"), button.get_center(), get_theme_color(&"font_color", &"Button"),
+			get_theme_font(&"font", &"Button"), get_theme_font_size(&"font_size", &"Button"))
 
 
 ## La luce del faro, a gradini.
@@ -250,11 +252,10 @@ func _draw_dot(at: Vector2, side: float, color: Color) -> void:
 
 ## Il nome di una luce o di una fascia.
 func _draw_word(id: String, at: Vector2, color: Color) -> void:
-	_draw_text(Db.text("tutorial.disegno." + id), at, color, TEXT_SIZE)
+	_draw_text(Db.text("tutorial.disegno." + id), at, color)
 
 
-func _draw_text(text: String, at: Vector2, color: Color, text_size: int) -> void:
-	var font := get_theme_default_font()
+func _draw_text(text: String, at: Vector2, color: Color, font := FONT, text_size := TEXT_SIZE) -> void:
 	var area := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size)
 	var from := at - area / 2.0 + Vector2(0, font.get_ascent(text_size))
 	draw_string(font, from.round(), text, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, color)

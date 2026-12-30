@@ -8,9 +8,9 @@ signal changed(values: Dictionary)
 signal released
 signal closed
 
-const DEFAULTS := {volume = 0.8, vibration = true, fewer_flashes = false}
+const DEFAULTS := {volume = 0.8, music = 0.8, vibration = true, fewer_flashes = false}
 
-## {volume: float da 0 a 1, vibration: bool, fewer_flashes: bool}.
+## {volume e music: float da 0 a 1, vibration: bool, fewer_flashes: bool}.
 var values := DEFAULTS.duplicate()
 
 
@@ -22,11 +22,14 @@ func _ready() -> void:
 	%FlashesNote.text = Db.text("impostazioni.lampi.nota")
 	%Close.text = Db.text("impostazioni.chiudi")
 	%Volume.value = values.volume * 100.0
+	%Music.value = values.music * 100.0
 	%Vibration.button_pressed = values.vibration
 	%Flashes.button_pressed = values.fewer_flashes
 	_refresh()
 	%Volume.value_changed.connect(func(value: float) -> void: _change("volume", value / 100.0))
 	%Volume.drag_ended.connect(func(_moved: bool) -> void: released.emit())
+	%Music.value_changed.connect(func(value: float) -> void: _change("music", value / 100.0))
+	%Music.drag_ended.connect(func(_moved: bool) -> void: released.emit())
 	%Vibration.toggled.connect(func(on: bool) -> void: _change("vibration", on))
 	%Flashes.toggled.connect(func(on: bool) -> void: _change("fewer_flashes", on))
 	for button: Button in [%Vibration, %Flashes]:
@@ -40,7 +43,8 @@ static func read(saved: Dictionary) -> Dictionary:
 	for key: String in DEFAULTS:
 		if typeof(saved.get(key)) == typeof(DEFAULTS[key]):
 			result[key] = saved[key]
-	result.volume = clampf(result.volume, 0.0, 1.0) if is_finite(result.volume) else DEFAULTS.volume
+	for key: String in ["volume", "music"]:
+		result[key] = clampf(result[key], 0.0, 1.0) if is_finite(result[key]) else DEFAULTS[key]
 	return result
 
 
@@ -52,5 +56,6 @@ func _change(key: String, value: Variant) -> void:
 
 func _refresh() -> void:
 	%VolumeTitle.text = Db.text("impostazioni.volume") % roundi(values.volume * 100.0)
+	%MusicTitle.text = Db.text("impostazioni.musica") % roundi(values.music * 100.0)
 	for button: Button in [%Vibration, %Flashes]:
 		button.text = Db.text("impostazioni.si" if button.button_pressed else "impostazioni.no")

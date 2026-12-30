@@ -20,13 +20,19 @@ func _open(canvas := CANVASES[0]) -> void:
 
 
 func _close() -> void:
-	# Il caricamento in corso va ritirato, altrimenti resta in sospeso.
-	ResourceLoader.load_threaded_get(LogoScreen.MAIN)
 	_viewport.free()
 
 
 func test_the_app_starts_from_the_logo() -> void:
 	eq(ProjectSettings.get_setting("application/run/main_scene"), "res://ui/logo.tscn")
+
+
+## In sottofondo il caricamento può fermarsi per sempre, e il gioco con lui.
+func test_the_game_is_loaded_before_the_logo_moves() -> void:
+	await _open()
+	eq(ResourceLoader.load_threaded_get_status(LogoScreen.MAIN), ResourceLoader.THREAD_LOAD_INVALID_RESOURCE)
+	eq(_logo._main.resource_path, LogoScreen.MAIN)
+	_close()
 
 
 func test_ends_alone_once() -> void:

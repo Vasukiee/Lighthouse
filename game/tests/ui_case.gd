@@ -46,6 +46,8 @@ func _check_controls(root: Control, canvas: Rect2, label: String) -> void:
 				if other_rect.grow(-0.5).intersects(rect):
 					ok(false, "%s: %s sopra %s" % [label, _describe(control), _describe(other)])
 			shown.append(control)
+		if control is Label or control is Button:
+			_check_font(control, label)
 		if control is Label:
 			var needed: float = control.get_combined_minimum_size().y
 			if control.autowrap_mode == TextServer.AUTOWRAP_OFF:
@@ -57,6 +59,23 @@ func _check_controls(root: Control, canvas: Rect2, label: String) -> void:
 			else:
 				ok(control.size.y >= needed - 0.5, "%s: %s tagliato" % [label, _describe(control)])
 	ok(not shown.is_empty(), label)
+
+
+## I caratteri sono a quadretti: hanno una misura sola, o il doppio per i titoli, e solo le lettere disegnate.
+## Se una manca, Godot la prende da un altro carattere senza dirlo.
+func _check_font(control: Control, label: String) -> void:
+	var font := control.get_theme_font("font") as FontFile
+	var px := control.get_theme_font_size("font_size")
+	if control.text.is_empty():
+		return
+	if font == null or font.fixed_size == 0:
+		ok(false, "%s: %s non usa i caratteri del gioco" % [label, control.name])
+		return
+	ok(px % font.fixed_size == 0, "%s: %s alto %d, il carattere è da %d" % [label, control.name, px, font.fixed_size])
+	for i in control.text.length():
+		var code: int = control.text.unicode_at(i)
+		if code != 10 and not font.has_char(code):
+			ok(false, "%s: a %s manca la lettera %x" % [label, control.name, code])
 
 
 ## Una notte con quattro eroi e quattro boss tra le prime, che ci sono di sicuro: la terza lo diventa, fino a Db.reset().

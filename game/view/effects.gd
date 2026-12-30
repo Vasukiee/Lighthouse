@@ -48,7 +48,8 @@ const TARGET_HALF_PX := 15.0
 ## Quanto durano i nomi delle fasce, quanto ci mettono a comparire e a sparire, e come sono scritti.
 const NAMES_S := 1.5
 const NAMES_FADE_S := 0.25
-const NAMES_FONT_PX := 13
+const NAMES_FONT: Font = preload("res://ui/caratteri/piccolo.res")
+const NAMES_FONT_PX := 12
 const NIGHT := Color("0a0f17")
 ## L'onda della Risacca: da quanto prima del nemico parte, metà della sua larghezza, e la parte del tempo
 ## in cui corre. Nel resto si infrange dove finisce la luce.
@@ -585,14 +586,13 @@ func _draw_names() -> void:
 	if _names_left == 0.0:
 		return
 	var alpha := minf(1.0, minf(_names_left, NAMES_S - _names_left) / NAMES_FADE_S)
-	var font := ThemeDB.fallback_font
 	var names := shown_names()
 	for band in names:
 		var text := Db.text("fascia.%s" % band)
-		var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAMES_FONT_PX)
-		var at := names[band] + Vector2(-size.x / 2.0, font.get_ascent(NAMES_FONT_PX) - size.y / 2.0)
-		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAMES_FONT_PX, 5, Color(NIGHT, alpha))
-		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAMES_FONT_PX, Color(PALE, alpha))
+		var size := NAMES_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAMES_FONT_PX)
+		var at := (names[band] + Vector2(-size.x / 2.0, NAMES_FONT.get_ascent(NAMES_FONT_PX) - size.y / 2.0)).round()
+		draw_string_outline(NAMES_FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAMES_FONT_PX, 5, Color(NIGHT, alpha))
+		draw_string(NAMES_FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAMES_FONT_PX, Color(PALE, alpha))
 
 
 func _dot(at: Vector2, side: float, color: Color) -> void:

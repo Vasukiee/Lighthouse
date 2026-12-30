@@ -5,13 +5,25 @@
 [ext_resource type="Texture2D" path="res://art/faro.png" id="3"]
 [ext_resource type="Script" path="res://view/effects.gd" id="4"]
 [ext_resource type="Texture2D" path="res://view/sea.png" id="5"]
+[ext_resource type="Texture2D" path="res://view/coast.png" id="6"]
+[ext_resource type="Texture2D" path="res://view/coast_lit.png" id="7"]
+[ext_resource type="Material" path="res://view/body_material.tres" id="8"]
+[ext_resource type="PackedScene" path="res://view/tower_upgrades.tscn" id="9"]
 
 [sub_resource type="ShaderMaterial" id="fog"]
 shader = ExtResource("2")
+shader_parameter/coast_map = ExtResource("6")
 shader_parameter/sea_pattern = ExtResource("5")
 
 [node name="Arena" type="Node2D"]
 script = ExtResource("1")
+
+[node name="Ground" type="Sprite2D" parent="."]
+z_index = -4
+position = Vector2(-0.01, -0.01)
+material = ExtResource("8")
+scale = Vector2(2, 2)
+texture = ExtResource("7")
 
 [node name="Enemies" type="Node2D" parent="."]
 y_sort_enabled = true
@@ -24,6 +36,8 @@ mouse_filter = 2
 [node name="Tower" type="Sprite2D" parent="."]
 z_index = -1
 texture = ExtResource("3")
+
+[node name="Upgrades" parent="." instance=ExtResource("9")]
 
 [node name="Effects" type="Node2D" parent="."]
 z_index = -1

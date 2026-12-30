@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/band_row.gd" id="1"]
+[ext_resource type="FontFile" path="res://ui/caratteri/piccolo.res" id="font_piccolo"]
 
 [node name="BandRow" type="PanelContainer"]
 custom_minimum_size = Vector2(0, 54)
@@ -18,7 +19,6 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 custom_minimum_size = Vector2(100, 0)
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
 
 [node name="Who" type="VBoxContainer" parent="Row"]
 unique_name_in_owner = true
@@ -30,12 +30,15 @@ theme_override_constants/separation = 0
 
 [node name="Who1" type="Label" parent="Row/Who"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_fonts/font = ExtResource("font_piccolo")
+theme_override_font_sizes/font_size = 12
 
 [node name="Who2" type="Label" parent="Row/Who"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_fonts/font = ExtResource("font_piccolo")
+theme_override_font_sizes/font_size = 12
 
 [node name="Who3" type="Label" parent="Row/Who"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_fonts/font = ExtResource("font_piccolo")
+theme_override_font_sizes/font_size = 12

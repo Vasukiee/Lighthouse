@@ -7,9 +7,13 @@ extends Node
 ##                  identica a quella vuota
 ##   creature_luce  le stesse alla luce
 ##   boss_bordo     un boss a metà sul bordo; il bordo cade nello stesso punto a ogni misura
-##   mare           l'isola senza nemici: il mare c'è, ha due colori, sta oltre i 10 metri con ogni luce, e
-##                  nessun quadretto si accende e si spegne in poco tempo
+##   mare           l'isola senza nemici: il mare ha due colori e resta al buio con ogni luce, non copre mai la
+##                  terra, e la terra al buio ha solo i suoi. Le linee delle fasce si leggono anche sulla roccia. E
+##                  nessun quadretto di mare o di terra si accende e si spegne in poco tempo
 ##   preparazione, combattimento, pausa  la schermata di gioco al round 15
+##   crollo, crollo_lato, buio  una partita appena persa: il faro che sprofonda, che si rovescia, e quando è a terra
+##   uscita, giorno  una partita appena vinta: chi l'ha chiusa fa il suo gesto, e la fine. In una notte la fine è la sua,
+##              e non va consegnata
 ##   carta_aperta  il combattimento con l'effetto di una carta aperto
 ##   scheda, scheda_supporto  il combattimento con la scheda di chi combatte e di chi aiuta
 ##   eroe, eroe_combattimento  la pagina Eroe in preparazione, e in combattimento all'ultimo round
@@ -41,7 +45,10 @@ const PLAY: PackedScene = preload("res://ui/play.tscn")
 const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "carta_aperta", "pausa",
 		"prima_preparazione", "scheda", "scheda_supporto",
 		"eroe", "eroe_combattimento", "scheda_eroe", "faro", "anteprima",
-		"ordine_becchino", "ordine_veggente", "ordine_guardiano"]
+		"ordine_becchino", "ordine_veggente", "ordine_guardiano",
+		"crollo", "crollo_lato", "buio", "uscita", "giorno"]
+## A che punto della sua scena si ferma ogni caso, in secondi.
+const ENDINGS := {"crollo": 0.8, "crollo_lato": 0.8, "buio": 2.5, "uscita": 1.4, "giorno": 10.0}
 const SCREENS := {
 	"menu": preload("res://ui/menu.tscn"), "menu_prima": preload("res://ui/menu.tscn"),
 	"menu_notte": preload("res://ui/menu.tscn"),
@@ -95,7 +102,7 @@ const DEFAULT_SIZE := "360x808"
 const TIME_S := 1.0
 ## Al primo round, in un momento in cui due paia di occhi sono accese.
 const FIRST_ROUND_S := 0.4
-## Luce che contiene tutte le creature, più larga di quella di gioco.
+## Luce che contiene tutte le creature, più larga di quella di gioco. Chi sta oltre la riva resta coperto dal mare.
 const ALL_LIT_M := 14.5
 const BOSS := &"palombaro"
 const EDGE_LIGHT_M := 6.0
@@ -110,14 +117,25 @@ const PLACES := {
 	&"falena": Vector2(282.0, 9.8),
 }
 
-## Luci con cui il mare non deve cambiare posto, in metri.
-const SEA_LIGHTS: Array[float] = [0.0, 4.0, 8.0, 10.0]
-const LAND_M := 10.0
+## Luci con cui il mare non deve cambiare, in metri. L'ultima arriva ben oltre la riva: in gioco non succede.
+const SEA_LIGHTS: Array[float] = [0.0, 4.0, 8.0, 10.0, 14.5]
 ## Da qui in là c'è solo mare: la costa più lontana, con un quadretto di margine.
 const OPEN_SEA_M := 11.0
+## A luce spenta il faro rischiara ancora la terra attorno: più in là è al buio.
+const DARK_LAND_M := 5.0
 ## Quanta parte del mare aperto è onda.
 const WAVES_SHARE := Vector2(0.04, 0.30)
-## Per quanto si guarda il mare, ogni quanto, e quanto un quadretto resta com'è prima di cambiare ancora.
+## Le luci con la linea più larga vicino alla roccia o sopra, in metri, e la fascia di chi combatte.
+const LINE_LIGHTS: Array[float] = [9.2, 9.6, 10.0]
+const LINE_HOME: Array[StringName] = [&"centro"]
+## Quanta luce aggiunge la linea più larga: al massimo tante volte tanto da un lato che dall'altro, e tanta parte
+## di quella attorno alla fascia di chi combatte.
+const LINE_UNEVEN := 1.5
+const LINE_BELOW_HOME := 0.75
+## Quanto stacca dai quadretti accanto il suo decimo più debole, a sud, dove passa sulla roccia. Senza il rinforzo
+## di coast.png non ci arriva.
+const LINE_WEAKEST := 0.055
+## Per quanto si guardano mare e terra, ogni quanto, e quanto un quadretto resta com'è prima di cambiare ancora.
 const SEA_WATCH_S := 12.0
 const SEA_STEP_S := 0.1
 const SEA_STILL_S := 1.5
@@ -206,6 +224,8 @@ func _shoot(case_name: String, size_text: String) -> Image:
 		await _check_edge(viewport, arena, size_text)
 	elif case_name == "mare":
 		await _check_sea(viewport, arena)
+		await _check_lines(viewport, arena)
+		await _check_calm(viewport, arena)
 	else:
 		await _check_dark(viewport, arena, case_name == "creature_buio")
 	viewport.free()
@@ -264,7 +284,9 @@ func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
 			"faro": TIME_S, "anteprima": TIME_S}.get(case_name, FIGHT_S)
 	for i in roundi(seconds / FRAME_S):
 		play.advance(FRAME_S)
-	if case_name.begins_with("ordine_"):
+	if case_name in ENDINGS:
+		_end_run(play, case_name)
+	elif case_name.begins_with("ordine_"):
 		_give_order(play)
 	elif case_name == "pausa":
 		play.pause()
@@ -290,6 +312,23 @@ func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
 	var image := await _capture(viewport)
 	viewport.free()
 	return image
+
+
+## Chiude la partita così com'è e porta la scena al punto voluto.
+func _end_run(play: Play, case_name: String) -> void:
+	if case_name in ["uscita", "giorno"]:
+		play.controller.combat.enemies.clear()
+		play.controller.combat.finished = true
+		play.controller.combat.won = true
+	else:
+		play.controller.state.hp = 0.0
+	while play.arena.ending == null:
+		play.advance(FRAME_S)
+	var ending := play.arena.ending
+	ending.sideways = case_name == "crollo_lato"
+	var until := play.arena.deaths_left_s() + Play.SCENE_AT_S + minf(ENDINGS[case_name], Ending.LENGTHS[ending.kind])
+	for i in roundi(until / FRAME_S):
+		play.advance(FRAME_S)
 
 
 ## Tocca il nemico colpibile più lontano appena ce ne sono tre. La Fossa la prende in mano prima, e poi
@@ -361,6 +400,10 @@ func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 		screen.entries[state.offered[1]].tapped.emit()
 	for i in 4:
 		await get_tree().process_frame
+	if screen is ResultScreen:
+		# Le scritte compaiono dopo la scena: qui si vuole il resoconto intero.
+		screen.set_process(false)
+		screen.skip()
 	var image := await _capture(viewport)
 	viewport.free()
 	return image
@@ -468,55 +511,142 @@ func _capture(viewport: SubViewport) -> Image:
 	return viewport.get_texture().get_image()
 
 
-## Il mare c'è, solo oltre i 10 metri e solo dei suoi due colori; e scorre senza lampeggiare.
+## Il mare è dove lo mette coast.png, solo dei suoi due colori con ogni luce, e mai sopra la terra; a luce spenta
+## ogni quadretto di terra ha il colore di ciò di cui è fatto.
 func _check_sea(viewport: SubViewport, arena: Arena) -> void:
 	arena.tower.visible = false
+	var map := _coast_map()
 	var ratio := _ratio(viewport)
-	var deep := Sea.DEEP.to_rgba32()
-	var wave := Sea.WAVE.to_rgba32()
+	var sea: Array[int] = [Sea.DEEP.to_rgba32(), Sea.WAVE.to_rgba32()]
+	# Materiale → i suoi colori al buio.
+	var night: Array[Array] = []
+	for colour in Coast.NIGHT:
+		night.append([colour.to_rgba32()])
+	# La nebbia sulla terra nuda sono granelli in più.
+	night[Coast.Kind.LAND] += night[Coast.Kind.SPECK]
 	for light in SEA_LIGHTS:
 		arena.set_light(light)
 		var image := await _capture(viewport)
 		var waves := 0
 		var total := 0
 		var others := 0
-		var nearest := INF
+		var tinted := 0
+		var covered := 0
 		for y in image.get_height():
 			for x in image.get_width():
-				var away := (Vector2(x + 0.5, y + 0.5) / ratio).distance_to(arena.position) / Arena.PX_PER_M
+				var way := Vector2(x + 0.5, y + 0.5) / ratio - arena.position
+				var away := way.length() / Arena.PX_PER_M
 				var colour := image.get_pixel(x, y).to_rgba32()
-				if colour == wave:
-					nearest = minf(nearest, away)
+				var kind := _kind(map, way)
+				if not Coast.is_sea(kind):
+					if colour not in night[kind]:
+						tinted += int(light == 0.0 and away > DARK_LAND_M)
+						covered += int(colour in sea)
+					continue
+				others += int(colour not in sea)
 				if away > OPEN_SEA_M:
 					total += 1
-					waves += int(colour == wave)
-					others += int(colour != wave and colour != deep)
+					waves += int(colour == sea[1])
 		var share := float(waves) / total
-		print("MARE luce %.0f: onde %.1f%% del mare aperto, pixel di altri colori %d, onda più vicina a %.2f m" % [
-				light, share * 100.0, others, nearest])
+		print("MARE luce %.1f: onde %.1f%% del mare aperto, pixel di mare di altri colori %d, di terra al buio %d, di terra coperti dal mare %d" % [
+				light, share * 100.0, others, tinted, covered])
 		if share < WAVES_SHARE.x or share > WAVES_SHARE.y or others > 0:
 			_fail("il mare non si vede come deve")
-		if nearest < LAND_M:
-			_fail("il mare arriva sotto i 10 metri")
-	await _check_sea_is_calm(viewport, arena)
+		if tinted > 0:
+			_fail("la terra al buio non ha i suoi colori")
+		if covered > 0:
+			_fail("il mare copre la terra")
 
 
-## Un punto per quadretto: chi cambia due volte in poco tempo lampeggia. Qualcuno però deve cambiare.
-func _check_sea_is_calm(viewport: SubViewport, arena: Arena) -> void:
+## La linea più larga passa sull'erba da un lato e sulla roccia dall'altro: dev'essere forte quasi uguale, senza
+## spezzarsi, e più debole di quella attorno alla fascia di chi combatte.
+func _check_lines(viewport: SubViewport, arena: Arena) -> void:
+	for light in LINE_LIGHTS:
+		arena.set_bands(light, LINE_HOME)
+		var at: Vector3 = arena.fog.material.get_shader_parameter("lines_px")
+		var image := await _capture(viewport)
+		# Più vicine del faro non accendono nessun quadretto.
+		arena.fog.material.set_shader_parameter("lines_px", -Vector3.ONE * Coast.CELLS)
+		var without := await _capture(viewport)
+		var north := _line_light(viewport, arena, [image, without], at.z, -1.0)
+		var south := _line_light(viewport, arena, [image, without], at.z, 1.0)
+		var home := _line_light(viewport, arena, [image, without], at.y, 1.0)
+		print("LINEE luce %.1f: la più larga aggiunge %.3f a nord e %.3f a sud, dove il decimo più debole stacca di %.3f; quella di chi combatte aggiunge %.3f" % [
+				light, north.added, south.added, south.weakest, home.added])
+		if maxf(north.added, south.added) > minf(north.added, south.added) * LINE_UNEVEN:
+			_fail("la linea più larga è più forte da un lato")
+		if maxf(north.added, south.added) > home.added * LINE_BELOW_HOME:
+			_fail("la linea più larga sembra quella di chi combatte")
+		if south.weakest < LINE_WEAKEST:
+			_fail("la linea più larga si spezza")
+
+
+## La linea a `line_px` dal faro, sopra o sotto secondo `side`, nella stessa immagine con e senza linee: quanta luce
+## aggiunge in media, e di quanto il suo decimo più debole stacca dalla terra accanto.
+func _line_light(viewport: SubViewport, arena: Arena, images: Array[Image], line_px: float, side: float) -> Dictionary:
+	const ASIDE_PX: Array[float] = [-6.0, -4.0, 4.0, 6.0]
+	var map := _coast_map()
+	var ratio := _ratio(viewport)
+	var added := 0.0
+	var contrasts := PackedFloat32Array()
+	for y in Coast.CELLS:
+		for x in Coast.CELLS:
+			var way := Coast.place(Vector2i(x, y))
+			# Gli stessi quadretti che accende bands() in fog.gdshader.
+			if way.y * side < 0.0 or absf(way.length() + 0.5 - line_px) > Coast.CELL_PX / 2.0:
+				continue
+			var here := _luminance(images[0], (arena.position + way) * ratio)
+			added += here - _luminance(images[1], (arena.position + way) * ratio)
+			var around := 0.0
+			var count := 0
+			for px in ASIDE_PX:
+				var aside := way + way.normalized() * px
+				if not Coast.is_sea(_kind(map, aside)):
+					around += _luminance(images[0], (arena.position + aside) * ratio)
+					count += 1
+			contrasts.append(here - around / count)
+	contrasts.sort()
+	return {added = added / contrasts.size(), weakest = contrasts[contrasts.size() / 10]}
+
+
+func _luminance(image: Image, at: Vector2) -> float:
+	return image.get_pixelv(Vector2i(at)).get_luminance()
+
+
+func _coast_map() -> Image:
+	return (load("res://view/coast.png") as Texture2D).get_image()
+
+
+## Di che cosa è fatto il quadretto a `way` pixel dal faro.
+func _kind(map: Image, way: Vector2) -> int:
+	var cell := Vector2i(((way + Vector2.ONE * Coast.NUDGE_PX) / Coast.CELL_PX).floor()) + Vector2i.ONE * (Coast.CELLS / 2)
+	return map.get_pixelv(cell).r8 if Rect2i(Vector2i.ZERO, map.get_size()).has_point(cell) else Coast.Kind.SEA
+
+
+## Un punto per quadretto, a luce spenta: chi cambia due volte in poco tempo lampeggia. Qualcuno però deve
+## cambiare, sia in mare sia sulla terra.
+func _check_calm(viewport: SubViewport, arena: Arena) -> void:
+	arena.set_light(0.0)
+	var map := _coast_map()
 	var ratio := _ratio(viewport)
 	var points: Array[Vector2i] = []
-	var area := viewport.get_visible_rect().size
-	for y in range(1, int(area.y), 2):
-		for x in range(1, int(area.x), 2):
-			if Vector2(x, y).distance_to(arena.position) > OPEN_SEA_M * Arena.PX_PER_M:
-				points.append(Vector2i(Vector2(x, y) * ratio))
+	var at_sea: Array[bool] = []
+	var area := viewport.get_visible_rect()
+	var half := Vector2i((arena.position / Coast.CELL_PX).ceil())
+	for y in range(-half.y, half.y):
+		for x in range(-half.x, half.x):
+			var way := (Vector2(x, y) + Vector2.ONE * 0.5) * Coast.CELL_PX
+			if way.length() > DARK_LAND_M * Arena.PX_PER_M and area.has_point(arena.position + way):
+				points.append(Vector2i((arena.position + way) * ratio))
+				at_sea.append(Coast.is_sea(_kind(map, way)))
 	var last := PackedInt32Array()
 	var changed_at := PackedFloat32Array()
 	last.resize(points.size())
 	changed_at.resize(points.size())
 	changed_at.fill(-INF)
-	var changes := 0
-	var blinks := 0
+	# Per la terra e per il mare.
+	var changes: Array[int] = [0, 0]
+	var blinks: Array[int] = [0, 0]
 	for step in roundi(SEA_WATCH_S / SEA_STEP_S):
 		arena.advance(SEA_STEP_S)
 		var image := await _capture(viewport)
@@ -524,14 +654,15 @@ func _check_sea_is_calm(viewport: SubViewport, arena: Arena) -> void:
 		for i in points.size():
 			var colour := int(image.get_pixelv(points[i]).to_rgba32())
 			if step > 0 and colour != last[i]:
-				changes += 1
-				blinks += int(now - changed_at[i] < SEA_STILL_S)
+				changes[int(at_sea[i])] += 1
+				blinks[int(at_sea[i])] += int(now - changed_at[i] < SEA_STILL_S)
 				changed_at[i] = now
 			last[i] = colour
-	print("MARE in %.0f s: %d cambi su %d quadretti, %d cambiati due volte in meno di %.1f s" % [
-			SEA_WATCH_S, changes, points.size(), blinks, SEA_STILL_S])
-	if changes == 0 or blinks > 0:
-		_fail("il mare è fermo o lampeggia")
+	for i in 2:
+		print("%s in %.0f s: %d cambi su %d quadretti, %d cambiati due volte in meno di %.1f s" % [
+				["TERRA", "MARE"][i], SEA_WATCH_S, changes[i], at_sea.count(i == 1), blinks[i], SEA_STILL_S])
+	if 0 in changes or blinks != [0, 0]:
+		_fail("il mare o la terra al buio sono fermi o lampeggiano")
 
 
 ## La stessa scena con e senza nemici, sempre senza occhi. Alla luce le due immagini devono essere
@@ -583,7 +714,7 @@ func _check_edge(viewport: SubViewport, arena: Arena, size_text: String) -> void
 
 
 ## Il raggio a cui il calore medio (rosso meno blu) scende a metà tra dentro e fuori.
-func _measure_edge(image: Image, center: Vector2, ratio: float, middle: float) -> float:
+func _measure_edge(image: Image, center: Vector2, ratio: Vector2, middle: float) -> float:
 	const MARGIN_PX := 8.0
 	const STEP_PX := 0.25
 	var half := (_warmth(image, center, ratio, middle - MARGIN_PX)
@@ -594,7 +725,7 @@ func _measure_edge(image: Image, center: Vector2, ratio: float, middle: float) -
 	return radius
 
 
-func _warmth(image: Image, center: Vector2, ratio: float, radius: float) -> float:
+func _warmth(image: Image, center: Vector2, ratio: Vector2, radius: float) -> float:
 	const SAMPLES := 720
 	var total := 0.0
 	for i in SAMPLES:
@@ -604,8 +735,10 @@ func _warmth(image: Image, center: Vector2, ratio: float, radius: float) -> floa
 	return total / SAMPLES
 
 
-func _ratio(viewport: SubViewport) -> float:
-	return viewport.size.x / viewport.get_visible_rect().size.x
+## Quanti pixel dell'immagine fa un'unità della base. Tra larghezza e altezza cambia di pochissimo: la base è a unità
+## intere.
+func _ratio(viewport: SubViewport) -> Vector2:
+	return Vector2(viewport.size) / viewport.get_visible_rect().size
 
 
 func _fail(message: String) -> void:

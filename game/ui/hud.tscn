@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://ui/hud.gd" id="1"]
 [ext_resource type="Texture2D" path="res://art/icona_olio.png" id="2"]
 [ext_resource type="Texture2D" path="res://art/icona_occhi.png" id="3"]
+[ext_resource type="FontFile" path="res://ui/caratteri/piccolo.res" id="font_piccolo"]
 
 [node name="Hud" type="HBoxContainer"]
 custom_minimum_size = Vector2(0, 51)
@@ -35,7 +36,8 @@ texture = ExtResource("2")
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Warm"
-theme_override_font_sizes/font_size = 13
+theme_override_fonts/font = ExtResource("font_piccolo")
+theme_override_font_sizes/font_size = 12
 
 [node name="EyesBox" type="HBoxContainer" parent="Info/Row"]
 layout_mode = 2
@@ -52,11 +54,13 @@ texture = ExtResource("3")
 [node name="Eyes" type="Label" parent="Info/Row/EyesBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_fonts/font = ExtResource("font_piccolo")
+theme_override_font_sizes/font_size = 12
 
 [node name="Round" type="Label" parent="Info/Row"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_fonts/font = ExtResource("font_piccolo")
 theme_override_font_sizes/font_size = 12
 
 [node name="Lost" type="ProgressBar" parent="Info"]
@@ -89,6 +93,7 @@ offset_right = -5.0
 theme_override_colors/font_color = Color(1, 0.97, 0.9, 1)
 theme_override_colors/font_outline_color = Color(0.039, 0.055, 0.078, 1)
 theme_override_constants/outline_size = 4
+theme_override_fonts/font = ExtResource("font_piccolo")
 theme_override_font_sizes/font_size = 12
 vertical_alignment = 1
 

@@ -5,6 +5,7 @@ uniform vec2 center_px;
 uniform float light_px;
 uniform float edge_px;
 uniform float dark_alpha = 0.0; // quanto si vede al buio
+uniform float burning = 1.0; // quanto resta della luce del faro, vedi ending.gd
 
 // Coordinate del canvas: FRAGCOORD sul telefono è in pixel fisici.
 varying vec2 canvas_pos;
@@ -14,5 +15,5 @@ void vertex() {
 }
 
 void fragment() {
-	COLOR.a *= mix(1.0, dark_alpha, smoothstep(light_px - edge_px, light_px, distance(canvas_pos, center_px)));
+	COLOR.a *= burning * mix(1.0, dark_alpha, smoothstep(light_px - edge_px, light_px, distance(canvas_pos, center_px)));
 }

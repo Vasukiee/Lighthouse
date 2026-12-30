@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://ui/story.gd" id="1"]
 [ext_resource type="Theme" path="res://ui/tema.tres" id="2"]
 [ext_resource type="Script" path="res://ui/story_picture.gd" id="3"]
+[ext_resource type="FontFile" path="res://ui/caratteri/titoli.res" id="font_titoli"]
 
 [node name="Story" type="Control"]
 layout_mode = 3
@@ -45,6 +46,7 @@ mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("font_titoli")
 theme_override_font_sizes/font_size = 16
 
 [node name="Skip" type="Button" parent="Margins/Column/Head"]
@@ -70,7 +72,8 @@ script = ExtResource("3")
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Warm"
-theme_override_font_sizes/font_size = 24
+theme_override_fonts/font = ExtResource("font_titoli")
+theme_override_font_sizes/font_size = 32
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -80,6 +83,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.941, 0.784, 1)
 theme_override_constants/line_spacing = 4
 theme_override_constants/paragraph_spacing = 10
+theme_override_fonts/font = ExtResource("font_titoli")
 theme_override_font_sizes/font_size = 16
 autowrap_mode = 3
 

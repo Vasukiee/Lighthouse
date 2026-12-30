@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://ui/settings.gd" id="1"]
 [ext_resource type="Theme" path="res://ui/tema.tres" id="2"]
+[ext_resource type="FontFile" path="res://ui/caratteri/titoli.res" id="font_titoli"]
 
 [node name="Settings" type="Control"]
 layout_mode = 3
@@ -31,7 +32,8 @@ theme_override_constants/separation = 8
 [node name="Title" type="Label" parent="Page/Column"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
+theme_override_fonts/font = ExtResource("font_titoli")
+theme_override_font_sizes/font_size = 32
 horizontal_alignment = 1
 
 [node name="Rows" type="VBoxContainer" parent="Page/Column"]
@@ -49,9 +51,22 @@ theme_override_constants/separation = 0
 [node name="VolumeTitle" type="Label" parent="Page/Column/Rows/Sound"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_fonts/font = ExtResource("font_titoli")
 theme_override_font_sizes/font_size = 16
 
 [node name="Volume" type="HSlider" parent="Page/Column/Rows/Sound"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+step = 10.0
+
+[node name="MusicTitle" type="Label" parent="Page/Column/Rows/Sound"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_fonts/font = ExtResource("font_titoli")
+theme_override_font_sizes/font_size = 16
+
+[node name="Music" type="HSlider" parent="Page/Column/Rows/Sound"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
@@ -72,6 +87,7 @@ theme_override_constants/separation = 0
 [node name="VibrationTitle" type="Label" parent="Page/Column/Rows/VibrationRow/Texts"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_fonts/font = ExtResource("font_titoli")
 theme_override_font_sizes/font_size = 16
 
 [node name="VibrationNote" type="Label" parent="Page/Column/Rows/VibrationRow/Texts"]
@@ -102,6 +118,7 @@ theme_override_constants/separation = 0
 [node name="FlashesTitle" type="Label" parent="Page/Column/Rows/FlashesRow/Texts"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_fonts/font = ExtResource("font_titoli")
 theme_override_font_sizes/font_size = 16
 
 [node name="FlashesNote" type="Label" parent="Page/Column/Rows/FlashesRow/Texts"]

@@ -1,14 +1,16 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://view/light_probe.gd" id="1"]
 [ext_resource type="Shader" path="res://view/body.gdshader" id="2"]
 [ext_resource type="Shader" path="res://view/fog.gdshader" id="3"]
+[ext_resource type="Texture2D" path="res://view/coast.png" id="4"]
 
 [sub_resource type="ShaderMaterial" id="body"]
 shader = ExtResource("2")
 
 [sub_resource type="ShaderMaterial" id="fog"]
 shader = ExtResource("3")
+shader_parameter/coast_map = ExtResource("4")
 
 [node name="LightProbe" type="Node2D"]
 script = ExtResource("1")

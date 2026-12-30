@@ -18,7 +18,7 @@ func test_redraw() -> void:
 	eq(after.any(func(id: StringName) -> bool: return id in before), false, str([before, after]))
 	eq(_main.screen.entries.keys(), after)
 	eq([_main.screen.selected, _confirm().disabled], [&"", true])
-	eq(_main.screen.entries.values().map(func(e: Entry) -> StringName: return e.theme_type_variation), [&"Cell", &"Cell", &"Cell"])
+	eq(_main.screen.entries.values().map(func(c: Card) -> bool: return c.selected), [false, false, false])
 	eq(_scroll_of(_main.screen.get_node("%List")).scroll_vertical, 0)
 	eq(_button().visible, false)
 	await _choose_card()

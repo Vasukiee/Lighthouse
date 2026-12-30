@@ -3,7 +3,7 @@ extends Node2D
 ## Il campo di gioco: faro, isola, mare, buio e nemici. Legge il combattimento e non decide nulla.
 ## L'origine è il centro del faro: chi la usa la sposta dove vuole, la nebbia copre comunque lo schermo.
 ## I piani (z_index) sono negativi, così l'interfaccia nella stessa scena resta sopra:
-## corpi -3, nebbia -2, faro e segni degli attacchi -1, occhi 0.
+## terra alla luce -4, corpi -3, nebbia -2, faro e segni degli attacchi -1, occhi 0.
 
 const PX_PER_M := 12.0
 ## Fotogrammi di camminata per ogni metro percorso.
@@ -47,8 +47,13 @@ var gentle := false:
 	set(value):
 		gentle = value
 		effects.gentle = value
-		for view: EnemyView in views.values() + preview_views + _dying:
+		for view: EnemyView in views.values() + preview_views + _dying + _watching:
 			view.gentle = value
+
+## La fine della partita, da quando comincia: vedi Ending.open().
+var ending: Ending
+## Quanto si muovono nebbia e mare: a partita persa si fermano piano, da 1 a 0.
+var calm := 1.0
 
 ## A ×4 dirada i lampi. La velocità gliela dà chi fa scorrere il tempo.
 var pace := Pace.new()
@@ -66,6 +71,8 @@ var _hands_on := false
 var _marks_on := false
 ## Chi è appena morto e si sta spegnendo.
 var _dying: Array[EnemyView] = []
+## Chi guarda dal buio a partita persa, vedi add_eyes().
+var _watching: Array[EnemyView] = []
 ## Chi ha ricevuto un colpo che il ritmo ha taciuto → {source, power, angle, explodes}: da chi, &"" se da
 ## un'esplosione, quanto era forte lo sguardo, dove puntava il raggio e se morendo è esploso. Si vede con il
 ## prossimo attacco, o da solo.
@@ -76,8 +83,8 @@ var _alone_left := 0.0
 ## Da 1, faro appena colpito, a 0.
 var _shake := 0.0
 var _time := 0.0
-## Il mare ha un tempo suo: con meno lampi va più piano, e cambiando l'impostazione non salta.
-var _sea_time := 0.0
+## Il mare e la nebbia hanno un tempo loro: con meno lampi va più piano, e cambiando l'impostazione non salta.
+var _weather_time := 0.0
 ## Quali viste in anteprima sono accese, anche se stanno ancora sfumando.
 var _lit: Array[bool] = []
 ## Quanto manca al prossimo cambio, acceso o spento, di ogni vista in anteprima.
@@ -86,21 +93,26 @@ var _rng := RandomNumberGenerator.new()
 
 @onready var fog: ColorRect = $Fog
 @onready var tower: Sprite2D = $Tower
+@onready var upgrades: TowerUpgrades = $Upgrades
 @onready var effects: Effects = $Effects
 @onready var _enemies: Node2D = $Enemies
 @onready var _fog_material: ShaderMaterial = fog.material
 ## Tutti quelli che dipendono dalla luce del faro.
 @onready var _lit_materials: Array[ShaderMaterial] = [
-	_fog_material, EnemyView.BODY_MATERIAL, EnemyView.HANDS_MATERIAL,
+	_fog_material, EnemyView.BODY_MATERIAL, EnemyView.HANDS_MATERIAL, upgrades.salt.material,
 ]
 
 
 func _ready() -> void:
 	for shader_material: ShaderMaterial in _lit_materials:
 		shader_material.set_shader_parameter("edge_px", _edge_px)
-	_fog_material.set_shader_parameter("coast_px", Sea.coast_px())
-	_fog_material.set_shader_parameter("rocks_px", Sea.rocks_px())
-	_fog_material.set_shader_parameter("rock_half_px", Sea.ROCK_HALF_PX)
+	upgrades.setup(tower)
+	_fog_material.set_shader_parameter("night", Coast.colours(Coast.NIGHT))
+	_fog_material.set_shader_parameter("day_colours", Coast.colours(Coast.DAY))
+	_fog_material.set_shader_parameter("day_wave", Sea.DAY_WAVE)
+	# I materiali sono gli stessi per ogni campo: quello di prima può averli lasciati al buio o di giorno.
+	for look: String in Ending.LOOKS:
+		show_look(look, Ending.LOOKS[look])
 	_fog_material.set_shader_parameter("sea_deep", Sea.DEEP)
 	_fog_material.set_shader_parameter("sea_wave", Sea.WAVE)
 	set_light(Db.rules().luce.modi.larga.raggio_m)
@@ -154,7 +166,19 @@ func set_light(m: float) -> void:
 	# In combattimento la luce non scende mai sotto il minimo: più in basso il faro si sta spegnendo.
 	EnemyView.HANDS_MATERIAL.set_shader_parameter("dark_alpha", HANDS_IN_DARK * minf(1.0, m / _least_light_m))
 	effects.set_light(m * PX_PER_M)
+	upgrades.set_light(m * PX_PER_M)
 	_show_bands(m)
+
+
+## Uno degli aspetti di Ending.LOOKS: quanto il faro fa ancora luce vale anche per i corpi, le linee anche per il Sale
+## che ci sta in mezzo, il resto è della nebbia.
+func show_look(look: String, value: float) -> void:
+	_fog_material.set_shader_parameter(look, value)
+	if look == "lines_seen":
+		upgrades.salt.material.set_shader_parameter(look, value)
+	elif look == "burning":
+		for shader_material: ShaderMaterial in [EnemyView.BODY_MATERIAL, EnemyView.HANDS_MATERIAL]:
+			shader_material.set_shader_parameter(look, value)
 
 
 ## La luce, in metri, e le fasce in cui dà il meglio chi combatte, che si vedono più marcate.
@@ -284,6 +308,16 @@ func sync(alpha: float) -> void:
 			_raise_dust(view)
 
 
+## Per quanto ancora si guarda morire un boss, in secondi: 0 se nessuno.
+func deaths_left_s() -> float:
+	var result := 0.0
+	for view in _dying:
+		# Se il colpo ancora non si è visto, comincia a morire solo dopo.
+		var waits := maxf(0.0, _alone_left) if view in _withheld and view.death_left_s() > 0.0 else 0.0
+		result = maxf(result, waits + view.death_left_s())
+	return result
+
+
 ## Segna sul campo gli ordini in corso: chi è fissato e dove resta puntato il raggio.
 func show_orders() -> void:
 	effects.hide_orders()
@@ -304,12 +338,14 @@ func advance(delta: float) -> void:
 		# Un'attesa intera prima del prossimo: così nemmeno questo lampo è più fitto che a ×2.
 		pace.allows(&"attack", _attack_wait_s)
 		_show_withheld({}, {})
-	_fog_material.set_shader_parameter("time_s", _time)
-	_sea_time += delta / (Sea.GENTLE_SLOWDOWN if gentle else 1.0)
-	_fog_material.set_shader_parameter("sea_drift", Sea.drift(_sea_time))
+	_weather_time += delta * calm / (Sea.GENTLE_SLOWDOWN if gentle else 1.0)
+	_fog_material.set_shader_parameter("time_s", _weather_time)
+	_fog_material.set_shader_parameter("sea_drift", Sea.drift(_weather_time))
 	for uid in views:
 		views[uid].recover(delta)
 		views[uid].animate(_time + uid * PHASE_S)
+	for i in _watching.size():
+		_watching[i].animate(_time + i * PHASE_S)
 	for view in _dying:
 		# Chi è morto di un colpo che ancora non si è visto aspetta.
 		if view in _withheld:
@@ -321,6 +357,7 @@ func advance(delta: float) -> void:
 	_shake = maxf(0.0, _shake - delta / SHAKE_S)
 	tower.position.x = SHAKE_PX * _shake * cos(_time * TAU * SHAKES_PER_S)
 	tower.modulate = Color.WHITE if gentle else Color.WHITE.lerp(TOWER_HIT_COLOR, _shake)
+	upgrades.follow()
 	for i in preview_views.size():
 		preview_views[i].animate(_time + i * PHASE_S, true)
 		_blink_left[i] -= delta
@@ -339,10 +376,11 @@ func _layout() -> void:
 
 
 func _clear() -> void:
-	for view in views.values() + preview_views + _dying:
+	for view in views.values() + preview_views + _dying + _watching:
 		view.queue_free()
 	views.clear()
 	_dying.clear()
+	_watching.clear()
 	_withheld.clear()
 	effects.clear()
 	preview_views.clear()
@@ -464,9 +502,9 @@ func _lengthen(beams: Dictionary[float, float], angle: float, view: EnemyView) -
 	beams[angle] = maxf(beams.get(angle, 0.0), view.position.length())
 
 
-## La polvere di chi muore. Nel buio si spengono solo gli occhi.
+## La polvere di chi muore. Nel buio si spengono solo gli occhi. I boss non ne fanno: hanno una morte loro.
 func _raise_dust(view: EnemyView) -> void:
-	if view.position.length() <= _combat.light * PX_PER_M:
+	if not BossDeath.has(view.kind) and view.position.length() <= _combat.light * PX_PER_M:
 		effects.add(&"dust", _ground(view, Effects.CLODS_BOX))
 
 
@@ -486,6 +524,15 @@ func _add_view(kind: StringName) -> EnemyView:
 	_enemies.add_child(view)
 	view.setup(kind)
 	view.gentle = gentle
+	return view
+
+
+## Gli occhi di una creatura fermi nel buio, senza corpo: per la fine della partita. Chi la chiama li mette a posto.
+func add_eyes(kind: StringName) -> EnemyView:
+	var view := _add_view(kind)
+	view.body.visible = false
+	view.still = true
+	_watching.append(view)
 	return view
 
 

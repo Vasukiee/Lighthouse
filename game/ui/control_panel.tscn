@@ -5,6 +5,7 @@
 [ext_resource type="Texture2D" path="res://art/icona_olio.png" id="3"]
 [ext_resource type="Texture2D" path="res://art/icona_occhi.png" id="4"]
 [ext_resource type="PackedScene" path="res://ui/command_row.tscn" id="5"]
+[ext_resource type="FontFile" path="res://ui/caratteri/piccolo.res" id="font_piccolo"]
 
 [sub_resource type="ButtonGroup" id="pages"]
 
@@ -211,6 +212,7 @@ unique_name_in_owner = true
 texture_filter = 2
 layout_mode = 2
 theme_type_variation = &"Small"
+theme_override_fonts/font = ExtResource("font_piccolo")
 theme_override_font_sizes/font_size = 12
 horizontal_alignment = 1
 

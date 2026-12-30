@@ -13,6 +13,7 @@ var waiting: Array[StringName] = []
 
 var _current := &""
 var _left := 0.0
+var _held := false
 
 
 func _ready() -> void:
@@ -22,10 +23,16 @@ func _ready() -> void:
 
 func advance(delta: float) -> void:
 	_left = maxf(0.0, _left - delta)
-	if _left == 0.0 and not waiting.is_empty():
+	if _left == 0.0 and not _held and not waiting.is_empty():
 		_show_next()
 	visible = _left > 0.0
 	modulate.a = clampf(minf(_left, SHOW_S - _left) / FADE_S, 0.0, 1.0)
+
+
+## Finita la partita nessuna scritta copre il campo: chi c'è sfuma, gli altri aspettano. Li dice il resoconto.
+func hold() -> void:
+	_held = true
+	_left = minf(_left, FADE_S)
 
 
 ## Quelli che nessuno ha potuto leggere, compreso uno appena comparso: chi cambia schermata li passa alla prossima.

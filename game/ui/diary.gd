@@ -6,9 +6,9 @@ extends Control
 signal closed
 
 const TEXT_COLOUR := Color(1.0, 0.941, 0.784)
+const FONT: Font = preload("res://ui/caratteri/titoli.res")
 const TEXT_SIZE := 16
-const CHAPTER_SIZE := 22
-const NIGHT_SIZE := 18
+const CHAPTER_SIZE := 32
 const PICTURE_HEIGHT := 64.0
 const PICTURE_TIMES := 2
 
@@ -38,7 +38,7 @@ func _add_chapter(chapter: Dictionary) -> void:
 func _add_night(night: int) -> void:
 	var unknown := Db.text("diario.ignoto")
 	var is_open := _has_read_any(night)
-	var title := _add_line(Db.text("diario.notte") % [night, Story.title(night) if is_open else unknown], NIGHT_SIZE)
+	var title := _add_line(Db.text("diario.notte") % [night, Story.title(night) if is_open else unknown], TEXT_SIZE)
 	if not is_open:
 		return
 	title.theme_type_variation = &"Warm"
@@ -69,6 +69,7 @@ func _add_line(text: String, font_size: int) -> Label:
 	var line := Label.new()
 	line.text = text
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.add_theme_font_override("font", FONT)
 	line.add_theme_font_size_override("font_size", font_size)
 	line.add_theme_constant_override("paragraph_spacing", 8)
 	%List.add_child(line)

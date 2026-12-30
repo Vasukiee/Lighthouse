@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://ui/cards.gd" id="1"]
 [ext_resource type="Theme" path="res://ui/tema.tres" id="2"]
 [ext_resource type="Texture2D" path="res://art/icona_occhi.png" id="3"]
+[ext_resource type="FontFile" path="res://ui/caratteri/titoli.res" id="font_titoli"]
 
 [node name="Cards" type="Control"]
 layout_mode = 3
@@ -20,14 +21,14 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 10
+theme_override_constants/margin_top = 6
 theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_bottom = 6
 
 [node name="Column" type="VBoxContainer" parent="Page"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 3
 
 [node name="Head" type="HBoxContainer" parent="Page/Column"]
 layout_mode = 2
@@ -49,10 +50,15 @@ size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 0
 
+[node name="Lead" type="Label" parent="Page/Column/Head/Texts"]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="Title" type="Label" parent="Page/Column/Head/Texts"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 22
+theme_override_fonts/font = ExtResource("font_titoli")
+theme_override_font_sizes/font_size = 32
 
 [node name="Eyes" type="HBoxContainer" parent="Page/Column/Head/Texts"]
 unique_name_in_owner = true
@@ -88,7 +94,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 1
-theme_override_constants/separation = 8
+theme_override_constants/separation = 3
 
 [node name="Buttons" type="VBoxContainer" parent="Page/Column"]
 layout_mode = 2

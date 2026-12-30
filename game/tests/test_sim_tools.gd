@@ -36,7 +36,7 @@ func test_quick_and_full() -> void:
 	var result := _sim(["--full", "--seeds", "1"])
 	eq(result.code, 0, result.output)
 	var expected := {"defeats": 72}
-	var modes: Array[String] = ["reasoned", "attentive", "random", "saving", "cards"]
+	var modes: Array[String] = ["reasoned", "attentive", "random", "saving", "cards", "idle"]
 	for id in Db.ids(&"potenziamenti"):
 		modes.append("first:" + id)
 	for part: String in ["tower", "hero", "light", "cards"]:

@@ -109,6 +109,7 @@ static func frame_stats(frames: PackedFloat32Array) -> Dictionary:
 func _ready() -> void:
 	_tower.texture = _texture(TOWER_ART)
 	_spawn_enemies()
+	_fog_material.set_shader_parameter("night", Coast.colours(Coast.NIGHT))
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	_update_view()

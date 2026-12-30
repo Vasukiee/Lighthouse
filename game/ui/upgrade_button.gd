@@ -16,7 +16,7 @@ const HERO_FIELDS := {
 }
 ## Questi si leggono in percentuale.
 const SHARES: Array[StringName] = [&"rallentamento", &"bonus_danno", &"per_morte", &"per_colpo", &"per_nemico", &"al_secondo"]
-const DISABLED_ALPHA := 0.45
+const DISABLED_ALPHA := 0.6
 
 var id: StringName
 ## Il livello scritto sul pulsante, -1 finché non c'è scritto nulla.

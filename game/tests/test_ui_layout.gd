@@ -42,7 +42,8 @@ func test_layout() -> void:
 		var result := _result_screen({&"levriero": 100.0})
 		result.state.stats.cards_taken = longest.slice(0, 3)
 		result.discoveries = Bestiary.ids()
-		await _check_screen(result, canvas, "fine", false)
+		# Con le carte più lunghe scorre: sopra c'è l'isola, e una sfumatura dice che sotto c'è altro.
+		await _check_screen(result, canvas, "fine", true)
 		_viewport.free()
 		await _check_screen(load("res://ui/settings.tscn").instantiate(), canvas, "impostazioni", false)
 		_viewport.free()

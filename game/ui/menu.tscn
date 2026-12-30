@@ -4,6 +4,17 @@
 [ext_resource type="Theme" path="res://ui/tema.tres" id="2"]
 [ext_resource type="PackedScene" path="res://view/arena.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://ui/tutorial.tscn" id="4"]
+[ext_resource type="Script" path="res://ui/headline.gd" id="headline"]
+[ext_resource type="Shader" path="res://ui/headline.gdshader" id="headline_shader"]
+[ext_resource type="Texture2D" path="res://ui/headline.png" id="headline_png"]
+[ext_resource type="FontFile" path="res://ui/caratteri/titoli.res" id="font_titoli"]
+
+[sub_resource type="ShaderMaterial" id="headline"]
+shader = ExtResource("headline_shader")
+shader_parameter/dark = PackedColorArray(0, 0, 0, 0, 0.01961, 0.02745, 0.03922, 1, 0.2235, 0.2667, 0.302, 1, 0.4, 0.4549, 0.4941, 1, 0.5804, 0.6353, 0.6706, 1, 0.7647, 0.8078, 0.8314, 1, 0.949, 0.7059, 0.3608, 1, 0.1686, 0.2039, 0.2353, 1, 0.4902, 0.5451, 0.5804, 1)
+shader_parameter/lit = PackedColorArray(0.949, 0.706, 0.361, 0.26, 0.01961, 0.02745, 0.03922, 1, 0.4196, 0.3098, 0.1882, 1, 0.7255, 0.5255, 0.2706, 1, 0.9333, 0.749, 0.4549, 1, 1, 0.9412, 0.7843, 1, 1, 0.8784, 0.6275, 1, 0.3529, 0.2549, 0.1529, 1, 0.8275, 0.6353, 0.3608, 1)
+shader_parameter/spot = 57.0
+shader_parameter/power = 0.0
 
 [node name="Menu" type="Control"]
 layout_mode = 3
@@ -33,17 +44,19 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="Title" type="Label" parent="Page/Column"]
+[node name="Title" type="TextureRect" parent="Page/Column"]
 unique_name_in_owner = true
+material = SubResource("headline")
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.941, 0.784, 1)
-theme_override_font_sizes/font_size = 30
-horizontal_alignment = 1
-autowrap_mode = 3
+size_flags_horizontal = 4
+mouse_filter = 2
+texture = ExtResource("headline_png")
+script = ExtResource("headline")
 
 [node name="Motto" type="Label" parent="Page/Column"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_fonts/font = ExtResource("font_titoli")
 theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1
 autowrap_mode = 3
@@ -115,7 +128,8 @@ theme_override_constants/separation = 10
 [node name="ConfirmTitle" type="Label" parent="Page/Column/Confirm"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 22
+theme_override_fonts/font = ExtResource("font_titoli")
+theme_override_font_sizes/font_size = 32
 horizontal_alignment = 1
 autowrap_mode = 3
 

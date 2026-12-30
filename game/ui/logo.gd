@@ -1,11 +1,11 @@
 class_name LogoScreen
 extends Control
 ## Il logo di avvio: due occhi nel buio, la luce scopre il teschio, il nome, e tutto si spegne.
-## Un tocco o il gesto "indietro" lo saltano. Intanto si carica il gioco.
+## Un tocco o il gesto "indietro" lo saltano. Il gioco si carica prima, a schermo ancora buio.
 
 const MAIN := "res://ui/main.tscn"
 const DURATION_S := 3.2
-## Mentre il gioco si carica un fotogramma può durare molto: senza limite salterebbe un pezzo.
+## Il fotogramma dopo il caricamento può durare molto: senza limite salterebbe un pezzo.
 const MAX_DELTA_S := 0.05
 ## Il punto tra gli occhi, da cui si allarga la luce, in pixel del disegno.
 const EYES_AT := Vector2(60, 58)
@@ -20,12 +20,14 @@ const LAUGH_S := 0.44
 ## Cosa succede alla fine. Le prove mettono altro.
 var finish := _open_game
 
+var _main: PackedScene
 var _time := 0.0
 var _finished := false
 
 
 func _ready() -> void:
-	ResourceLoader.load_threaded_request(MAIN)
+	# Non in sottofondo: gli script si citano a vicenda, e a computer occupato quel caricamento può fermarsi per sempre.
+	_main = load(MAIN)
 	for part: TextureRect in [%Jaw, %Skull, %Title]:
 		part.material.set_shader_parameter(&"center_px", EYES_AT)
 		part.material.set_shader_parameter(&"edge_px", EDGE_PX)
@@ -80,9 +82,4 @@ func _finish() -> void:
 
 
 func _open_game() -> void:
-	var main: PackedScene = ResourceLoader.load_threaded_get(MAIN)
-	if main == null:
-		# Il caricamento in sottofondo è fallito: si riprova nel modo normale.
-		get_tree().change_scene_to_file(MAIN)
-	else:
-		get_tree().change_scene_to_packed(main)
+	get_tree().change_scene_to_packed(_main)

@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/upgrade_button.gd" id="1"]
+[ext_resource type="FontFile" path="res://ui/caratteri/piccolo.res" id="font_piccolo"]
 
 [node name="UpgradeButton" type="Button"]
 custom_minimum_size = Vector2(0, 48)
@@ -49,7 +50,8 @@ theme_override_constants/separation = 0
 [node name="Title" type="Label" parent="Content/Rows/Row/Texts"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_fonts/font = ExtResource("font_piccolo")
+theme_override_font_sizes/font_size = 12
 
 [node name="Details" type="HBoxContainer" parent="Content/Rows/Row/Texts"]
 layout_mode = 2
@@ -65,10 +67,10 @@ theme_type_variation = &"Small"
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Warm"
+theme_override_fonts/font = ExtResource("font_piccolo")
 theme_override_font_sizes/font_size = 12
 
 [node name="Effect" type="Label" parent="Content/Rows"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Small"
-theme_override_font_sizes/font_size = 11

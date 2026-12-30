@@ -1,81 +1,17 @@
 extends TestCase
-## Il mare attorno all'isola: dove comincia, i suoi due colori e come si muove. Che si veda
-## davvero lo controlla tools/shot.gd, caso "mare": senza schermo gli shader non disegnano.
+## Il mare attorno all'isola: i suoi due colori e come si muove. Dove comincia lo dice la griglia della costa, che ha
+## preso il posto del poligono e dei cinque scogli di prima: vedi test_view_coast. Che si veda davvero lo controlla
+## tools/shot.gd, caso "mare": senza schermo gli shader non disegnano.
 
 const MakeSea := preload("res://tools/make_sea.gd")
-const PX_PER_M := 12.0
-const LAND_M := 10.0
-const FARTHEST_COAST_M := 10.8
 const FRAME_S := 1.0 / 60.0
-## Mezza diagonale di un quadretto di fog.gdshader: il suo centro è nel mare, un angolo può stare più vicino.
-const HALF_CELL_PX := 1.4143
-
-
-func test_coast_is_never_inside_the_land() -> void:
-	var coast := Sea.coast_px()
-	eq(coast.size(), Sea.COAST_POINTS)
-	var nearest := INF
-	var farthest := 0.0
-	for px in coast:
-		nearest = minf(nearest, px)
-		farthest = maxf(farthest, px)
-	ok(nearest - HALF_CELL_PX >= LAND_M * PX_PER_M, "il punto più vicino è a %.2f px" % nearest)
-	ok(farthest <= FARTHEST_COAST_M * PX_PER_M, "il punto più lontano è a %.2f px" % farthest)
-	ok(farthest - nearest >= 7.0, "usa tutto lo spazio che c'è: %.2f px" % (farthest - nearest))
-
-
-## Non è un cerchio: tante insenature, con le sponde ripide. E dove il giro ricomincia non c'è uno scalino.
-func test_coast_is_jagged() -> void:
-	var coast := Sea.coast_px()
-	var middle := (Sea.COAST_PX.x + Sea.COAST_PX.y) / 2.0
-	var shores := 0
-	var steepest := 0.0
-	for i in coast.size():
-		if (coast[i] < middle) != (coast[i - 1] < middle):
-			shores += 1
-		if i > 0:
-			steepest = maxf(steepest, absf(coast[i] - coast[i - 1]))
-	ok(shores >= 16, "insenature: %d" % (shores / 2.0))
-	ok(steepest >= 3.0, "sponda più ripida: %.2f px" % steepest)
-	ok(absf(coast[0] - coast[-1]) <= steepest)
-
-
-## Gli scogli stanno nell'acqua delle insenature, tra 10 e 10,8 metri.
-func test_rocks_are_near_the_coast() -> void:
-	var coast := Sea.coast_px()
-	var rocks := Sea.rocks_px()
-	eq(rocks.size(), Sea.ROCKS.size())
-	for rock in rocks:
-		var way := Vector2(rock.x, rock.y)
-		# Per tutta la sua lunghezza.
-		for side: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
-			var turn := fposmod(way.angle() + side * rock.z / way.length(), TAU) / TAU
-			var shore := coast[roundi(turn * coast.size()) % coast.size()]
-			ok(way.length() - Sea.ROCK_HALF_PX * (1.0 - absf(side)) > shore, "lo scoglio a %s tocca la riva: %.1f" % [way, shore])
-		ok(way.length() + Sea.ROCK_HALF_PX <= FARTHEST_COAST_M * PX_PER_M, "lo scoglio a %s è vicino" % way)
-
-
-## Con ogni luce scelta e ogni livello della lente, il mare comincia dopo la luce.
-func test_sea_is_never_lit() -> void:
-	var state := RunState.new_run(1)
-	var widest := 0.0
-	for level in Db.upgrade(&"lente").costi.size() + 1:
-		state.upgrades[&"lente"] = level
-		for mode: StringName in Db.rules().luce.modi:
-			widest = maxf(widest, state.light_radius(mode))
-	near(widest, LAND_M)
-	for px in Sea.coast_px():
-		ok(px - HALF_CELL_PX >= widest * PX_PER_M)
 
 
 func test_shader_gets_the_sea() -> void:
 	var arena := await _arena()
 	var fog: ShaderMaterial = arena.fog.material
-	eq(fog.get_shader_parameter("coast_px"), Sea.coast_px())
 	eq(fog.get_shader_parameter("sea_deep"), Sea.DEEP)
 	eq(fog.get_shader_parameter("sea_wave"), Sea.WAVE)
-	eq(fog.get_shader_parameter("rocks_px"), Sea.rocks_px())
-	eq(fog.get_shader_parameter("rock_half_px"), Sea.ROCK_HALF_PX)
 	eq(fog.get_shader_parameter("sea_pattern").resource_path, "res://view/sea.png")
 	arena.free()
 

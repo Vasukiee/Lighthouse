@@ -97,6 +97,14 @@ func _open_alone(screen: Control, canvas := PHONE) -> void:
 	_open_viewport(canvas)
 	_viewport.add_child(screen)
 	await _settle()
+	if screen is ResultScreen:
+		_reveal(screen)
+
+
+## Prima del resoconto c'è la scena, e finché non si vede tutto non si tocca niente: qui si va subito in fondo.
+func _reveal(screen: ResultScreen) -> void:
+	screen.skip()
+	screen.advance(ResultScreen.GUARD_S)
 
 
 ## Aspetta la disposizione e la fine del riparo dai doppi tocchi, poi controlla i testi.
@@ -109,6 +117,8 @@ func _ready_to_tap() -> void:
 			_main.screen.advance(Play.GUARD_S)
 	elif _main.screen is StoryScreen:
 		_main.screen._process(StoryScreen.GUARD_S)
+	elif _main.screen is ResultScreen:
+		_reveal(_main.screen)
 	_check_texts()
 
 

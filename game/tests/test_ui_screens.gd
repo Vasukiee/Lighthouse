@@ -100,8 +100,7 @@ func test_card_needs_two_taps() -> void:
 	await _tap_on(screen.entries[offered[0]].get_node("%Tap"))
 	await _tap_on(screen.entries[offered[2]].get_node("%Tap"))
 	eq(_main.controller.state.phase, &"card", "toccare una carta non la prende")
-	eq(screen.entries[offered[0]].theme_type_variation, &"Cell")
-	eq(screen.entries[offered[2]].theme_type_variation, &"Active")
+	eq([screen.entries[offered[0]].selected, screen.entries[offered[2]].selected], [false, true])
 	await _tap_on(screen.get_node("%Confirm"))
 	eq(_main.controller.state.stats.cards_taken, [offered[2]])
 	await _close()
@@ -262,12 +261,13 @@ func test_every_rule_can_be_read() -> void:
 	eq(Play.rule_lines(0).size(), 0)
 
 
-## Chi ha vinto una notte va avanti, chi l'ha persa riprova. Dopo l'ultima che c'è resta solo la campagna.
+## Chi ha vinto una notte va avanti, chi l'ha persa riprova; vinta la partita libera se ne fa un'altra. Dopo
+## l'ultima che c'è resta solo la campagna.
 func test_result_buttons() -> void:
-	const SIGNALS := {"Menu": "menu_requested", "Riprova": "retry_requested", "Campagna": "campaign_requested",
-			"Notte successiva": "next_requested"}
+	const SIGNALS := {"Menu": "menu_requested", "Riprova": "retry_requested", "Nuova partita": "retry_requested",
+			"Campagna": "campaign_requested", "Notte successiva": "next_requested"}
 	var cases := [
-		[0, &"won", ["Menu", "Riprova"]], [0, &"lost", ["Menu", "Riprova"]],
+		[0, &"won", ["Menu", "Nuova partita"]], [0, &"lost", ["Menu", "Riprova"]],
 		[1, &"won", ["Campagna", "Notte successiva"]], [1, &"lost", ["Campagna", "Riprova"]],
 		[Nights.count(), &"won", ["Campagna"]], [Nights.count(), &"lost", ["Campagna", "Riprova"]],
 	]
@@ -278,7 +278,7 @@ func test_result_buttons() -> void:
 		var screen := _result_of(state)
 		await _open_alone(screen)
 		var said: Array[String] = []
-		for id: String in SIGNALS.values():
+		for id: String in ["menu_requested", "retry_requested", "campaign_requested", "next_requested"]:
 			screen.connect(id, func() -> void: said.append(id))
 		var buttons := screen.find_children("*", "Button", true, false).filter(func(button: Button) -> bool:
 			return button.is_visible_in_tree() and not button.text.is_empty())
@@ -288,7 +288,7 @@ func test_result_buttons() -> void:
 			_tap(button.get_global_rect().get_center())
 		eq(said, case[2].map(func(text: String) -> String: return SIGNALS[text]), where)
 		if case[1] == &"won":
-			var line := "%d round, fino all'alba." if case[0] == Nights.total() else "Hai tenuto acceso il faro per tutti i %d round."
+			var line := "%d round, fino all'alba." if case[0] == Nights.total() else "Hai tenuto acceso il faro per tutti i %d\u00a0round."
 			ok(line % Nights.rounds(case[0]) in _texts(_viewport), where)
 		_viewport.free()
 

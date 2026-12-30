@@ -1,12 +1,16 @@
 class_name CardStrip
 extends HBoxContainer
-## Le icone delle carte possedute. Toccandone una si apre, ritoccandola si chiude.
+## Le carte possedute, piccole e in piedi: la forma dice il tipo, come in Card. Toccandone una si apre, ritoccandola si
+## chiude. Le cornici sono immagini di tools/make_cards.gd.
 
 ## La carta aperta è cambiata: &"" se nessuna lo è.
 signal opened(id: StringName)
 
 const IDLE_ALPHA := 0.45
-## Lo spazio tra due icone. Quando ci sono tutte e quattro non ce n'è.
+const FRAME := "res://art/carta_piccola_%s.png"
+## Quanto sta in alto l'icona, per tipo: sotto ci sono lo zoccolo, la catena o il prezzo.
+const ICON_Y: Dictionary[StringName, float] = {&"personaggio": 12.0, &"sincronia": 8.0, &"patto": 4.0}
+## Lo spazio tra due carte. Quando ci sono tutte e quattro non ce n'è.
 const GAP_PX := 6
 
 ## Le carte mostrate, da sinistra, chi è attivo e la luce scelta: finché non cambiano non si tocca nulla.
@@ -19,6 +23,8 @@ func _ready() -> void:
 	for i in get_child_count():
 		var button: Button = get_child(i)
 		button.toggled.connect(func(on: bool) -> void:
+			button.get_node("Open").visible = on
+			button.get_node("Frame").visible = not on
 			# Passando da una all'altra si spegne anche la prima: conta solo quella che si accende.
 			if on or not get_children().any(func(other: Button) -> bool: return other.button_pressed):
 				opened.emit(_cards[i] if on else &""))
@@ -45,6 +51,16 @@ func show_state(s: RunState) -> void:
 		# Una sincronia può dormire: dipende da chi combatte e dalla luce.
 		var works: bool = Db.card(cards[i]).tipo != &"sincronia" or s.synergy_on(cards[i])
 		icon.modulate.a = 1.0 if works else IDLE_ALPHA
+		var type: StringName = Db.card(cards[i]).tipo
+		icon.position.y = ICON_Y[type]
+		# L'icona che dorme si spegne nel buio: sotto non deve trasparire la cornice.
+		var shade: TextureRect = button.get_node("Shade")
+		shade.visible = not works
+		shade.texture = icon.texture
+		shade.position = icon.position
+		var frame := type + ("" if works else "_dorme")
+		button.get_node("Frame").texture = load(FRAME % frame)
+		button.get_node("Open").texture = load(FRAME % (frame + "_scelta"))
 
 
 ## I pulsanti delle carte possedute, da sinistra.

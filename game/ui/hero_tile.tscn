@@ -1,6 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/hero_tile.gd" id="1"]
+[ext_resource type="FontFile" path="res://ui/caratteri/titoli.res" id="font_titoli"]
+[ext_resource type="FontFile" path="res://ui/caratteri/piccolo.res" id="font_piccolo"]
 
 [node name="HeroTile" type="Button"]
 size_flags_horizontal = 3
@@ -21,8 +23,9 @@ alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Small"
-theme_override_font_sizes/font_size = 13
 horizontal_alignment = 1
+theme_override_fonts/font = ExtResource("font_piccolo")
+theme_override_font_sizes/font_size = 12
 
 [node name="Portrait" type="TextureRect" parent="Rows"]
 unique_name_in_owner = true
@@ -36,7 +39,6 @@ stretch_mode = 5
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Small"
-theme_override_font_sizes/font_size = 13
 horizontal_alignment = 1
 
 [node name="Place" type="Label" parent="."]
@@ -47,4 +49,5 @@ offset_top = 3.0
 offset_right = 27.0
 offset_bottom = 23.0
 theme_type_variation = &"Warm"
-theme_override_font_sizes/font_size = 18
+theme_override_fonts/font = ExtResource("font_titoli")
+theme_override_font_sizes/font_size = 16

@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/entry.gd" id="1"]
+[ext_resource type="FontFile" path="res://ui/caratteri/titoli.res" id="font_titoli"]
 
 [node name="Entry" type="PanelContainer"]
 mouse_filter = 1
@@ -49,6 +50,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_type_variation = &"Warm"
+theme_override_fonts/font = ExtResource("font_titoli")
 theme_override_font_sizes/font_size = 16
 
 [node name="Badge" type="Label" parent="Rows/Top/Texts/Head"]

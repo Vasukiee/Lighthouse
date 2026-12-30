@@ -1,7 +1,8 @@
 class_name ResultScreen
 extends Control
-## La fine della partita, o di una notte: fin dove si è arrivati e perché. Chi la usa imposta `state`,
-## `discoveries` e `achievements` prima di aggiungerla.
+## La fine della partita, o di una notte: fin dove si è arrivati e perché, sotto l'isola com'è rimasta. Chi la usa
+## imposta `state`, `discoveries` e `achievements` prima di aggiungerla.
+## Prima finisce la scena, se non è finita; poi l'isola sale e compare il resoconto. Un tocco salta tutto.
 
 signal retry_requested
 signal menu_requested
@@ -13,6 +14,28 @@ signal next_requested
 const ENTRY: PackedScene = preload("res://ui/entry.tscn")
 ## Oltre questo numero di scoperte si dicono solo le prime due e quante sono le altre.
 const MAX_NAMES := 3
+const WARM_TITLE := Color(1, 0.941, 0.784)
+const COLD_TITLE := Color(0.80, 0.86, 0.89)
+
+const ARENA: PackedScene = preload("res://view/arena.tscn")
+## Quanto ci mette l'isola a salire, e tutto il resoconto a comparire: le scritte affiorano nell'ultimo tratto, per
+## non passare sopra il disegno.
+const RISE_S := 0.55
+const FADE_S := 0.45
+const REVEAL_S := 0.8
+## Se l'isola è già al suo posto il resoconto affiora e basta.
+const QUICK_S := 0.3
+## Appena aperta la schermata un tocco non salta nulla, e appena saltato non preme nulla.
+const GUARD_S := 0.35
+## L'isola sale a passi di un quadretto: a metà la terra sfarfallerebbe.
+const STEP_PX := 2.0
+## Quanto sta in alto il faro, dal bordo della schermata: meno se c'è molto da leggere.
+const TOWER_Y := Vector2(54, 118)
+## Dal faro a sotto la scogliera, e da lì in giù la pagina che copre il mare. All'alba il disegno arriva più in basso.
+const CLIFF_PX := 138.0
+const FADE_ABOVE_WON := 6.0
+const FADE_ABOVE_LOST := 26.0
+const FADE_PX := 34.0
 
 var state: RunState
 ## Chi si è scoperto o conosciuto meglio in questa partita, nell'ordine del bestiario.
@@ -21,10 +44,28 @@ var discoveries: Array[StringName] = []
 var achievements: Array[StringName] = []
 ## Vero se questa notte, persa senza scorta, adesso la permette: una riga lo dice a chi ricomincia sempre da qui.
 var aid_available := false
+## Il campo della partita appena finita, con la sua scena in `field.ending`. Senza, la schermata se ne fa uno.
+## In ogni caso diventa suo.
+var field: Arena
+## Con meno lampi: vale per il campo che la schermata si fa da sola.
+var gentle := false
+
+## Dove sta il faro finché dura la scena, e dove lo vuole il resoconto, sullo schermo.
+var _from := Vector2.ZERO
+var _to_y := 0.0
+## Vero se l'isola è al suo posto fin dall'inizio.
+var _in_place := false
+var _opened_s := 0.0
+## Da quanto è finita la scena.
+var _reveal_s := 0.0
+var _guard_left := 0.0
+
+@onready var _cover: Control = %Cover
 
 
 func _ready() -> void:
 	var won := state.phase == &"won"
+	%Title.add_theme_color_override("font_color", WARM_TITLE if won else COLD_TITLE)
 	var rounds := state.total_rounds()
 	%Title.text = Db.text("gioco.vinta" if won else "gioco.persa")
 	# Dopo l'ultima notte della campagna la riga è un'altra.
@@ -54,13 +95,145 @@ func _ready() -> void:
 				Db.text("artefatti.%s.effetto" % state.artifact))
 	for id: StringName in state.stats.cards_taken:
 		_add_entry(id, Db.text("carte.%s.nome" % id), "", Db.card_effect(id))
+	_take_field()
+	_connect_layout()
+	_place()
+
+
+func _process(delta: float) -> void:
+	advance(delta)
+
+
+## Fa scorrere la scena, poi la comparsa. Lo chiama _process(): si può anche dare a mano.
+func advance(delta: float) -> void:
+	_opened_s += delta
+	field.advance(delta)
+	field.ending.advance(delta)
+	if is_shown():
+		_guard_left -= delta
+	elif field.ending.done:
+		_reveal_s += delta
+	_show_reveal()
+
+
+## Vero quando il resoconto si vede tutto.
+func is_shown() -> bool:
+	return field.ending.done and _reveal_s >= _reveal_length()
+
+
+## Va subito al resoconto. Per un attimo non si tocca nulla: sotto il dito è comparso un pulsante.
+func skip() -> void:
+	if is_shown():
+		return
+	field.ending.finish()
+	_reveal_s = _reveal_length()
+	_guard_left = GUARD_S
+	_show_reveal()
+
+
+func _reveal_length() -> float:
+	return QUICK_S if _in_place else REVEAL_S
+
+
+## Il campo sta dietro a tutto. Quello della partita resta dov'era: la scena continua da lì.
+func _take_field() -> void:
+	if field == null:
+		field = ARENA.instantiate()
+		add_child(field)
+		Ending.still(field, state, gentle)
+		_in_place = field.ending.done
+		_center_field()
+	else:
+		_from = field.global_position if field.is_inside_tree() else field.position
+		if field.get_parent() != null:
+			field.get_parent().remove_child(field)
+		add_child(field)
+	move_child(field, 0)
+	field.set_process(false)
+	field.global_position = _from
+
+
+## Le righe vanno a capo quando la larghezza è decisa: ogni volta che cambia qualcosa si rifà il conto.
+func _connect_layout() -> void:
+	var bar: VScrollBar = %Scroll.get_v_scroll_bar()
+	item_rect_changed.connect(_place)
+	%Column.minimum_size_changed.connect(_place)
+	%Rows.minimum_size_changed.connect(_place)
+	%Scroll.item_rect_changed.connect(_show_shades)
+	bar.changed.connect(_show_shades)
+	bar.value_changed.connect(_show_shades.unbind(1))
+	get_viewport().size_changed.connect(_on_screen_resized)
+	_cover.gui_input.connect(_on_cover_input)
+
+
+func _on_screen_resized() -> void:
+	_center_field()
+	_place()
+
+
+## Il centro dello schermo, su un pixel intero.
+func _center_field() -> void:
+	_from = (get_viewport_rect().size / 2.0).floor()
+
+
+## Decide quanto sale l'isola: dipende da quanto c'è da leggere. Il campo e la pagina scura coprono tutto lo
+## schermo, anche fuori dall'area sicura.
+func _place() -> void:
+	var column: Control = %Column
+	var picture: Control = %Picture
+	var page: MarginContainer = column.get_parent()
+	var others: float = column.get_combined_minimum_size().y - picture.get_combined_minimum_size().y \
+			- %Scroll.get_combined_minimum_size().y + %Rows.get_combined_minimum_size().y
+	var free := size.y - page.get_theme_constant("margin_top") - page.get_theme_constant("margin_bottom") - others
+	# Per difetto: un pixel di troppo e comparirebbe la barra che scorre.
+	var tower_y := STEP_PX * floorf(clampf(free - CLIFF_PX - STEP_PX, TOWER_Y.x, TOWER_Y.y) / STEP_PX)
+	picture.custom_minimum_size.y = tower_y + CLIFF_PX + STEP_PX
+	_to_y = global_position.y + tower_y
+	var screen := get_viewport_rect()
+	for whole: Control in [%PageFade, _cover]:
+		whole.global_position = screen.position
+		whole.size = screen.size
+	var from_px := _to_y + CLIFF_PX - (FADE_ABOVE_WON if state.phase == &"won" else FADE_ABOVE_LOST)
+	%PageFade.material.set_shader_parameter("from_px", from_px)
+	%PageFade.material.set_shader_parameter("to_px", from_px + FADE_PX)
+	_show_reveal()
+
+
+func _show_reveal() -> void:
+	var length := _reveal_length()
+	var risen := 1.0 if _in_place else smoothstep(0.0, RISE_S, _reveal_s)
+	var steps := roundf((_from.y - _to_y) * risen / STEP_PX)
+	field.global_position = Vector2(_from.x, _from.y - STEP_PX * steps)
+	%Recap.modulate.a = smoothstep(maxf(0.0, length - FADE_S), length, _reveal_s)
+	_cover.visible = not is_shown() or _guard_left > 0.0
+
+
+## Il mouse basta: sul telefono lo simula il dito.
+func _on_cover_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed \
+			and _opened_s >= GUARD_S:
+		skip()
+
+
+## In cima e in fondo a ciò che scorre il testo sfuma, finché da quella parte ce n'è ancora.
+func _show_shades() -> void:
+	var scroll: ScrollContainer = %Scroll
+	var bar := scroll.get_v_scroll_bar()
+	var place := scroll.get_global_rect()
+	%ShadeAbove.visible = bar.value > 1.0
+	%ShadeBelow.visible = bar.value + bar.page < bar.max_value - 1.0
+	for shade: TextureRect in [%ShadeAbove, %ShadeBelow]:
+		shade.size = Vector2(place.size.x - bar.size.x - scroll.get_theme_constant("scrollbar_h_separation"),
+				shade.texture.get_height())
+		shade.global_position = place.position
+	%ShadeBelow.global_position.y = place.end.y - %ShadeBelow.size.y
 
 
 func _show_buttons(won: bool) -> void:
 	var is_night := state.night != 0
 	%Menu.text = Db.text("fine.menu")
 	%Campaign.text = Db.text("campagna.torna")
-	%Retry.text = Db.text("fine.riprova")
+	%Retry.text = Db.text("fine.nuova" if won and not is_night else "fine.riprova")
 	%Next.text = Db.text("campagna.successiva")
 	%Menu.visible = not is_night
 	%Campaign.visible = is_night

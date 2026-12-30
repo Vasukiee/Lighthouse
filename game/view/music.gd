@@ -1,0 +1,201 @@
+class_name Music
+extends Node
+## La musica della partita. Fuori dalla partita si sente il mare, dentro la musica prende il suo posto: chi cambia
+## schermata chiama follow(), il resto viene da sé. In pausa si abbassa, con l'app in secondo piano tace.
+## Il volume scelto dal giocatore sta su un bus suo, sotto quello generale e accanto a quello dei suoni.
+
+enum Mode { SEA, MUSIC, SILENCE }
+
+const DIR := "res://audio/musica/"
+## I brani, cioè i nomi dei file in DIR senza estensione. Ognuno ricomincia da capo senza stacco: nell'import `loop`
+## dev'essere acceso.
+const TRACKS: Array[StringName] = [&"lampada", &"nebbia", &"turno", &"fondale", &"isola"]
+const BUS := &"Musica"
+## Come il limite dei suoni: insieme non superano il massimo, nemmeno mentre due brani si incrociano.
+const LIMIT_DB := -6.0
+## Quanto ci mettono mare e musica, o due brani, a darsi il cambio.
+const FADE_S := 3.0
+## Quanto resta della musica in pausa, e in quanto tempo ci arriva.
+const PAUSED_LEVEL := 0.35
+const PAUSED_FADE_S := 0.4
+## Se un fotogramma si blocca, la dissolvenza lo aspetta invece di saltare.
+const MAX_DELTA_S := 0.1
+
+
+class Track extends RefCounted:
+	var player := AudioStreamPlayer.new()
+	## Da 0 a 1, a tempo costante. Il volume vero lo dà _loudness().
+	var level := 0.0
+
+
+## Il mare a cui dà il cambio. Quando i suoni sono fermi per la pausa, la musica si abbassa.
+var sfx: Sfx
+## I brani da usare: vuoto vuol dire TRACKS. Si imposta prima di aggiungere il nodo.
+var tracks: Array[StringName] = []
+## Il volume scelto dal giocatore, da 0 a 1.
+var volume := 1.0:
+	set(value):
+		volume = value
+		_apply_volume()
+
+var mode := Mode.SEA
+## Il brano della partita, un posto in `tracks`: -1 finché non se n'è scelto uno.
+var current := -1
+var sea_level := 1.0
+## Quante volte un brano è partito dall'inizio.
+var starts := 0
+
+var _voices: Array[Track] = []
+## I brani non ancora usciti in questo giro.
+var _left: Array[int] = []
+## Un caso tutto suo: quello di Godot decide il seme delle partite.
+var _rng := RandomNumberGenerator.new()
+## La partita e l'eroe per cui si è scelto il brano.
+var _key := []
+var _fade_s := FADE_S
+var _pause_level := 1.0
+var _in_background := false
+
+
+## Il file di un brano.
+static func path_of(id: StringName) -> String:
+	return DIR + id + ".ogg"
+
+
+func _ready() -> void:
+	_rng.randomize()
+	if tracks.is_empty():
+		tracks = TRACKS
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = LIMIT_DB
+	Sfx.bus_effect(BUS, AudioServer.get_bus_name(0), limiter)
+	_apply_volume()
+	for id in tracks:
+		var track := Track.new()
+		track.player.stream = load(path_of(id))
+		track.player.bus = BUS
+		add_child(track.player)
+		_voices.append(track)
+
+
+func _process(delta: float) -> void:
+	advance(minf(delta, MAX_DELTA_S))
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_in_background = true
+			_apply()
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+			_in_background = false
+			_apply()
+
+
+## Dice in quale partita siamo, null se fuori: menu, ordine e risultati. Un altro eroe o un'altra partita vogliono un
+## altro brano; altrimenti quello che c'è continua. Dello stato legge solo di chi è il turno.
+func follow(state: RunState) -> void:
+	if state == null or state.phase in [&"won", &"lost"]:
+		if mode != Mode.SEA:
+			mode = Mode.SEA
+			_fade_s = FADE_S
+		return
+	var key := [state.seed, state.night, floori((state.round - 1.0) / Db.rules().partita.round_per_blocco)]
+	if key == _key and mode != Mode.SEA:
+		return
+	if key != _key:
+		_key = key
+		_change_track()
+	mode = Mode.MUSIC
+	_fade_s = FADE_S
+
+
+## Silenzio totale, senza mare: resta finché non si chiama start(), non cambia eroe o non si lascia la partita.
+func stop(fade_s := FADE_S) -> void:
+	if mode == Mode.MUSIC:
+		_switch(Mode.SILENCE, fade_s)
+
+
+## Dopo stop(), riprende il brano da dov'era.
+func start(fade_s := FADE_S) -> void:
+	if mode == Mode.SILENCE:
+		_switch(Mode.MUSIC, fade_s)
+
+
+## Fa scorrere le dissolvenze, a tempo vero: la velocità della partita non c'entra. Lo chiama _process().
+func advance(delta: float) -> void:
+	_move(delta / _fade_s if _fade_s > 0.0 else 1.0)
+	# Chi lascia la partita dalla pausa non deve sentire la musica risalire prima di sfumare.
+	if mode == Mode.MUSIC:
+		var paused := sfx != null and sfx.paused
+		_pause_level = move_toward(_pause_level, PAUSED_LEVEL if paused else 1.0, delta / PAUSED_FADE_S)
+	_apply()
+
+
+func track_level(index: int) -> float:
+	return _voices[index].level
+
+
+func player_of(index: int) -> AudioStreamPlayer:
+	return _voices[index].player
+
+
+func _switch(new_mode: Mode, fade_s: float) -> void:
+	mode = new_mode
+	_fade_s = fade_s
+	if fade_s <= 0.0:
+		_move(1.0)
+	_apply()
+
+
+## Avvicina ogni livello al suo posto, di `step` al massimo.
+func _move(step: float) -> void:
+	sea_level = move_toward(sea_level, 1.0 if mode == Mode.SEA else 0.0, step)
+	for i in _voices.size():
+		_voices[i].level = move_toward(_voices[i].level, 1.0 if _is_wanted(i) else 0.0, step)
+
+
+func _is_wanted(index: int) -> bool:
+	return mode == Mode.MUSIC and index == current
+
+
+func _apply() -> void:
+	if sfx != null:
+		sfx.ambience_level = _loudness(sea_level)
+	for i in _voices.size():
+		var track := _voices[i]
+		track.player.volume_linear = _loudness(track.level) * _pause_level
+		var is_silent := track.level == 0.0 and not _is_wanted(i)
+		# Il brano della partita aspetta dov'è arrivato, gli altri hanno finito.
+		if is_silent and i != current:
+			track.player.stop()
+		track.player.stream_paused = _in_background or is_silent
+
+
+## A metà strada chi esce e chi entra valgono ognuno il 71%: insieme hanno sempre la stessa forza.
+static func _loudness(level: float) -> float:
+	return sin(level * PI / 2.0) if level < 1.0 else 1.0
+
+
+func _apply_volume() -> void:
+	var bus := AudioServer.get_bus_index(BUS)
+	if bus >= 0:
+		AudioServer.set_bus_volume_db(bus, linear_to_db(volume))
+		AudioServer.set_bus_mute(bus, volume == 0.0)
+
+
+## Il prossimo brano a caso: tutti prima di ripeterne uno, e mai lo stesso due volte di fila.
+func _change_track() -> void:
+	if _left.is_empty():
+		_left.assign(range(_voices.size()))
+	var choices := _left.filter(func(index: int) -> bool: return index != current)
+	if choices.is_empty():
+		choices = _left
+	current = choices[_rng.randi_range(0, choices.size() - 1)]
+	_left.erase(current)
+	var track := _voices[current]
+	# Se sta ancora sfumando, torna su da dov'è.
+	if track.level == 0.0:
+		track.player.play()
+		starts += 1
+	_apply()

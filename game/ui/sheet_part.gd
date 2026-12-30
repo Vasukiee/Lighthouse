@@ -3,7 +3,7 @@ extends PanelContainer
 ## Una parte della scheda di un personaggio: abilità, crescita o passiva. Spenta è attenuata, ma
 ## si legge bene quando vale.
 
-const IDLE_ALPHA := 0.55
+const IDLE_ALPHA := 0.68
 
 
 ## `explanation` dice cosa fa, `now` con che valori.

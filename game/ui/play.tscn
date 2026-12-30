@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://ui/sheet.tscn" id="7"]
 [ext_resource type="PackedScene" path="res://ui/artifact_offer.tscn" id="9"]
 [ext_resource type="PackedScene" path="res://ui/notice.tscn" id="8"]
+[ext_resource type="FontFile" path="res://ui/caratteri/titoli.res" id="font_titoli"]
 
 [sub_resource type="ButtonGroup" id="speed"]
 
@@ -132,7 +133,8 @@ layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.941, 0.784, 1)
 theme_override_colors/font_outline_color = Color(0.02, 0.027, 0.04, 1)
 theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 28
+theme_override_fonts/font = ExtResource("font_titoli")
+theme_override_font_sizes/font_size = 32
 horizontal_alignment = 1
 
 [node name="Detail" type="Label" parent="Safe/Column/Space/BannerBox"]
@@ -140,6 +142,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_outline_color = Color(0.02, 0.027, 0.04, 1)
 theme_override_constants/outline_size = 6
+theme_override_fonts/font = ExtResource("font_titoli")
 theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1
 
@@ -178,6 +181,7 @@ layout_mode = 2
 autowrap_mode = 3
 
 [node name="Bottom" type="PanelContainer" parent="Safe/Column"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 346)
 layout_mode = 2
 theme_type_variation = &"Bottom"
@@ -203,6 +207,14 @@ size_flags_vertical = 3
 
 [node name="Guard" type="Control" parent="."]
 unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Skip" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -237,7 +249,8 @@ theme_override_constants/separation = 10
 [node name="PauseTitle" type="Label" parent="Pause/Box"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
+theme_override_fonts/font = ExtResource("font_titoli")
+theme_override_font_sizes/font_size = 32
 horizontal_alignment = 1
 
 [node name="PauseNight" type="Label" parent="Pause/Box"]

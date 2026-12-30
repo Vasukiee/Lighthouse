@@ -157,7 +157,7 @@ func test_upgrade_buttons_tell_everything() -> void:
 	play.controller.changed.emit()
 	var expected := {
 		&"mura": ["Mura", "Livello 1/5", "+35, poi +70 salute", "35 olio", false],
-		&"riparazione": ["Riparazione", "Livello 0/5", "fine round +0, poi +7 salute", "20 olio", false],
+		&"riparazione": ["Riparazione", "Livello 0/5", "+0, poi +7 salute a round", "20 olio", false],
 		&"lente": ["Lente", "Livello 1/5", "Larga 8,4 m, poi 8,8 m", "35 olio", false],
 		&"sale": ["Sale", "Livello 2/5", "frena 20%, poi 30%", "50 olio", true],
 		&"riserva": ["Riserva", "Livello 5/5", "a fine round +30 olio", "max", true],
@@ -306,12 +306,11 @@ func test_leaves_for_other_screens() -> void:
 		if expected == &"lost":
 			play.controller.state.hp = 0.0
 			_run(play, 0.1)
-			eq(play.get_node("%Banner").text, "Il faro si è spento")
 		else:
 			_win(play)
 		eq(play.controller.state.phase, expected)
-		eq(left.size(), 0, "prima si legge com'è andata")
-		_run(play, Play.END_S + 0.1)
+		eq(left.size(), 0, "prima si guarda com'è andata")
+		_run(play, (Play.END_S if expected == &"card" else Play.ending_s(play.arena.ending.kind)) + 0.1)
 		eq(left, [expected])
 		_run(play, 1.0)
 		eq(left.size(), 1, "una volta sola")
@@ -450,3 +449,35 @@ func _check_layout(play: Play, label: String) -> void:
 	var space: Rect2 = play.get_node("%Space").get_global_rect()
 	var reach := 13.2 * Arena.PX_PER_M + 8.0
 	ok(space.size.y >= 2.0 * reach, "%s: campo alto %.0f, ne servono %.0f" % [label, space.size.y, 2.0 * reach])
+
+
+## Un boss prima lo si guarda morire, poi si legge com'è andato il round. Chi non è un boss non fa aspettare.
+func test_end_banner_waits_for_the_boss() -> void:
+	for boss: StringName in Db.ids(&"boss") + ([&"naufrago"] as Array[StringName]):
+		var play := await _play(5)
+		var left: Array[StringName] = []
+		play.left.connect(left.append)
+		_ignite(play)
+		_run(play, Play.START_S + 0.1)
+		var c := play.controller.combat
+		# Il boss di questo round è già in campo: se ne va prima.
+		c.enemies.clear()
+		_run(play, 2.0)
+		c.enemies.clear()
+		c.spawn(boss, 0.0, 5.0)
+		_run(play, FRAME_S)
+		c.enemies.clear()
+		_win(play)
+		eq(play.controller.state.phase, &"card", "la fine del round è già salvata")
+		var banner: Label = play.get_node("%Banner")
+		if BossDeath.has(boss):
+			_run(play, BossDeath.DURATIONS[boss] - 0.1)
+			eq(banner.text, "", boss)
+			_run(play, 0.1)
+		eq(banner.text, "Round 5 superato", boss)
+		eq(play.arena.deaths_left_s(), 0.0, boss)
+		_run(play, Play.END_S - 0.2)
+		eq(left.size(), 0, "%s: c'è tutto il tempo di leggere" % boss)
+		_run(play, 0.3)
+		eq(left, [&"card"], boss)
+		_free()

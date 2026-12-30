@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://ui/order.gd" id="1"]
 [ext_resource type="Theme" path="res://ui/tema.tres" id="2"]
 [ext_resource type="Script" path="res://ui/boss_row.gd" id="3"]
+[ext_resource type="FontFile" path="res://ui/caratteri/titoli.res" id="font_titoli"]
 
 [node name="Order" type="Control"]
 layout_mode = 3
@@ -32,6 +33,7 @@ theme_override_constants/separation = 6
 [node name="BossTitle" type="Label" parent="Page/Column"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_fonts/font = ExtResource("font_titoli")
 theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1
 autowrap_mode = 3
@@ -56,7 +58,6 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 theme_override_constants/line_spacing = -2
-theme_override_font_sizes/font_size = 14
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 3

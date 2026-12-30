@@ -54,6 +54,12 @@ var paused := false:
 	set(value):
 		paused = value
 		_apply_freeze()
+## Quanto si sentono mare e vento, da 0 a 1. Lo regola la musica, che in partita prende il loro posto.
+var ambience_level := 1.0:
+	set(value):
+		ambience_level = value
+		for player in _ambience:
+			player.volume_linear = value
 ## Come si vibra, in millisecondi. Le prove ne mettono uno loro.
 var vibrate := func(ms: int) -> void: Input.vibrate_handheld(ms)
 
@@ -81,7 +87,7 @@ func _ready() -> void:
 		_load(hit_sound(id))
 	var limiter := AudioEffectHardLimiter.new()
 	limiter.ceiling_db = LIMIT_DB
-	_bus_effect(BUS, AudioServer.get_bus_name(0), limiter)
+	bus_effect(BUS, AudioServer.get_bus_name(0), limiter)
 	for id in AMBIENCE:
 		_load(id)
 		var player := AudioStreamPlayer.new()
@@ -92,7 +98,7 @@ func _ready() -> void:
 	for i in VOICES - AMBIENCE.size():
 		var voice := Voice.new()
 		var bus := StringName("%s%d" % [BUS, i])
-		voice.panner = _bus_effect(bus, BUS, AudioEffectPanner.new())
+		voice.panner = bus_effect(bus, BUS, AudioEffectPanner.new())
 		voice.player.bus = bus
 		add_child(voice.player)
 		_voices.append(voice)
@@ -266,7 +272,7 @@ func _load(id: StringName) -> void:
 
 ## L'unico effetto del bus con questo nome. Se il bus non c'è lo crea con `effect`; poi resta lì,
 ## e chi viene dopo lo ritrova.
-static func _bus_effect(bus: StringName, send: StringName, effect: AudioEffect) -> AudioEffect:
+static func bus_effect(bus: StringName, send: StringName, effect: AudioEffect) -> AudioEffect:
 	var index := AudioServer.get_bus_index(bus)
 	if index < 0:
 		index = AudioServer.bus_count

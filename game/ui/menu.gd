@@ -41,7 +41,8 @@ var _next := Signal()
 
 
 func _ready() -> void:
-	%Title.text = Db.text("menu.titolo")
+	%Title.accessibility_name = Db.text("menu.titolo")
+	%Title.gentle = fewer_flashes
 	%Motto.text = Db.text("menu.motto")
 	%Notice.text = Db.text("menu.versione" if outdated else "menu.illeggibile")
 	%Notice.visible = unreadable or outdated

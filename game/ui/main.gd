@@ -21,6 +21,7 @@ var store: SaveStore
 ## Suoni e vibrazione di tutta l'app: qui, perché cambiando schermata non si interrompano.
 ## Le prove possono metterne uno loro prima di aggiungere la scena.
 var sfx: Sfx
+var music: Music
 var controller: RunController
 var settings: Dictionary
 ## La schermata che si vede.
@@ -35,6 +36,8 @@ var _speed := 1
 ## Gli avvisi che la schermata di gioco non ha fatto in tempo a mostrare: li mostra la prossima.
 var _notices: Array[StringName] = []
 var _guard_left := 0.0
+## Il campo della partita appena finita, con la sua scena: passa al resoconto, se è la schermata che viene dopo.
+var _field: Arena
 ## Vero se le impostazioni in uso non sono ancora nel profilo.
 var _settings_unsaved := false
 
@@ -43,9 +46,13 @@ func _ready() -> void:
 	if store == null:
 		store = SaveStore.new()
 	controller = RunController.new(store)
+	controller.changed.connect(_end_music)
 	if sfx == null:
 		sfx = Sfx.new()
 	add_child(sfx)
+	music = Music.new()
+	music.sfx = sfx
+	add_child(music)
 	_award_past()
 	settings = SettingsScreen.read(store.profile().settings)
 	_apply_settings()
@@ -123,16 +130,38 @@ func show_phase() -> void:
 			play.arena.gentle = settings.fewer_flashes
 			play.notice.waiting.assign(_notices)
 			_notices.clear()
+		&"won", &"lost" when screen is Play:
+			_keep_field()
+			show_phase()
 		&"won" when controller.state.night != 0:
 			_tell(controller.state.night, &"dopo", _show_result)
 		&"won", &"lost":
 			_show_result()
 
 
+## Toglie la schermata di gioco ma ne tiene il campo, così il resoconto comincia da ciò che si stava guardando.
+func _keep_field() -> void:
+	var play: Play = screen
+	play.finish_ending()
+	_field = play.arena
+	var at := _field.global_position
+	# Non è più della schermata: senza, passando ad altri darebbe un avviso.
+	_field.owner = null
+	play.remove_child(_field)
+	_field.position = at
+	if _field.ending != null:
+		_field.ending.go_on()
+	_remove_screen()
+
+
 func _show_result() -> void:
 	var state := controller.state
 	var result: ResultScreen = RESULT.instantiate()
 	result.state = state
+	result.gentle = settings.fewer_flashes
+	if _field != null and _field.ending != null:
+		result.field = _field
+		_field = null
 	result.discoveries = Bestiary.discoveries(store.profile(), state.seed, state.night != 0)
 	result.achievements = Achievements.of_run(store.profile(), state.seed)
 	result.aid_available = state.phase == &"lost" and not state.aid and Campaign.may_have_aid(store.profile(), state.night)
@@ -292,7 +321,7 @@ func _show_settings() -> void:
 		_covered = screen
 		_covered.visible = false
 		screen = null
-		# Il mare serve a sentire il volume che si sceglie.
+		# La musica serve a sentire il volume che si sceglie.
 		_leave_only_ambience()
 	_show(page)
 
@@ -311,7 +340,7 @@ func _close_settings() -> void:
 
 
 func _change_settings(values: Dictionary) -> void:
-	settings = values.duplicate()
+	settings = SettingsScreen.read(values)
 	_settings_unsaved = true
 	_apply_settings()
 
@@ -329,6 +358,7 @@ func _save_settings() -> void:
 func _apply_settings() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(settings.volume))
 	AudioServer.set_bus_mute(0, settings.volume == 0.0)
+	music.volume = settings.music
 	sfx.vibration = settings.vibration
 	if _covered != null:
 		_covered.arena.gentle = settings.fewer_flashes
@@ -365,11 +395,24 @@ func _is_in_night() -> bool:
 
 func _show(new_screen: Control) -> void:
 	_remove_screen()
+	if _field != null:
+		# C'era altro da leggere prima: il resoconto rifarà il campo da sé.
+		_field.free()
+		_field = null
 	screen = new_screen
+	# Le impostazioni si aprono anche dalla partita: lasciano ciò che si sente.
+	if not screen is SettingsScreen:
+		music.follow(controller.state if screen is Play or screen is CardsScreen else null)
 	# La partita tiene conto da sola dell'area sicura: il buio arriva fino ai bordi.
 	var place: Control = %Stage if new_screen is Play else %Safe
 	place.add_child(new_screen)
 	_guard()
+
+
+## Finita la partita il mare torna subito, mentre si legge com'è andata.
+func _end_music() -> void:
+	if controller.state.phase in [&"won", &"lost"]:
+		music.follow(null)
 
 
 func _remove_screen() -> void:

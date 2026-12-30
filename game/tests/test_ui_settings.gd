@@ -21,7 +21,7 @@ func test_settings_are_saved() -> void:
 	await _tap_on(_main.screen.get_node("%Vibration"))
 	await _tap_on(_main.screen.get_node("%Flashes"))
 	await _reopen()
-	eq(_main.settings, {volume = 0.3, vibration = false, fewer_flashes = true})
+	eq(_main.settings, {volume = 0.3, music = 0.8, vibration = false, fewer_flashes = true})
 	eq(_main.store.profile().bestiary.keys(), [&"naufrago"], "il bestiario resta")
 	near(AudioServer.get_bus_volume_linear(0), 0.3, 0.001)
 	await _tap_on(_main.screen.get_node("%Settings"))

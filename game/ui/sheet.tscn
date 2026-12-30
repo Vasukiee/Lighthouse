@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://ui/sheet.gd" id="1"]
 [ext_resource type="PackedScene" path="res://ui/sheet_part.tscn" id="2"]
+[ext_resource type="FontFile" path="res://ui/caratteri/piccolo.res" id="font_piccolo"]
 
 [sub_resource type="ButtonGroup" id="tabs"]
 
@@ -83,6 +84,7 @@ theme_override_constants/separation = 6
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("font_piccolo")
 theme_override_font_sizes/font_size = 12
 toggle_mode = true
 button_group = SubResource("tabs")
@@ -91,6 +93,7 @@ button_group = SubResource("tabs")
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("font_piccolo")
 theme_override_font_sizes/font_size = 12
 toggle_mode = true
 button_group = SubResource("tabs")
@@ -99,6 +102,7 @@ button_group = SubResource("tabs")
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("font_piccolo")
 theme_override_font_sizes/font_size = 12
 toggle_mode = true
 button_group = SubResource("tabs")
@@ -107,6 +111,7 @@ button_group = SubResource("tabs")
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("font_piccolo")
 theme_override_font_sizes/font_size = 12
 toggle_mode = true
 button_group = SubResource("tabs")

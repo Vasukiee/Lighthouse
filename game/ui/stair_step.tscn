@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/stair_step.gd" id="1"]
+[ext_resource type="FontFile" path="res://ui/caratteri/titoli.res" id="font_titoli"]
 
 [node name="Step" type="Button"]
 mouse_filter = 1
@@ -14,7 +15,8 @@ anchors_preset = 9
 anchor_bottom = 1.0
 offset_left = 32.0
 offset_right = 62.0
-theme_override_font_sizes/font_size = 20
+theme_override_fonts/font = ExtResource("font_titoli")
+theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -32,6 +34,7 @@ alignment = 1
 [node name="Title" type="Label" parent="Texts"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_fonts/font = ExtResource("font_titoli")
 theme_override_font_sizes/font_size = 16
 
 [node name="Note" type="Label" parent="Texts"]

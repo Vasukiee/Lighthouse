@@ -31,6 +31,15 @@ const FINGER_PX := 32.0
 const TOWER_PX := 10.0
 ## Aperta una Fossa con un tocco, per questi secondi veri un altro è lo stesso tocco dato due volte: non vale.
 const DOUBLE_TAP_S := 0.5
+## Finita la partita: quanto resta tutto fermo, quanto ci mette a sparire il pannello in basso, e quando comincia la
+## scena. Prima, se è appena morto un boss, lo si guarda morire.
+const STILL_S := 0.45
+const PANEL_S := 0.3
+const SCENE_AT_S := 0.85
+## Un tocco salta la scena solo dopo un attimo: chi stava dando ordini tocca ancora.
+const SKIP_AFTER_S := 0.35
+## Finita la scena sparisce anche la barra in alto, e poi si lascia la schermata.
+const HUD_S := 0.25
 
 var controller: RunController
 var ticker := Ticker.new()
@@ -43,6 +52,15 @@ var _moment_t := 0.0
 ## Il combattimento mostrato: resta anche dopo che RunController l'ha chiuso.
 var _combat: Combat
 var _banner_left := 0.0
+## Com'è finito il round: titolo e dettaglio, vuoti se non c'è altro da dire. Un boss prima lo si guarda morire:
+## `_verdict_at` è quando si dice, dall'inizio del momento.
+var _verdict := PackedStringArray()
+var _verdict_at := 0.0
+## La scena con cui finisce la partita, null finché si gioca. Dopo quanto comincia, dall'inizio del momento, e da
+## quanto è finita.
+var _ending: Ending
+var _ending_at := 0.0
+var _over_s := 0.0
 var _guard_left := 0.0
 ## Vero se si vede già che la Fossa appena chiesta non si aprirà: il passo dopo lo conferma e basta.
 var _refusal_shown := false
@@ -59,6 +77,7 @@ var _info := &""
 @onready var _panel: ControlPanel = %Panel
 @onready var _sheet: CharacterSheet = %Sheet
 @onready var _offer: ArtifactOffer = %Offer
+@onready var _bottom: Control = %Bottom
 
 
 func _ready() -> void:
@@ -96,6 +115,7 @@ func _ready() -> void:
 	_panel.artifact_pressed.connect(_tap_artifact)
 	_offer.chosen.connect(_choose_artifact)
 	%Space.gui_input.connect(_on_field_input)
+	%Skip.gui_input.connect(_on_skip_input)
 	_crew.opened.connect(_open_sheet)
 	_sheet.closed.connect(_guard)
 	controller.changed.connect(_refresh)
@@ -172,12 +192,14 @@ func advance(delta: float) -> void:
 				_moment = Moment.FIGHT
 		Moment.FIGHT:
 			_fight(delta)
-		Moment.END:
-			if not _combat.won:
-				arena.set_light(_combat.light * maxf(0.0, 1.0 - _moment_t / LAMP_S))
-			if _moment_t >= END_S:
+		Moment.END when _ending == null:
+			if _moment_t >= _verdict_at:
+				_say_verdict()
+			if _moment_t >= _verdict_at + END_S:
 				_leave_round()
 	arena.advance(delta)
+	if _ending != null and _moment == Moment.END:
+		_advance_ending(delta)
 	_hud.advance(delta)
 	_panel.advance(delta)
 	notice.advance(delta)
@@ -459,23 +481,78 @@ func _end_round() -> void:
 	arena.effects.lasting = &""
 	arena.effects.patching = false
 	controller.finish_combat()
-	if not _combat.won:
-		_play_sound(&"sconfitta")
-		_say(Db.text("gioco.persa"), Db.text("gioco.inizio") % number, END_S)
+	if s.phase in [&"won", &"lost"]:
+		_play_sound(&"vittoria" if s.phase == &"won" else &"sconfitta")
+		_begin_ending()
 		return
-	if s.phase == &"won":
-		_play_sound(&"vittoria")
 	var gains := PackedStringArray()
 	if s.oil > oil:
 		gains.append(Db.text("gioco.guadagno.olio") % (s.oil - oil))
 	if Hud.shown(s.hp) > hp:
 		gains.append(Db.text("gioco.guadagno.salute") % (Hud.shown(s.hp) - hp))
-	var title := Db.text("gioco.vinta") if s.phase == &"won" else Db.text("gioco.superato") % number
+	var title := Db.text("gioco.superato") % number
 	var detail := ", ".join(gains)
 	# In alto il numero degli Occhi è già salito: qui si legge perché.
 	if s.phase == &"card" and s.eyes_back > 0:
 		detail += "\n" + Db.text("gioco.guadagno.occhi") % s.eyes_back
-	_say(title, detail.strip_edges(), END_S)
+	_verdict = [title, detail.strip_edges()]
+	_verdict_at = arena.deaths_left_s()
+	if _verdict_at == 0.0:
+		_say_verdict()
+
+
+## Tutto resta com'è, e nessuna scritta copre il campo: com'è andata lo si vede, poi lo dice il resoconto.
+func _begin_ending() -> void:
+	_verdict.clear()
+	_say("", "", 0.0)
+	_show_card(&"")
+	notice.hold()
+	_ending = Ending.open(arena, controller.state, _combat.light)
+	_ending_at = arena.deaths_left_s() + SCENE_AT_S
+	%Skip.visible = true
+
+
+func _advance_ending(delta: float) -> void:
+	var since := _moment_t - _ending_at
+	_bottom.modulate.a = 1.0 - clampf((since + SCENE_AT_S - STILL_S) / PANEL_S, 0.0, 1.0)
+	if since < 0.0:
+		if _ending.kind == Ending.Kind.FALL:
+			arena.calm = minf(1.0, -since / SCENE_AT_S)
+		return
+	_ending.advance(delta)
+	if not _ending.done and not _ending.is_waiting():
+		return
+	_over_s += delta
+	_hud.modulate.a = 1.0 - clampf(_over_s / HUD_S, 0.0, 1.0)
+	if _over_s >= HUD_S:
+		_leave_round()
+
+
+func _on_skip_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed):
+		return
+	if _moment == Moment.END and _moment_t >= _ending_at + SKIP_AFTER_S:
+		finish_ending()
+		_leave_round()
+
+
+## Salta la scena, se è in corso: il campo resta come l'avrebbe lasciato.
+func finish_ending() -> void:
+	if _ending != null:
+		_bottom.modulate.a = 0.0
+		_hud.modulate.a = 0.0
+		_ending.finish()
+
+
+## Quanto passa dalla fine di una partita alla schermata dopo, se nessuno la salta e nessun boss sta morendo.
+static func ending_s(kind: Ending.Kind) -> float:
+	return SCENE_AT_S + Ending.LENGTHS[kind] + HUD_S
+
+
+func _say_verdict() -> void:
+	if not _verdict.is_empty():
+		_say(_verdict[0], _verdict[1], END_S)
+	_verdict.clear()
 
 
 func _leave_round() -> void:
@@ -493,6 +570,7 @@ func _refresh() -> void:
 	if _moment == Moment.END:
 		_hud.show_totals(controller.state)
 		return
+	arena.upgrades.show_levels(controller.state.upgrades)
 	_hud.show_state(controller.state)
 	_crew.show_state(controller.state)
 	_panel.show_state(controller.state)
