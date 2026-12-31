@@ -28,5 +28,6 @@
 	"notte_corta": {"tipo": "patto", "di": [], "meno_salute": 0.15, "piu_velocita": 0.25},
 	"voci_nella_nebbia": {"tipo": "patto", "di": [], "moltiplicatore_passive": 2, "meno_danno": 0.15},
 	"vetro_incrinato": {"tipo": "patto", "di": [], "bonus_velocita": 0.15, "meno_salute_max": 0.3},
-	"occhi_chiusi": {"tipo": "patto", "di": [], "salute": 1, "ogni_uccisi": 3}
+	"occhi_chiusi": {"tipo": "patto", "di": [], "salute": 1, "ogni_uccisi": 3},
+	"falo": {"tipo": "patto", "di": [], "olio": 30, "piu_nemici": 0.08}
 }

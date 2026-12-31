@@ -1,5 +1,5 @@
 extends BandsCase
-## Le passive di chi aiuta: Mani dalla terra, Marchio e Risacca.
+## Le passive di chi aiuta: Mani dalla terra, Marchio e Risacca. Spec delle fasce, sezione 3.
 
 ## Chi ha la passiva → chi combatte, e dove: la fascia si attraversa con ogni luce che l'accende.
 const PASSIVES: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
@@ -229,11 +229,13 @@ func test_shrinking_light_does_not_repeat() -> void:
 		var data := Db.boss(&"soffio")
 		var boss := c.spawn(&"soffio", PI, 14.0)
 		boss.stun_t = 1000.0
+		# È già entrato, e respira anche se resta lontano. Nessuno gli spezza il fiato.
+		boss.entered = true
 		# A 5,5 m è nel Centro con la luce piena, sul Bordo con quella accorciata; a 7 m resta al buio.
 		var middle := _dummy(c, 5.5, 0.0, false)
 		var outer := _dummy(c, 7.0, 1.0, false)
 		var seen := {}
-		for i in roundi(3.0 * data.accorcia_ogni_s / TICK):
+		for i in roundi(3.6 * data.accorcia_ogni_s / TICK):
 			for e: Enemy in [middle, outer]:
 				e.r = 5.5 if e == middle else 7.0
 				e.push_left_m = 0.0

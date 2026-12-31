@@ -4,6 +4,7 @@ extends Control
 ## Chi la usa imposta `profile`, `run`, `unreadable`, `outdated` e, se vuole, `first_night` prima di aggiungerla.
 
 ## Comincia una notte da capo. Se ce n'era una in corso si sa già che andrà persa.
+## Qui e sotto le notti sono numeri di partita, vedi Expert.
 signal night_requested(night: int, aid: bool)
 signal continue_requested
 signal diary_requested
@@ -29,6 +30,8 @@ var night := 1
 
 ## Finché non si tocca un altro gradino, la notte da giocare sta a metà della scala che si vede.
 var _just_opened := true
+## Vero se la scala è quella dell'Esperto.
+var _shows_expert := false
 
 @onready var _scroll: ScrollContainer = %Scroll
 
@@ -52,7 +55,11 @@ func _ready() -> void:
 	%Yes.pressed.connect(_start)
 	%No.pressed.connect(close_confirm)
 	%Aid.toggled.connect(func(_on: bool) -> void: _show_aid())
-	%Stair.setup(profile, run)
+	%Normal.text = Db.text("campagna.normale")
+	%Expert.text = Db.text("campagna.esperto")
+	%Modes.visible = Campaign.is_expert_open(profile)
+	%Normal.pressed.connect(_change_mode)
+	%Expert.pressed.connect(_change_mode)
 	%Stair.chosen.connect(_choose)
 	_show_night(_opening_night())
 	# Quando il riquadro cresce la scala si accorcia: il gradino scelto resta in vista.
@@ -74,7 +81,14 @@ func _is_running() -> bool:
 func _opening_night() -> int:
 	if first_night > 0 and Campaign.is_open(profile, first_night):
 		return first_night
-	return run.night if _is_running() else mini(Campaign.current(profile), Nights.count())
+	if _is_running():
+		return run.night
+	# Chi ha cominciato a vincere in Esperto riparte dalla prima che gli manca.
+	var left := range(Expert.FIRST, Expert.FIRST + Nights.count()).filter(func(number: int) -> bool:
+		return Campaign.is_open(profile, number) and not Campaign.is_won(profile, number))
+	if not (left.is_empty() or profile.campagna.vinte[Campaign.EXPERT].is_empty()):
+		return left[0]
+	return mini(Campaign.current(profile), Nights.count())
 
 
 func _choose(new_night: int) -> void:
@@ -86,12 +100,30 @@ func _choose(new_night: int) -> void:
 	_show_confirm(false)
 
 
+## La stessa notte nell'altra difficoltà.
+func _change_mode() -> void:
+	var other: int = Expert.number(Expert.base(night)) if %Expert.button_pressed else Expert.base(night)
+	if other != night and not Campaign.is_open(profile, other):
+		other = Expert.number(1) if %Expert.button_pressed else 1
+	_choose(other)
+	_keep_in_sight.call_deferred()
+
+
 func _show_night(new_night: int) -> void:
 	night = new_night
+	var is_expert := Expert.is_on(night)
+	if %Stair.steps.is_empty() or is_expert != _shows_expert:
+		_shows_expert = is_expert
+		%Stair.setup(profile, run, is_expert)
+	%Normal.set_pressed_no_signal(not is_expert)
+	%Expert.set_pressed_no_signal(is_expert)
 	var is_this: bool = _is_running() and run.night == night
 	%Stair.choose(night)
-	%Night.text = Db.text("campagna.durata") % [night, Nights.rounds(night)]
+	%Night.text = Db.text("campagna.durata") % [Expert.base(night), Nights.rounds(night)]
 	%Moons.count = Nights.moons(night)
+	# Le lune dicono quanto è difficile in Normale.
+	%Moons.visible = not is_expert
+	%Difficulty.visible = not is_expert
 	_show_heroes()
 	%BossesTitle.text = BossRow.title(night)
 	%Bosses.show_bosses(Nights.bosses(night), Nights.together(night))
@@ -126,9 +158,15 @@ func _ask() -> void:
 		_start()
 		return
 	%ConfirmTitle.text = Db.text("campagna.conferma.stessa" if run.night == night else "campagna.conferma.altra")
-	%ConfirmNote.text = Db.text("campagna.conferma.nota") % [run.night, run.round]
-	%Yes.text = Db.text("campagna.da_capo") if run.night == night else Db.text("campagna.conferma.si") % night
+	%ConfirmNote.text = Db.text("campagna.conferma.nota" + _suffix(run.night)) % [Expert.base(run.night), run.round]
+	%Yes.text = Db.text("campagna.da_capo") if run.night == night \
+			else Db.text("campagna.conferma.si" + _suffix(night)) % Expert.base(night)
 	_show_confirm(true)
+
+
+## Come finisce la chiave di un testo che per l'Esperto è un altro.
+static func _suffix(number: int) -> String:
+	return ".esperto" if Expert.is_on(number) else ""
 
 
 func _show_confirm(asking: bool) -> void:
@@ -182,7 +220,7 @@ func _add_portrait(id: StringName) -> void:
 
 
 func _keep_in_sight() -> void:
-	var step: Control = %Stair.steps[night]
+	var step: Control = %Stair.steps[Expert.base(night)]
 	if _just_opened:
 		_scroll.scroll_vertical = roundi(step.position.y + step.size.y / 2.0 - _scroll.size.y / 2.0)
 	else:

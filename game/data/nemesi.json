@@ -1,6 +1,6 @@
 {
 	"regole": {
-		"luce_m": 8, "silenzio_s": 3, "fuori_momento": 0.12, "salute_dopo_sconfitta": 0.25,
+		"luce_m": 8, "silenzio_s": 3, "fuori_momento": 0.12, "salute_dopo_sconfitta": 0.25, "recupero_veglia": 0.25,
 		"probabilita": 0.01, "aumento": 0.001, "rivincita": 0.15,
 		"olio": 30, "valore_occhi": 10,
 		"suggerimento_dopo_s": 3, "suggerimento_s": 6, "suggerimento_chiaro_s": 20

@@ -15,6 +15,7 @@ const DURATIONS := {
 	&"cut": 0.3, &"thread": 0.6,
 	&"campana": 1.0, &"razzo": 0.5, &"catrame": 1.4, &"conchiglia": 1.0,
 	&"moment": 1.1,
+	&"gust": 0.8, &"gasp": 0.6,
 }
 ## I segni degli attacchi, che `haste` accorcia.
 const ATTACKS: Array[StringName] = [&"shovel", &"gaze", &"beam", &"cut"]
@@ -72,6 +73,17 @@ const PATCH_RISE_S := 2.4
 ## La Sutura: quanto è lungo il pezzo di filo che corre verso il faro, sul tutto, e quanto si incurva.
 const THREAD_PART := 0.4
 const THREAD_BEND_PX := 14.0
+## L'aria che il Soffio si prende: quanti fili, da dove a dove corrono, quanto sono lunghi e in quanto arrivano.
+const AIR_LINES := 11
+const AIR_PX := Vector2(46.0, 13.0)
+const AIR_LONG_PX := 11.0
+const AIR_S := 0.9
+const AIR := Color("c4f1ff")
+## Quando soffia: fin dove arriva l'onda, e metà della sua apertura, in radianti.
+const GUST_PX := 90.0
+const GUST_HALF := 0.55
+## Fin dove va la corda del Palombaro, dal casco.
+const ROPE_PX := 130.0
 ## Direzioni delle zolle che saltano, sempre le stesse.
 const CLODS: Array[Vector2] = [
 	Vector2(-7, -9), Vector2(-3, -14), Vector2(2, -12), Vector2(6, -15), Vector2(9, -8),
@@ -88,6 +100,10 @@ var _light_px := INF
 
 ## Dove sono i nemici bloccati dalla Fossa: i loro piedi.
 var pits := PackedVector2Array()
+## Dov'è la bocca di chi sta trattenendo il fiato.
+var breaths := PackedVector2Array()
+## La corda di chi viene tirato via nel buio: dove è legata, da che parte tira, quanto è tesa e quanto si vede, da 0 a 1.
+var ropes: Array[Array] = []
 
 ## Dov'è il nemico scelto dal giocatore, null se non c'è.
 var target_at: Variant = null
@@ -117,6 +133,8 @@ var patching := false
 ## Quanto si vedono le toppe, da 0 a 1, e da quanto salgono.
 var _patch_alpha := 0.0
 var _patch_time := 0.0
+## Il tempo dell'aria che entra nella bocca del Soffio.
+var _air_time := 0.0
 
 ## Quello che si disegna, anche mentre sfuma, e quanto si vede, da 0 a 1.
 var _lasting_shown := &""
@@ -222,6 +240,8 @@ func clear() -> void:
 	_patch_alpha = 0.0
 	_marks.clear()
 	pits.clear()
+	breaths.clear()
+	ropes.clear()
 	queue_redraw()
 
 
@@ -235,6 +255,7 @@ func advance(delta: float) -> void:
 		_beyond_shown_px = beyond_px
 	_lasting_alpha = move_toward(_lasting_alpha, 1.0 if lasting != &"" else 0.0,
 			delta / (LASTING_FADE_S.y if gentle else LASTING_FADE_S.x))
+	_air_time = fmod(_air_time + delta * (0.5 if gentle else 1.0), AIR_S)
 	_patch_time = fmod(_patch_time + delta, PATCH_RISE_S)
 	_patch_alpha = move_toward(_patch_alpha, 1.0 if patching else 0.0,
 			delta / (LASTING_FADE_S.y if gentle else LASTING_FADE_S.x))
@@ -258,6 +279,10 @@ func _draw() -> void:
 		_draw_patches()
 	for at in pits:
 		_draw_pit(at)
+	for at in breaths:
+		_draw_air(at)
+	for rope in ropes:
+		_draw_rope(rope[0], rope[1], rope[2], rope[3])
 	if direction != null:
 		_draw_direction(direction)
 	if target_at != null:
@@ -278,6 +303,10 @@ func _draw() -> void:
 				_draw_thread(mark.at, progress)
 			&"moment":
 				_draw_moment(mark.at, progress)
+			&"gust":
+				_draw_gust(mark.at, progress)
+			&"gasp":
+				_draw_gasp(mark.at, progress)
 			&"wave":
 				_draw_wave(mark.at, progress)
 			&"burst":
@@ -563,6 +592,47 @@ func _draw_crest(points: PackedVector2Array, color: Color, width: float) -> void
 
 ## Il momento giusto è riuscito: un chiarore caldo che si apre piano, senza lampi, e due cerchi. Con meno lampi stanno
 ## fermi e sfumano.
+## Il Soffio trattiene il fiato: l'aria corre verso la sua bocca da tutte le parti.
+func _draw_air(at: Vector2) -> void:
+	for i in AIR_LINES:
+		var way := Vector2.from_angle(TAU * i / AIR_LINES + 0.3 * (i % 3))
+		var share := fposmod(_air_time / AIR_S + i * 0.37, 1.0)
+		var from := lerpf(AIR_PX.x, AIR_PX.y, share * share)
+		var alpha := sin(share * PI) * (0.45 if gentle else 0.8)
+		draw_line(at + way * from, at + way * (from + AIR_LONG_PX * (0.5 + share)), Color(AIR, alpha), 2.0)
+
+
+## Il soffio: tre onde d'aria che dalla sua bocca vanno verso il faro.
+func _draw_gust(at: Vector2, progress: float) -> void:
+	var angle := (-at).angle()
+	for i in 3:
+		var share := clampf(progress * 1.5 - 0.2 * i, 0.0, 1.0)
+		if share > 0.0 and share < 1.0:
+			draw_polyline(_arc(at, lerpf(12.0, GUST_PX, sqrt(share)), angle, GUST_HALF),
+					_tint(AIR, 0.8 * (1.0 - share)), 3.0 - 0.6 * i)
+
+
+## Il fiato spezzato: l'aria gli scappa da tutte le parti, a pezzi.
+func _draw_gasp(at: Vector2, progress: float) -> void:
+	var far := lerpf(8.0, 34.0, sqrt(progress))
+	for i in 9:
+		var way := Vector2.from_angle(TAU * i / 9.0 + 0.2 * (i % 2))
+		_dot(at + way * far * (0.75 + 0.25 * (i % 3)), 4.0 if progress < 0.5 else 2.0, _tint(AIR, 1.0 - progress))
+
+
+## La corda tesa, dal casco al buio.
+## Prima di tendersi pende: in mezzo cede verso il basso.
+func _draw_rope(at: Vector2, way: Vector2, tension: float, seen: float) -> void:
+	const STEPS := 22
+	var points := PackedVector2Array()
+	for i in STEPS + 1:
+		var share := float(i) / STEPS
+		points.append(at + way * ROPE_PX * share + Vector2(0, sin(share * PI) * 26.0 * (1.0 - tension)))
+	for i in STEPS:
+		var alpha := 0.95 * seen * minf(1.0, tension * 3.0) * (1.0 - float(i) / STEPS)
+		draw_line(points[i], points[i + 1], Color(BONE if i % 2 == 0 else EARTH, alpha), 2.0)
+
+
 func _draw_moment(at: Vector2, progress: float) -> void:
 	var seen := sin(sqrt(progress) * PI)
 	var radius := MOMENT_PX.y * 0.7 if gentle else lerpf(MOMENT_PX.x, MOMENT_PX.y, sqrt(progress))

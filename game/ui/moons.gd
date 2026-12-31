@@ -5,6 +5,8 @@ extends Control
 const MOST := 5
 const LIT := Color(1.0, 0.941, 0.784)
 const DARK := Color(0.165, 0.216, 0.259)
+## Quella delle notti vinte in Esperto.
+const RED := Color(0.86, 0.23, 0.19)
 const PIXEL := 2.0
 const GAP_PX := 4.0
 ## Una falce, un segno per quadretto.
@@ -34,8 +36,11 @@ func _get_minimum_size() -> Vector2:
 func _draw() -> void:
 	var side := SHAPE.size() * PIXEL
 	for i in MOST:
-		for y in SHAPE.size():
-			for x in SHAPE[y].length():
-				if SHAPE[y][x] == "#":
-					var place := Vector2(i * (side + GAP_PX) + x * PIXEL, y * PIXEL)
-					draw_rect(Rect2(place, Vector2(PIXEL, PIXEL)), LIT if i < count else DARK)
+		draw_one(self, Vector2(i * (side + GAP_PX), 0.0), LIT if i < count else DARK)
+
+
+static func draw_one(item: CanvasItem, at: Vector2, colour: Color) -> void:
+	for y in SHAPE.size():
+		for x in SHAPE[y].length():
+			if SHAPE[y][x] == "#":
+				item.draw_rect(Rect2(at + Vector2(x, y) * PIXEL, Vector2(PIXEL, PIXEL)), colour)

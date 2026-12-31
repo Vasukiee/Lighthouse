@@ -1,5 +1,5 @@
 extends TestCase
-## I valori attesi sono quelli decisi per il gioco. I personaggi sono spenti.
+## I valori attesi sono quelli della spec, sezioni 3, 4, 6 e 8. I personaggi sono spenti.
 
 const TICK := Combat.TICK
 const HUGE_HP := 1e6
@@ -244,7 +244,10 @@ func test_oil() -> void:
 		var gained: Array[int] = []
 		for kind: StringName in [&"naufrago", &"larva", &"palombaro"]:
 			var before := c.state.oil
-			c.damage(c.spawn(kind, 0.0, 10.0), 1000.0, &"becchino")
+			var e := c.spawn(kind, 0.0, 10.0)
+			# La prima volta il Palombaro non muore: torna.
+			e.act = 1
+			c.damage(e, 1000.0, &"becchino")
 			gained.append(c.state.oil - before)
 		eq(gained, [1, 0, 30] if debt == 0 else [0, 0, 30], "debito %d" % debt)
 
@@ -299,12 +302,12 @@ func test_spawn_schedule() -> void:
 func test_health() -> void:
 	for number: int in [1, 5, 10, 15]:
 		var c := _combat(number)
-		var growth := 1.0 + 0.09 * (number - 1)
+		var growth := 1.0 + 0.235 * (number - 1)
 		near(c.spawn(&"naufrago", 0.0, 14.0).hp, 26.0 * growth, 0.001, "naufrago, round %d" % number)
 		near(c.spawn(&"larva", 0.0, 14.0).hp, 10.0 * growth, 0.001, "larva, round %d" % number)
-	near(_combat(5).spawn(&"palombaro", 0.0, 14.0).hp, 580.0)
-	near(_combat(10).spawn(&"palombaro", 0.0, 14.0).hp, 725.0)
-	near(_combat(15).spawn(&"palombaro", 0.0, 14.0).hp, 986.0)
+	near(_combat(5).spawn(&"palombaro", 0.0, 14.0).hp, 957.0)
+	near(_combat(10).spawn(&"palombaro", 0.0, 14.0).hp, 1244.1)
+	near(_combat(15).spawn(&"palombaro", 0.0, 14.0).hp, 1722.6)
 
 
 func test_mark_needs_support() -> void:

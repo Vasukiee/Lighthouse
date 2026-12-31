@@ -9,7 +9,7 @@ var ranking: Array[StringName] = [
 	&"fossa_luminosa", &"ossa_e_filo", &"notte_corta", &"sguardo_lungo", &"presagio", &"fossa_comune",
 	&"luce_pulita", &"emostasi", &"terra_di_sutura", &"diagnosi", &"sangue_amaro", &"ricucire",
 	&"stoppino_corto", &"occhio_nel_buio", &"terzo_occhio", &"voci_nella_nebbia", &"ultimo_metro",
-	&"fame_di_terra", &"turno_di_notte", &"debito", &"occhi_chiusi", &"nome_sulla_lapide",
+	&"fame_di_terra", &"turno_di_notte", &"debito", &"falo", &"occhi_chiusi", &"nome_sulla_lapide",
 ]
 ## I primi acquisti, in ordine. Finiti questi si segue `rotation`, più volte.
 var plan: Array[StringName] = [
@@ -38,8 +38,22 @@ var light_by_card := {&"presagio": &"media", &"stoppino_corto": &"stretta"}
 
 ## Gli artefatti dal preferito, vedi _artifact_rank() per quando uno scende in fondo.
 var artifact_ranking: Array[StringName] = [
-	&"campana", &"cassa_di_sale", &"lanterna_rossa", &"catrame", &"conchiglia", &"razzo",
+	&"campana", &"cassa_di_sale", &"lanterna_rossa", &"catrame", &"ampolla", &"conchiglia", &"razzo",
 ]
+## Come sceglie la luce dove si paga, null altrove. Vedi pay_for_light().
+var lamp: LampHabit
+
+## Come sceglie tra due ondate, vedi simulate.gd.
+var wave_habit := "reads"
+var wave_rng := RandomNumberGenerator.new()
+## Quanto pesa affrontare una creatura, con chi colpisce uno alla volta e con il Guardiano, che li prende in fila.
+var weights := {&"naufrago": 1.0, &"levriero": 1.0, &"grappolo": 3.0, &"polena": 1.5, &"granchio": 1.8, &"falena": 1.0}
+var weights_of_guardian := {&"naufrago": 1.0, &"levriero": 1.0, &"grappolo": 1.0, &"polena": 1.5, &"granchio": 1.0,
+		&"falena": 1.0}
+## Fino a questo round attira comunque la pesante: rende presto, e fa conoscere gli occhi.
+var heavy_until := 2
+## Quanto in più può pesare la pesante per sceglierla.
+var heavy_slack := 1.0
 
 
 func pick_card(_s: RunState, offered: Array[StringName]) -> StringName:
@@ -50,25 +64,53 @@ func pick_card(_s: RunState, offered: Array[StringName]) -> StringName:
 
 
 func shop(c: RunController) -> void:
+	if lamp != null and c.state.phase == &"prep":
+		lamp.decide(c.state)
 	_shop_for_tower(c)
 	_shop_for_hero(c)
+	if lamp != null and c.state.phase == &"prep":
+		lamp.note_ignite(c.state)
+
+
+## Da qui la luce si paga. Con una luce che si allarga di rado la Lente non serve, e la Riserva ripaga più a lungo.
+func pay_for_light(habit: LampHabit, reserve := 3) -> void:
+	lamp = habit
+	plan.clear()
+	for i in reserve:
+		plan.append(&"riserva")
+	plan.append_array([&"mura", &"mura", &"riparazione", &"riparazione"])
+	reserve_rounds = 3
+	var often_wide := habit.plan.count("l") * 2 > habit.plan.trim_suffix("+").length()
+	for id: StringName in light_by_character:
+		light_by_character[id] = &"larga" if often_wide else &"media"
+
+
+## Vero se può comprarlo, e con la luce da pagare senza toccare l'olio che le serve.
+func _can_buy(s: RunState, id: StringName) -> bool:
+	return s.can_buy(id) and (lamp == null or id in s.hero_upgrades or lamp.allows(s, id))
+
+
+func _buy_for_tower(c: RunController, id: StringName) -> void:
+	if lamp != null and c.state.phase == &"combat":
+		lamp.note_purchase(c.state.upgrade_cost(id))
+	c.buy(id, c.state.upgrades[id])
 
 
 func _shop_for_tower(c: RunController) -> void:
 	# Anche in combattimento si segue l'elenco, ma agli occhi si è già risposto in preparazione.
 	var answers := reads_preview and c.state.phase == &"prep"
 	var answer := _answer_to_preview(c.state) if answers else &""
-	if answer != &"" and _is_useful(c.state, answer) and c.state.can_buy(answer):
-		c.buy(answer, c.state.upgrades[answer])
+	if answer != &"" and _is_useful(c.state, answer) and _can_buy(c.state, answer):
+		_buy_for_tower(c, answer)
 	var wanted := {}
 	for id in _shopping_list():
 		wanted[id] = wanted.get(id, 0) + 1
 		if c.state.upgrades[id] >= wanted[id] or not _is_useful(c.state, id):
 			continue
 		# Se l'olio non basta si risparmia per la prossima volta.
-		if not c.state.can_buy(id):
+		if not _can_buy(c.state, id):
 			return
-		c.buy(id, c.state.upgrades[id])
+		_buy_for_tower(c, id)
 
 
 ## Spende tutti gli Occhi che può: se il prossimo della lista costa troppo passa a quello dopo.
@@ -89,10 +131,31 @@ func _shop_for_hero(c: RunController) -> void:
 
 ## Presagio dà il Bordo alla Veggente, ma con un Centro allargato dalla Lente la Larga resta meglio.
 func light(s: RunState) -> StringName:
+	if lamp != null:
+		lamp.decide(s)
+		return lamp.mode
+	var wanted := _wanted_light(s)
+	return _in_turn(s, wanted) if Expert.is_on(s.night) else wanted
+
+
+func _wanted_light(s: RunState) -> StringName:
 	if s.char_card in light_by_card and light_by_card[s.char_card] in Nights.light_modes(s.night) \
 			and not (s.char_card == &"presagio" and s.upgrades[&"lente"] > 0):
 		return light_by_card[s.char_card]
 	return _hero_light(s, s.active())
+
+
+## Dove la stessa luce non si può avere due volte di fila: la sua nei round dispari del blocco, così c'è anche con il
+## boss, e nei pari un'altra. Il Becchino e il Cerusico ripiegano sulla Stretta.
+func _in_turn(s: RunState, wanted: StringName) -> StringName:
+	var spare: StringName = {&"larga": &"media", &"media": &"larga", &"stretta": &"media"}[wanted]
+	if s.active() in [&"becchino", &"cerusico"]:
+		spare = &"stretta"
+	var order: Array[StringName] = [spare]
+	order.append_array(Db.LIGHT_MODES.filter(func(mode: StringName) -> bool: return mode not in [wanted, spare]))
+	order.insert(0 if (s.round - 1) % Db.rules().partita.round_per_blocco % 2 == 0 else order.size(), wanted)
+	var allowed := s.lights_now()
+	return order.filter(func(mode: StringName) -> bool: return mode in allowed)[0]
 
 
 ## La luce voluta per un personaggio, o la più larga permessa se la notte la vieta.
@@ -101,6 +164,49 @@ func _hero_light(s: RunState, hero: StringName) -> StringName:
 	if light_by_character[hero] in allowed:
 		return light_by_character[hero]
 	return Db.LIGHT_MODES.filter(func(mode: StringName) -> bool: return mode in allowed)[-1]
+
+
+## Vero se attira l'ondata pesante. Sa solo ciò che è scritto in preparazione, vedi RoundGen.waves().
+func wants_heavy(s: RunState) -> bool:
+	var boss := RoundGen.is_boss_round(s.round)
+	match wave_habit.get_slice(":", 0):
+		"light":
+			return false
+		"heavy":
+			return true
+		"early":
+			return s.round <= wave_habit.get_slice(":", 1).to_int()
+		"random":
+			return wave_rng.randf() < 0.5
+		"six":
+			# Una volta arrivato a sei si comporta come sempre. Con il boss solo se non basta il resto.
+			var missing: int = Maps.progress(s, &"pesanti").of - s.map.heavies.size()
+			var chances := range(s.round, s.total_rounds() + 1).filter(func(round: int) -> bool:
+				return not RoundGen.is_boss_round(round)).size()
+			if missing > 0:
+				return _reads(s) or not boss and s.round <= 4 or missing > chances - int(not boss)
+		"bosses":
+			return boss or _reads(s)
+	return _reads(s)
+
+
+func _reads(s: RunState) -> bool:
+	if s.round <= heavy_until:
+		return true
+	var waves := RoundGen.waves(s)
+	return _weigh(s, waves[1]) <= _weigh(s, waves[0]) + heavy_slack
+
+
+## Quanto pesa un'ondata. Di chi non si conosce ancora prende la media di quelli che mancano.
+func _weigh(s: RunState, wave: Array) -> float:
+	var worth: Dictionary = weights_of_guardian if s.active() == &"guardiano" else weights
+	var unknown := FalseEyes.kinds().filter(func(kind: StringName) -> bool:
+		return wave_habit == "sizes" or not FalseEyes.is_known(s, kind))
+	var mean := 0.0
+	for kind: StringName in unknown:
+		mean += worth[kind] / unknown.size()
+	return wave.reduce(func(sum: float, entry: Dictionary) -> float:
+		return sum + entry.count * (mean if entry.kind == &"" or wave_habit == "sizes" else worth[entry.kind]), 0.0)
 
 
 ## La migliore delle proposte se vale più dell'artefatto che ha, altrimenti &"". Poi lascia che scatti da solo.
@@ -124,6 +230,8 @@ func _artifact_rank(s: RunState, id: StringName) -> int:
 	match id:
 		&"razzo" when mode == &"stretta" or &"soffio" in bosses:
 			return -1
+		&"ampolla" when mode == &"larga":
+			return rank + artifact_ranking.size()
 		&"lanterna_rossa" when Bands.lit_in(mode).size() == 1:
 			return rank + artifact_ranking.size()
 		&"conchiglia" when not s.supports().any(func(hero: StringName) -> bool:
@@ -151,7 +259,8 @@ func never_for_hero(id: StringName) -> void:
 
 ## La Lente contro chi resta al bordo o accorcia la luce, il Sale contro chi corre.
 func _answer_to_preview(s: RunState) -> StringName:
-	var kinds: Array = RoundGen.preview(s).get("kinds", [])
+	# Dove gli occhi mentono non dicono cosa comprare.
+	var kinds: Array = [] if FalseEyes.are_on(s) else RoundGen.preview(s).get("kinds", [])
 	if &"polena" in kinds or &"falena" in kinds:
 		return &"lente"
 	return &"sale" if &"levriero" in kinds else &""

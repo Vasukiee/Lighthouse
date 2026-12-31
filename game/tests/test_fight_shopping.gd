@@ -381,13 +381,13 @@ func test_saves_with_other_values() -> void:
 
 
 ## Salvate davvero dalla 0.5.1 a metà combattimento, con una sincronia e il terzo che combatte: allora dormiva, adesso
-## vale. Si riprende dallo stesso passo con tutto ciò che si era fatto, e senza la carta e le regole della 0.6.1 tutto
-## è com'era allora.
+## vale. Tutte e due contro un boss, che dalla 0.9 si comporta in un altro modo: la prima riparte da "Accendi", perché un
+## acquisto non si può più pagare; la seconda riprende dallo stesso passo con tutto ciò che si era fatto.
 func test_synergies_of_the_0_5_1() -> void:
-	# File → la carta, il passo e [salute, olio, Occhi, uccisi] che si vedevano nella 0.5.1.
+	# File → la carta e il passo.
 	var saves := {
-		"sincronia": [&"epitaffio", 665, [192.0, 8, 22, 22]],
-		"sincronia_ultimo_round": [&"fossa_luminosa", 499, [174.0, 68, 65, 22]],
+		"sincronia": [&"epitaffio", 0],
+		"sincronia_ultimo_round": [&"fossa_luminosa", 499],
 	}
 	var store := SaveStore.new(temp_dir())
 	for name: String in saves:
@@ -397,9 +397,13 @@ func test_synergies_of_the_0_5_1() -> void:
 		var c := _resumed(store)
 		eq([c.state.synergy_on(card), c.state.active() in Db.card(card).di], [true, false], name)
 		eq([c.combat.tick, c.combat.finished], [saves[name][1], false], name)
+		eq(c.state.round % 5, 0, name)
+		if saves[name][1] == 0:
+			eq(c._actions, [], name)
+			_finish(c, name)
+			continue
 		var saved := store.load_run()
 		eq(c._actions, Array(saved.fight.purchases, TYPE_DICTIONARY, &"", null), name)
-		var with_card := _seen(c)
 		_step(c, 1)
 		c.save_fight()
 		eq(_differences(_picture(_resumed(store)), _picture(c)), [], "%s: da qui in poi torna uguale" % name)
@@ -407,13 +411,6 @@ func test_synergies_of_the_0_5_1() -> void:
 		_finish(c, name)
 		ok(c.state.phase != &"lost", name)
 		eq(c.state.char_order, order, name)
-		saved.cards.erase(card)
-		saved.stats.cards_taken.erase(card)
-		store.save_run(saved)
-		ok(_seen(_resumed(store)) != with_card, "%s: la carta ha cambiato qualcosa" % name)
-		_as_before_0_6_1()
-		eq(_seen(_resumed(SaveStore.new(temp_dir()))), saves[name][2], "%s, senza la carta" % name)
-		Db.reset()
 
 
 ## Salvate davvero dalla 0.6 a metà combattimento, dopo onde della Risacca e lanci delle Polene. Con le regole di adesso
@@ -435,6 +432,7 @@ func test_runs_of_the_0_6_go_on() -> void:
 		var before := _resumed(SaveStore.new(temp_dir()), campaign)
 		eq([before.combat.tick, _seen(before)], [saves[name][2], saves[name][3]], "%s: con le regole di allora" % name)
 		Db.reset()
+		_with_waves_of_the_0_8()
 		var store := SaveStore.new(temp_dir())
 		var c := _resumed(store, campaign)
 		eq([c.state.night, c.state.round, c.state.phase, c.combat.finished], [saves[name][0], saves[name][1], &"combat", false], name)
@@ -452,6 +450,7 @@ func test_runs_of_the_0_6_go_on() -> void:
 ## Salvate davvero dalla 0.6.1 mentre combatte la Veggente. Adesso la sua barra sale anche con le morti e dà danno: il
 ## combattimento va un poco in un altro modo, ma riprende dallo stesso passo con ciò che si era fatto.
 func test_runs_of_the_0_6_1_go_on() -> void:
+	_with_waves_of_the_0_8()
 	# File → la notte, il round, il passo, la barra e [salute, olio, Occhi, uccisi] che si vedevano nella 0.6.1.
 	var saves := {
 		"versione_2_0.6.1_visioni_combattimento": [0, 7, 380, 0.24, [140.0, 14, 38, 10]],
@@ -477,6 +476,7 @@ func test_runs_of_the_0_6_1_go_on() -> void:
 		eq(_differences(_picture(_resumed(store, campaign)), _picture(c)), [], "%s: da qui in poi torna uguale" % name)
 		_finish(c, name)
 		ok(c.state.phase != &"lost", name)
+	Db.reset()
 
 
 ## Salvate davvero dalla 0.8.1 mentre combatte la Veggente. Adesso colpisce prima chi è già al faro, e fa
@@ -490,6 +490,8 @@ func test_runs_of_the_0_8_1_go_on() -> void:
 	# Con il danno di allora si vede solo la regola di chi colpire; con quello di adesso conta che non si perda niente.
 	for then: bool in [true, false]:
 		Db.reset()
+		_with_waves_of_the_0_8()
+		Db.override("notti.24.a", 16.5)
 		if then:
 			Db.override("personaggi.veggente.danno", 22)
 		for name: String in saves:
@@ -510,11 +512,19 @@ func test_runs_of_the_0_8_1_go_on() -> void:
 			eq(_differences(_picture(_resumed(store, campaign)), _picture(c)), [], "%s: da qui in poi torna uguale" % name)
 
 
+## Le ondate della partita libera com'erano: con quelle di adesso un combattimento di allora ripartirebbe da "Accendi".
+func _with_waves_of_the_0_8() -> void:
+	Db.override("regole.nemici.crescita_salute.libera", 0.105)
+	Db.override("regole.composizione.per_round.libera", 1.4)
+
+
 ## Le regole che da allora cambiano come va un combattimento non ci sono. Poi serve Db.reset().
 func _as_before_0_6_1() -> void:
 	Db.override("personaggi.guardiano.passiva.vicino_m", 0)
 	Db.override("nemici.polena.attesa_s", 0)
 	Db.override("personaggi.veggente.danno", 22)
+	Db.override("regole.nemici.crescita_salute.libera", 0.09)
+	Db.override("regole.composizione.per_round.libera", 1.4)
 
 
 func _seen(c: RunController) -> Array:

@@ -1,5 +1,5 @@
 extends NightsCase
-## Le regole speciali delle notti 7-30, una per una. Le carte e gli artefatti che
+## Le regole speciali delle notti 7-30, una per una. Spec della campagna, sezioni 3 e 4. Le carte e gli artefatti che
 ## una regola rende inutili stanno in test_night_offers, le partite intere in test_night_runs.
 
 const B := &"becchino"
@@ -11,22 +11,22 @@ const S := &"soffio"
 const K := &"banco"
 const FREE := 0
 
-## La tabella delle notti: notte → eroi, obbligati, boss, chi arriva insieme all'ultimo e regole.
+## La tabella della spec: notte → eroi, obbligati, boss, chi arriva insieme all'ultimo e regole.
 const TABLE := {
 	7: [[B, V, G], [G], [K, P], [], []],
 	8: [[B, V, G], [], [K, P, S], [], []],
 	9: [[B, V, G], [], [S, K], [], [&"un_solo_lato"]],
 	10: [[G], [], [K], [], []],
 	11: [[B, V, G], [], [P, S, K], [], [&"dispensa"]],
-	12: [[B, V, G], [], [K, S], [], [&"luce_fissa"]],
+	12: [[B, V], [], [K, S], [], [&"luce_fissa", &"turni_decisi"]],
 	13: [[B, V, G], [], [S, K, P], [], [&"nebbia_fitta"]],
 	14: [[B, V, G], [], [K, S, P], [S], []],
 	15: [[B, V, G, C], [C], [S, P], [], []],
 	16: [[B, V, G, C], [], [P, K, S], [], [&"faro_ferito"]],
 	17: [[B, V, G, C], [], [K, S, P], [], [&"niente_mura"]],
-	18: [[C], [], [P], [], [&"faro_ferito"]],
+	18: [[C], [], [P], [], [&"faro_ferito", &"branco"]],
 	19: [[B, V, G, C], [], [S, P, K], [], [&"tutti_insieme"]],
-	20: [[B, C], [], [K, P], [], [&"luce_fissa"]],
+	20: [[B, C], [], [K, P], [], [&"luce_fissa", &"senza_patti"]],
 	21: [[B, V, G, C], [], [P, S, K], [], [&"senza_patti"]],
 	22: [[B, V, G, C], [], [S, P, K], [S], []],
 	23: [[B, V, G, C], [], [K, P, S], [], [&"branco"]],
@@ -48,23 +48,9 @@ func test_the_table() -> void:
 				TABLE[night], "notte %d" % night)
 		eq(Nights.places(night), TABLE[night][2].size(), "notte %d" % night)
 	eq([Nights.rule(12, &"luce_fissa"), Nights.rule(20, &"luce_fissa"), Nights.rule(27, &"luce_fissa")],
-			[[&"media"], [&"stretta"], [&"stretta", &"media"]])
+			[[&"media", &"larga"], [&"stretta"], [&"stretta", &"media"]])
 	eq([Nights.rule(11, &"dispensa"), Nights.rule(16, &"faro_ferito"), Nights.rule(19, &"tutti_insieme")], [100, 0.5, 9.0])
 	eq(Nights.rule(23, &"branco"), [&"polena", &"granchio", &"naufrago"])
-
-
-## Le notti del gioco restano le sue: il file di prova ne aggiunge altre, fino a reset().
-func test_loading_more_nights() -> void:
-	var mine := Db.night(FIRST)
-	Db.reset()
-	var count := Nights.count()
-	var real := range(1, count + 1).map(Db.night)
-	Db.load_nights(FILE)
-	eq(range(1, count + 1).map(Db.night), real)
-	eq(Nights.count(), LAST)
-	ok(mine.is_read_only())
-	Db.reset()
-	eq(Nights.count(), count)
 
 
 func test_teams() -> void:
@@ -123,7 +109,7 @@ func test_each_has_a_part_of_the_health() -> void:
 		var c := _last_fight(case[0])
 		c.combat.step()
 		for e in _bosses(c):
-			near(e.max_hp, Db.boss(e.kind).salute * 1.7 * case[1], 0.001, "notte %d, %s" % [case[0], e.kind])
+			near(e.max_hp, Db.boss(e.kind).salute * 1.8 * case[1], 0.001, "notte %d, %s" % [case[0], e.kind])
 
 
 ## Il round non finisce finché ne resta uno. L'olio e gli Occhi di un boss solo, quando muore l'ultimo.
@@ -137,6 +123,8 @@ func test_the_last_one_pays_and_ends_the_round() -> void:
 		_kill_common(c)
 		c.state.debt_rounds = 1
 		for i in bosses.size():
+			# La prima volta il Palombaro non muore: torna.
+			bosses[i].act = 1
 			var before := [c.state.oil, c.state.eyes]
 			eq(c.combat.finished, false, "notte %d, ne restano %d" % [night, bosses.size() - i])
 			c.combat.damage(bosses[i], 1e5, B)
@@ -161,6 +149,7 @@ func test_one_kills_the_other() -> void:
 		var bosses := _bosses(c)
 		_kill_common(c)
 		for e in bosses:
+			e.act = 1
 			e.r = 6.0
 			e.angle = 0.0
 			e.hits_in_row = 2
@@ -206,7 +195,7 @@ func test_wounded_tower() -> void:
 
 
 func test_what_is_for_sale() -> void:
-	var missing := {11: [&"riserva"], 12: [&"lente"], 17: [&"mura"], 20: [&"lente"], 24: [&"riserva"], 27: [&"lente"]}
+	var missing := {11: [&"riserva"], 17: [&"mura"], 20: [&"lente"], 24: [&"riserva"], 27: [&"lente"]}
 	for night in LAST + 1:
 		var sold := Nights.upgrades(night)
 		eq(Db.ids(&"potenziamenti").filter(func(id: StringName) -> bool: return id not in sold), missing.get(night, []),
@@ -240,7 +229,7 @@ func test_bots_go_on_without_it() -> void:
 func test_fixed_light() -> void:
 	eq([Nights.light_modes(FREE), Nights.light_modes(8)], [Db.LIGHT_MODES, Db.LIGHT_MODES])
 	# Si comincia dalla più larga che si può.
-	for case: Array in [[12, &"media"], [20, &"stretta"], [27, &"media"], [8, &"larga"], [FREE, &"larga"]]:
+	for case: Array in [[12, &"larga"], [20, &"stretta"], [27, &"media"], [8, &"larga"], [FREE, &"larga"]]:
 		var c := RunController.new()
 		c.start(4, case[0])
 		eq(c.state.light_mode, case[1], "notte %d" % case[0])
@@ -335,7 +324,8 @@ func test_twenty_rounds() -> void:
 		eq([c.state.phase, cards, artifacts], [&"won", [1, 6, 11, 16], [3, 8, 13]], "notte %d" % night)
 
 
-## Nessun numero oltre 999, nemmeno al round 20 con le Mura al massimo e la scorta. Olio e Occhi li ferma lì Hud.
+## Nessun numero oltre 999, nemmeno al round 20 con le Mura al massimo e la scorta. Olio e Occhi li ferma lì Hud. Quello
+## che resta a un boss non si legge da nessuna parte: di lui conta la salute scritta nel bestiario.
 func test_no_number_is_too_big() -> void:
 	for night in range(FIRST, LAST + 1):
 		for number in [Nights.rounds(night) - 1, Nights.rounds(night)]:
@@ -344,9 +334,11 @@ func test_no_number_is_too_big() -> void:
 			c.state.upgrades[&"mura"] = Db.COST_COUNT
 			ok(c.state.max_hp() <= 999.0)
 			c.ignite()
-			for kind in Db.ids(&"nemici") + Db.ids(&"boss"):
+			for kind in Db.ids(&"nemici"):
 				var health := c.combat.spawn(kind, 0.0, 9.0).max_hp
 				ok(health <= 999.0, "notte %d, round %d, %s: %s" % [night, number, kind, health])
+	for id in Db.ids(&"boss"):
+		ok(Db.boss(id).salute <= 999, id)
 	eq([Hud.shown(1500), Hud.shown(998.2)], [999, 999])
 
 
@@ -409,16 +401,23 @@ func _kill_common(c: RunController) -> void:
 				c.combat.damage(e, 1e5, B)
 
 
-## Con `avanti` negativo i nemici comuni sono quelli di qualche round prima, ma mai di prima del primo.
-func test_enemies_can_lag_behind() -> void:
-	Db.override("notti.3.avanti", -2)
+## I nemici comuni crescono di un tanto a ogni round, anche quando i tipi restano quelli del round prima.
+func test_enemies_grow_at_every_round() -> void:
+	Db.override("notti.3.da", 2)
+	Db.override("notti.3.a", 6.5)
 	var seen: Array[int] = []
+	var levels: Array[float] = []
 	for number in [1, 2, 3, 4, 10]:
 		var s := RunState.new_run(5, 3)
 		s.round = number
 		seen.append(s.enemy_round())
-	eq(seen, [1, 1, 1, 2, 8] as Array[int])
+		levels.append(s.enemy_level())
+	eq(levels, [2.0, 2.5, 3.0, 3.5, 6.5] as Array[float])
+	eq(seen, [2, 2, 3, 3, 6] as Array[int])
 	Db.reset()
+	for night in range(1, LAST + 1):
+		for number in range(2, Nights.rounds(night) + 1):
+			ok(Nights.enemy_level(night, number) > Nights.enemy_level(night, number - 1) + 0.3, "notte %d, round %d" % [night, number])
 
 
 ## Senza Mura il faro è più robusto dall'inizio, e si ripara fino a lì.

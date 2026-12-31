@@ -1,17 +1,21 @@
 class_name SettingsScreen
 extends Control
-## Le impostazioni. Chi la usa imposta `values` prima di aggiungerla, applica i valori
-## a ogni `changed` e li scrive nel profilo a ogni `released`.
+## Le impostazioni, e il tutorial per chi lo vuole rileggere. Chi la usa imposta `values` e `in_match` prima di
+## aggiungerla, applica i valori a ogni `changed` e li scrive nel profilo a ogni `released`.
 
 signal changed(values: Dictionary)
 ## Il dito ha lasciato il comando: il valore è quello definitivo.
 signal released
 signal closed
+## Come in MenuScreen: sotto il dito ci sono di nuovo le impostazioni.
+signal tutorial_closed(seen: bool)
 
 const DEFAULTS := {volume = 0.8, music = 0.8, vibration = true, fewer_flashes = false, updates = true}
 
 ## {volume e music: float da 0 a 1, vibration: bool, fewer_flashes: bool, updates: bool}.
 var values := DEFAULTS.duplicate()
+## Vero se sotto c'è una partita in pausa: allora il tutorial non si propone.
+var in_match := false
 
 
 func _ready() -> void:
@@ -22,6 +26,8 @@ func _ready() -> void:
 	%FlashesNote.text = Db.text("impostazioni.lampi.nota")
 	%UpdatesTitle.text = Db.text("impostazioni.aggiornamenti")
 	%UpdatesNote.text = Db.text("impostazioni.aggiornamenti.nota")
+	%HowTo.text = Db.text("menu.tutorial")
+	%HowTo.visible = not in_match
 	%Close.text = Db.text("impostazioni.chiudi")
 	%Volume.value = values.volume * 100.0
 	%Music.value = values.music * 100.0
@@ -38,7 +44,18 @@ func _ready() -> void:
 	%Updates.toggled.connect(func(on: bool) -> void: _change("updates", on))
 	for button: Button in [%Vibration, %Flashes, %Updates]:
 		button.toggled.connect(func(_on: bool) -> void: released.emit())
+	%HowTo.pressed.connect(%Tutorial.open)
+	%Tutorial.finished.connect(tutorial_closed.emit.bind(true))
+	%Tutorial.dismissed.connect(tutorial_closed.emit.bind(false))
 	%Close.pressed.connect(closed.emit)
+
+
+## Il gesto "indietro" mentre si legge il tutorial. Falso se non è aperto.
+func go_back() -> bool:
+	if not %Tutorial.visible:
+		return false
+	%Tutorial.go_back()
+	return true
 
 
 ## Le impostazioni salvate; al posto di ciò che manca o non è valido, il valore iniziale.

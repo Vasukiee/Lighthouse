@@ -16,6 +16,8 @@ func test_layout() -> void:
 			# Le scritte più lunghe della campagna: tutte vinte, oppure una in corso.
 			menu.night = Nights.count() + 1
 			menu.night_run = {night = Nights.count(), round = 10} if problem == "outdated" else {}
+			menu.maps_open = problem != "unreadable"
+			menu.map_run = {night = Maps.FIRST, round = 10} if problem == "outdated" else {}
 			menu.update = "100.100.100"
 			await _check_screen(menu, canvas, "menu " + problem, false)
 			# Sul telefono i bordi tolgono spazio.

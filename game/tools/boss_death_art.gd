@@ -57,9 +57,9 @@ func start(new_kind: StringName, tower_way := Vector2.RIGHT) -> void:
 	_eyes_out = _body_out.duplicate()
 	_black_out = _body_out.duplicate()
 	match kind:
-		&"palombaro": _prepare_suit()
+		&"palombaro_rotto": _prepare_suit()
 		&"soffio": _prepare_cloth()
-		&"banco": _prepare_shoal()
+		_: _prepare_shoal()
 	progress = 0.0
 
 
@@ -74,9 +74,9 @@ func _compose() -> void:
 	_black_out.fill(Color.TRANSPARENT)
 	if progress < 1.0:
 		match kind:
-			&"palombaro": _slump()
+			&"palombaro_rotto": _slump()
 			&"soffio": _rip()
-			&"banco": _scatter()
+			_: _scatter()
 
 
 # --- Palombaro: si affloscia, l'acqua nera esce, l'occhio si chiude, la pozza si beve tutto. ---
@@ -393,18 +393,23 @@ func _lining(x: int, y: int, u: float) -> Color:
 
 # --- Banco: la palla si apre in tanti pesci. ---
 
-const FISH_COUNT := 26
+## Quanti pesci lascia ogni misura, e quanto sono grandi al massimo: come FISH_SIDE.
+const FISH_COUNT: Dictionary[StringName, int] = {&"banco": 26, &"banco_meta": 14, &"banco_quarto": 8}
+const BIGGEST_FISH: Dictionary[StringName, int] = {&"banco": 0, &"banco_meta": 0, &"banco_quarto": 1}
 
 
 func _prepare_shoal() -> void:
-	var middle := Vector2(_body.get_size()) / 2.0
+	var size := _body.get_size()
+	var middle := Vector2(size) / 2.0
+	# Un banco più piccolo si sparge anche meno lontano.
+	var share := size.x / 64.0
 	for i in _eye_rects.size():
 		var at := Vector2(_eye_rects[i].get_center())
 		_pieces.append({at = at, eye = i, leave = 0.0})
 	# Gli altri riempiono la palla a spirale, dove non c'è già un occhio.
 	var turn := 0
-	while _pieces.size() < FISH_COUNT and turn < 200:
-		var at := middle + Vector2.from_angle(turn * 2.39996) * Vector2(29.0, 25.0) * sqrt(fposmod(turn * 0.0625 + 0.03, 1.0))
+	while _pieces.size() < FISH_COUNT[kind] and turn < 200:
+		var at := middle + Vector2.from_angle(turn * 2.39996) * Vector2(29.0, 25.0) * share * sqrt(fposmod(turn * 0.0625 + 0.03, 1.0))
 		turn += 1
 		if _pieces.all(func(p: Dictionary) -> bool: return at.distance_to(p.at) > 7.5):
 			_pieces.append({at = at, eye = -1})
@@ -412,21 +417,21 @@ func _prepare_shoal() -> void:
 		var piece := _pieces[i]
 		var way: Vector2 = (piece.at - middle).normalized()
 		piece.way = way.rotated(0.5 * (_hash(i, 1) - 0.5))
-		var far := (piece.at as Vector2).distance_to(middle) / 28.0
+		var far := (piece.at as Vector2).distance_to(middle) / (28.0 * share)
 		# Chi sta fuori parte prima. Gli occhi a coppie, da parti opposte.
 		piece.leave = 0.10 + 0.30 * (1.0 - far) + 0.12 * _hash(i, 2)
 		if piece.eye >= 0:
 			piece.leave = 0.12 + 0.07 * floorf(fposmod(way.angle(), PI) / PI * 5.0)
 		# Verso il faro si va poco lontano: non devono sembrare un attacco.
-		piece.far = (62.0 + 22.0 * _hash(i, 3)) * (1.0 - 0.55 * maxf(0.0, piece.way.dot(_tower_way)))
+		piece.far = lerpf(0.5, 1.0, share) * (62.0 + 22.0 * _hash(i, 3)) * (1.0 - 0.55 * maxf(0.0, piece.way.dot(_tower_way)))
 		if piece.way.dot(_tower_way) > 0.3:
 			piece.leave = minf(piece.leave, 0.33)
 		piece.lasts = 0.47 + 0.06 * _hash(i, 4)
 		if piece.eye >= 0:
 			piece.far *= 0.72
-		piece.image = Image.create_empty(64, 56, false, Image.FORMAT_RGBA8)
-	for y in 56:
-		for x in 64:
+		piece.image = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	for y in size.y:
+		for x in size.x:
 			var color := _body.get_pixel(x, y)
 			if color.a == 0.0:
 				continue
@@ -444,7 +449,7 @@ func _scatter() -> void:
 	for piece in _pieces:
 		if progress < piece.leave:
 			var loose := roundi(3.0 * _part(progress, 0.03, piece.leave + 0.05))
-			_body_out.blend_rect(piece.image, Rect2i(0, 0, 64, 56), _at + Vector2i((piece.way * loose).round()))
+			_body_out.blend_rect(piece.image, Rect2i(Vector2i.ZERO, _body.get_size()), _at + Vector2i((piece.way * loose).round()))
 	for i in _pieces.size():
 		var piece := _pieces[i]
 		var u := _part(progress, piece.leave, piece.leave + piece.lasts)
@@ -459,7 +464,7 @@ func _scatter() -> void:
 		# Uno scatto, poi si allontana.
 		var gone: float = piece.far * (0.65 * u + 0.35 * (1.0 - pow(1.0 - u, 3.0)))
 		var at: Vector2 = Vector2(_at) + piece.at + piece.way * (3.0 + gone)
-		var big := 0 if piece.eye >= 0 or i % 3 == 0 else 1
+		var big := BIGGEST_FISH[kind] + int(piece.eye < 0 and i % 3 != 0)
 		var size := mini(2, big + int(u > 0.5) + int(u > 0.8))
 		_fish(Vector2i(at.round()), piece.way, size, int(u * 12.0 + i) % 2)
 		if piece.eye >= 0:
@@ -477,6 +482,14 @@ func _fading(moved: Vector2) -> float:
 
 ## Un pesce in una di otto direzioni: due disegni, specchiati o messi in piedi.
 func _fish(at: Vector2i, way: Vector2, size: int, wag: int) -> void:
+	var cells := fish_cells(at, way, size, wag)
+	for cell: Vector2i in cells:
+		_body_out.set_pixelv(cell, INK[cells[cell]])
+
+
+## I suoi quadretti → il colore di ognuno, in INK.
+static func fish_cells(at: Vector2i, way: Vector2, size: int, wag: int) -> Dictionary[Vector2i, String]:
+	var result: Dictionary[Vector2i, String] = {}
 	var eighth := posmod(roundi(way.angle() / (PI / 4.0)), 8)
 	var rows: Array = (FISH_DIAGONAL if eighth % 2 == 1 else FISH_SIDE)[size]
 	var high := rows.size()
@@ -495,7 +508,8 @@ func _fish(at: Vector2i, way: Vector2, size: int, wag: int) -> void:
 				p = [p, Vector2i(p.y, p.x), Vector2i(-p.x, p.y), Vector2i(p.y, -p.x)][eighth / 2]
 			else:
 				p = [Vector2i(p.x, -p.y), Vector2i(-p.x, -p.y), Vector2i(-p.x, p.y), p][eighth / 2]
-			_body_out.set_pixelv(at + p, INK[ink])
+			result[at + p] = ink
+	return result
 
 
 # --- Pezzi comuni. ---

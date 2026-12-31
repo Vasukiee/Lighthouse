@@ -8,11 +8,11 @@ const LAST := 5
 func _pages() -> Array:
 	return [
 		["La notte", "Le creature vengono verso il faro. Resisti fino all'alba. Se la salute del faro finisce, la luce si spegne."],
-		["Gli occhi", "Nel buio vedi solo gli occhi. Forma, numero e colore dicono chi arriva: impara a riconoscerli. Gli eroi colpiscono chi è alla luce."],
+		["Gli occhi", "Nel buio vedi solo gli occhi. Forma, numero e colore dicono chi arriva. Gli eroi colpiscono chi è alla luce."],
 		["La luce", "Prima di ogni round scegli la luce. Stretta accende solo il Cuore, Media anche il Bordo, Larga anche il Centro. Meno fasce accendi, più ognuna è forte."],
 		["Gli eroi", "Ogni eroe combatte per %d round e dà il meglio nella sua fascia. Chi aspetta aiuta con la passiva, se la sua fascia è accesa." % Db.rules().partita.round_per_blocco],
 		["Olio, Occhi e carte", "L'olio migliora il faro. Gli Occhi migliorano chi combatte: quando esce, quelli spesi tornano tutti. Puoi comprare anche durante il round. Quando entra un eroe, scegli una carta."],
-		["Gli ordini", "Gli eroi fanno da soli. Se vuoi, tocca il campo per dare un ordine a chi combatte. Finisce con il round, o con \"Auto\". A volte il mare porta un artefatto: si usa una volta per round."],
+		["Gli ordini", "Gli eroi fanno da soli. Se vuoi, tocca il campo per dare un ordine a chi combatte. A volte il mare porta un artefatto: si usa una volta per round."],
 	]
 
 
@@ -152,30 +152,47 @@ func test_dismissing_keeps_the_run() -> void:
 	eq([_main.screen.get_node("%Confirm").visible, _has_free_run()], [false, true])
 	eq(_main.store.load_run(), before)
 	eq(_main.store.profile().tutorial_seen, false)
-	# Aperto dal menu, finirlo non comincia nulla: la richiesta di prima è dimenticata.
-	await _tap_on(_main.screen.get_node("%HowTo"))
+	# Aperto dalle impostazioni, finirlo non comincia nulla.
+	await _open_from_settings()
 	await _tap_in_popup("%Skip")
-	ok(_main.screen is MenuScreen and not _popup().visible)
+	ok(_main.screen is SettingsScreen and not _popup().visible)
 	eq(_main.store.load_run(), before)
 	eq(_main.store.profile().tutorial_seen, true, "vale come visto")
+	await _back()
 	await _restart_free()
-	ok(_main.screen is OrderScreen, "senza riaprire il menu")
+	ok(_main.screen is OrderScreen, "senza riaprirlo")
 	await _close()
 
 
-func test_reading_it_again_from_the_menu() -> void:
+## Dalle impostazioni si rilegge quando si vuole, e alla fine si è ancora lì.
+func test_reading_it_again_from_settings() -> void:
 	await _open()
+	eq(_main.screen.has_node("%HowTo"), false, "nel menu non c'è più")
+	await _open_from_settings()
 	eq(_main.screen.get_node("%HowTo").text, "Come si gioca")
-	for i in 2:
-		await _tap_on(_main.screen.get_node("%HowTo"))
-		ok(_popup().visible)
-		for number in LAST + 1:
-			await _tap_in_popup("%Next")
-		ok(_main.screen is MenuScreen and not _popup().visible)
-		eq(_main.store.load_run(), {})
+	for number in LAST + 1:
+		await _tap_in_popup("%Next")
+	ok(_main.screen is SettingsScreen and not _popup().visible)
+	eq(_main.store.load_run(), {})
 	await _tap_on(_main.screen.get_node("%HowTo"))
+	ok(_popup().visible, "si riapre")
 	await _back_in_popup()
+	ok(_main.screen is SettingsScreen and not _popup().visible)
 	eq(_main.store.profile().tutorial_seen, true, "chiuderlo non lo fa dimenticare")
+	await _back()
+	ok(_main.screen is MenuScreen)
+	await _close()
+
+
+## Con una partita in pausa sotto, il tutorial non si propone.
+func test_not_offered_during_a_match() -> void:
+	await _open()
+	await _to_first_preparation()
+	await _back()
+	await _tap_on(_main.screen.get_node("%Settings"))
+	eq(_main.screen.get_node("%HowTo").is_visible_in_tree(), false)
+	await _back()
+	ok(_main.screen is Play)
 	await _close()
 
 
@@ -197,8 +214,11 @@ func test_back_gesture_never_quits() -> void:
 	await _open()
 	var quits := [0]
 	_main.quit = func() -> void: quits[0] += 1
-	for button: String in ["%Free", "%Campaign", "%HowTo"]:
+	for button: String in ["%Free", "%Campaign", "%Settings"]:
 		await _tap_on(_main.screen.get_node(button))
+		if button == "%Settings":
+			await _tap_on(_main.screen.get_node("%HowTo"))
+		var under := _main.screen
 		for i in LAST:
 			await _tap_in_popup("%Next")
 		_popup()._process(TutorialPopup.GUARD_S)
@@ -212,30 +232,34 @@ func test_back_gesture_never_quits() -> void:
 		_main._process(Main.GUARD_S)
 		_main._go_back()
 		_main._go_back()
+		ok(_main.screen == under, "%s: resta ciò che c'era sotto" % button)
 		eq([_popup().visible, quits[0]], [false, 0], "l'ultimo chiude solo il tutorial")
 		await _ready_to_tap()
+	await _back()
+	ok(_main.screen is MenuScreen, "poi si chiudono le impostazioni")
 	await _back()
 	eq(quits[0], 1, "nel menu il gesto chiude ancora l'app")
 	await _close()
 
 
-## Sotto il riquadro ci sono i pulsanti del menu: un tocco in più non li raggiunge.
-func test_taps_do_not_reach_the_menu() -> void:
+## Sotto il riquadro ci sono i comandi delle impostazioni: un tocco in più non li raggiunge.
+func test_taps_do_not_reach_the_settings() -> void:
 	await _open()
-	var menu := _main.screen
-	for place: String in ["%HowTo", "%Bestiary", "%Settings", "%Free", "%Campaign"]:
-		await _tap_on(menu.get_node("%HowTo"))
+	await _tap_on(_main.screen.get_node("%Settings"))
+	var page := _main.screen
+	for place: String in ["%HowTo", "%Close", "%Updates", "%Flashes", "%Vibration"]:
+		await _tap_on(page.get_node("%HowTo"))
 		_popup()._process(TutorialPopup.GUARD_S)
 		# La prima e l'ultima riga dello schermo sono fuori dal riquadro.
 		_tap(Vector2(PHONE.x / 2.0, 4.0))
 		_tap(Vector2(PHONE.x / 2.0, PHONE.y - 4.0))
 		eq([_popup().visible, _popup().page], [true, 0], "toccare fuori non lo chiude")
-		var at: Vector2 = menu.get_node(place).get_global_rect().get_center()
+		var at: Vector2 = page.get_node(place).get_global_rect().get_center()
 		var skip: Button = _popup().get_node("%Skip")
 		skip.pressed.emit()
 		eq(_popup().visible, false)
 		_tap(at)
-		ok(_main.screen == menu and not _popup().visible, "%s un attimo dopo" % place)
+		ok(_main.screen == page and not _popup().visible, "%s un attimo dopo" % place)
 		await _ready_to_tap()
 	await _close()
 
@@ -251,8 +275,9 @@ func test_the_rest_of_the_profile_stays() -> void:
 	var profile := _main.store.profile()
 	profile.bestiary = bestiary
 	_main.store.save_profile(profile)
-	await _tap_on(_main.screen.get_node("%HowTo"))
+	await _open_from_settings()
 	await _tap_in_popup("%Skip")
+	await _back()
 	profile = _main.store.profile()
 	eq([profile.tutorial_seen, profile.bestiary, profile.settings.vibration], [true, bestiary, false])
 	await _tap_on(_main.screen.get_node("%Bestiary"))
@@ -292,6 +317,12 @@ func test_layout() -> void:
 				_press(popup, "%Next")
 				await _settle()
 		_viewport.free()
+
+
+## Dal menu, nelle impostazioni.
+func _open_from_settings() -> void:
+	await _tap_on(_main.screen.get_node("%Settings"))
+	await _tap_on(_main.screen.get_node("%HowTo"))
 
 
 func _open_popup() -> TutorialPopup:

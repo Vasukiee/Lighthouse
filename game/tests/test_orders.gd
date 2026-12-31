@@ -1,5 +1,5 @@
 extends TestCase
-## Gli ordini dati con un tocco. Che senza ordini non cambi nulla lo dice test_no_orders.
+## Gli ordini dati con un tocco: spec sezione 5. Che senza ordini non cambi nulla lo dice test_no_orders.
 
 const TICK := Combat.TICK
 const HUGE_HP := 1e6
@@ -341,6 +341,10 @@ func test_resume_in_every_state() -> void:
 ## Salvate davvero dalla 0.5.1, dove Fossa in mano e direzione passavano al round dopo. In preparazione il round comincia
 ## in automatico; a metà si rifà con l'ordine che c'era ad "Accendi", e i valori possono cambiare un poco.
 func test_runs_of_the_0_5_1() -> void:
+	# Le ondate con cui la partita è stata salvata: con quelle di adesso ripartirebbe da "Accendi".
+	Db.override("regole.nemici.crescita_salute.libera", 0.105)
+	Db.override("regole.composizione.per_round.libera", 1.4)
+	Db.override("personaggi.veggente.danno", 19)
 	# File → il round e il passo raggiunto.
 	var saves := {"fossa": [2, 640], "raggio": [8, 300]}
 	for name: String in saves:
@@ -368,6 +372,7 @@ func test_runs_of_the_0_5_1() -> void:
 		_finish(c)
 		ok(c.state.phase != &"lost", name)
 		eq(c.state.round, saves[name][0] + 1, name)
+	Db.reset()
 
 
 ## Ordini e acquisti mescolati, con chiusura brusca, pausa e seconda ripresa: stesso stato e stesso seguito.

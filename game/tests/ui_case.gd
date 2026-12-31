@@ -162,8 +162,3 @@ func _move(at: Vector2) -> void:
 func _settle() -> void:
 	for i in 4:
 		await (Engine.get_main_loop() as SceneTree).process_frame
-
-
-## Tutte e trenta le notti, anche quelle che nel gioco non ci sono ancora, fino a Db.reset().
-func _all_nights() -> void:
-	Db.load_nights("res://tests/dati/notti_intere.json")

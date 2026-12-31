@@ -12,6 +12,8 @@ var _rng := RandomNumberGenerator.new()
 var _hero_rng := RandomNumberGenerator.new()
 ## Lo stesso per gli artefatti.
 var _artifact_rng := RandomNumberGenerator.new()
+## E per le ondate.
+var _wave_rng := RandomNumberGenerator.new()
 
 
 ## Le sue scelte dipendono da questo seme, non da quello della partita.
@@ -20,6 +22,7 @@ func _init(seed: int) -> void:
 	_rng.seed = hash([seed, "bot"])
 	_hero_rng.seed = hash([seed, "hero"])
 	_artifact_rng.seed = hash([seed, "artifact"])
+	_wave_rng.seed = hash([seed, "waves"])
 
 
 func pick_card(_s: RunState, offered: Array[StringName]) -> StringName:
@@ -50,8 +53,13 @@ func _shop_among(c: RunController, ids: Array[StringName], rng: RandomNumberGene
 
 
 func light(s: RunState) -> StringName:
-	var modes := Nights.light_modes(s.night)
+	var modes := s.lights_now()
 	return modes[_rng.randi_range(0, modes.size() - 1)]
+
+
+## Quale di due ondate attirare.
+func wants_heavy(_s: RunState) -> bool:
+	return _wave_rng.randf() < 0.5
 
 
 ## Una delle proposte, o &"" per lasciarle.

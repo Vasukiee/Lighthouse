@@ -37,8 +37,10 @@ func _go_through(night: int, team: Array[StringName], number: int, at: int, show
 		if at in [-1, block]:
 			var before := s.offered.duplicate()
 			var types := _types(s)
-			ok(Deck.redraw(s), label)
-			ok(s.offered != before, label)
+			# La sola volta che non c'è niente da cambiare: a luce stretta, senza patti, le tre proposte sono tutte quelle rimaste.
+			var nothing_left := night == 20 and block == 1
+			eq([Deck.can_redraw(s), Deck.redraw(s)], [not nothing_left, not nothing_left], label)
+			eq(s.offered == before, nothing_left, label)
 			eq(_types(s), types, label + ": il cambio segue la stessa forma")
 			_check_offer(s, block, label + ", cambiate", shown)
 		Deck.take(s, s.offered[(number + block) % 3])
@@ -48,10 +50,8 @@ func _check_offer(s: RunState, block: int, label: String, shown: Dictionary) -> 
 	eq(s.offered.size(), 3, label)
 	var types := _types(s)
 	eq(types[0], &"personaggio", label)
-	# La sola volta che manca una sincronia utile: dopo la Veggente, con la sola Media, al Becchino non ne resta nessuna.
-	var no_synergy := s.char_order.size() == 1 or s.night == 12 and block == 1 and s.char_order == _names([&"veggente", &"becchino"])
-	eq(types[1], &"personaggio" if no_synergy else &"sincronia", label)
-	eq(types[2], &"personaggio" if s.night == 21 else &"patto", label)
+	eq(types[1], &"personaggio" if s.char_order.size() == 1 else &"sincronia", label)
+	eq(types[2], &"personaggio" if Nights.rule(s.night, &"senza_patti") else &"patto", label)
 	for id in s.offered:
 		shown[id] = true
 		var card := Db.card(id)
@@ -63,7 +63,10 @@ func _check_offer(s: RunState, block: int, label: String, shown: Dictionary) -> 
 
 ## La tabella di ciò che non si propone, scritta notte per notte.
 func _is_never_offered(night: int, id: StringName) -> bool:
-	if Db.card(id).tipo == &"patto" and night == 21:
+	if Db.card(id).tipo == &"patto" and Nights.rule(night, &"senza_patti"):
+		return true
+	# I premi delle mappe nella campagna non escono mai.
+	if id in Maps.prizes():
 		return true
 	return id in {
 		10: [&"voci_nella_nebbia"], 13: [&"occhi_chiusi"], 18: [&"voci_nella_nebbia"], 20: [&"fame_di_terra", &"ricucire"],
@@ -75,17 +78,15 @@ func _is_never_offered(night: int, id: StringName) -> bool:
 func _is_useless(s: RunState, block: int, id: StringName) -> bool:
 	if _is_never_offered(s.night, id):
 		return true
-	var veggente_is_gone := s.night in [12, 20, 27] and &"veggente" in s.char_order.slice(0, block)
-	if id in [&"epitaffio", &"nome_sulla_lapide", &"diagnosi"]:
-		return veggente_is_gone
-	# In due, passata la Veggente, resta solo lei ad aiutare: con la Media non lo fa.
-	return id == &"voci_nella_nebbia" and s.night == 12 and veggente_is_gone
+	var veggente_is_gone := s.night in [20, 27] and &"veggente" in s.char_order.slice(0, block)
+	return veggente_is_gone and id in [&"epitaffio", &"nome_sulla_lapide", &"diagnosi"]
 
 
 # --- Inutili davvero ---
 
-## Le carte tolte non cambierebbero niente, provate in un round intero: stessi eventi con e senza. Le altre sì.
+## Con la sola Media nella notte 12. Le carte tolte non cambierebbero niente, provate in un round intero: stessi eventi con e senza. Le altre sì.
 func test_the_missing_cards_would_do_nothing() -> void:
+	Db.override("notti.12.regole.luce_fissa", ["media"])
 	# [notte, squadra, round, carta, se cambia qualcosa]
 	for case: Array in [
 		[20, [&"becchino", &"cerusico"], 4, &"fame_di_terra", false], [20, [&"becchino", &"cerusico"], 9, &"ricucire", false],
@@ -99,11 +100,13 @@ func test_the_missing_cards_would_do_nothing() -> void:
 	]:
 		var both: Array = [_fight(case[0], case[1], case[2], &""), _fight(case[0], case[1], case[2], case[3])]
 		eq(both[0] != both[1], case[4], str(case))
+	Db.reset()
 
 
 ## Voci nella nebbia, dopo la Veggente e con la sola Media, toglie danno e non dà niente: nessuna passiva è accesa.
 ## Prima invece esce, anche se adesso non aiuta nessuno: basta che qualcuno aiuti dopo.
 func test_voices_would_only_cost() -> void:
+	Db.override("notti.12.regole.luce_fissa", ["media"])
 	# [squadra, round, se adesso qualcuno aiuta, se la carta può uscire]
 	for case: Array in [
 		[[&"veggente", &"becchino"], 6, false, false], [[&"becchino", &"veggente"], 6, true, true],
@@ -116,6 +119,7 @@ func test_voices_would_only_cost() -> void:
 		for number in 40:
 			found = found or &"voci_nella_nebbia" in Deck.offer(_in_prep(12, case[1], case[0], null, number).state)
 		eq(found, case[3], str(case))
+	Db.reset()
 
 
 func _fight(night: int, team: Array, number: int, card: StringName) -> String:
@@ -155,17 +159,20 @@ func test_artifacts() -> void:
 					eq(s.offered_artifacts.size(), 2 if s.round in [3, 8, 13] else 0, "notte %d, round %d" % [night, s.round])
 					for id in s.offered_artifacts:
 						shown[id] = true
+						ok(id not in Maps.prizes(), "notte %d: %s" % [night, id])
 					if number % 2 == 0:
 						Artifacts.take(s, s.offered_artifacts[0] if not s.offered_artifacts.is_empty() else &"")
 					else:
 						Artifacts.take(s, &"")
-		eq(Db.ids(&"artefatti").filter(func(id: StringName) -> bool: return id not in shown),
+		# I premi delle mappe nella campagna non escono mai.
+		eq(Db.ids(&"artefatti").filter(func(id: StringName) -> bool: return id not in shown and id not in Maps.prizes()),
 				{10: [&"conchiglia"], 18: [&"conchiglia"], 20: [&"lanterna_rossa"]}.get(night, []), "notte %d" % night)
 
 
 ## La Lanterna non serve nemmeno quando le fasce di chi combatte sono già tutte quelle accese, e dopo di lui non c'è
 ## nessuno. La Conchiglia vuole una passiva che si ripete, in una fascia che si può accendere.
 func test_artifacts_for_who_is_left() -> void:
+	Db.override("notti.12.regole.luce_fissa", ["media"])
 	# [notte, squadra, round, la carta di chi combatte, l'artefatto, se può uscire]
 	for case: Array in [
 		[12, [&"veggente", &"becchino"], 8, &"fame_di_terra", &"lanterna_rossa", false],
@@ -185,6 +192,7 @@ func test_artifacts_for_who_is_left() -> void:
 			eq(s.offered_artifacts.size(), 2, str(case))
 			found = found or case[4] in s.offered_artifacts
 		eq(found, case[5], str(case))
+	Db.reset()
 
 
 ## Il Guardiano aiuta solo sul Bordo: se la notte non lo accendesse la sua Risacca non si ripeterebbe mai.

@@ -1,18 +1,18 @@
 extends TestCase
-## I valori attesi sono quelli decisi per il gioco.
+## I valori attesi sono quelli della spec, sezioni 4-8.
 ## Il confronto tra dizionari distingue int e float, quindi prova anche i tipi.
 
 
 func test_values() -> void:
 	eq(Db.validate(), PackedStringArray())
-	eq(Db.character(&"veggente").danno, 19)
+	eq(Db.character(&"veggente").danno, 20)
 	near(Db.character(&"becchino").colpi_s, 1.25)
 	eq(Db.enemy(&"granchio").salute, 85)
 	eq(Db.enemy(&"larva").danno, 3)
 	eq(Db.upgrade(&"riserva").costi, [15, 25, 35, 45, 55])
-	eq(Db.ids(&"carte").size(), 30)
+	eq(Db.ids(&"carte").size(), 31)
 	eq(typeof(Db.upgrade(&"mura").costi[0]), TYPE_INT)
-	eq(Db.achievement(&"mietitura"), {nascosto = false, uccisioni = 18, secondi = 10.0})
+	eq(Db.achievement(&"mietitura"), {nascosto = false, uccisioni = 14, secondi = 10.0})
 	eq(typeof(Db.ids(&"nemici")[0]), TYPE_STRING_NAME)
 
 
@@ -27,7 +27,8 @@ func test_ids() -> void:
 		&"emostasi", &"ricucire", &"mano_ferma", &"epitaffio",
 		&"nome_sulla_lapide", &"fossa_luminosa", &"ultimo_metro", &"faro_puntato", &"occhio_nel_buio",
 		&"terra_di_sutura", &"ossa_e_filo", &"diagnosi", &"sangue_amaro", &"marea_calma", &"luce_pulita",
-		&"olio_nero", &"debito", &"notte_corta", &"voci_nella_nebbia", &"vetro_incrinato", &"occhi_chiusi"])
+		&"olio_nero", &"debito", &"notte_corta", &"voci_nella_nebbia", &"vetro_incrinato", &"occhi_chiusi",
+		&"falo"])
 
 
 func test_rules() -> void:
@@ -44,14 +45,14 @@ func test_rules() -> void:
 		crescita = {bonus_per_round = 0.02, passiva_piena = 1.5},
 		limiti = {moltiplicatore_colpo = 3.0, danno_subito = 0.5, rallentamento = 0.6, mani_s = 3.0,
 				risacca_m = 3.0, risacca_fino_a_m = 12.0, riparazione = 60.0},
-		nemici = {crescita_salute = 0.09, contatto_m = 0.5},
-		boss = {moltiplicatori_salute = [1.0, 1.25, 1.7, 1.7]},
-		composizione = {base = 9.0, per_round = 1.4, quota_con_boss = 0.5, gruppi = 3, pausa_gruppi_s = 12.0,
+		nemici = {crescita_salute = {libera = 0.235, campagna = 0.09}, contatto_m = 0.5},
+		boss = {moltiplicatori_salute = [1.0, 1.3, 1.8, 1.8]},
+		composizione = {base = 9.0, per_round = {libera = 0.7, campagna = 1.4}, quota_con_boss = 0.5, gruppi = 3, pausa_gruppi_s = 12.0,
 				durata_gruppo_s = 2.0, ventaglio_gradi = 12.0, tipi_max = 3, nuovi_max = 3, quota_limitati = 0.25},
 		marea = {inizio_s = 90.0, danno_s = 2.0, aumento = 1.0, aumento_ogni_s = 5.0},
 		bestiario = {uccisioni = 15, uccisioni_boss = 2},
 		artefatti = {ai_round = [3, 8, 13], proposte = 2, sotto_salute = 0.3},
-		campagna = {notti = 30, scorta = {salute = 30, olio = 20, dopo_sconfitte = 3}, boss_insieme = {"2": 0.42, "3": 0.3}},
+		campagna = {notti = 30, scorta = {salute = 30, olio = 20, dopo_sconfitte = 3}, boss_insieme = {"2": 0.42, "3": 0.3}, esperto = {colpo = 2.0}},
 	})
 
 
@@ -63,7 +64,7 @@ func test_characters() -> void:
 		passiva = {id = &"mani", durata_s = 1.0, durata_boss_s = 0.5},
 	})
 	eq(Db.character(&"veggente"), {
-		danno = 19, colpi_s = 2.0, bersaglio = &"piu_salute", fascia = &"centro",
+		danno = 20, colpi_s = 2.0, bersaglio = &"piu_salute", fascia = &"centro",
 		abilita = {id = &"fissare", per_colpo = 0.1, bonus_max = 1.0},
 		crescita = {id = &"visioni", per_colpo = 0.015, dal_colpo = 2, per_morte = 0.03, bonus_danno = 0.5},
 		passiva = {id = &"marchio", danno_subito = 0.2},
@@ -75,7 +76,7 @@ func test_characters() -> void:
 		passiva = {id = &"risacca", spinta_m = 1.5, spinta_boss_m = 0.75, vicino_m = 3.0},
 	})
 	eq(Db.character(&"cerusico"), {
-		danno = 20, colpi_s = 1.5, bersaglio = &"meno_salute", fascia = &"cuore",
+		danno = 25, colpi_s = 1.5, bersaglio = &"meno_salute", fascia = &"cuore",
 		abilita = {id = &"sutura", ripara = 2.0, tetto = 30.0},
 		crescita = {id = &"quiete", al_secondo = 0.01, bonus_danno = 0.5, bonus_sutura = 1.0},
 		passiva = {id = &"rattoppo", al_secondo = 0.5, tetto = 30.0},
@@ -113,17 +114,19 @@ func test_enemies() -> void:
 
 func test_bosses() -> void:
 	var expected := {
-		palombaro = [580, 0.8, 26, 2.0, 30], soffio = [540, 0.8, 26, 2.0, 30], banco = [400, 0.8, 16, 2.0, 30],
+		palombaro = [957, 0.6, 21, 2.0, 30], soffio = [810, 0.6, 21, 2.0, 30], banco = [660, 0.6, 13, 2.0, 30],
 	}
 	for id: StringName in Db.ids(&"boss"):
 		var boss := Db.boss(id)
 		eq([boss.salute, boss.velocita, boss.danno, boss.intervallo_s, boss.olio], expected[id], id)
 	eq(Db.boss(&"soffio").accorcia_m, 2.0)
-	eq(Db.boss(&"soffio").accorcia_ogni_s, 8.0)
+	eq(Db.boss(&"soffio").accorcia_ogni_s, 9.0)
 	eq(Db.boss(&"soffio").accorcia_durata_s, 4.0)
 	eq(Db.boss(&"banco").figlio, &"larva")
-	eq(Db.boss(&"banco").figli, 3)
-	eq(Db.boss(&"banco").ogni_salute_persa, 0.2)
+	eq(Db.boss(&"banco").figli, 1)
+	eq(Db.boss(&"palombaro").torna, {"sotto_salute": [0.5], "da_m": 11.0, "velocita": 1.5, "lato_gradi": [90.0, 270.0]})
+	eq(Db.boss(&"soffio").fiato, {"dura_s": 3.0, "quota": 1.4, "danno_subito": 0.4})
+	eq(Db.boss(&"banco").divide, {"volte": 2, "apertura_gradi": [60.0, 30.0], "forza": 0.6})
 
 
 func test_upgrades() -> void:
@@ -188,6 +191,7 @@ func test_cards() -> void:
 		voci_nella_nebbia = {moltiplicatore_passive = 2.0, meno_danno = 0.15},
 		vetro_incrinato = {bonus_velocita = 0.15, meno_salute_max = 0.3},
 		occhi_chiusi = {salute = 1, ogni_uccisi = 3},
+		falo = {olio = 30, piu_nemici = 0.08},
 	}
 	for id: StringName in Db.ids(&"carte"):
 		var numbers := Db.card(id).duplicate()
@@ -204,6 +208,7 @@ func test_artifacts() -> void:
 		lanterna_rossa = {durata_s = 6.0},
 		catrame = {salute = 20},
 		conchiglia = {},
+		ampolla = {durata_s = 6.0, raggio_m = 8.0},
 	}
 	eq(Db.ids(&"artefatti").size(), expected.size())
 	for id: StringName in Db.ids(&"artefatti"):
@@ -223,7 +228,7 @@ func test_each_pair_has_two_synergies_and_each_character_three_cards() -> void:
 		"personaggio becchino": 3, "personaggio veggente": 3, "personaggio guardiano": 3, "personaggio cerusico": 3,
 		"sincronia becchino+veggente": 2, "sincronia becchino+guardiano": 2, "sincronia guardiano+veggente": 2,
 		"sincronia becchino+cerusico": 2, "sincronia cerusico+veggente": 2, "sincronia cerusico+guardiano": 2,
-		"patto ": 6,
+		"patto ": 7,
 	})
 
 
@@ -307,7 +312,7 @@ func test_units_of_characters_and_upgrades_do_not_wrap() -> void:
 
 
 func test_voci_nella_nebbia_names_the_limits() -> void:
-	ok(Db.text("carte.voci_nella_nebbia.effetto").ends_with("entro i limiti del gioco."),
+	ok(Db.text("carte.voci_nella_nebbia.effetto").ends_with("fino a un massimo."),
 			Db.text("carte.voci_nella_nebbia.effetto"))
 
 
@@ -382,7 +387,7 @@ func test_override_and_reset() -> void:
 	eq(before.danno, 30, "chi aveva già letto i dati non li vede cambiare")
 	Db.reset()
 	eq(Db.character(&"becchino").danno, 30)
-	eq(Db.rules().boss.moltiplicatori_salute, [1.0, 1.25, 1.7, 1.7])
+	eq(Db.rules().boss.moltiplicatori_salute, [1.0, 1.3, 1.8, 1.8])
 
 
 func test_override_rejects_mistakes() -> void:
@@ -394,7 +399,7 @@ func test_override_rejects_mistakes() -> void:
 	Db.override("carte", {})
 	Db.override("personaggi.becchino.danno", "30")
 	ok(not Db.character(&"becchino").has("dano"))
-	eq(Db.ids(&"carte").size(), 30)
+	eq(Db.ids(&"carte").size(), 31)
 	eq(Db.character(&"becchino").danno, 30)
 	Db.reset()
 
@@ -415,6 +420,13 @@ func test_validate_finds_mistakes() -> void:
 		"potenziamenti_eroe.fuoco_vivo": [{eroe = "guardiano", costi = [15, 30, 50]},
 				"potenziamenti_eroe.fuoco_vivo: manca per_nemico"],
 		"boss.banco.occhi": [{}, "boss.banco.occhi: manca forma"],
+		"boss.banco.esperto.divide.volte": [4, "boss.banco.esperto.divide.apertura_gradi: serve un angolo per ogni volta"],
+		"boss.soffio.esperto": [{accorcia_ogni = 6}, "boss.soffio.esperto: cambia ciò che non c'è"],
+		"notti.9.esperto": [{da = 3}, "notti.9.esperto: servono da e a"],
+		"esperto.9.squadre": [{"becchino veggente": 1.0}, "esperto.9.squadre: servono tutte quelle permesse"],
+		"esperto.9.squadre.becchino veggente": [3.0, "esperto.9.squadre: valore impossibile"],
+		"esperto.9.partite": [{"5": 9.0}, "esperto.9.partite: valore impossibile"],
+		"notti.9.esperto.a": [31, "notti.9.esperto.a: valore impossibile"],
 		"personaggi.veggente": [{}, "personaggi.veggente: manca passiva"],
 		"regole.olio": [{}, "regole.olio: nessun valore"],
 		"regole.marea": [{inizio_s = 90}, "regole.marea: manca danno_s"],

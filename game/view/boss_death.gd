@@ -5,11 +5,15 @@ extends Node2D
 ## Al buio non cambia: corpo e nero hanno il materiale dei corpi, che li copre, e gli occhi si vedono sempre.
 
 const FPS := 20.0
-## Secondi veri.
-const DURATIONS: Dictionary[StringName, float] = {&"palombaro": 1.4, &"soffio": 1.3, &"banco": 1.35}
+## Secondi veri. Ogni aspetto ha la sua morte, vedi EnemyView.LOOKS: il Palombaro muore solo a casco rotto.
+const DURATIONS: Dictionary[StringName, float] = {
+	&"palombaro_rotto": 1.4, &"soffio": 1.3, &"banco": 1.35, &"banco_meta": 1.1, &"banco_quarto": 0.9,
+}
 ## Chi si sparge ha un disegno per ogni direzione del faro, in gradi: di là va meno lontano, o sembrerebbe un
 ## attacco. Il disegno guarda a destra, quindi il faro è sempre tra -90 e 90.
-const TOWER_SIDES: Dictionary[StringName, Array] = {&"banco": [-60, 0, 60]}
+const TOWER_SIDES: Dictionary[StringName, Array] = {
+	&"banco": [-60, 0, 60], &"banco_meta": [-60, 0, 60], &"banco_quarto": [-60, 0, 60],
+}
 const PATH := "res://art/morte_%s"
 ## Sopra il bagliore della luce, come il faro: sotto, il nero diventerebbe del colore della terra.
 const BLACK_Z := -1
@@ -17,6 +21,7 @@ const BLACK_Z := -1
 ## Nome del disegno → [Texture2D, DeathFrames]. Restano caricati: a metà di un combattimento non si aspetta.
 static var _loaded: Dictionary[String, Array] = {}
 
+## L'aspetto che aveva.
 var kind: StringName
 var _frames: DeathFrames
 var _time := 0.0
@@ -52,7 +57,7 @@ static func frame_count(what: StringName) -> int:
 
 ## `view` è chi muore: qui se ne prendono verso e materiale. Va messo dentro di lui.
 func setup(view: EnemyView) -> void:
-	kind = view.kind
+	kind = view.look
 	_flip = view.body.flip_h
 	prepare(kind)
 	var to_tower := -view.position

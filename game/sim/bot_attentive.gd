@@ -77,6 +77,10 @@ func _fossa(view: Dictionary) -> Dictionary:
 	if not view.order.is_empty():
 		if not view.fossa_ready:
 			return {}
+		var inhaling := _inhaling(view)
+		if not inhaling.is_empty():
+			at = Vector2.from_angle(inhaling.angle) * inhaling.r
+			return {kind = &"fossa", x = at.x, y = at.y}
 		var bosses: Array = view.enemies.filter(func(e: Dictionary) -> bool:
 			return e.kind in Db.ids(&"boss") and e.r <= BOSS_NEAR_M)
 		if not bosses.is_empty():
@@ -90,6 +94,9 @@ func _fossa(view: Dictionary) -> Dictionary:
 
 ## Il più pericoloso, e poi quello finché muore o esce dalla luce.
 func _target(view: Dictionary) -> Dictionary:
+	var inhaling := _inhaling(view)
+	if not inhaling.is_empty():
+		return {} if view.order.get("uid") == inhaling.uid else {kind = &"target", uid = inhaling.uid}
 	var enemies: Array = view.enemies
 	if Db.character(view.hero).bersaglio == "meno_salute":
 		var near: float = Db.rules().fasce.cuore_m + HEART_NEAR_M
@@ -105,6 +112,9 @@ func _target(view: Dictionary) -> Dictionary:
 
 ## Dove ci sono più nemici in fila.
 func _direction(view: Dictionary) -> Dictionary:
+	var inhaling := _inhaling(view)
+	if not inhaling.is_empty():
+		return {} if view.order.get("angle") == inhaling.angle else {kind = &"direction", angle = inhaling.angle}
 	var best := 0.0
 	var most := 0
 	for e: Dictionary in view.enemies:
@@ -117,6 +127,14 @@ func _direction(view: Dictionary) -> Dictionary:
 	if not view.order.is_empty() and _in_line(view, view.order.angle) >= most:
 		return {}
 	return {kind = &"direction", angle = best}
+
+
+## Il boss che trattiene il fiato, {} se nessuno: è il momento di colpire solo lui.
+static func _inhaling(view: Dictionary) -> Dictionary:
+	for e: Dictionary in view.enemies:
+		if e.get("inhales", false):
+			return e
+	return {}
 
 
 ## Quanto male fa al secondo, diviso per quanto manca al suo arrivo.

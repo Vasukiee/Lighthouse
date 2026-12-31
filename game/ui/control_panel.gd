@@ -22,9 +22,13 @@ signal artifact_pressed
 
 const UPGRADE_SCENE: PackedScene = preload("res://ui/upgrade_button.tscn")
 const BAND_SCENE: PackedScene = preload("res://ui/band_row.tscn")
+const PRICE_SCENE: PackedScene = preload("res://ui/light_price.tscn")
 const HERO_SCENE: PackedScene = preload("res://ui/hero_button.tscn")
 ## Dopo un acquisto quel pulsante ignora il secondo tocco di un doppio tocco.
 const DOUBLE_TAP_S := 0.35
+## Quanto è alto il pulsante di una luce, e quanto dove sotto c'è anche il prezzo.
+const LIGHT_PX := 48.0
+const PAID_LIGHT_PX := 64.0
 ## Quanto si vede l'artefatto già usato.
 const USED_ALPHA := 0.35
 
@@ -75,6 +79,7 @@ func _ready() -> void:
 	%Ignite.text = Db.text("gioco.accendi")
 	%Ignite.pressed.connect(ignite_requested.emit)
 	for mode in light_buttons:
+		light_buttons[mode].add_child(PRICE_SCENE.instantiate())
 		light_buttons[mode].pressed.connect(_choose_light.bind(mode))
 		light_buttons[mode].toggled.connect(light_buttons[mode].get_node("Mark/Fill").set_visible)
 	%Cards.opened.connect(card_opened.emit)
@@ -95,17 +100,27 @@ func show_fight(fighting: bool) -> void:
 
 
 func show_state(s: RunState) -> void:
+	# In una rivincita non c'è niente da comprare né da scegliere: restano solo gli ordini.
+	for item: Control in [%Pages, %TowerTab, %HeroTab]:
+		item.visible = not s.is_vigil()
 	_show_hero(s)
 	var allowed := Nights.light_modes(s.night)
+	var free := s.lights_now()
 	for mode in light_buttons:
 		var button := light_buttons[mode]
 		var name_text := Db.text("luce.%s" % mode)
-		# Una luce che la notte vieta resta al suo posto, spenta, e dice perché.
-		button.disabled = mode not in allowed
+		# Una luce che non si può accendere resta al suo posto, spenta, e dice perché.
+		button.disabled = mode not in free
 		button.get_node("Mark").visible = not button.disabled
-		button.text = Db.text("gioco.luce.vietata") % name_text if button.disabled else Db.text("gioco.luce") % [
-				name_text, Db.number(s.light_radius(mode)), Db.number(Bands.strength(mode))]
+		if button.disabled:
+			button.text = Db.text("gioco.luce.usata" if mode in allowed else "gioco.luce.vietata") % name_text
+		else:
+			button.text = Db.text("gioco.luce") % [name_text, Db.number(s.light_radius(mode)), Db.number(Bands.strength(mode))]
+		_show_price(button, s, mode)
 	light_buttons[s.light_mode].button_pressed = true
+	# Se l'olio non basta si accende quella più stretta che paga, e il pulsante dice quale.
+	var lit := OilLamp.affordable(s)
+	%Ignite.text = Db.text("gioco.accendi") if lit == s.light_mode else Db.text("gioco.accendi.luce") % Db.text("luce.%s" % lit)
 	for row in band_rows:
 		row.show_state(s)
 	%Cards.show_state(s)
@@ -113,6 +128,25 @@ func show_state(s: RunState) -> void:
 	if s.artifact != &"":
 		%ArtifactIcon.texture = load("res://art/icona_%s.png" % s.artifact)
 	show_upgrades(s)
+
+
+## Sotto una luce che si paga, quanto olio vuole adesso e quanto al prossimo round. Rosso se non basta.
+func _show_price(button: Button, s: RunState, mode: StringName) -> void:
+	var is_paid := OilLamp.is_on(s)
+	var row: Control = button.get_node("Price")
+	row.visible = is_paid
+	button.custom_minimum_size.y = PAID_LIGHT_PX if is_paid else LIGHT_PX
+	if not is_paid:
+		return
+	# Lo spazio per il prezzo: una riga del tutto vuota non conta.
+	button.text += "\n "
+	var now := OilLamp.price(s, mode, s.round)
+	var next := OilLamp.price(s, mode, s.round + 1)
+	row.get_node("Now").text = Db.text("gioco.luce.gratis") if now == 0 and next == 0 else str(now)
+	row.get_node("Now").theme_type_variation = &"Price" if now > s.oil else &""
+	row.get_node("Icon").visible = next > 0
+	row.get_node("Next").visible = next > 0 and not s.is_last_round()
+	row.get_node("Next").text = Db.text("gioco.luce.poi") % next
 
 
 ## Solo i potenziamenti: si può chiamare a ogni fotogramma.

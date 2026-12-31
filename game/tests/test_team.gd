@@ -46,7 +46,8 @@ func test_only_cards_of_the_team() -> void:
 				seen[id] = true
 			Deck.take(s, s.offered[0])
 	for id in Db.ids(&"carte"):
-		eq(id in seen, &"becchino" not in Db.card(id).di, id)
+		# I premi delle mappe escono solo a chi li ha vinti.
+		eq(id in seen, &"becchino" not in Db.card(id).di and id not in Maps.prizes(), id)
 
 
 ## Tutte le partite salvate prima di lui: si caricano, tengono i loro tre e si finiscono.

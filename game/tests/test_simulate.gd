@@ -10,6 +10,7 @@ func test_fast_combat_is_the_same_combat() -> void:
 			# [carte, livelli del Sale, artefatto]
 			[[], 0, &""], [[], 2, &""], [[&"ultimo_metro", &"ossa_e_filo"], 0, &""], [[&"luce_pulita", &"fossa_luminosa"], 0, &""],
 			[[], 0, &"cassa_di_sale"], [[&"occhio_nel_buio"], 0, &"razzo"], [[], 1, &"razzo"], [[], 0, &"campana"],
+			[[], 0, &"ampolla"], [[&"notte_corta", &"vetro_incrinato"], 0, &""],
 		]:
 			var plain := _fight(hero, case, false)
 			eq(_fight(hero, case, true), plain, "%s %s" % [hero, case])
@@ -17,7 +18,8 @@ func test_fast_combat_is_the_same_combat() -> void:
 	ok(different.size() > 28, "casi quasi tutti diversi: %d" % different.size())
 
 
-## [passi, stato alla fine] di un combattimento. L'artefatto si usa appena serve dal passo 200. Il Sale sale di un livello a metà, come quando lo si compra.
+## [passi, stato alla fine] di un combattimento. L'artefatto si usa appena serve dal passo 200. Il Sale e le Mura salgono
+## di un livello a metà, come quando si comprano.
 func _fight(hero: StringName, case: Array, fast: bool) -> Array:
 	var c: RunController = FastController.new() if fast else RunController.new()
 	c.start(11)
@@ -27,7 +29,8 @@ func _fight(hero: StringName, case: Array, fast: bool) -> Array:
 	s.round = 5
 	s.phase = &"prep"
 	s.hp = 1e5
-	s.light_mode = &"larga"
+	# L'Ampolla serve solo dove la luce è corta.
+	s.light_mode = &"stretta" if case[2] == &"ampolla" else &"larga"
 	s.cards.assign(case[0])
 	s.upgrades[&"sale"] = case[1]
 	s.artifact = case[2]
@@ -42,15 +45,15 @@ func _fight(hero: StringName, case: Array, fast: bool) -> Array:
 			used = c.use_artifact()
 		if c.combat.tick == 300 and case[1] > 0:
 			s.upgrades[&"sale"] += 1
+			s.upgrades[&"mura"] += 1
 	eq(used, case[2] != &"", "%s %s: artefatto usato" % [hero, case])
 	return [c.combat.tick, s.to_dict()]
 
 
 ## Partite intere, con le carte e gli acquisti che capitano: la riga è quella che darebbe il gioco vero.
 func test_fast_games_are_the_same_games() -> void:
-	Db.load_nights(NIGHTS_FILE)
 	for case: Array in [[0, "reasoned", 40], [0, "random", 77], [0, "attentive", 130], [14, "attentive", 3], [16, "random:cards", 9],
-			[24, "reasoned", 20]]:
+			[24, "reasoned", 20], [205, "attentive", 4], [209, "attentive", 12], [213, "reasoned", 7]]:
 		Simulate.choose_night(case[0])
 		var record: Dictionary = Simulate.run_record(case[1], case[2], 50)
 		var cell: Dictionary = Simulate._cell(case[2])
@@ -84,7 +87,6 @@ func test_attentive_looks_only_when_needed() -> void:
 
 ## Le squadre di una notte le conta il gioco: chi è obbligato c'è sempre, con i turni decisi ce n'è una sola.
 func test_teams_of_every_night() -> void:
-	Db.load_nights(NIGHTS_FILE)
 	for case: Array in [[2, 2], [7, 4], [8, 6], [9, 6], [10, 1], [15, 6], [16, 24], [20, 2], [26, 1], [28, 24], [30, 24]]:
 		eq(Simulate.choose_night(case[0]), true)
 		eq(Simulate.teams().size(), case[1], "notte %d" % case[0])

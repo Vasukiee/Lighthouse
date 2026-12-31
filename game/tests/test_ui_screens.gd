@@ -295,7 +295,7 @@ func test_result_buttons() -> void:
 
 ## L'ultimo eroe di una notte non ha nessuno a cui rendere gli Occhi, e non ha più passive da dare.
 func test_last_hero_of_a_night() -> void:
-	const LAST := "Valgono fino all'alba: non serve conservare Occhi."
+	const LAST := "Valgono fino all'alba."
 	var notes := {[1, 1]: LAST, [1, 5]: LAST, [2, 1]: "Valgono fino al round 5, poi gli Occhi spesi tornano.",
 			[2, 5]: "Ultimo round: poi gli Occhi spesi tornano tutti.", [2, 6]: LAST,
 			[0, 6]: "Valgono fino al round 10, poi gli Occhi spesi tornano."}

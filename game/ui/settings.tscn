@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://ui/settings.gd" id="1"]
 [ext_resource type="Theme" path="res://ui/tema.tres" id="2"]
 [ext_resource type="FontFile" path="res://ui/caratteri/titoli.res" id="font_titoli"]
+[ext_resource type="PackedScene" path="res://ui/tutorial.tscn" id="4"]
 
 [node name="Settings" type="Control"]
 layout_mode = 3
@@ -165,7 +166,17 @@ layout_mode = 2
 size_flags_vertical = 4
 toggle_mode = true
 
+[node name="HowTo" type="Button" parent="Page/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+
 [node name="Close" type="Button" parent="Page/Column"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
+
+[node name="Tutorial" parent="." instance=ExtResource("4")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1

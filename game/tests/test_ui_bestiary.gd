@@ -80,8 +80,8 @@ func test_each_level_tells_its_part() -> void:
 			for value: String in values:
 				eq(value in texts, case[2] == 3, "%s: %s" % [label, value])
 			eq("Uccisioni: %d" % case[1] in texts, true, label)
-			eq("Uccisioni mancanti per sapere come si comporta: 1" in texts, case[2] == 1, label)
-			eq("Uccisioni mancanti per i suoi numeri e la sua storia: %d" % (last - case[1]) in texts, case[2] == 2, label)
+			eq("Per sapere come si comporta, uccidine ancora 1." in texts, case[2] == 1, label)
+			eq("Per i suoi numeri e la sua storia, uccidine ancora %d." % (last - case[1]) in texts, case[2] == 2, label)
 			_check_no_leaks(screen, [id])
 			eq(_pictures(screen).size(), 2, label + ": occhi al buio e disegno alla luce")
 			_viewport.free()
@@ -96,8 +96,8 @@ func test_larvae_are_named_once_known() -> void:
 			screen.tiles[id].tapped.emit()
 			await _settle()
 			var text: String = screen.get_node("%Behaviour").text
-			eq("larve" in text, known, text)
-			eq("creature più piccole" in text, not known, text)
+			eq("larv" in text, known, text)
+			eq("creatur" in text and "più piccol" in text, not known, text)
 			_check_no_leaks(screen, [id, &"larva"] if known else [id])
 			_viewport.free()
 

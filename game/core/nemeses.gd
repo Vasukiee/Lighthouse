@@ -95,7 +95,7 @@ static func has_unwritten(s: RunState) -> bool:
 ## Porta nel profilo ciò che una scrittura fallita ha lasciato nella partita. Va fatto prima di annotare altro. Se il
 ## bestiario ha già contato un round più avanti c'è già tutto: si sta rifacendo quel round, e non si ripete.
 static func record_unwritten(profile: Dictionary, s: RunState) -> void:
-	var counted: Dictionary = profile[Bestiary.mark(false)]
+	var counted: Dictionary = profile[Bestiary.mark(RunState.Kind.FREE)]
 	if not has_unwritten(s) or (counted.get("seed") == s.seed and counted.round > s.nemeses.round):
 		return
 	Bestiary.record(profile, s.nemeses.tally, s.seed, s.nemeses.round)

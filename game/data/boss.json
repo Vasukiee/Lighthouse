@@ -1,16 +1,21 @@
 {
 	"palombaro": {
-		"salute": 580, "velocita": 0.8, "danno": 26, "intervallo_s": 2, "olio": 30, "valore_occhi": 10,
+		"salute": 957, "velocita": 0.6, "danno": 21, "intervallo_s": 2, "olio": 30, "valore_occhi": 10,
+		"torna": {"sotto_salute": [0.5], "da_m": 11, "velocita": 1.5, "lato_gradi": [90, 270]},
+		"esperto": {"torna": {"sotto_salute": [0.6667, 0.3333]}},
 		"occhi": {"colore": "ffe14a", "forma": "tondo", "numero": 1, "dimensione": "enorme", "movimento": "fisso", "disposizione": "singolo"}
 	},
 	"soffio": {
-		"salute": 540, "velocita": 0.8, "danno": 26, "intervallo_s": 2, "olio": 30, "valore_occhi": 10,
-		"accorcia_m": 2, "accorcia_ogni_s": 8, "accorcia_durata_s": 4,
+		"salute": 810, "velocita": 0.6, "danno": 21, "intervallo_s": 2, "olio": 30, "valore_occhi": 10,
+		"accorcia_m": 2, "accorcia_ogni_s": 9, "accorcia_durata_s": 4,
+		"fiato": {"dura_s": 3, "quota": 1.4, "danno_subito": 0.4},
+		"esperto": {"accorcia_ogni_s": 6},
 		"occhi": {"colore": "c4f1ff", "forma": "tondo", "numero": 6, "dimensione": "media", "movimento": "si_aprono_a_turno", "disposizione": "due_colonne"}
 	},
 	"banco": {
-		"salute": 400, "velocita": 0.8, "danno": 16, "intervallo_s": 2, "olio": 30, "valore_occhi": 10,
-		"figlio": "larva", "figli": 3, "ogni_salute_persa": 0.2,
+		"salute": 660, "velocita": 0.6, "danno": 13, "intervallo_s": 2, "olio": 30, "valore_occhi": 10,
+		"figlio": "larva", "figli": 1, "divide": {"volte": 2, "apertura_gradi": [60, 30], "forza": 0.6},
+		"esperto": {"divide": {"volte": 3, "apertura_gradi": [60, 30, 15]}},
 		"occhi": {"colore": "ff7a2e", "forma": "tondo", "numero": 9, "dimensione": "varia", "movimento": "nuoto_in_cerchio", "disposizione": "cerchio"}
 	}
 }

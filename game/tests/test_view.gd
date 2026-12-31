@@ -1,5 +1,5 @@
 extends TestCase
-## Disegni, occhi e arena. I pixel dello schermo li controlla tools/shot.gd.
+## Disegni, occhi e arena: spec sezioni 4, 8 e 10. I pixel dello schermo li controlla tools/shot.gd.
 
 const MakeSprites := preload("res://tools/make_sprites.gd")
 ## I pezzi del logo di avvio.
@@ -43,7 +43,8 @@ func test_every_creature_has_files() -> void:
 ## Le griglie dello script sono regolari e coprono tutti i file: un errore qui fa fallire il test.
 func test_drawings_are_well_formed() -> void:
 	var images := MakeSprites.build()
-	eq(images.size(), APP_ICONS.size() + 2 * _creatures().size() + 1 + Db.ids(&"personaggi").size()
+	# Oltre al loro, il Palombaro ha un aspetto in più e il Banco due, ognuno con corpo e occhi.
+	eq(images.size(), APP_ICONS.size() + 2 * _creatures().size() + 2 * 3 + 1 + Db.ids(&"personaggi").size()
 			+ Db.ids(&"carte").size() + Db.ids(&"potenziamenti").size()
 			+ Db.ids(&"potenziamenti_eroe").size() + Db.ids(&"artefatti").size() + Db.ids(&"obiettivi").size()
 			+ HIDDEN.size() + CURRENCIES.size() + LOGO.size() + PASSIVES.size())
@@ -163,6 +164,9 @@ func test_eyes_texture() -> void:
 func test_eye_movements() -> void:
 	var arena := await _arena()
 	for kind in _creatures():
+		# Gli occhi del Soffio in combattimento seguono il respiro: vedi test_view_bosses.gd.
+		if kind == &"soffio":
+			continue
 		var view := _spawn_view(arena, kind)
 		var frames := {}
 		var places := {}

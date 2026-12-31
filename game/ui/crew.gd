@@ -35,6 +35,8 @@ func show_state(s: RunState) -> void:
 		rows.get_node("Top/Portrait").texture = Looks.portrait(id)
 		rows.get_node("Top/Portrait").visible = s.char_order.size() <= WIDE
 		rows.get_node("Top/Texts/Name").text = short_name(id, s.char_order.size())
+		# In una rivincita non cresce nessuno.
+		rows.get_node("Growth").visible = not s.is_vigil()
 		rows.get_node("Growth").value = s.growth[id]
 		rows.get_node("Growth/Amount").text = growth_text(s, id)
 		# La casella resta piena anche per chi aiuta: attenuata sembrerebbe un pulsante spento.

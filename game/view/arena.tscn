@@ -9,6 +9,11 @@
 [ext_resource type="Texture2D" path="res://view/coast_lit.png" id="7"]
 [ext_resource type="Material" path="res://view/body_material.tres" id="8"]
 [ext_resource type="PackedScene" path="res://view/tower_upgrades.tscn" id="9"]
+[ext_resource type="Shader" path="res://view/tower.gdshader" id="10"]
+
+[sub_resource type="ShaderMaterial" id="tower"]
+resource_local_to_scene = true
+shader = ExtResource("10")
 
 [sub_resource type="ShaderMaterial" id="fog"]
 shader = ExtResource("2")
@@ -35,6 +40,7 @@ mouse_filter = 2
 
 [node name="Tower" type="Sprite2D" parent="."]
 z_index = -1
+material = SubResource("tower")
 texture = ExtResource("3")
 
 [node name="Upgrades" parent="." instance=ExtResource("9")]

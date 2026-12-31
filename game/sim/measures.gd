@@ -44,6 +44,17 @@ class CountingAttacks extends Attacks:
 			_synergies[id] = super(id)
 		return _synergies[id]
 
+	## Lo stesso, ma chiede una volta sola dove arriva la luce.
+	func can_hit(e: Enemy) -> bool:
+		if e.hp <= 0.0:
+			return false
+		var c := _c()
+		if e.r <= c.light:
+			if e.lit:
+				return true
+		var beyond := beyond_light_m()
+		return beyond > 0.0 and e.r <= c.light + beyond
+
 	## Oltre alla carta c'è solo il Razzo.
 	func beyond_light_m() -> float:
 		if _c().artifact_ticks > 0:

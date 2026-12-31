@@ -9,7 +9,18 @@ extends SceneTree
 ##   --heroes=ID,ID,...        gli eroi tra cui si formano le squadre, tutti se manca
 ##   --night=N                 la notte N della campagna, con le sue regole e tutte le sue squadre. Non va con
 ##                             --heroes né con defeats. Le squadre si alternano e ogni partita ha un seme suo
-##   --nights=FILE             aggiunge le notti di quel file, le stesse di Db.load_nights()
+##                             Una mappa si gioca allo stesso modo, con il suo numero: 101 la prima, vedi Maps
+##   --waves=COME              dove si sceglie tra due ondate: light, heavy, early:N (pesante fino al round N), sizes (guarda
+##                             quanti sono e basta), reads (guarda anche chi sono), six o bosses (le sfide), random.
+##                             Se manca ognuno fa a modo suo
+##   --lights=COME             dove la luce si paga: adaptive (decide round per round, è ciò che fa se manca), wide (lo
+##                             stesso, ma con la Larga all'ultimo), o una lettera per round (s, m, l): l'ultima vale per
+##                             tutti i dopo, e con un + alla fine mette da parte l'olio che servirà
+##   --reserve=N               quanti livelli di Riserva compra per primi il ragionato dove la luce si paga, 3 se manca
+##   --lent=no                 la mappa non presta il suo artefatto
+##   --unlocked=ID,ID,...      i premi delle mappe già vinti, per la partita libera
+##   --refuse=ID               la carta che il ragionato prende solo se non c'è altro
+##   --prefer=ID               la carta che il ragionato prende appena c'è
 ##   --teams=N,N,...           non gioca: di ognuna di queste notti scrive numero, squadre e round
 ##   --from=A --to=B           partite da A a B-1. Ogni 36 una terna di eroi: i suoi 6 ordini per i 6 dei boss.
 ##                             Finite le terne si ricomincia con altri semi
@@ -31,10 +42,23 @@ static var artifact_choice := ""
 static var heroes: Array[StringName] = Db.ids(&"personaggi")
 ## La notte della campagna che si gioca, 0 per la partita libera. La cambia choose_night().
 static var night := 0
+## Come si sceglie tra due ondate, "" se decide chi gioca. Vedi BotReasoned.wave_habit.
+static var waves := ""
+## Come si sceglie la luce dove si paga, "" se decide chi gioca. Vedi LampHabit.
+static var lights := ""
+static var reserve := 3
+## Falso se la mappa non presta il suo artefatto.
+static var lends := true
+## I premi delle mappe già vinti.
+static var unlocked: Array[StringName] = []
+## La carta che il ragionato lascia, &"" se nessuna.
+static var refused := &""
+## Quella che prende sempre.
+static var preferred := &""
 
 
 func _initialize() -> void:
-	var options := {"mode": "reasoned", "from": "0", "to": "0", "first-seed": "1", "runs": "", "artifact": "", "heroes": "", "night": "", "nights": "", "teams": ""}
+	var options := {"lights": "", "reserve": "3", "lent": "", "waves": "", "unlocked": "", "refuse": "", "prefer": "", "mode": "reasoned", "from": "0", "to": "0", "first-seed": "1", "runs": "", "artifact": "", "heroes": "", "night": "", "teams": ""}
 	var given: Array[String] = []
 	var changes: Array[PackedStringArray] = []
 	for arg in OS.get_cmdline_user_args():
@@ -47,9 +71,6 @@ func _initialize() -> void:
 		else:
 			options[parts[0]] = parts[1]
 			given.append(parts[0])
-	# Prima le notti: --set può cambiarne i valori.
-	if options.nights != "":
-		Db.load_nights(options.nights)
 	for change in changes:
 		Db.override(change[0], JSON.parse_string(change[1]) if change.size() == 2 else null)
 	var problems := Db.validate()
@@ -63,6 +84,27 @@ func _initialize() -> void:
 		push_error("artefatto sconosciuto: " + options.artifact)
 		return
 	artifact_choice = options.artifact
+	if options.waves != "" and not is_wave_habit(options.waves):
+		push_error("scelta delle ondate sconosciuta: " + options.waves)
+		return
+	waves = options.waves
+	if options.lights not in ["", "adaptive", "wide"] and options.lights.trim_suffix("+").lstrip("sml") != "":
+		push_error("scelta della luce sconosciuta: " + options.lights)
+		return
+	lights = options.lights
+	reserve = options.reserve.to_int()
+	lends = options.lent != "no"
+	for id: String in options.unlocked.split(",", false):
+		if StringName(id) not in Maps.prizes():
+			push_error("premio sconosciuto: " + id)
+			return
+		unlocked.append(StringName(id))
+	for id: String in [options.refuse, options.prefer]:
+		if id != "" and StringName(id) not in Db.ids(&"carte"):
+			push_error("carta sconosciuta: " + id)
+			return
+	refused = options.refuse
+	preferred = options.prefer
 	if options.heroes != "" and not choose_heroes(options.heroes.split(",")):
 		push_error("eroi sbagliati: " + options.heroes)
 		return
@@ -108,7 +150,7 @@ static func choose_heroes(ids: PackedStringArray) -> bool:
 ## Da qui si gioca la notte `number`, con i suoi eroi. Con 0 torna la partita libera con tutti. Falso, senza
 ## effetti, se non c'è.
 static func choose_night(number: int) -> bool:
-	if number < 0 or number > Nights.count():
+	if number < 0 or number > Nights.count() and not Maps.is_map(number) and not Expert.is_on(number):
 		return false
 	night = number
 	heroes = Nights.heroes(number).duplicate()
@@ -129,10 +171,21 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		bot: RefCounted, night := 0) -> Dictionary:
 	c.start(seed, night)
 	c.state.boss_order = bosses.duplicate()
+	if night == 0:
+		c.state.unlocked = unlocked.duplicate()
+	if not lends:
+		c.state.artifact = &""
+	if OilLamp.is_on(c.state) and bot is BotReasoned:
+		var habit := LampHabit.new()
+		habit.plan = "" if lights in ["adaptive", "wide"] else lights
+		habit.ends_wide = lights == "wide"
+		bot.pay_for_light(habit, reserve)
 	# Dove la squadra possibile è una sola si comincia già dalla carta.
 	if c.state.phase == &"order":
 		c.choose_order(order)
 	var offers: Array = []
+	var lamps := ""
+	var oil: Array[int] = []
 	var durations: Array[float] = []
 	var growth: Array = []
 	var eyes: Array[int] = []
@@ -143,10 +196,17 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 			offers.append(c.state.offered.duplicate())
 			c.choose_card(bot.pick_card(c.state, c.state.offered))
 		if not c.state.offered_artifacts.is_empty():
+			if not lends:
+				c.state.offered_artifacts.erase(&"ampolla")
 			c.choose_artifact(_pick_artifact(c.state, bot))
 		bot.shop(c)
-		c.set_light(bot.light(c.state))
+		if not c.set_light(bot.light(c.state)):
+			push_error("luce non permessa al round %d" % c.state.round)
+		if Maps.has_two_waves(c.state) and bot.has_method("wants_heavy"):
+			c.choose_wave(bot.wants_heavy(c.state))
 		c.ignite()
+		lamps += String(c.state.light_mode)[0]
+		oil.append(c.state.oil)
 		c.combat.record_events = false
 		measures.begin(c.combat)
 		while not c.combat.finished:
@@ -189,6 +249,11 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		seen = measures.seen,
 		hits = measures.hits,
 		last_level = measures.last_level,
+		heavies = c.state.map.heavies,
+		lamps = lamps,
+		oil = oil,
+		challenges = Maps.challenges(Maps.id_of(night)).filter(func(id: StringName) -> bool:
+			return Maps.progress(c.state, id).state == Maps.DONE) if Maps.is_map(night) else [],
 		repaired = measures.repaired,
 		health = measures.health,
 	}
@@ -213,17 +278,26 @@ static func seen(c: RunController) -> Dictionary:
 	var attacks := c.combat.attacks
 	var artifact := &"" if c.combat.artifact_used else c.state.artifact
 	var target := attacks.ordered_target()
+	var hero := c.state.active()
+	# Si guarda a quasi ogni passo: un giro solo costa meno di filter() e map().
+	var enemies: Array[Dictionary] = []
+	for e in c.combat.enemies:
+		if attacks.can_hit(e):
+			enemies.append({uid = e.uid, kind = e.kind, r = e.r, angle = e.angle, inhales = e.is_inhaling})
+	var touched: Array[Dictionary] = []
+	if artifact != &"":
+		for e in Artifacts.touched(c.combat):
+			touched.append({boss = e.is_boss, r = e.r})
 	return {
 		tick = c.combat.tick,
-		hero = c.state.active(),
-		enemies = c.combat.enemies.filter(attacks.can_hit).map(func(e: Enemy) -> Dictionary:
-			return {uid = e.uid, kind = e.kind, r = e.r, angle = e.angle}),
+		hero = hero,
+		enemies = enemies,
 		order = {kind = &"target", uid = target.uid} if target != null else c.state.standing_order,
 		fossa_ready = attacks.fossa_ready(),
-		half_width = Abilities.beam_half_width_m(c.state),
+		# Serve solo a chi punta un raggio.
+		half_width = Abilities.beam_half_width_m(c.state) if "mezza_larghezza_m" in Db.character(hero) else 0.0,
 		artifact = artifact,
-		touched = [] if artifact == &"" else Artifacts.touched(c.combat).map(func(e: Enemy) -> Dictionary:
-			return {boss = e.is_boss, r = e.r}),
+		touched = touched,
 		health = c.state.hp / c.state.max_hp(),
 	}
 
@@ -374,14 +448,36 @@ static func _make_bot(mode: String, seed: int) -> RefCounted:
 	return bot
 
 
+## Vero se il simulatore sa scegliere così tra due ondate.
+static func is_wave_habit(habit: String) -> bool:
+	return habit in ["light", "heavy", "sizes", "reads", "six", "bosses", "random"] \
+			or habit.begins_with("early:") and habit.trim_prefix("early:").is_valid_int()
+
+
 ## La partita numero `number`: stesso seme, stesso ordine e stessi boss in ogni modo.
 static func run_record(mode: String, number: int, first_seed: int) -> Dictionary:
 	var cell := _cell(number)
 	@warning_ignore("shadowed_global_identifier")
 	var seed := _seed(number, first_seed)
-	var record := play(FastController.new(), seed, cell.order, cell.bosses, _make_bot(mode, seed), night)
+	var record := play(FastController.new(), seed, cell.order, cell.bosses, _prepare(_make_bot(mode, seed), seed), night)
 	record.merge({mode = mode, number = number, order = cell.order, bosses = cell.bosses})
 	return record
+
+
+## Mette le abitudini scritte tra le opzioni.
+@warning_ignore("shadowed_global_identifier")
+static func _prepare(bot: RefCounted, seed: int) -> RefCounted:
+	if bot is BotReasoned:
+		if waves != "":
+			bot.wave_habit = waves
+		bot.wave_rng.seed = hash([seed, "waves"])
+		if refused != &"":
+			bot.ranking.erase(refused)
+			bot.ranking.append(refused)
+		if preferred != &"":
+			bot.ranking.erase(preferred)
+			bot.ranking.push_front(preferred)
+	return bot
 
 
 ## Rigioca una partita persa finché una variante vince. `winner` è -1 se non vince nessuna.

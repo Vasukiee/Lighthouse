@@ -1,6 +1,6 @@
 class_name TutorialPopup
 extends Control
-## Le regole in sei pagine, in un riquadro sopra il menu. Il gesto "indietro" lo riceve Main, che chiama
+## Le regole in sei pagine, in un riquadro sopra il menu o le impostazioni. Il gesto "indietro" lo riceve Main, che chiama
 ## go_back().
 
 ## Letto fino in fondo, o saltato. Il riquadro è già chiuso.

@@ -116,9 +116,20 @@ func vulnerability(e: Enemy) -> float:
 		total += Abilities.passive_vulnerability(_c().state, &"veggente")
 	if _synergy_on(&"fossa_luminosa") and (_c().is_stuck(e) or e.slow > 0.0):
 		total += Db.card(&"fossa_luminosa").danno_subito
+	if e.is_breathless:
+		total += e.data.fiato.danno_subito
 	if e.is_boss and _synergy_on(&"sangue_amaro") and e.hp < Db.card(&"sangue_amaro").sotto_salute * e.max_hp:
 		total += Db.card(&"sangue_amaro").danno_subito
 	return minf(total, Db.rules().limiti.danno_subito)
+
+
+## Quanto toglie in quei secondi chi combatte a un nemico solo, dovunque sia: con ciò che è suo sempre, senza la fascia,
+## le carte e l'abilità. Un colpo può sempre andare a qualcun altro: non si conta.
+func plain_damage(seconds: float) -> float:
+	var state := _c().state
+	var data := _active_data()
+	var bonus := state.level_bonus() + Abilities.growth_damage(state, state.active()) + Abilities.hero_damage(state)
+	return data.danno * multiplier(bonus) * maxf(1.0, seconds * data.colpi_s - 1.0)
 
 
 ## Attacchi al secondo.
@@ -240,6 +251,7 @@ func _step_fossa() -> void:
 	var uids: Array[int] = []
 	for e: Enemy in trapped:
 		e.stun_t = maxf(e.stun_t, Abilities.fossa_duration_s(state, e.is_boss))
+		BossMoves.break_breath(_c(), e)
 		uids.append(e.uid)
 	if at != null:
 		# Un tocco ne comanda una sola: aperta quella, le altre scattano da sole.
@@ -392,6 +404,11 @@ func _in_line(angle: float, main: Enemy = null) -> Array[Enemy]:
 		var offset := e.angle - angle
 		return can_hit(e) and cos(offset) > 0.0 and absf(e.r * sin(offset)) <= half_width)
 	_by_distance(crossed)
+	if main == null:
+		# Puntarlo su chi trattiene il fiato serve a colpire lui.
+		for e in crossed:
+			if e.is_inhaling:
+				main = e
 	if main != null:
 		crossed.erase(main)
 		crossed.push_front(main)

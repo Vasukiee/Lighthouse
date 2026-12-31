@@ -1,10 +1,10 @@
 extends BandsCase
-## Gli artefatti sul campo: cosa si vede.
+## Gli artefatti sul campo: spec "Artefatti e inventario", cosa si vede.
 
 const FRAME_S := 1.0 / 60.0
 const HERO := &"guardiano"
 ## Quelli che agiscono per un po', e gli altri.
-const LASTING: Array[StringName] = [&"razzo", &"cassa_di_sale", &"lanterna_rossa"]
+const LASTING: Array[StringName] = [&"razzo", &"cassa_di_sale", &"lanterna_rossa", &"ampolla"]
 
 
 ## Prende nota dell'opacità di ogni colore dei segni brevi.

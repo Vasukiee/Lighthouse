@@ -20,7 +20,7 @@ static func offer(s: RunState) -> void:
 	var fresh: Array[StringName] = []
 	var seen: Array[StringName] = []
 	for id in Db.ids(&"artefatti"):
-		if id != s.artifact and not _is_out_of_place(s, id):
+		if id != s.artifact and not _is_out_of_place(s, id) and Maps.may_offer(s.unlocked, s.night, id):
 			(seen if id in s.seen_artifacts else fresh).append(id)
 	s.offered_artifacts = (RunState.shuffled(fresh, rng) + RunState.shuffled(seen, rng)).slice(0, rules.proposte)
 
@@ -70,6 +70,8 @@ static func touched(c: Combat) -> Array[Enemy]:
 			return c.enemies.filter(func(e: Enemy) -> bool:
 				var reach: float = c.light + c.attacks.beyond_light_m() + Db.artifact(&"razzo").oltre_luce_m
 				return e.r > c.light and e.r <= reach and not c.attacks.can_hit(e))
+		&"ampolla":
+			return c.enemies.filter(func(e: Enemy) -> bool: return e.r > c.light and e.r <= Db.artifact(&"ampolla").raggio_m)
 		&"cassa_di_sale":
 			return c.enemies.filter(c.can_slow)
 		&"lanterna_rossa":
@@ -79,6 +81,13 @@ static func touched(c: Combat) -> Array[Enemy]:
 			var bands := repeatable_bands(s)
 			return c.enemies.filter(func(e: Enemy) -> bool: return c.band_of(e) in bands and c.band_of(e) in e.bands_entered)
 	return []
+
+
+## Perché adesso non cambierebbe nulla: la chiave del testo che lo dice.
+static func why_not(c: Combat) -> String:
+	var id := c.state.artifact
+	var is_bright: bool = id == &"ampolla" and c.light >= Db.artifact(id).raggio_m - Combat.EPSILON
+	return "artefatti.%s.inutile%s" % [id, ".larga" if is_bright else ""]
 
 
 ## Quanto manca alla fine dell'effetto, da 1 a 0. Sempre 0 per quelli che non durano.

@@ -30,6 +30,9 @@ func _who(s: RunState, on: bool) -> PackedStringArray:
 	var lines := PackedStringArray()
 	for own: bool in [true, false]:
 		for id in s.char_order:
+			# Dove un'altra fascia fa le veci del Centro, chi ci sta di casa si legge lì.
+			if band == &"centro" and Bands.stand_in(s) != &"":
+				continue
 			if band in Abilities.home_bands(s, id) and own == (Db.character(id).fascia == band):
 				lines.append(_line(s, id, on))
 	return lines

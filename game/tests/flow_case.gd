@@ -128,6 +128,9 @@ func _ready_to_tap() -> void:
 			_main.screen.advance(Play.GUARD_S)
 	elif _main.screen is StoryScreen:
 		_main.screen._process(StoryScreen.GUARD_S)
+	elif _main.screen is CreditsScreen:
+		_main.screen.set_process(false)
+		_main.screen.advance(CreditsScreen.GUARD_S)
 	elif _main.screen is ResultScreen:
 		_reveal(_main.screen)
 	_check_texts()
@@ -199,10 +202,11 @@ func _run_play(seconds: float) -> void:
 		(_main.screen as Play).advance(Ticker.MAX_DELTA_S)
 
 
-## Gioca fino all'ultima schermata, controllando i testi a ogni passo. Una notte vinta si ferma alla sua storia.
+## Gioca fino all'ultima schermata, controllando i testi a ogni passo. Una notte vinta si ferma alla sua storia, l'ultima già
+## letta ai titoli di coda.
 func _play_until_end(shopping := false) -> void:
 	for i in 20000:
-		if _main.screen is ResultScreen or _main.screen is StoryScreen:
+		if _main.screen is ResultScreen or _main.screen is StoryScreen or _main.screen is CreditsScreen:
 			break
 		if _main.screen is CardsScreen:
 			await _ready_to_tap()

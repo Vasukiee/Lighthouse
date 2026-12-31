@@ -3,19 +3,23 @@ extends TestCase
 ## salvataggi che si riprendono.
 
 ## Per ogni notte, 0 la partita libera, l'impronta di due partite, ricavata dal codice della 0.6.1. Gli eroi restano
-## spenti e la salute non c'è: cambiando loro o la salute dei nemici deve restare uguale.
+## spenti e la salute non c'è: cambiando loro o la salute dei nemici deve restare uguale. Ricopiata nella 0.9 per le
+## mosse dei boss: con i soli round senza boss il test passava.
 const EXPECTED: Array = [
-	["42e2d730cf6ac37b", "cff572eb1b705081"], ["b90fbbb33d699360", "7d108200ffa91ee0"],
-	["5c5840e427c8d910", "9b6b96df29f26e61"], ["a582ca9da2799268", "e975bd8bb857a0e0"],
-	["7731af8a69472d90", "a6182e65743baade"], ["8bf5bf1a9e1f90e8", "9a83706cd67ad37b"],
-	["e217c82db6ecdf99", "abf787a80f077058"],
+	["a0a27cc6a05fa99b", "7c2f93d5cd410274"], ["b3aefbf0ce9a083c", "3738930f86198da9"],
+	["2d89b504a2d5db33", "97fd6fca944e012a"], ["922ac83672ff149f", "a95aece2ffd8159d"],
+	["fa58fe17a225e852", "5d5a3475c33af59c"], ["36990a7b77e23794", "91a34e054cc4dda9"],
+	["ba31f422accaba2a", "a3ca2f23f3a11539"],
 ]
 const STEPS := 600
 
 
+## Nella partita libera adesso i nemici sono meno: con quanti erano allora il resto è uguale.
 func test_events_and_offers_are_the_same() -> void:
+	Db.override("regole.composizione.per_round.libera", 1.4)
 	for night in EXPECTED.size():
 		eq([_print_of(night, 21), _print_of(night, 22)], EXPECTED[night], "notte %d" % night)
+	Db.reset()
 
 
 ## Le carte e gli artefatti di tutta la partita, e tutto ciò che succede nel terzo e nell'ultimo round di ogni blocco.
@@ -55,7 +59,8 @@ func _fight(s: RunState, lines: PackedStringArray) -> void:
 
 
 ## Salvate davvero dalla 0.6.1 al decimo round, in preparazione e a metà del combattimento con il boss: la partita
-## libera con un cambio di carte e la notte 6 anche con acquisti e un artefatto usato.
+## libera con un cambio di carte e la notte 6 anche con acquisti e un artefatto usato. Con i boss della 0.9 ciò che si era
+## fatto in quel combattimento non torna più: si riparte da "Accendi", e la partita resta.
 func test_runs_of_the_0_6_1_go_on() -> void:
 	for name: String in ["versione_2_0.6.1", "notte_versione_1_0.6.1"]:
 		var campaign := name.begins_with("notte")
@@ -70,7 +75,7 @@ func test_runs_of_the_0_6_1_go_on() -> void:
 			if phase == "preparazione":
 				eq([c.state.phase, c.ignite()], [&"prep", true], label)
 			else:
-				eq([c.state.phase, c.combat.tick], [&"combat", 300], label)
+				eq([c.state.phase, c.combat.tick], [&"combat", 0], label)
 			c.state.hp = 1e5
 			while not c.combat.finished:
 				c.combat.step()

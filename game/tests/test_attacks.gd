@@ -1,5 +1,5 @@
 extends TestCase
-## I valori attesi sono quelli decisi per il gioco.
+## I valori attesi sono quelli della spec, sezione 5.
 
 const TICK := Combat.TICK
 const HUGE_HP := 1e6
@@ -266,6 +266,8 @@ func test_visioni_from_deaths() -> void:
 	c.state.light_mode = &"larga"
 	var boss := _dummy(c, 5.0, 0.0, &"palombaro")
 	_hits(c, TICK)
+	# La prima volta il Palombaro non muore: torna.
+	boss.act = 1
 	c.damage(boss, 2.0 * HUGE_HP, &"veggente")
 	near(c.state.growth[&"veggente"], 0.07, 0.0001, "i boss contano come gli altri")
 	# Colpito prima, poi lei ne ha fissato un altro.

@@ -1,15 +1,17 @@
 class_name SaveStore
 extends RefCounted
-## Legge e scrive le partite in corso, il profilo e lo storico. La partita libera e la notte della campagna stanno in
-## due file: `campaign` dice quale, vero per la notte.
+## Legge e scrive le partite in corso, il profilo e lo storico. La partita libera, la notte della campagna, la
+## rivincita e la mappa stanno in quattro file: `kind` dice quale, vedi RunState.Kind.
 ## Ogni file contiene {version, data} e si sostituisce solo quando quello nuovo è completo.
 
 const RUN_FILE := "partita.dat"
 const NIGHT_FILE := "notte.dat"
+const VIGIL_FILE := "veglia.dat"
+const MAP_FILE := "mappa.dat"
 const PROFILE_FILE := "profilo.dat"
 const HISTORY_FILE := "storico.dat"
 ## La versione di ogni file. Cambia solo quando quelli di prima non si possono più usare.
-const VERSIONS := {RUN_FILE: 2, NIGHT_FILE: 1, PROFILE_FILE: 1, HISTORY_FILE: 1}
+const VERSIONS := {RUN_FILE: 2, NIGHT_FILE: 1, VIGIL_FILE: 1, MAP_FILE: 1, PROFILE_FILE: 1, HISTORY_FILE: 1}
 const TEMP_SUFFIX := ".tmp"
 const HISTORY_MAX := 50
 ## Byte con cui store_var scrive la lunghezza del contenuto.
@@ -36,14 +38,14 @@ func _init(dir := "user://") -> void:
 ## `d` è il risultato di RunState.to_dict(). In combattimento è quello ad "Accendi", con in più
 ## fight = {tick: passo raggiunto, purchases: ciò che si è fatto fin lì, vedi RunController}.
 func save_run(d: Dictionary) -> void:
-	_write(_run_file(d.get(&"night", 0) != 0), d)
+	_write(_run_file(RunState.kind_of(d.get(&"night", 0), d.get(&"vigil", Vigil.empty_run()))), d)
 
 
 ## La partita salvata, {} se manca o non è valida. Gli stessi dati non si verificano due volte.
-func load_run(campaign := false) -> Dictionary:
+func load_run(kind: int = RunState.Kind.FREE) -> Dictionary:
 	last_error = ""
 	run_outdated = false
-	var file := _run_file(campaign)
+	var file := _run_file(kind)
 	if not FileAccess.file_exists(_path(file)):
 		return {}
 	var content := _read_content(file)
@@ -61,8 +63,8 @@ func load_run(campaign := false) -> Dictionary:
 	_rebuilt.erase(file)
 	var problem := _run_problem(data)
 	# Ripresa dal file sbagliato, poi si salverebbe nell'altro.
-	if problem.is_empty() and (data.night != 0) != campaign:
-		problem = "night: valore impossibile"
+	if problem.is_empty() and RunState.kind_of(data.night, data.vigil) != kind:
+		problem = "è di un altro tipo"
 	if problem.is_empty() and "fight" in data:
 		var rebuilt := _rebuild_fight(data)
 		if rebuilt == null:
@@ -78,22 +80,22 @@ func load_run(campaign := false) -> Dictionary:
 
 ## Consegna la partita rifatta dall'ultima load_run(), null se non c'è. Una volta sola: chi la prende
 ## la fa andare avanti.
-func take_rebuilt(campaign := false) -> RunController:
-	var file := _run_file(campaign)
+func take_rebuilt(kind: int = RunState.Kind.FREE) -> RunController:
+	var file := _run_file(kind)
 	var result: RunController = _rebuilt.get(file)
 	_rebuilt.erase(file)
 	return result
 
 
-func clear_run(campaign := false) -> void:
-	var path := _path(_run_file(campaign))
+func clear_run(kind: int = RunState.Kind.FREE) -> void:
+	var path := _path(_run_file(kind))
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
 
 
-## {bestiary, counted, counted_night, achievements, nemesi, campagna, settings, tutorial_seen}: le voci del bestiario,
+## {bestiary, counted, counted_night, counted_map, achievements, nemesi, veglia, campagna, mappe, settings, tutorial_seen}: le voci del bestiario,
 ## l'ultimo combattimento contato di ogni tipo di partita (vedi Bestiary), gli obiettivi (vedi Achievements), le
-## Nemesi incontrate (vedi Nemeses), i progressi della campagna (vedi Campaign), le impostazioni e se il tutorial è già stato visto. Ciò che manca o non
+## Nemesi incontrate (vedi Nemeses) e riaffrontate (vedi Vigil), i progressi della campagna (vedi Campaign), le sfide delle mappe (vedi Maps), le impostazioni e se il tutorial è già stato visto. Ciò che manca o non
 ## si legge è vuoto o falso.
 func profile() -> Dictionary:
 	var data: Variant = _read(PROFILE_FILE)
@@ -103,10 +105,13 @@ func profile() -> Dictionary:
 	return {
 		bestiary = Bestiary.read_entries(data),
 		counted = Bestiary.read_counted(data),
-		counted_night = Bestiary.read_counted(data, true),
+		counted_night = Bestiary.read_counted(data, RunState.Kind.NIGHT),
+		counted_map = Bestiary.read_counted(data, RunState.Kind.MAP),
 		achievements = Achievements.read(data),
 		nemesi = Nemeses.read(data),
+		veglia = Vigil.read(data),
 		campagna = Campaign.read(data),
+		mappe = Maps.read(data),
 		settings = saved_settings if saved_settings is Dictionary else {},
 		tutorial_seen = is_same(data.get("tutorial_seen"), true),
 	}
@@ -132,8 +137,9 @@ func append_history(entry: Dictionary) -> void:
 	_write(HISTORY_FILE, entries.slice(-HISTORY_MAX))
 
 
-static func _run_file(campaign: bool) -> String:
-	return NIGHT_FILE if campaign else RUN_FILE
+static func _run_file(kind: int) -> String:
+	return {RunState.Kind.FREE: RUN_FILE, RunState.Kind.NIGHT: NIGHT_FILE, RunState.Kind.VIGIL: VIGIL_FILE,
+			RunState.Kind.MAP: MAP_FILE}[kind]
 
 
 func _path(file: String) -> String:
@@ -214,7 +220,7 @@ static func _value_problem(data: Dictionary) -> String:
 	if not _is_finite(data):
 		return "un numero non è finito"
 	# Senza la sua notte di una partita non si sa più nulla.
-	if data.night < 0 or data.night > Nights.count():
+	if data.night < 0 or data.night > Nights.count() and not Maps.is_map(data.night) and not Expert.is_on(data.night):
 		return "night: valore impossibile"
 	var cards: Array = data.cards + data.seen_cards + data.offered + data.stats.cards_taken
 	if data.char_card != &"":
@@ -223,15 +229,16 @@ static func _value_problem(data: Dictionary) -> String:
 	var light_modes := Nights.light_modes(data.night)
 	var no_artifacts: bool = Nights.rule(data.night, &"niente_artefatti") != null
 	var valid := {
-		aid = data.night > 0 or not data.aid,
+		aid = data.night in range(1, Nights.count() + 1) or not data.aid,
+		map = Maps.is_possible(data),
 		round = data.round >= 1 and data.round <= Nights.rounds(data.night),
 		phase = data.phase in PHASES,
-		char_order = data.phase == &"order" or Nights.is_team(data.char_order, data.night),
+		char_order = data.phase == &"order" or (Nights.is_team(data.char_order, data.night) if data.vigil.nemesis == &"" else Vigil.is_team(data)),
 		boss_order = _is_permutation(data.boss_order, Db.ids(&"boss")) if data.night == 0 \
 				else data.boss_order == Nights.bosses(data.night),
 		cards = cards.all(func(id: Variant) -> bool:
 			# Una carta che riguarda chi non è in squadra non si può proporre, quindi nemmeno avere.
-			return id is StringName and id in Db.ids(&"carte") and not (no_pacts and Db.card(id).tipo == &"patto") \
+			return id is StringName and id in Db.ids(&"carte") and Maps.may_offer(data.unlocked, data.night, id) and not (no_pacts and Db.card(id).tipo == &"patto") \
 					and Db.card(id).di.all(func(hero: StringName) -> bool: return hero in data.char_order)),
 		# Senza proposte non si potrebbe scegliere, e la partita resterebbe ferma lì.
 		offered = data.phase != &"card" or not data.offered.is_empty(),
@@ -249,14 +256,18 @@ static func _value_problem(data: Dictionary) -> String:
 		standing_order = Orders.is_standing_possible(data.standing_order, _active_in(data)),
 		nemeses = Nemeses.is_possible(data),
 		duel = Nemeses.is_duel_possible(data, _active_in(data)),
+		vigil = Vigil.is_possible(data),
 		stats = _are_stats_possible(data.stats, data.night),
-		light_mode = data.light_mode in light_modes,
-		artifact = data.artifact == &"" or (not no_artifacts and data.artifact in Db.ids(&"artefatti")),
+		# A notte vinta la luce accesa è già anche l'ultima usata.
+		light_mode = data.light_mode in (light_modes if data.phase == &"won" else Expert.lights(data.night, data.lights_used)),
+		artifact = data.artifact == &"" or (not no_artifacts and data.artifact in Db.ids(&"artefatti") \
+				and Maps.may_offer(data.unlocked, data.night, data.artifact)),
 		offered_artifacts = data.offered_artifacts.is_empty() or (not no_artifacts and _is_artifact_offer_possible(data)),
 		seen_artifacts = data.seen_artifacts.is_empty() \
 				or (not no_artifacts and _are_different(data.seen_artifacts, Db.ids(&"artefatti"))),
 		lights_used = data.lights_used.size() < maxi(1, data.round) \
-				and data.lights_used.all(func(mode: StringName) -> bool: return mode in light_modes),
+				and data.lights_used.all(func(mode: StringName) -> bool: return mode in light_modes) \
+				and not Expert.has_repeats(data.night, data.lights_used),
 	}
 	for field: String in valid:
 		if not valid[field]:

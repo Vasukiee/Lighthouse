@@ -3,6 +3,9 @@ extends SceneTree
 ##   godot --headless --path game -s sim/duel.gd -- --make-snap=FILE        prepara le squadre: partite vere, fotografate
 ##                                                    alla fine dei round 5, 10 e 15 senza il boss. Circa due minuti
 ##   godot --headless --path game -s sim/duel.gd -- --snap=FILE --nemesis=ID [--players=auto,once,hint,slow,good]
+##   godot --headless --path game -s sim/duel.gd -- --alone=200 --nemesis=ID [--players=...]   la rivincita, tante volte
+##   godot --headless --path game -s sim/duel.gd -- --vigil=200 [--players=hint] [--part=0/4]   la Veglia in ogni ordine,
+##                                                    tante volte; con --part solo una parte degli ordini
 ##                                                    [--teams=24] [--modes=reasoned,random,idle] [--set=percorso=valore]
 ## Per ogni tipo di squadra e di giocatore: vittorie per blocco (round 5, 10, 15), durata delle vittorie, momenti giusti.
 
@@ -15,7 +18,7 @@ const LONGEST_S := 240.0
 
 
 func _initialize() -> void:
-	var options := {"make-snap": "", "snap": "", "nemesis": "", "players": "auto,once,hint,slow,good", "teams": "24", "modes": "reasoned,random,idle"}
+	var options := {"make-snap": "", "snap": "", "nemesis": "", "players": "auto,once,hint,slow,good", "teams": "24", "modes": "reasoned,random,idle", "alone": "", "vigil": "", "part": "0/1"}
 	for arg in OS.get_cmdline_user_args():
 		var parts := arg.trim_prefix("--").split("=", true, 1)
 		if parts[0] == "set":
@@ -28,6 +31,15 @@ func _initialize() -> void:
 			return
 	if options["make-snap"] != "":
 		_make_snap(options["make-snap"])
+		return
+	if options.vigil != "":
+		var part: PackedStringArray = options.part.split("/")
+		for player: String in options.players.split(","):
+			_print_vigils(player, options.vigil.to_int(), part[0].to_int(), part[1].to_int())
+		return
+	if options.alone != "" and StringName(options.nemesis) in Db.nemesis_ids():
+		for player: String in options.players.split(","):
+			_print_alone(options.nemesis, player, options.alone.to_int())
 		return
 	var file := FileAccess.open(options.snap, FileAccess.READ)
 	if file == null or StringName(options.nemesis) not in Db.nemesis_ids():
@@ -66,6 +78,39 @@ func _print_row(snaps: Array, nemesis: StringName, mode: String, player: StringN
 	@warning_ignore("integer_division")
 	line += "   durata %3.0f s, momenti %d" % [times[times.size() / 2] if not times.is_empty() else 0.0, hits[hits.size() / 2] if not hits.is_empty() else 0]
 	print(line)
+
+
+func _print_vigils(player: StringName, times: int, part: int, parts: int) -> void:
+	var profile := {nemesi = Nemeses.read({}), veglia = Vigil.read({})}
+	profile.nemesi.beaten.assign(Db.nemesis_ids())
+	var orders := Nights._arrangements(Db.nemesis_ids(), Db.nemesis_ids().size())
+	for number in orders.size():
+		if number % parts != part:
+			continue
+		var done := 0
+		for i in times:
+			var s := RunState.new_run(FIRST_SEED + i + number * times)
+			Vigil.prepare(s, profile, orders[number][0], orders[number])
+			while true:
+				var duel := fight(s.to_dict(), s.vigil.nemesis, player, i)
+				if not duel.won:
+					break
+				if not Vigil.has_next(duel.state):
+					done += 1
+					break
+				s = Vigil.next(duel.state, profile)
+		print("veglia %-5s %5.1f%% (%d) %s" % [player, 100.0 * done / times, times, ", ".join(orders[number])])
+
+
+func _print_alone(nemesis: StringName, player: StringName, times: int) -> void:
+	var profile := {nemesi = Nemeses.read({}), veglia = Vigil.read({})}
+	profile.nemesi.beaten.append(nemesis)
+	var won := 0
+	for i in times:
+		var s := RunState.new_run(FIRST_SEED + i)
+		Vigil.prepare(s, profile, nemesis)
+		won += int(fight(s.to_dict(), nemesis, player, i).won)
+	print("%s da solo  %-5s %3d%% (%d)" % [nemesis, player, roundi(100.0 * won / times), times])
 
 
 ## Un duello intero. `saved` è uno stato di RunState.to_dict().

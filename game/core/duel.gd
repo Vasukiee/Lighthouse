@@ -227,9 +227,11 @@ func remove_foe(e: Enemy) -> void:
 
 
 ## Colpisce il faro: toglie una parte della salute che aveva quando si sono aperti gli occhi, più quella ridata dopo,
-## comprata o riparata. Se no chi arriva con poca salute e poi si cura non sentirebbe più i colpi.
+## comprata o riparata. Se no chi arriva con poca salute e poi si cura non sentirebbe più i colpi. In una rivincita vale
+## sempre la salute massima.
 func hit_tower(e: Enemy, part: float) -> void:
-	var dealt := minf(part * maxf(health_at_open, state.hp + _struck), state.hp)
+	var whole := state.max_hp() if state.is_vigil() else maxf(health_at_open, state.hp + _struck)
+	var dealt := minf(part * whole, state.hp)
 	state.hp -= dealt
 	_struck += dealt
 	_add_stat(state.stats.damage_to_tower_by_enemy, nemesis, dealt)
@@ -295,7 +297,10 @@ func _end(victory: bool) -> void:
 
 ## Dagli occhi in poi la luce è la stessa per tutti, qualunque si sia scelta.
 func _effective_light() -> float:
-	return Db.duel_rules().luce_m if silence_left <= EPSILON else super()
+	if silence_left > EPSILON:
+		return super()
+	_own_light = Db.duel_rules().luce_m
+	return _own_light
 
 
 func damage(e: Enemy, amount: float, source: StringName) -> void:

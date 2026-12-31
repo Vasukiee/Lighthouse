@@ -1,5 +1,5 @@
 extends BandsCase
-## Le tre fasce di luce, il bonus di chi ci combatte e le barre.
+## Le tre fasce di luce, il bonus di chi ci combatte e le barre: spec delle fasce, sezioni 2, 3 e 5.
 
 ## Eroe → la carta che gli dà una seconda fascia.
 const ALSO := {&"becchino": &"fame_di_terra", &"veggente": &"presagio", &"guardiano": &"stoppino_corto"}

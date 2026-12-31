@@ -8,10 +8,14 @@ const GUARD_S := 0.35
 ## suo eroe, che si trova già scelto per primo. Con --subito il duello comincia appena scelta la carta. I salvataggi
 ## stanno in una cartella a parte: quelli veri non si leggono e non si toccano.
 const TEST_DIR := "user://prova-nemesi"
+## Con --boss=ID ogni partita libera nuova comincia dalla preparazione al round di quel boss. Anche qui i salvataggi sono a parte.
+const BOSS_TEST_DIR := "user://prova-boss"
 const AT_ONCE := "--subito"
 const MENU: PackedScene = preload("res://ui/menu.tscn")
 const CAMPAIGN: PackedScene = preload("res://ui/campaign.tscn")
+const MAPS: PackedScene = preload("res://ui/maps.tscn")
 const STORY: PackedScene = preload("res://ui/story.tscn")
+const CREDITS: PackedScene = preload("res://ui/credits.tscn")
 const DIARY: PackedScene = preload("res://ui/diary.tscn")
 const ORDER: PackedScene = preload("res://ui/order.tscn")
 const CARDS: PackedScene = preload("res://ui/cards.tscn")
@@ -50,17 +54,21 @@ var _settings_unsaved := false
 ## La Nemesi delle copie di prova, &"" in quella vera, e se il suo duello comincia subito.
 var _forced := &""
 var _at_once := false
+## Il boss delle copie di prova, &"" in quella vera.
+var _forced_boss := &""
 
 
 func _ready() -> void:
 	if store == null:
 		_forced = Play.forced_nemesis()
 		_at_once = _forced != &"" and AT_ONCE in OS.get_cmdline_user_args()
-		if _forced == &"":
+		_forced_boss = Play.forced_boss()
+		if _forced == &"" and _forced_boss == &"":
 			store = SaveStore.new()
 		else:
-			DirAccess.make_dir_recursive_absolute(TEST_DIR)
-			store = SaveStore.new(TEST_DIR)
+			var dir := TEST_DIR if _forced != &"" else BOSS_TEST_DIR
+			DirAccess.make_dir_recursive_absolute(dir)
+			store = SaveStore.new(dir)
 	controller = RunController.new(store)
 	controller.changed.connect(_end_music)
 	if sfx == null:
@@ -102,13 +110,17 @@ func show_menu() -> void:
 	menu.unreadable = not store.last_error.is_empty()
 	menu.outdated = store.run_outdated
 	menu.night = Campaign.current(store.profile())
-	menu.night_run = store.load_run(true)
+	menu.night_run = store.load_run(RunState.Kind.NIGHT)
+	menu.maps_open = Maps.is_open(store.profile())
+	menu.challenges_done = MapsScreen.done_count(store.profile())
+	menu.map_run = store.load_run(RunState.Kind.MAP)
 	menu.discovered = Bestiary.discovered_count(store.profile().bestiary)
 	menu.achieved = Achievements.done_count(store.profile())
 	menu.tutorial_seen = store.profile().tutorial_seen
 	menu.fewer_flashes = settings.fewer_flashes
 	menu.tutorial_closed.connect(_leave_tutorial)
 	menu.campaign_requested.connect(_open_campaign)
+	menu.maps_requested.connect(_show_maps)
 	menu.continue_requested.connect(_continue)
 	menu.new_requested.connect(_start)
 	menu.bestiary_requested.connect(_show_bestiary)
@@ -155,8 +167,10 @@ func show_phase() -> void:
 					show_phase())
 			_show(cards)
 		&"prep", &"combat":
-			if _at_once and controller.state.nemeses.round == 0:
+			if _at_once and controller.state.phase == &"prep" and controller.state.nemeses.round == 0:
 				controller.skip_to_duel()
+			if _forced_boss != &"" and controller.state.phase == &"prep":
+				controller.skip_to_boss(_forced_boss)
 			Looks.follow(store.profile())
 			var play: Play = PLAY.instantiate()
 			play.controller = controller
@@ -165,17 +179,30 @@ func show_phase() -> void:
 			play.ticker.speed = _speed
 			play.left.connect(func(_phase: StringName) -> void: show_phase())
 			play.menu_requested.connect(_leave_play)
+			play.again_requested.connect(func() -> void:
+				var vigil: Dictionary = controller.state.vigil
+				if vigil.order.is_empty():
+					_start_rematch(vigil.nemesis)
+				else:
+					_start_vigil(vigil.order))
 			play.settings_requested.connect(_show_settings)
 			play.look_requested.connect(_change_look)
 			_show(play)
 			play.arena.gentle = settings.fewer_flashes
+			play.arena.follows_bosses = Vigil.has_light(store.profile())
+			play.is_first_vigil = store.profile().veglia.done == 0
 			play.notice.waiting.assign(_notices)
 			_notices.clear()
+		&"won", &"lost" when controller.state.is_vigil():
+			_show_bestiary()
 		&"won", &"lost" when screen is Play:
 			_keep_field()
 			show_phase()
-		&"won" when controller.state.night != 0:
-			_tell(controller.state.night, &"dopo", _show_result)
+		&"won" when controller.state.is_night():
+			var end := _show_result
+			if controller.state.night == Nights.total():
+				end = _show_credits.bind(_show_result)
+			_tell(controller.state.night, &"dopo", end)
 		&"won", &"lost":
 			_show_result()
 
@@ -183,7 +210,7 @@ func show_phase() -> void:
 ## Per le copie di prova: la Nemesi chiesta arriva quando combatte il suo eroe, e nessun'altra. Senza il suo eroe
 ## arriva quella del primo.
 func _force_nemesis(team: Array[StringName]) -> void:
-	if _forced == &"" or controller.state.night != 0:
+	if _forced == &"" or controller.state.kind() != RunState.Kind.FREE:
 		return
 	var place := maxi(0, team.find(Db.nemesis(_forced).eroe))
 	for i in controller.state.nemeses.rolls.size():
@@ -221,13 +248,17 @@ func _show_result() -> void:
 	if _field != null and _field.ending != null:
 		result.field = _field
 		_field = null
-	result.discoveries = Bestiary.discoveries(store.profile(), state.seed, state.night != 0)
+	result.discoveries = Bestiary.discoveries(store.profile(), state.seed, state.kind())
 	result.achievements = Achievements.of_run(store.profile(), state.seed)
-	result.aid_available = state.phase == &"lost" and not state.aid and Campaign.may_have_aid(store.profile(), state.night)
-	# Di una notte si ripete tutto, anche la scorta.
+	result.aid_available = state.is_night() and state.phase == &"lost" and not state.aid \
+			and Campaign.may_have_aid(store.profile(), state.night)
+	if state.is_map():
+		result.fresh_challenges = Maps.fresh_of(store.profile(), state.seed)
+	# Di una notte si ripete tutto, anche la scorta; di una mappa la mappa, con altre ondate.
 	result.retry_requested.connect(_start.bind(state.night, state.aid))
 	result.next_requested.connect(_go_to_next_night)
 	result.campaign_requested.connect(_leave_night)
+	result.maps_requested.connect(_show_maps)
 	result.menu_requested.connect(show_menu)
 	_show(result)
 
@@ -240,14 +271,35 @@ func _go_to_next_night() -> void:
 		_show_campaign()
 
 
-## Dalla notte alla scala. Chi ha appena perso ritrova scelta quella notte: se può avere la scorta, è lì.
+## Dalla notte alla scala. Chi ha appena perso ritrova scelta quella notte: se può avere la scorta, è lì. A campagna
+## finita la ritrova anche chi ha vinto.
 func _leave_night() -> void:
-	_show_campaign(controller.state.night if controller.state.phase == &"lost" else 0)
+	var night := controller.state.night
+	var stays := controller.state.phase == &"lost" or Campaign.is_expert_open(store.profile())
+	_show_campaign(night if stays else 0)
 
 
-## Chi aveva chiuso l'app prima di leggere com'è finita una notte lo legge adesso.
+## A metà si torna alla pagina di quella mappa, dove si può riprendere; finita, all'elenco.
+func _leave_map() -> void:
+	_show_maps(&"" if screen is ResultScreen else Maps.id_of(controller.state.night))
+
+
+## Chi aveva chiuso l'app prima di leggere com'è finita una notte lo legge adesso. Dopo l'ultima ci sono i titoli di
+## coda.
 func _open_campaign() -> void:
-	_tell(Campaign.unread_fragment(store.profile()), &"dopo", _show_campaign)
+	var night := Campaign.unread_fragment(store.profile())
+	var then := _show_campaign
+	if night == Nights.total() and not Story.pages(night, &"dopo").is_empty():
+		then = _show_credits.bind(_show_campaign)
+	_tell(night, &"dopo", then)
+
+
+## I titoli di coda, poi `then`. La vittoria è già scritta: chi chiude l'app qui non perde niente.
+func _show_credits(then: Callable) -> void:
+	var credits: CreditsScreen = CREDITS.instantiate()
+	credits.fewer_flashes = settings.fewer_flashes
+	credits.finished.connect(func() -> void: then.call())
+	_show(credits)
 
 
 ## `first_night` come in CampaignScreen.
@@ -255,12 +307,26 @@ func _show_campaign(first_night := 0) -> void:
 	var page: CampaignScreen = CAMPAIGN.instantiate()
 	page.first_night = first_night
 	page.profile = store.profile()
-	page.run = store.load_run(true)
+	page.run = store.load_run(RunState.Kind.NIGHT)
 	page.unreadable = not store.last_error.is_empty()
 	page.outdated = store.run_outdated
 	page.night_requested.connect(_begin_night)
-	page.continue_requested.connect(_continue.bind(true))
+	page.continue_requested.connect(_continue.bind(RunState.Kind.NIGHT))
 	page.diary_requested.connect(func() -> void: _show_diary(page.night))
+	page.page_changed.connect(_guard)
+	page.closed.connect(show_menu)
+	_show(page)
+
+
+## `first_map` come in MapsScreen.
+func _show_maps(first_map := &"") -> void:
+	var page: MapsScreen = MAPS.instantiate()
+	page.first_map = first_map
+	page.profile = store.profile()
+	page.run = store.load_run(RunState.Kind.MAP)
+	page.unreadable = not store.last_error.is_empty() or store.run_outdated
+	page.map_requested.connect(func(id: StringName) -> void: _start(Maps.number(id)))
+	page.continue_requested.connect(_continue.bind(RunState.Kind.MAP))
 	page.page_changed.connect(_guard)
 	page.closed.connect(show_menu)
 	_show(page)
@@ -279,9 +345,10 @@ func _begin_night(night: int, aid: bool) -> void:
 	_tell(night, &"prima", _start.bind(night, aid))
 
 
-## Fa leggere un pezzo di storia, se c'è e non si è ancora letto, poi chiama `then`. Anche saltato vale come letto.
+## Fa leggere un pezzo di storia, se c'è e non si è ancora letto, poi chiama `then`. Anche saltato vale come letto. In
+## Esperto la storia non si ripete.
 func _tell(night: int, part: StringName, then: Callable) -> void:
-	if Story.pages(night, part).is_empty() or Campaign.is_read(store.profile(), night, part):
+	if Expert.is_on(night) or Story.pages(night, part).is_empty() or Campaign.is_read(store.profile(), night, part):
 		then.call()
 		return
 	var story: StoryScreen = STORY.instantiate()
@@ -296,22 +363,42 @@ func _tell(night: int, part: StringName, then: Callable) -> void:
 	_show(story)
 
 
-## Riprende la partita libera o, con `campaign`, la notte. Si riparte sempre dal salvataggio: a metà combattimento
+## Riprende la partita di quel tipo, vedi RunState.Kind. Si riparte sempre dal salvataggio: a metà combattimento
 ## lo stato in memoria è già cambiato.
-func _continue(campaign := false) -> void:
-	if controller.resume(campaign):
+func _continue(kind := RunState.Kind.FREE) -> void:
+	if controller.resume(kind):
 		show_phase()
-	elif campaign:
-		_show_campaign()
-	else:
-		show_menu()
+		return
+	match kind:
+		RunState.Kind.NIGHT:
+			_show_campaign()
+		RunState.Kind.VIGIL:
+			_show_bestiary()
+		RunState.Kind.MAP:
+			_show_maps()
+		_:
+			show_menu()
+
+
+func _start_rematch(id: StringName) -> void:
+	_notices.clear()
+	if controller.start_rematch(randi(), id):
+		show_phase()
+
+
+func _start_vigil(order: Array[StringName]) -> void:
+	_notices.clear()
+	if controller.start_vigil(randi(), order):
+		show_phase()
 
 
 ## `night` e `aid` come in RunController.start().
 func _start(night := 0, aid := false) -> void:
 	# Quelli di prima si sono già letti alla fine della partita.
 	_notices.clear()
-	controller.start(randi(), night, aid)
+	# In Esperto mai due volte di fila la stessa partita: né l'ultima finita, né quella che si sta lasciando.
+	var last := [store.profile().campagna.finita, store.load_run(RunState.Kind.NIGHT).get("seed", Campaign.NO_SEED)]
+	controller.start(Expert.new_seed(night, last), night, aid)
 	show_phase()
 
 
@@ -346,6 +433,12 @@ func _show_bestiary() -> void:
 	page.nemeses = {}
 	for id: StringName in profile.nemesi.met:
 		page.nemeses[id] = {level = Nemeses.level(profile, id), is_new = Nemeses.is_new(profile, id)}
+	page.current = store.load_run(RunState.Kind.VIGIL).get("vigil", Vigil.empty_run())
+	page.vigil = profile.veglia.duplicate() if Vigil.is_open(profile) else {}
+	page.vigil_requested.connect(_start_vigil)
+	page.light_changed.connect(_change_light)
+	page.rematch_requested.connect(_start_rematch)
+	page.resume_requested.connect(_continue.bind(RunState.Kind.VIGIL))
 	# Tutte e due: con `or` la seconda si salterebbe.
 	var read_nemeses := Nemeses.mark_read(profile)
 	if Bestiary.mark_read(profile) or read_nemeses:
@@ -353,6 +446,12 @@ func _show_bestiary() -> void:
 	page.page_changed.connect(_guard)
 	page.closed.connect(show_menu)
 	_show(page)
+
+
+func _change_light(on: bool) -> void:
+	var profile := store.profile()
+	profile.veglia.light = on
+	store.save_profile(profile)
 
 
 func _show_achievements() -> void:
@@ -377,6 +476,8 @@ func _award_past() -> void:
 func _show_settings() -> void:
 	var page: SettingsScreen = SETTINGS.instantiate()
 	page.values = settings.duplicate()
+	page.in_match = screen is Play
+	page.tutorial_closed.connect(_leave_tutorial)
 	page.changed.connect(_change_settings)
 	page.released.connect(_save_settings)
 	page.closed.connect(_close_settings)
@@ -435,28 +536,38 @@ func _go_back() -> void:
 	# Un secondo gesto nello stesso momento non vale: la schermata è appena cambiata.
 	var is_new := _guard_left > 0.0
 	if screen is SettingsScreen:
-		_close_settings()
+		if not screen.go_back() and not is_new:
+			_close_settings()
 	elif screen is MenuScreen:
 		if not screen.go_back() and not is_new:
 			quit.call()
 	elif screen is StoryScreen:
 		screen.go_back()
+	elif screen is CreditsScreen:
+		if not is_new:
+			screen.go_back()
 	elif screen is CampaignScreen:
 		if not is_new and not screen.close_confirm():
+			show_menu()
+	elif screen is MapsScreen:
+		if not is_new and not screen.go_back():
 			show_menu()
 	elif screen is DiaryScreen:
 		if not is_new:
 			screen.closed.emit()
-	elif _is_in_night():
+	elif _is_between_fights() and controller.state.is_night():
 		if not is_new:
 			_leave_night()
+	elif _is_between_fights() and controller.state.is_map():
+		if not is_new:
+			_leave_map()
 	elif not screen is Play and not (screen is BestiaryScreen and screen.close_sheet()):
 		show_menu()
 
 
-## Vero nelle schermate di una notte in cui non si combatte.
-func _is_in_night() -> bool:
-	return (screen is OrderScreen or screen is CardsScreen or screen is ResultScreen) and controller.state.night != 0
+## Vero nelle schermate di una partita in cui non si combatte.
+func _is_between_fights() -> bool:
+	return screen is OrderScreen or screen is CardsScreen or screen is ResultScreen
 
 
 func _show(new_screen: Control) -> void:
@@ -467,10 +578,12 @@ func _show(new_screen: Control) -> void:
 		_field = null
 	screen = new_screen
 	# Le impostazioni si aprono anche dalla partita: lasciano ciò che si sente.
-	if not screen is SettingsScreen:
+	if screen is CreditsScreen:
+		music.play_out()
+	elif not screen is SettingsScreen:
 		music.follow(controller.state if screen is Play or screen is CardsScreen else null)
-	# La partita tiene conto da sola dell'area sicura: il buio arriva fino ai bordi.
-	var place: Control = %Stage if new_screen is Play else %Safe
+	# Partita e titoli di coda tengono conto da soli dell'area sicura: il buio arriva fino ai bordi.
+	var place: Control = %Stage if new_screen is Play or new_screen is CreditsScreen else %Safe
 	place.add_child(new_screen)
 	_guard()
 

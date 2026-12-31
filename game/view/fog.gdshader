@@ -35,8 +35,9 @@ uniform vec3 day_wave;
 uniform float dawn = 0.0;
 // Quanto la luce del faro si è aperta su tutta l'isola, da 0 a 1. In gioco è 0, e il mare resta al buio.
 uniform float spread = 0.0;
+// Il colore della luce, vedi lamp.gd.
+uniform vec3 lamp_colour = vec3(0.949, 0.706, 0.361);
 
-const vec3 WARM = vec3(0.949, 0.706, 0.361); // #f2b45c
 const float GRAIN_PX = 2.0; // lato dei quadretti, come la pixel art
 const float LEVELS = 40.0; // gradini di colore, sfumati dal retino
 const vec3 BAND_GLOW = vec3(0.10, 0.01, -0.05); // quanto ogni fascia è più o meno luminosa
@@ -154,11 +155,11 @@ void fragment() {
 	if (land == SEA) {
 		bool wave = is_wave(cell, shore_px, sheen, dither);
 		COLOR = vec4(wave ? sea_wave : sea_deep, 1.0);
-		COLOR.rgb = mix(COLOR.rgb, WARM, (wave ? SHEEN.y : SHEEN.z) * warm);
+		COLOR.rgb = mix(COLOR.rgb, lamp_colour, (wave ? SHEEN.y : SHEEN.z) * warm);
 		by_day = wave ? day_wave : day_colours[SEA];
 	} else if (land == FOAM) {
 		COLOR = vec4(night[land], 1.0);
-		COLOR.rgb = mix(COLOR.rgb, WARM, SHEEN.x * warm);
+		COLOR.rgb = mix(COLOR.rgb, lamp_colour, SHEEN.x * warm);
 		by_day = day_colours[land];
 	} else {
 		// Com'è la terra senza i granelli della nebbia, che alla luce si muovono di continuo.
@@ -196,7 +197,7 @@ void fragment() {
 				glow = mix(glow, open, spread);
 				cover = mix(cover, mix(SPREAD_COVER.x, SPREAD_COVER.y, near), spread);
 			}
-			color = mix(color + WARM * spill, WARM * glow, lit);
+			color = mix(color + lamp_colour * spill, lamp_colour * glow, lit);
 			color = floor(color * LEVELS + dither) / LEVELS;
 		}
 		COLOR = vec4(color, mix(1.0, cover, lit));

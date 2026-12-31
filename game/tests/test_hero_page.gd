@@ -6,9 +6,9 @@ const EFFECTS := {
 	&"pala_affilata": ["danno +0%, poi +25%", "danno +25%, poi +50%", "danno +75%"],
 	&"fossa_profonda": ["Fossa +0 s (boss esclusi), nemici +0; poi +0,5 s, +1",
 			"Fossa +0,5 s (boss esclusi), nemici +1; poi +1 s, +2", "Fossa +1,5 s (boss esclusi), nemici +3"],
-	&"anime_inquiete": ["ogni morte utile: +0% in più, poi +1% (× luce)",
-			"ogni morte utile: +1% in più, poi +2% (× luce)",
-			"ogni morte utile: +3% in più (× luce)"],
+	&"anime_inquiete": ["Anime, ogni morte: +0% in più, poi +1% (× luce)",
+			"Anime, ogni morte: +1% in più, poi +2% (× luce)",
+			"Anime, ogni morte: +3% in più (× luce)"],
 	&"sguardo_ardente": ["danno +0%, poi +20%", "danno +20%, poi +40%", "danno +60%"],
 	&"pupilla_fissa": ["Fissare, ogni colpo: +0% in più, poi +3%", "Fissare, ogni colpo: +3% in più, poi +6%",
 			"Fissare, ogni colpo: +9% in più"],
@@ -168,7 +168,7 @@ func test_reminder() -> void:
 		var note: Label = _panel(play).get_node("%Note")
 		var last := number % 5 == 0
 		if number > 10:
-			eq(note.text, "Valgono fino all'alba: non serve conservare Occhi.")
+			eq(note.text, "Valgono fino all'alba.")
 		elif last:
 			eq(note.text, "Ultimo round: poi gli Occhi spesi tornano tutti.")
 		else:

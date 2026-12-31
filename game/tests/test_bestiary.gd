@@ -1,5 +1,5 @@
 extends TestCase
-## Cosa si impara delle creature e come si conta.
+## Cosa si impara delle creature e come si conta: spec, sezione 8.
 
 const ORDER: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 const LONG_S := 200.0
@@ -20,7 +20,7 @@ class DyingStore extends SaveStore:
 		if not _dead:
 			super(d)
 
-	func clear_run(campaign := false) -> void:
+	func clear_run(campaign: int = 0) -> void:
 		if not _dead:
 			super(campaign)
 
@@ -98,9 +98,9 @@ func test_larvae_from_grappolo_and_banco() -> void:
 		c.state.hp = 1e6
 		var e := c.spawn(kind, 0.0, 4.0)
 		c.step()
-		c.damage(e, e.max_hp * 0.25 if kind == &"banco" else 1e6, &"becchino")
-		var born := c.enemies.size() - int(kind == &"banco")
-		eq(born, 3)
+		c.damage(e, e.max_hp * 0.5 if kind == &"banco" else 1e6, &"becchino")
+		var born := c.enemies.filter(func(other: Enemy) -> bool: return not other.is_boss).size()
+		eq(born, 2 if kind == &"banco" else 3)
 		eq(&"larva" in c.tally, false, "appena nate")
 		c.step()
 		eq(c.tally[&"larva"], _tally(born, 0), kind)
@@ -333,8 +333,8 @@ func test_without_store() -> void:
 
 func _profile(bestiary := {}, settings := {}) -> Dictionary:
 	return {
-		bestiary = bestiary, counted = {}, counted_night = {}, achievements = Achievements.read({}),
-		nemesi = Nemeses.read({}), campagna = Campaign.read({}), settings = settings, tutorial_seen = false,
+		bestiary = bestiary, counted = {}, counted_night = {}, counted_map = {}, mappe = Maps.read({}), achievements = Achievements.read({}),
+		nemesi = Nemeses.read({}), veglia = Vigil.read({}), campagna = Campaign.read({}), settings = settings, tutorial_seen = false,
 	}
 
 

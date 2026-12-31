@@ -35,8 +35,7 @@ extends Node
 ##   bestiario  la griglia con voci di ogni livello, alcune nuove
 ##   voce_studiata, voce_avvistata, voce_boss  le schede di tre voci del bestiario
 ##   notte_NOTTE_CASO  la schermata di gioco, o una tra ordine, carte e fine, in quella notte: per esempio
-##              notte_6_pausa. Con "quattro" al posto del numero, una notte di prova con tutti gli eroi. Le notti che
-##              il gioco non ha ancora si leggono da tests/dati/notti_intere.json
+##              notte_6_pausa. Con "quattro" al posto del numero, una notte di prova con tutti gli eroi
 ##   notte_NOTTE_anteprima  la preparazione con tutti gli occhi accesi insieme, come in gioco non succede
 ##   notte_NOTTE_faro, notte_NOTTE_squadra  la pagina Faro in preparazione, e la squadra piena ma senza chi non può
 ##              mancare
@@ -44,6 +43,7 @@ extends Node
 ##   nemesi_NOME_MOMENTO[_GRADI]  il campo di un duello: silenzio, occhi (appena aperti), una posa (cammina, terra...), frusta,
 ##              una posa con _tardi quando sta per finire, momento, muore, svanita, guarda (ha vinto lei). GRADI è da
 ##              che parte sta: 0 a destra, 90 in basso
+##   titoli_SECONDI  i titoli di coda a quel punto, per esempio titoli_12
 ##   diario_vuoto, diario_meta, diario_pieno  il diario; con _fondo in più, l'ultima parte
 
 const PLAY: PackedScene = preload("res://ui/play.tscn")
@@ -68,9 +68,9 @@ const SCREENS := {
 	"voce_studiata": preload("res://ui/bestiary.tscn"), "voce_avvistata": preload("res://ui/bestiary.tscn"),
 	"voce_boss": preload("res://ui/bestiary.tscn"),
 	"impostazioni": preload("res://ui/settings.tscn"),
-	"tutorial_notte": preload("res://ui/menu.tscn"), "tutorial_occhi": preload("res://ui/menu.tscn"),
-	"tutorial_luce": preload("res://ui/menu.tscn"), "tutorial_eroi": preload("res://ui/menu.tscn"),
-	"tutorial_risorse": preload("res://ui/menu.tscn"), "tutorial_ordini": preload("res://ui/menu.tscn"),
+	"tutorial_notte": preload("res://ui/settings.tscn"), "tutorial_occhi": preload("res://ui/settings.tscn"),
+	"tutorial_luce": preload("res://ui/settings.tscn"), "tutorial_eroi": preload("res://ui/settings.tscn"),
+	"tutorial_risorse": preload("res://ui/settings.tscn"), "tutorial_ordini": preload("res://ui/settings.tscn"),
 }
 ## Un bestiario a metà: id → [visti, uccisi, livello già letto].
 const BESTIARY := {
@@ -79,6 +79,7 @@ const BESTIARY := {
 }
 const SHEETS := {"voce_studiata": &"naufrago", "voce_avvistata": &"polena", "voce_boss": &"palombaro"}
 const STORY: PackedScene = preload("res://ui/story.tscn")
+const CREDITS: PackedScene = preload("res://ui/credits.tscn")
 const DIARY: PackedScene = preload("res://ui/diary.tscn")
 const CAMPAIGN: PackedScene = preload("res://ui/campaign.tscn")
 const PHONE_FROM_PX := 800.0
@@ -89,7 +90,7 @@ const CAMPAIGNS := {
 	"inizio": {won = 0}, "meta": {won = 3}, "finita": {won = 99}, "segno": {won = 4, aided = [2, 4]},
 	"scorta": {won = 2, lost = 3}, "corso": {won = 4, run = 5}, "corsoscorta": {won = 5, run = 6, lost = 6},
 	"conferma": {won = 4, run = 5, ask = 2}, "nebbia": {won = 5},
-	"scortata": {won = 5, run = 6, lost = 6, aid = true},
+	"scortata": {won = 5, run = 6, lost = 6, aid = true}, "esperto": {won = 99, expert = [1, 2, 4, 5]},
 }
 ## Fino a che notte è letto il diario.
 const DIARIES := {"vuoto": 0, "meta": 3, "pieno": 99}
@@ -198,6 +199,8 @@ func _shoot(case_name: String, size_text: String) -> Image:
 		return await _shoot_screen(viewport, case_name)
 	if case_name.begins_with("storia_"):
 		return await _shoot_story(viewport, case_name.split("_"))
+	if case_name.begins_with("titoli_"):
+		return await _shoot_credits(viewport, case_name.split("_"))
 	if case_name.begins_with("campagna_"):
 		return await _shoot_campaign(viewport, case_name.split("_"))
 	if case_name.begins_with("nemesi_"):
@@ -248,18 +251,12 @@ func _shoot(case_name: String, size_text: String) -> Image:
 func _begin_night(text: String) -> String:
 	var parts := text.split("_", true, 1)
 	_night = parts[0].to_int()
-	_load_night(_night)
 	if parts[0] == "quattro":
 		_night = FOUR_NIGHT
 		Db.override("notti.%d" % _night, Db.night(_night).merged({
 				eroi = ["cerusico", "becchino", "veggente", "guardiano"],
 				boss = ["palombaro", "soffio", "banco", "palombaro"]}, true))
 	return parts[-1]
-
-
-func _load_night(night: int) -> void:
-	if night > Nights.count():
-		Db.load_nights("res://tests/dati/notti_intere.json")
 
 
 ## La partita di un caso, al round dato o all'ultimo che la notte permette.
@@ -516,11 +513,21 @@ func _shoot_story(viewport: SubViewport, parts: PackedStringArray) -> Image:
 	return await _shoot_settled(viewport)
 
 
+func _shoot_credits(viewport: SubViewport, parts: PackedStringArray) -> Image:
+	var credits: CreditsScreen = CREDITS.instantiate()
+	viewport.add_child(credits)
+	credits.set_process(false)
+	for i in 2:
+		await get_tree().process_frame
+	for i in ceili(parts[1].to_float() / CreditsScreen.MAX_DELTA_S):
+		credits.advance(CreditsScreen.MAX_DELTA_S)
+	return await _shoot_settled(viewport)
+
+
 func _shoot_campaign(viewport: SubViewport, parts: PackedStringArray) -> Image:
 	var case: Dictionary = CAMPAIGNS.get(parts[1], {})
 	if case.is_empty():
 		var night := parts[1].to_int()
-		_load_night(night)
 		case = {won = night - 1}
 		if parts.size() > 2:
 			case.merge({run = night, lost = night})
@@ -528,6 +535,8 @@ func _shoot_campaign(viewport: SubViewport, parts: PackedStringArray) -> Image:
 	screen.profile = {campagna = Campaign.read({})}
 	for night in range(1, mini(case.won, Nights.count()) + 1):
 		screen.profile.campagna.vinte[Campaign.NORMAL][night] = night in case.get("aided", [])
+	for night: int in case.get("expert", []):
+		screen.profile.campagna.vinte[Campaign.EXPERT][night] = false
 	if "lost" in case:
 		screen.profile.campagna.sconfitte[case.lost] = Db.rules().campagna.scorta.dopo_sconfitte
 	if "run" in case:

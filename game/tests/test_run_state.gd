@@ -1,5 +1,5 @@
 extends TestCase
-## I valori attesi sono quelli decisi per il gioco.
+## I valori attesi sono quelli della spec, sezioni 3-7.
 
 const ORDER: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 const BIG_SEED := 0x7123456789ABCDEF
@@ -177,7 +177,7 @@ func test_roundtrip() -> void:
 	var saved: Dictionary = bytes_to_var(var_to_bytes(s.to_dict()))
 	var copy := RunState.from_dict(saved)
 	var fields := _fields(s)
-	eq(fields.size(), 30)
+	eq(fields.size(), 33)
 	for field in fields:
 		eq(copy.get(field), s.get(field), field)
 		ok(s.get(field) != RunState.new().get(field), "%s ha ancora il valore iniziale" % field)
@@ -216,6 +216,7 @@ func _state(number: int) -> RunState:
 func _full_state() -> RunState:
 	var s := RunState.new_run(BIG_SEED)
 	s.night = 6
+	s.vigil = {nemesis = &"lungo", theme = 2, order = [&"scucito", &"lungo"] as Array[StringName], place = 1}
 	s.aid = true
 	s.phase = &"combat"
 	s.char_order = ORDER.duplicate()
@@ -237,6 +238,8 @@ func _full_state() -> RunState:
 	s.artifact = &"campana"
 	s.offered_artifacts.assign([&"razzo", &"catrame"])
 	s.seen_artifacts.assign([&"campana", &"conchiglia"])
+	s.map = {heavy = true, heavies = [1, 4] as Array[int], known = [&"falena"] as Array[StringName]}
+	s.unlocked.assign([&"falo"])
 	s.redrawn = true
 	s.duel = &"risepolto"
 	s.debt_rounds = 3

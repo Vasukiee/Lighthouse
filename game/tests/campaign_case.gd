@@ -50,3 +50,29 @@ func _open_with(won: int, aided: Array[int] = []) -> void:
 
 func _step(night: int) -> StairStep:
 	return _main.screen.get_node("%Stair").steps[night]
+
+
+func _easy() -> void:
+	_set_enemy_health(1)
+	Db.override("regole.faro.salute", 300)
+
+
+## Una cartella di salvataggi vuota, per provare più volte nello stesso test.
+func _start_clean() -> void:
+	for file in DirAccess.get_files_at(temp_dir()):
+		DirAccess.remove_absolute(temp_dir().path_join(file))
+
+
+## Un tocco per pagina, fino in fondo.
+func _read_story() -> void:
+	var story := _main.screen
+	for i in Story.pages(story.night, story.part).size():
+		await _tap_on(story.get_node("%Tap"))
+	ok(_main.screen != story, "letta fino in fondo")
+
+
+## I titoli di coda, saltati con due tocchi.
+func _pass_credits() -> void:
+	ok(_main.screen is CreditsScreen, "i titoli di coda")
+	for i in 2:
+		await _tap_on(_main.screen.get_node("%Tap"))

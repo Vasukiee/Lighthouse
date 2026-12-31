@@ -88,9 +88,18 @@ static func upgrades(night: int) -> Array[StringName]:
 		return true)
 
 
-## Di quanti round sono più avanti i nemici comuni, o più indietro se è negativo: vedi RunState.enemy_round().
-static func ahead(night: int) -> int:
-	return 0 if night == 0 else Db.night(night).avanti
+## Quanto sono forti i nemici comuni in quel round, contato in round della partita libera. Una notte va da `da`, al
+## primo, fino a `a`, all'ultimo, sempre con lo stesso passo.
+static func enemy_level(night: int, number: int) -> float:
+	if night == 0:
+		return number
+	var entry := Db.night(night)
+	return entry.da + (entry.a - entry.da) * (number - 1) / float(rounds(night) - 1)
+
+
+## Quale crescita dei nemici vale, tra quelle scritte nelle regole: nella partita libera sono meno e più robusti.
+static func growth_key(night: int) -> String:
+	return "libera" if night == 0 else "campagna"
 
 
 ## La difficoltà da mostrare, da 1 a 5. 0 per la partita libera.

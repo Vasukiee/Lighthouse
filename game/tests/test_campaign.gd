@@ -8,7 +8,7 @@ const TEAM: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 const SAVES_0_5_1 := "res://tests/salvataggi/versione_2_0.5.1_%s.dat"
 const FREE_ONLY: Array[StringName] = [&"alba", &"cambio_della_guardia", &"mai_troppa_luce", &"mani_pulite", &"tre_firme",
 		&"niente_mura", &"mai_colpito"]
-const EMPTY := {vinte = {normale = {}}, sconfitte = {}, lette = {}, finita = -1}
+const EMPTY := {vinte = {normale = {}, esperto = {}}, sconfitte = {}, lette = {}, finita = -1}
 
 ## Il seme della prossima notte finita: ognuna è un'altra partita.
 var _next_seed := 100
@@ -23,7 +23,7 @@ class DyingStore extends SaveStore:
 		# Da spento non importa cosa si risponde: nessuno scrive più.
 		return super(file, data) if _is_alive() else true
 
-	func clear_run(campaign := false) -> void:
+	func clear_run(campaign: int = 0) -> void:
 		if _is_alive():
 			super(campaign)
 
@@ -116,7 +116,7 @@ func test_damaged_progress() -> void:
 	var rest := {settings = {volume = 0.5}, tutorial_seen = true, bestiary = {&"larva": {seen = 1, kills = 1, read = 0}}}
 	for value: Variant in [null, 3, [], {}, {vinte = 3, sconfitte = [], lette = "tutte", finita = "ieri"},
 			{vinte = {normale = [1]}}, {vinte = {normale = {1: 1, 0: true, 31: true, "2": true}}, finita = 2.0},
-			{vinte = {esperto = {1: true}}}, {sconfitte = {1: -1, 2: "3", 31: 3, 3: 1.0, 4: 0}},
+			{vinte = {esperto = {1: 1, 0: false, 31: false, 201: false}}}, {sconfitte = {1: -1, 2: "3", 31: 3, 3: 1.0, 4: 0}},
 			{lette = {1: &"prima", 2: {prima = true}, 31: [&"prima"], 3: [null, 3, "prima", &"durante"]}}]:
 		store.save_profile(rest.merged({campagna = value}))
 		var profile := store.profile()
@@ -125,7 +125,7 @@ func test_damaged_progress() -> void:
 	# Una voce guasta non porta via le altre.
 	store.save_profile({campagna = {vinte = {normale = {1: true, 2: 4}}, sconfitte = {2: 2, 3: null},
 			lette = {1: [&"dopo", 5, &"prima", &"prima"], 2: 8}, finita = 12}})
-	eq(store.profile().campagna, {vinte = {normale = {1: true}}, sconfitte = {2: 2},
+	eq(store.profile().campagna, {vinte = {normale = {1: true}, esperto = {}}, sconfitte = {2: 2},
 			lette = {1: [&"prima", &"dopo"]}, finita = 12})
 
 
@@ -243,7 +243,7 @@ func test_marks_are_apart() -> void:
 	eq(_counts(store), counts, "già contato")
 	var profile := store.profile()
 	eq([profile.counted.seed, profile.counted_night.seed], [free.state.seed, night.state.seed])
-	ok(not Bestiary.discoveries(profile, night.state.seed, true).is_empty())
+	ok(not Bestiary.discoveries(profile, night.state.seed, RunState.Kind.NIGHT).is_empty())
 	eq(Bestiary.discoveries(profile, night.state.seed), [], "non è una partita libera")
 
 
@@ -449,6 +449,9 @@ func test_profile_of_the_0_5_1() -> void:
 ## con quella di adesso ripartono allo stesso modo ma finiscono qualche passo dopo.
 func test_runs_of_the_0_5_1_go_on() -> void:
 	Db.override("personaggi.veggente.danno", 22)
+	Db.override("regole.nemici.crescita_salute.libera", 0.09)
+	Db.override("regole.composizione.per_round.libera", 1.4)
+	Db.override("personaggi.cerusico.danno", 20)
 	var c := _resume_0_5_1("preparazione")
 	eq([c.state.night, c.state.aid, c.state.phase, c.state.round], [0, false, &"prep", 8])
 	eq([c.state.hp, c.state.oil, c.state.eyes, c.state.artifact], [175.0, 36, 46, &"lanterna_rossa"])
@@ -556,7 +559,7 @@ func test_a_run_in_the_wrong_file() -> void:
 	_write_run(SaveStore.NIGHT_FILE, RunState.new_run(1).to_dict())
 	for campaign: bool in [false, true]:
 		eq(store.load_run(campaign), {})
-		eq(store.last_error, "night: valore impossibile")
+		eq(store.last_error, "è di un altro tipo")
 	store.clear_run()
 	eq(store.load_run(), {})
 	eq(store.last_error, "", "parla dell'ultima lettura")

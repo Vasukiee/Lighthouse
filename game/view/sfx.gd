@@ -11,12 +11,13 @@ const CRY_COPY_DB := -4.0
 const AMBIENCE: Array[StringName] = [&"mare", &"vento"]
 const EFFECTS: Array[StringName] = [
 	&"campana", &"faro_colpito", &"fossa", &"carta", &"acquisto", &"vittoria", &"sconfitta",
-	&"morte", &"esplosione", &"marea",
+	&"morte", &"esplosione", &"marea", &"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione",
 ]
 ## Gli artefatti si sentono con i suoni che ci sono già.
 const ARTIFACTS: Dictionary[StringName, StringName] = {
 	&"campana": &"campana", &"razzo": &"esplosione", &"cassa_di_sale": &"fossa",
 	&"lanterna_rossa": &"carta", &"catrame": &"acquisto", &"conchiglia": &"carta",
+	&"ampolla": &"carta",
 }
 ## I suoni delle Nemesi stanno a parte: verso_ID quando si aprono gli occhi, momento_ID quando riesce il momento
 ## giusto, morte_ID. Si leggono solo quando comincia un duello.
@@ -26,6 +27,7 @@ const SAME_HIT: Dictionary[StringName, StringName] = {&"cerusico": &"veggente"}
 ## Senza voci libere, questi e i versi dei boss prendono il posto di un suono qualunque.
 const IMPORTANT: Array[StringName] = [
 	&"campana", &"faro_colpito", &"carta", &"acquisto", &"vittoria", &"sconfitta", &"marea",
+	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione",
 ]
 ## Dove si mescola tutto prima del bus 0: un limitatore evita che tanti suoni insieme distorcano o assordino.
 const BUS := &"Suoni"
@@ -79,6 +81,8 @@ var _vibration_left := 0.0
 var _combat: Combat
 ## uid → nemico, anche appena morto: i suoi ultimi eventi si leggono quando Combat l'ha già tolto.
 var _known: Dictionary[int, Enemy] = {}
+## Creatura → di chi sono gli occhi e il verso con cui arriva, vedi FalseEyes.
+var _swaps: Dictionary[StringName, StringName] = {}
 
 
 func _ready() -> void:
@@ -182,6 +186,7 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 	if combat != _combat:
 		_combat = combat
 		_known.clear()
+		_swaps = FalseEyes.swaps(combat.state)
 		if combat is Duel:
 			for part: String in ["verso", "momento", "morte"]:
 				_load(NEMESIS % [part, combat.nemesis])
@@ -211,8 +216,12 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 			&"die" when combat is Duel and enemy != null and enemy.kind == combat.nemesis:
 				_play_at(NEMESIS % ["morte", combat.nemesis], enemy, started)
 				_known.erase(event.uid)
+			&"spawn" when enemy.act > 0:
+				# È un pezzo di un boss che c'era già: si sente la divisione.
+				pass
 			&"spawn":
-				_play_at("verso_" + enemy.kind, enemy, started, Pace.CROWD_GAP_S)
+				# Dove gli occhi mentono mente anche il verso: se no si saprebbe subito chi arriva.
+				_play_at("verso_" + _swaps.get(enemy.kind, enemy.kind), enemy, started, Pace.CROWD_GAP_S)
 			&"hit" when exploding.is_empty():
 				_play_at(hit_sound(event.source), enemy, started, Pace.attack_gap_s(combat))
 			&"explosion":
@@ -228,6 +237,21 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 				# Il faro è al centro, da qualunque lato arrivi il colpo.
 				_play_at(&"faro_colpito", null, started, Pace.CROWD_GAP_S)
 				_vibrate()
+			&"dive":
+				_play_at(&"tuffo", enemy, started)
+			&"back":
+				# Il suo verso, dal lato da cui sta tornando.
+				_play_at("verso_" + enemy.kind, enemy, started)
+			&"inhale":
+				_play_at(&"fiato", enemy, started)
+			&"breath_broken":
+				_stop(&"fiato")
+				_play_at(&"fiato_spezzato", enemy, started)
+			&"blow":
+				_stop(&"fiato")
+				_play_at(&"soffio", enemy, started)
+			&"divide":
+				_play_at(&"divisione", enemy, started)
 			&"tide":
 				_play_at(&"marea", null, started)
 			&"artifact":
@@ -237,6 +261,11 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 ## Le voci che stanno suonando `id`.
 func voices_of(id: StringName) -> Array[Voice]:
 	return _voices.filter(func(voice: Voice) -> bool: return voice.id == id and voice.player.playing)
+
+
+func _stop(id: StringName) -> void:
+	for voice in voices_of(id):
+		voice.player.stop()
 
 
 ## Suona dal punto in cui sta `enemy`, o dal centro se non c'è. A ×4 non si ripete prima di `gap_s`.

@@ -219,6 +219,17 @@ func test_who_closed_the_last_round_goes_out() -> void:
 		_free()
 
 
+## Le fosse si scoprono con la luce che si allarga: mentre il boss sta ancora morendo non se ne vede nessuna.
+func test_the_pits_wait_for_the_light() -> void:
+	var play := await _ended(true, 1, &"becchino")
+	var ending: Ending = play.arena.ending
+	eq([ending.kind, ending._pits.size()], [Ending.Kind.GLOW, Ending.PIT_PLACES.size()])
+	eq(ending._pits.map(func(pit: Sprite2D) -> float: return pit.modulate.a).max(), 0.0, "prima della scena")
+	ending.finish()
+	eq(ending._pits.map(func(pit: Sprite2D) -> float: return pit.modulate.a).min(), 1.0, "alla fine")
+	_free()
+
+
 ## Con l'aspetto nuovo esce vestito così, e solo chi lo porta.
 func test_who_goes_out_wears_the_chosen_look() -> void:
 	Looks.worn.assign([&"guardiano"])

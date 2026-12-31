@@ -1,5 +1,5 @@
 extends TestCase
-## Le fasi della partita. I valori attesi sono quelli decisi per il gioco.
+## Le fasi della partita. I valori attesi sono quelli della spec, sezioni 3-7.
 ## Quasi tutti i combattimenti si chiudono d'ufficio: qui conta ciò che succede intorno.
 
 const ORDER: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
@@ -11,7 +11,7 @@ const GUARDIANO_SECOND: Array[StringName] = [&"becchino", &"guardiano", &"veggen
 class NeverCleared extends SaveStore:
 	var entries_at_clear := -1
 
-	func clear_run(_campaign := false) -> void:
+	func clear_run(_campaign: int = 0) -> void:
 		entries_at_clear = history().size()
 
 

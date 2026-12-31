@@ -1,6 +1,6 @@
 extends TestCase
 ## Le notti della campagna: cosa cambia rispetto alla partita libera, che è la notte 0 e resta com'era.
-## I valori attesi sono quelli decisi per il gioco.
+## I valori attesi sono quelli della spec della campagna, sezioni 3, 4 e 6.
 
 const Simulate := preload("res://sim/simulate.gd")
 const SEEDS := 20
@@ -13,7 +13,7 @@ func test_free_run_is_the_same() -> void:
 	eq(RunState.new_run(5).night, 0)
 	eq(RunState.new_run(5).aid, false)
 	eq(Nights.heroes(0), Db.ids(&"personaggi"))
-	eq([Nights.bosses(0).size(), Nights.ahead(0), Nights.moons(0), Nights.rule_ids(0).size()], [0, 0, 0, 0])
+	eq([Nights.bosses(0).size(), Nights.enemy_level(0, 7), Nights.moons(0), Nights.rule_ids(0).size()], [0, 7.0, 0, 0])
 
 
 func test_first_chapter() -> void:
@@ -76,7 +76,7 @@ func test_no_useless_card_alone() -> void:
 		for id in Db.ids(&"carte"):
 			var card := Db.card(id)
 			if card.tipo != &"sincronia" and (card.di.is_empty() or hero in card.di):
-				eq(id in seen, id != &"voci_nella_nebbia" or night == 2, "notte %d: %s" % [night, id])
+				eq(id in seen, id != &"falo" and (id != &"voci_nella_nebbia" or night == 2), "notte %d: %s" % [night, id])
 
 
 ## Con una squadra sola si comincia già dalla carta, e chi ascolta lo sa una volta sola.
@@ -166,28 +166,28 @@ func test_ahead_changes_only_enemies() -> void:
 	for number in SEEDS:
 		for i in 10:
 			var where := "seme %d, round %d" % [number, i + 1]
-			Db.override("notti.3.avanti", 0)
+			_shift(0)
 			var before := _measure(number, i + 1)
-			Db.override("notti.3.avanti", AHEAD)
+			_shift(AHEAD)
 			var after := _measure(number, i + 1)
 			Db.reset()
 			eq(after.same, before.same, where)
 			var rules: Dictionary = Db.rules().composizione
 			for measure: Array in [[before, i + 1], [after, i + 1 + AHEAD]]:
-				var weight := roundi(rules.base + rules.per_round * measure[1])
+				var weight := roundi(rules.base + rules.per_round.campagna * measure[1])
 				if RoundGen.is_boss_round(i + 1):
 					weight = roundi(weight * rules.quota_con_boss)
 				eq(measure[0].weight, weight, where)
-				near(measure[0].health, Db.enemy(&"naufrago").salute * (1.0 + Db.rules().nemici.crescita_salute * (measure[1] - 1)),
+				near(measure[0].health, Db.enemy(&"naufrago").salute * (1.0 + Db.rules().nemici.crescita_salute.campagna * (measure[1] - 1)),
 						0.001, where)
 				# Chi debutta in quel round c'è sempre, chi viene dopo mai.
 				ok(measure[0].latest <= measure[1], where)
 				eq(measure[0].latest == measure[1], measure[1] in debuts, where)
 
 
-## Con `avanti` 4 la Falena, che c'è sempre dal round 14, debutta al 10: anche lì si vede già in preparazione.
+## Con i nemici quattro round più avanti la Falena, che c'è sempre dal round 14, debutta al 10: anche lì si vede già in preparazione.
 func test_ahead_shows_the_guaranteed_debut() -> void:
-	Db.override("notti.3.avanti", 4)
+	_shift(4)
 	for number in 100:
 		var s := _state(number, 3)
 		s.round = 10
@@ -316,7 +316,8 @@ func test_unknown_rule_is_refused() -> void:
 		"notti.4.eroi": [["nessuno"], "notti.4: eroi impossibili"],
 		"notti.4.boss": [["soffio", "banco"], "notti.4: eroi impossibili"],
 		"notti.6.boss": [["palombaro", "larva"], "notti.6: boss impossibili"],
-		"notti.3.avanti": [-6, "notti.3.avanti: valore impossibile"],
+		"notti.3.da": [0.5, "notti.3.da: valore impossibile"],
+		"notti.3.a": [2, "notti.3.a: valore impossibile"],
 		"notti.3.lune": [6, "notti.3.lune: valore impossibile"],
 		"regole.campagna": [{notti = 30}, "regole.campagna: manca scorta"],
 		"regole.campagna.scorta": [{salute = 30}, "regole.campagna.scorta: manca olio"],
@@ -336,8 +337,8 @@ func test_wrong_types_are_refused() -> void:
 	var mistakes := [
 		[{boss = "soffio"}, "notti.3: boss impossibili"], [{boss = null}, "notti.3: boss impossibili"],
 		[{boss = {}}, "notti.3: boss impossibili"], [{eroi = "becchino"}, "notti.3: eroi impossibili"],
-		[{eroi = null}, "notti.3: eroi impossibili"], [{avanti = "2"}, "notti.3.avanti: valore impossibile"],
-		[{avanti = null}, "notti.3.avanti: valore impossibile"], [{avanti = 1.5}, "notti.3.avanti: deve essere intero"],
+		[{eroi = null}, "notti.3: eroi impossibili"], [{da = "2"}, "notti.3.da: valore impossibile"],
+		[{da = null}, "notti.3.da: valore impossibile"], [{a = 31.0}, "notti.3.a: valore impossibile"],
 		[{lune = "2"}, "notti.3.lune: valore impossibile"], [{lune = null}, "notti.3.lune: valore impossibile"],
 		[{regole = ["nebbia_fitta"]}, "notti.3.regole: non è un oggetto"], [{regole = null}, "notti.3.regole: non è un oggetto"],
 		[{regole = {branco = "naufrago"}}, "notti.3.regole.branco: creature impossibili"],
@@ -411,7 +412,13 @@ func _kinds_of_every_round(number: int, night: int) -> Array[StringName]:
 	return kinds
 
 
-## Un round della notte 3: `same` è ciò che `avanti` non deve cambiare, il resto riguarda i nemici comuni.
+## La notte 3 con i nemici comuni di tanti round più avanti.
+func _shift(ahead: int) -> void:
+	Db.override("notti.3.da", 1 + ahead)
+	Db.override("notti.3.a", 10 + ahead)
+
+
+## Un round della notte 3: `same` è ciò che _shift() non deve cambiare, il resto riguarda i nemici comuni.
 func _measure(number: int, round_number: int) -> Dictionary:
 	var s := _state(number, 3)
 	s.round = round_number

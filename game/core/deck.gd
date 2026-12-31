@@ -12,8 +12,11 @@ static func offer(s: RunState) -> Array[StringName]:
 	var second := &"personaggio" if s.char_order.size() == 1 else &"sincronia"
 	var third := &"personaggio" if Nights.rule(s.night, &"senza_patti") else &"patto"
 	var result: Array[StringName] = []
+	var lent := _lent_now(s)
 	for type: StringName in [&"personaggio", second, third]:
 		var pool := _pool(s, type, result)
+		if lent != &"" and Db.card(lent).tipo == type:
+			pool = [lent]
 		# Se a nessuna sincronia resta qualcosa da fare è come essere da soli.
 		if pool.is_empty():
 			pool = _pool(s, &"personaggio", result)
@@ -65,6 +68,10 @@ static func _others(s: RunState) -> Array[StringName]:
 	var rng := s.rng("redraw")
 	var result: Array[StringName] = []
 	for id in s.offered:
+		# La carta prestata da una mappa resta.
+		if id == _lent_now(s):
+			result.append(id)
+			continue
 		var pool := _pool(s, Db.card(id).tipo, s.offered + result)
 		result.append(id if pool.is_empty() else pool[rng.randi_range(0, pool.size() - 1)])
 	return result
@@ -76,8 +83,15 @@ static func _pool(s: RunState, type: StringName, excluded: Array[StringName]) ->
 	return Db.ids(&"carte").filter(func(id: StringName) -> bool:
 		var card := Db.card(id)
 		return card.tipo == type and id not in s.seen_cards and id not in excluded and not _is_out_of_place(s, id) \
+				and Maps.may_offer(s.unlocked, s.night, id) \
 				and (card.di.is_empty() or current in card.di) \
 				and card.di.all(func(hero: StringName) -> bool: return hero in s.char_order))
+
+
+## La carta che la mappa presta, &"" se non ce n'è: sta sempre nella prima scelta.
+static func _lent_now(s: RunState) -> StringName:
+	var lent := Maps.lent(s.night)
+	return lent if s.round == 1 and lent in Db.ids(&"carte") else &""
 
 
 ## Vero se da qui in poi una carta non farebbe nulla, o ne resterebbe solo metà: il prezzo senza l'effetto, o l'effetto
@@ -86,8 +100,12 @@ static func _is_out_of_place(s: RunState, id: StringName) -> bool:
 	if "anche" in Db.card(id) and not Nights.can_light(s.night, Db.card(id).anche):
 		return true
 	match id:
+		&"falo":
+			# L'olio di pochi round non ripaga i nemici in più, che alla fine sono anche i più duri.
+			return s.heroes_left().size() < 2
 		&"occhi_chiusi":
-			return Nights.rule(s.night, &"nebbia_fitta") != null
+			# Dove si sceglie tra due ondate bisogna vederle.
+			return Nights.rule(s.night, &"nebbia_fitta") != null or Maps.has_two_waves(s)
 		&"voci_nella_nebbia":
 			# Serve che qualcuno, adesso o dopo, possa aiutare chi combatte.
 			return not s.heroes_left().any(func(hero: StringName) -> bool:

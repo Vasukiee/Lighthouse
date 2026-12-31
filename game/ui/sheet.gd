@@ -99,13 +99,14 @@ func _show(id: StringName) -> void:
 	_show_part(%Ability, "abilita", data.abilita.id, fighting)
 	_show_part(%Growth, "crescita", data.crescita.id, fighting)
 	_show_part(%Passive, "passiva", data.passiva.id, Abilities.is_passive_on(_state, id))
-	if Abilities.is_passive_on(_state, id) and _band_state(data.fascia) == "coperta":
+	if Abilities.is_passive_on(_state, id) and _band_state(Abilities.helping_band(_state, id)) == "coperta":
 		# Il Marchio non ne segna altri, ma chi è già segnato lo resta.
 		var still_works: bool = data.passiva.id == &"marchio"
 		%Passive.mark(false, Db.text("scheda.coperta.marchio") if still_works
-				else Db.text("scheda.coperta") % Db.text("fascia.%s" % data.fascia), still_works)
+				else Db.text("scheda.coperta") % Db.text("fascia.%s" % Abilities.helping_band(_state, id)), still_works)
 	if fighting and not _is_lantern_on() and Abilities.is_bar_still(_state, _lit_homes()):
 		%Growth.mark(true, Db.text("scheda.attiva.lanterna" if _is_lantern_ready() else "scheda.attiva.ferma"))
+	%Growth.visible = not _state.is_vigil()
 	%Growth.show_bar(_state.growth[id], Crew.growth_text(_state, id))
 	if data.abilita.id == &"fissare" and fighting and _combat != null:
 		%Ability.show_live(Db.text("scheda.fissare.colpi") % [
@@ -229,7 +230,7 @@ func _bands() -> String:
 				.map(func(band: StringName) -> String: return Db.text("fascia.%s" % band))
 		if not names.is_empty():
 			groups.append(Db.text("scheda.fascia.%s%s" % [state, ".tutte" if names.size() > 1 else ""])
-					% Db.text("scheda.fascia.e").join(names))
+					% _list(names))
 	var gives := ""
 	if shown_id != _state.active():
 		# La forza è della luce scelta: vale anche mentre la fascia è coperta.
@@ -240,6 +241,13 @@ func _bands() -> String:
 	else:
 		gives = Db.text("scheda.fascia.danno") % _percent(Abilities.home_damage(_state, _lit_homes()[0]))
 	return (Db.text("scheda.fascia") % [", ".join(groups), gives]).strip_edges()
+
+
+## «Centro», «Centro e Bordo», «Centro, Bordo e Cuore».
+func _list(names: Array) -> String:
+	if names.size() < 2:
+		return "".join(names)
+	return ", ".join(names.slice(0, -1)) + Db.text("scheda.fascia.e") + names[-1]
 
 
 ## Vero mentre la Lanterna rossa fa valere ogni fascia accesa come quella di chi combatte.
@@ -255,9 +263,14 @@ func _is_lantern_ready() -> bool:
 ## Come si trova adesso una fascia: spenta se la luce scelta non ci arriva, coperta se in questo momento del
 ## combattimento qualcuno accorcia la luce e la nasconde.
 func _band_state(band: StringName) -> String:
+	var fights := shown_id == _state.active()
+	if fights and _combat != null and _combat.is_artifact_on(&"ampolla"):
+		# Per chi combatte l'Ampolla accende anche fasce che la luce scelta non ha.
+		return "accesa" if _combat.is_band_lit(band) else "spenta"
 	if band not in Bands.lit_in(_state.light_mode):
 		return "spenta"
-	return "accesa" if _combat == null or _combat.is_band_lit(band) else "coperta"
+	var is_lit := _combat == null or (_combat.is_band_lit(band) if fights else _combat.is_band_lit_for_helpers(band))
+	return "accesa" if is_lit else "coperta"
 
 
 ## Le fasce del personaggio che in questo momento sono accese.

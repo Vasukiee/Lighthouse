@@ -9,6 +9,8 @@ signal changed
 signal achieved(id: StringName)
 
 ## Ogni quanti passi di combattimento si cercano obiettivi: un quarto di secondo di gioco.
+## Olio e Occhi avuti in tutto da chi arriva al primo boss senza saltare round.
+const EARNED_BY_BOSS := Vector2i(171, 50)
 const CHECK_TICKS := 5
 
 const ARTIFACT := &"artifact"
@@ -38,13 +40,19 @@ func _init(store: SaveStore = null) -> void:
 
 
 ## `night` e `aid` come in RunState. Se la squadra possibile è una sola si comincia già dalla sua carta. Prende il
-## posto della partita in corso dello stesso tipo, libera o notte: l'altra resta su disco com'è.
+## posto della partita in corso dello stesso tipo, libera, notte o mappa: le altre restano su disco com'è.
 @warning_ignore("shadowed_global_identifier")
 func start(seed: int, night := 0, aid := false) -> void:
-	_record_abandoned(night != 0)
-	state = RunState.new_run(seed, night, aid)
+	var next := RunState.new_run(seed, night, aid)
+	_record_abandoned(next.kind())
+	state = next
 	if _store != null and night == 0:
-		Nemeses.prepare(state, _store.profile())
+		var profile := _store.profile()
+		Nemeses.prepare(state, profile)
+		state.unlocked = Maps.unlocked(profile)
+	if Maps.lent(night) in Db.ids(&"artefatti"):
+		# In mano dal primo round. Non è tra quelli già proposti: se lo si lascia, il mare può riportarlo.
+		state.artifact = Maps.lent(night)
 	combat = null
 	var teams := Nights.teams(night)
 	if teams.size() == 1:
@@ -54,14 +62,45 @@ func start(seed: int, night := 0, aid := false) -> void:
 	_forget_counted()
 
 
-## Riprende la partita libera salvata o, con `campaign`, la notte. Un combattimento interrotto riprende dal passo
-## salvato.
-func resume(campaign := false) -> bool:
-	var saved := _store.load_run(campaign) if _store != null else {}
+## Comincia subito il duello con una Nemesi già battuta: il suo eroe da solo, senza carte né potenziamenti. Prende il
+## posto della rivincita o della Veglia in corso. Falso se nel profilo non è battuta.
+@warning_ignore("shadowed_global_identifier")
+func start_rematch(seed: int, id: StringName) -> bool:
+	var profile := _store.profile() if _store != null else {}
+	if profile.is_empty() or not Vigil.can_face(id, profile):
+		return false
+	var next := RunState.new_run(seed)
+	Vigil.prepare(next, profile, id)
+	_begin_vigil_duel(next, profile)
+	return true
+
+
+## Lo stesso con tutte di fila, nell'ordine dato. Falso se non sono state battute tutte.
+@warning_ignore("shadowed_global_identifier")
+func start_vigil(seed: int, order: Array[StringName]) -> bool:
+	var profile := _store.profile() if _store != null else {}
+	if profile.is_empty() or not Vigil.is_open(profile) or not Vigil.is_order(order):
+		return false
+	var next := RunState.new_run(seed)
+	Vigil.prepare(next, profile, order[0], order)
+	_begin_vigil_duel(next, profile)
+	return true
+
+
+func _begin_vigil_duel(next: RunState, profile: Dictionary) -> void:
+	state = next
+	_store.save_profile(profile)
+	combat = null
+	_begin_duel()
+
+
+## Riprende la partita salvata di quel tipo, vedi RunState.Kind. Un combattimento interrotto riprende dal passo salvato.
+func resume(kind: int = RunState.Kind.FREE) -> bool:
+	var saved := _store.load_run(kind) if _store != null else {}
 	if saved.is_empty():
 		return false
 	# La verifica del file ha già rifatto il combattimento: si continua da lì.
-	var rebuilt := _store.take_rebuilt(campaign)
+	var rebuilt := _store.take_rebuilt(kind)
 	if rebuilt != null:
 		_adopt(rebuilt)
 	elif not restore(saved):
@@ -180,11 +219,20 @@ func has_order() -> bool:
 	return _in_phase(&"combat") and combat.attacks.has_order()
 
 
-## Sceglie la luce, una di quelle che la notte permette.
+## Sceglie la luce, una di quelle permesse adesso.
 func set_light(mode: StringName) -> bool:
-	if not _is_preparing() or mode not in Nights.light_modes(state.night):
+	if not _is_preparing() or mode not in state.lights_now():
 		return false
 	state.light_mode = mode
+	_commit()
+	return true
+
+
+## Sceglie quale delle due ondate attirare, dove si può: la pesante o la leggera.
+func choose_wave(heavy: bool) -> bool:
+	if not _is_preparing() or not Maps.has_two_waves(state):
+		return false
+	state.map.heavy = heavy
 	_commit()
 	return true
 
@@ -193,6 +241,7 @@ func set_light(mode: StringName) -> bool:
 func ignite() -> bool:
 	if not _is_preparing():
 		return false
+	OilLamp.light_up(state)
 	state.phase = &"combat"
 	Nemeses.decide(state)
 	# Ogni round comincia in automatico. Non in _begin_combat(): un combattimento salvato si rifà da ciò che aveva.
@@ -206,7 +255,7 @@ func ignite() -> bool:
 ## legge e scrive su disco solo quando ce n'è uno nuovo. Ciò che sfugge tra un controllo e l'altro resta
 ## annotato in Combat, e lo trova il controllo dopo o la fine del round.
 func check_achievements() -> void:
-	if _store == null or not _in_phase(&"combat") or combat.tick < _checked_tick + CHECK_TICKS:
+	if _store == null or not _in_phase(&"combat") or state.is_vigil() or combat.tick < _checked_tick + CHECK_TICKS:
 		return
 	_checked_tick = combat.tick
 	_write_meeting()
@@ -214,7 +263,7 @@ func check_achievements() -> void:
 		_known_profile = _store.profile()
 	# Su una copia: il bestiario si scrive solo a combattimento finito.
 	var trial := _known_profile.duplicate(true)
-	Bestiary.record(trial, combat.tally, state.seed, state.round, state.night != 0)
+	Bestiary.record(trial, combat.tally, state.seed, state.round, state.kind())
 	var fresh := Achievements.record_fight(trial, combat)
 	if fresh.is_empty():
 		return
@@ -234,11 +283,17 @@ func finish_combat() -> bool:
 	if duel == null and combat.won and Nemeses.is_coming(state):
 		_begin_duel()
 		return true
+	if state.is_vigil():
+		_finish_vigil_duel()
+		return true
 	var won := combat.won or duel != null
 	if duel != null:
 		_settle_duel(duel)
 	if won:
 		state.lights_used.append(state.light_mode)
+		if state.map.heavy:
+			state.map.heavies.append(state.round)
+		FalseEyes.learn(state, combat.tally)
 	# Prima di annotare: una notte finita va nel profilo insieme al suo ultimo combattimento.
 	if not won:
 		state.phase = &"lost"
@@ -259,6 +314,12 @@ func finish_combat() -> bool:
 		_end(recorded)
 		return true
 	state.round += 1
+	# Senza scegliere arriva la leggera.
+	state.map.heavy = false
+	OilLamp.restore_choice(state)
+	# Chi non sceglie si ritrova la più larga tra quelle che può accendere.
+	if state.light_mode not in state.lights_now():
+		state.light_mode = state.lights_now()[-1]
 	if (state.round - 1) % Db.rules().partita.round_per_blocco == 0:
 		_enter_character()
 	else:
@@ -266,6 +327,21 @@ func finish_combat() -> bool:
 		Artifacts.offer(state)
 	_commit()
 	return true
+
+
+## Vinto un duello della Veglia comincia il prossimo, con la salute rimasta. Finito l'ultimo, o perso uno, è finita.
+func _finish_vigil_duel() -> void:
+	var profile := _store.profile()
+	if combat.won and Vigil.has_next(state):
+		_begin_vigil_duel(Vigil.next(state, profile), profile)
+		return
+	state.phase = &"won" if combat.won else &"lost"
+	combat = null
+	var recorded := true
+	if state.phase == &"won" and not state.vigil.order.is_empty():
+		Vigil.record_done(profile, state)
+		recorded = _store.save_profile(profile)
+	_end(recorded)
 
 
 ## Per le prove: dalla preparazione di una partita libera comincia subito il duello di chi combatte, in qualunque round.
@@ -278,8 +354,29 @@ func skip_to_duel() -> bool:
 	return true
 
 
+## Per le prove: dalla prima preparazione di una partita libera si arriva a quella del primo boss, che è quello chiesto,
+## con ciò che si è guadagnato fin lì ancora da spendere e uno degli artefatti portati dal mare. In questa partita non
+## arrivano Nemesi.
+func skip_to_boss(boss: StringName) -> bool:
+	if not _is_preparing() or state.night != 0 or state.round != 1:
+		return false
+	state.boss_order.erase(boss)
+	state.boss_order.push_front(boss)
+	state.nemeses.rolls.fill(1.0)
+	state.oil = EARNED_BY_BOSS.x
+	state.eyes = EARNED_BY_BOSS.y
+	state.round = Db.rules().artefatti.ai_round[0]
+	Artifacts.offer(state)
+	Artifacts.take(state, state.offered_artifacts[0])
+	state.round = Db.rules().partita.round_per_blocco
+	_commit()
+	return true
+
+
 ## Il tema musicale di questo duello, da 1 a Nemeses.THEMES.
 func duel_theme() -> int:
+	if state.is_vigil():
+		return state.vigil.theme
 	return Nemeses.theme(_store.profile() if _store != null else {nemesi = Nemeses.read({})}, state.seed)
 
 
@@ -456,6 +553,8 @@ func _add_round_oil() -> void:
 	if Nights.rule(state.night, &"dispensa") != null:
 		return
 	state.oil += Db.rules().olio.fine_round + Db.upgrade(&"riserva").olio * state.upgrades[&"riserva"]
+	if state.has_card(&"falo"):
+		state.oil += Db.card(&"falo").olio
 
 
 func _repair() -> void:
@@ -477,7 +576,7 @@ func _record_fight(fight: RunController, closed := false) -> bool:
 	var c := fight.combat
 	var profile := _store.profile()
 	Nemeses.record_unwritten(profile, c.state)
-	Bestiary.record(profile, c.tally, c.state.seed, c.state.round, c.state.night != 0)
+	Bestiary.record(profile, c.tally, c.state.seed, c.state.round, c.state.kind())
 	var fresh := Achievements.record_fight(profile, c)
 	var duel := c as Duel
 	if duel != null and closed:
@@ -491,8 +590,12 @@ func _record_fight(fight: RunController, closed := false) -> bool:
 		# Una notte vinta non è una partita vinta.
 		if c.state.night == 0 and c.state.is_last_round():
 			fresh += Achievements.record_run(profile, _summary(), c.state.seed)
-	if closed and c.state.night != 0 and c.state.phase in [&"won", &"lost"]:
-		Campaign.record_end(profile, c.state)
+	if closed and c.state.phase in [&"won", &"lost"]:
+		match c.state.kind():
+			RunState.Kind.NIGHT:
+				Campaign.record_end(profile, c.state)
+			RunState.Kind.MAP:
+				Maps.record_end(profile, c.state)
 	if not _store.save_profile(profile):
 		return false
 	c.state.nemeses.tally = {}
@@ -512,14 +615,14 @@ func _announce(ids: Array[StringName]) -> void:
 
 ## Il combattimento che si sta per buttare via conta per il bestiario, anche se è solo sul disco. Se in memoria c'è
 ## una partita dell'altro tipo, quella non si butta. Tra un round e l'altro resta solo ciò che non si era potuto scrivere.
-func _record_abandoned(campaign: bool) -> void:
-	if combat != null and (state.night != 0) == campaign:
+func _record_abandoned(kind: RunState.Kind) -> void:
+	if combat != null and state.kind() == kind:
 		_record_fight(self)
 	elif _store != null:
-		var data := _store.load_run(campaign)
+		var data := _store.load_run(kind)
 		if data.is_empty():
 			return
-		var saved := _store.take_rebuilt(campaign)
+		var saved := _store.take_rebuilt(kind)
 		if saved != null:
 			_record_fight(saved)
 		elif Nemeses.has_unwritten(RunState.from_dict(data)):
@@ -534,14 +637,16 @@ func _record_abandoned(campaign: bool) -> void:
 func _forget_counted() -> void:
 	if _store == null:
 		return
-	var campaign := state.night != 0
 	var profile := _store.profile()
 	var before := profile.duplicate(true)
-	profile[Bestiary.mark(campaign)] = {}
-	if campaign:
-		profile.campagna.finita = Campaign.NO_SEED
-	else:
-		profile.nemesi.counted = {}
+	profile[Bestiary.mark(state.kind())] = {}
+	match state.kind():
+		RunState.Kind.NIGHT:
+			profile.campagna.finita = Campaign.NO_SEED
+		RunState.Kind.MAP:
+			profile.mappe.last = {seed = Maps.NO_SEED, fresh = []}
+		_:
+			profile.nemesi.counted = {}
 	if profile != before:
 		_store.save_profile(profile)
 
@@ -551,9 +656,9 @@ func _forget_counted() -> void:
 ## libera. Prima lo storico: se l'app si chiude nel mezzo si rifà l'ultimo round, e la voce resta una.
 func _end(recorded: bool) -> void:
 	if _store != null and recorded:
-		if state.night == 0:
+		if state.kind() == RunState.Kind.FREE:
 			_store.append_history(_summary())
-		_store.clear_run(state.night != 0)
+		_store.clear_run(state.kind())
 	changed.emit()
 
 

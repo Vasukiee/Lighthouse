@@ -6,7 +6,7 @@
 		"passiva": {"id": "mani", "durata_s": 1, "durata_boss_s": 0.5}
 	},
 	"veggente": {
-		"danno": 19, "colpi_s": 2, "bersaglio": "piu_salute", "fascia": "centro",
+		"danno": 20, "colpi_s": 2, "bersaglio": "piu_salute", "fascia": "centro",
 		"abilita": {"id": "fissare", "per_colpo": 0.1, "bonus_max": 1},
 		"crescita": {"id": "visioni", "per_colpo": 0.015, "dal_colpo": 2, "per_morte": 0.03, "bonus_danno": 0.5},
 		"passiva": {"id": "marchio", "danno_subito": 0.2}
@@ -18,7 +18,7 @@
 		"passiva": {"id": "risacca", "spinta_m": 1.5, "spinta_boss_m": 0.75, "vicino_m": 3}
 	},
 	"cerusico": {
-		"danno": 20, "colpi_s": 1.5, "bersaglio": "meno_salute", "fascia": "cuore",
+		"danno": 25, "colpi_s": 1.5, "bersaglio": "meno_salute", "fascia": "cuore",
 		"abilita": {"id": "sutura", "ripara": 2, "tetto": 30},
 		"crescita": {"id": "quiete", "al_secondo": 0.01, "bonus_danno": 0.5, "bonus_sutura": 1},
 		"passiva": {"id": "rattoppo", "al_secondo": 0.5, "tetto": 30}

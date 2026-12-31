@@ -36,3 +36,27 @@ var slow: float
 var attack_t: float
 ## Colpi di seguito ricevuti dalla Veggente.
 var hits_in_row: int
+
+# --- Solo dei boss, vedi BossMoves ---
+
+## Quante volte è già tornato, o si è già diviso.
+var act: int
+## L'uid di quello da cui vengono tutti i pezzi di un boss che si divide, lui compreso: insieme contano come uno.
+var family: int
+## Di quanto si moltiplicano il suo passo e i suoi colpi.
+var pace := 1.0
+var strength := 1.0
+## Da quanto dura questo giro del respiro.
+var breath_t: float
+## Mentre trattiene il fiato: quanto bisogna colpirlo in tutto per spezzarlo, e quanto manca.
+var breath_need: float
+var breath_left: float
+var is_inhaling: bool
+## Vero mentre soffia, e la luce è più corta.
+var is_blowing: bool
+## Vero se in questo giro gli hanno già spezzato il fiato.
+var breath_broken: bool
+## Vero da quando gli spezzano il fiato al prossimo soffio: intanto subisce più danni.
+var is_breathless: bool
+## Vero da quando si è sentito che sta tornando dal buio.
+var is_heard: bool

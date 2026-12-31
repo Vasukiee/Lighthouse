@@ -7,7 +7,6 @@ const Simulate := preload("res://sim/simulate.gd")
 const GAMES := 24
 const NIGHT_MODES: Array[String] = ["reasoned", "attentive", "random"]
 ## Le notti intere, anche quelle non ancora tarate.
-const NIGHTS_FILE := "res://tests/dati/notti_intere.json"
 
 
 ## Conta le azioni rifiutate.
@@ -57,7 +56,6 @@ func _check_finishes(make_bot: Callable) -> void:
 ## Una partita per notte e per giocatore, ognuno con una squadra diversa: insieme portano tutti gli eroi. Il faro non
 ## cade, così si gioca fino all'ultimo round.
 func _check_nights(from: int, to: int) -> void:
-	Db.load_nights(NIGHTS_FILE)
 	Db.override("regole.faro.salute", 100000)
 	for night in range(from, to + 1):
 		var teams := Nights.teams(night)

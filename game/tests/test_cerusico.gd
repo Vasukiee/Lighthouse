@@ -20,7 +20,7 @@ func test_hits_the_weakest() -> void:
 	_dummy(c, 9.0).hp = 100.0
 	var hits := _hits(c)
 	eq(hits.map(func(event: Dictionary) -> int: return event.uid), [weak.uid])
-	near(hits[0].amount, 20.0, 0.001, "sul Bordo niente bonus")
+	near(hits[0].amount, 25.0, 0.001, "sul Bordo niente bonus")
 	near(c.attacks.attack_rate(), 1.5)
 
 
@@ -28,7 +28,7 @@ func test_home_is_the_heart() -> void:
 	for mode in MODES:
 		var c := _alone(mode)
 		_dummy(c, 3.0)
-		near(_hits(c)[0].amount, 20.0 * (1.0 + 0.3 * Bands.strength(mode)), 0.001, mode)
+		near(_hits(c)[0].amount, 25.0 * (1.0 + 0.3 * Bands.strength(mode)), 0.001, mode)
 
 
 func test_ordered_target() -> void:
@@ -149,7 +149,7 @@ func test_quiete_needs_someone_to_have_come() -> void:
 	near(c.state.hp, HUGE_HP)
 	c.events.clear()
 	c.attacks._attack_t = 0.0
-	near(_hits(c)[0].amount, 20.0 * 1.5, 0.001, "a barra piena +50%%, su %s" % dummy.kind)
+	near(_hits(c)[0].amount, 25.0 * 1.5, 0.001, "a barra piena +50%%, su %s" % dummy.kind)
 
 
 ## Di supporto Quiete non sale; quando combatte non c'è Rattoppo.
@@ -458,7 +458,7 @@ func test_with_lanterna() -> void:
 	c.state.artifact = &"lanterna_rossa"
 	var e := _dummy(c, 7.0)
 	eq(c.use_artifact(), true)
-	near(_hits(c)[0].amount, 20.0 * 1.3, 0.01)
+	near(_hits(c)[0].amount, 25.0 * 1.3, 0.01)
 	var before: float = c.state.growth[&"cerusico"]
 	_advance(c, 1.0)
 	near(c.state.growth[&"cerusico"] - before, 0.01, 0.0001, "sul Bordo non ferma Quiete")

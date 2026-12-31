@@ -10,6 +10,8 @@ signal menu_requested
 signal campaign_requested
 ## Solo dopo una notte vinta, se ce n'è un'altra.
 signal next_requested
+## Solo dopo una mappa.
+signal maps_requested
 
 const ENTRY: PackedScene = preload("res://ui/entry.tscn")
 ## Oltre questo numero di scoperte si dicono solo le prime due e quante sono le altre.
@@ -42,6 +44,8 @@ var state: RunState
 var discoveries: Array[StringName] = []
 ## Gli obiettivi riusciti in questa partita.
 var achievements: Array[StringName] = []
+## Solo dopo una mappa: le sfide riuscite adesso per la prima volta.
+var fresh_challenges: Array[StringName] = []
 ## Vero se questa notte, persa senza scorta, adesso la permette: una riga lo dice a chi ricomincia sempre da qui.
 var aid_available := false
 ## Il campo della partita appena finita, con la sua scena in `field.ending`. Senza, la schermata se ne fa uno.
@@ -69,7 +73,7 @@ func _ready() -> void:
 	var rounds := state.total_rounds()
 	%Title.text = Db.text("gioco.vinta" if won else "gioco.persa")
 	# Dopo l'ultima notte della campagna la riga è un'altra.
-	var victory := "fine.vinta.ultima" if state.night == Nights.total() else "fine.vinta"
+	var victory := "fine.vinta.ultima" if Expert.base(state.night) == Nights.total() else "fine.vinta"
 	%Round.text = Db.text(victory) % rounds if won else Db.text("fine.round") % [state.round, rounds]
 	%Aid.text = Db.text("fine.scorta")
 	%Aid.visible = aid_available
@@ -84,6 +88,7 @@ func _ready() -> void:
 		cell.get_node("Name").text = Db.text("obiettivi.%s.nome" % id)
 		cell.visible = true
 		%Achievements.add_child(cell)
+	_show_challenges()
 	%DamageTitle.text = Db.text("fine.danno")
 	%EnemyTitle.text = Db.text("fine.nemico")
 	%CardsTitle.text = Db.text("fine.carte" if state.artifact == &"" else "fine.carte.artefatto")
@@ -230,21 +235,51 @@ func _show_shades() -> void:
 
 
 func _show_buttons(won: bool) -> void:
-	var is_night := state.night != 0
+	var is_night := state.is_night()
+	var is_map := state.is_map()
 	%Menu.text = Db.text("fine.menu")
 	%Campaign.text = Db.text("campagna.torna")
-	%Retry.text = Db.text("fine.nuova" if won and not is_night else "fine.riprova")
+	%Retry.text = Db.text("fine.nuova" if won and state.night == 0 else "fine.riprova")
 	%Next.text = Db.text("campagna.successiva")
-	%Menu.visible = not is_night
+	%Maps.text = Db.text("mappe.torna")
+	%Menu.visible = not is_night and not is_map
+	%Maps.visible = is_map
 	%Campaign.visible = is_night
 	%Retry.visible = not (is_night and won)
-	%Next.visible = is_night and won and state.night < Nights.count()
+	%Next.visible = is_night and won and Expert.base(state.night) < Nights.count()
 	if not (%Retry.visible or %Next.visible):
 		%Campaign.theme_type_variation = &"Primary"
 	%Menu.pressed.connect(menu_requested.emit)
+	%Maps.pressed.connect(maps_requested.emit)
 	%Campaign.pressed.connect(campaign_requested.emit)
 	%Retry.pressed.connect(retry_requested.emit)
 	%Next.pressed.connect(next_requested.emit)
+
+
+## Le sfide della mappa riuscite in questa partita, con un segno su quelle nuove, e il premio se è la prima vittoria.
+func _show_challenges() -> void:
+	var done: Array[StringName] = []
+	if state.is_map():
+		done = Maps.challenges(Maps.id_of(state.night)).filter(func(challenge: StringName) -> bool:
+			return Maps.progress(state, challenge).state == Maps.DONE)
+	%ChallengesTitle.text = Db.text("mappe.fine.sfide")
+	%ChallengesTitle.visible = not done.is_empty()
+	%Challenges.visible = not done.is_empty()
+	for challenge in done:
+		var is_new := challenge in fresh_challenges
+		var line := Label.new()
+		line.text = Db.text("mappe.sfida.%s" % challenge)
+		if is_new:
+			line.text = Db.text("mappe.fine.nuova") % line.text
+			line.theme_type_variation = &"Warm"
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		%Challenges.add_child(line)
+	%Prize.visible = state.is_map() and &"vinci" in fresh_challenges
+	if %Prize.visible:
+		var id := Maps.prize(Maps.id_of(state.night))
+		var title := Db.text(("carte.%s.nome" if id in Db.ids(&"carte") else "artefatti.%s.nome") % id)
+		%Prize.setup(load("res://art/icona_%s.png" % id), title)
+		%Prize.add_line(Db.text("mappe.fine.premio") % title)
 
 
 func _add_entry(id: StringName, title: String, tag: String, effect: String) -> void:

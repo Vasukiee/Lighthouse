@@ -123,6 +123,14 @@ func follow(state: RunState) -> void:
 	_fade_s = FADE_S
 
 
+## Un brano fuori dalla partita, per i titoli di coda: dura finché non si chiama follow().
+func play_out() -> void:
+	_key = []
+	_change_track()
+	mode = Mode.MUSIC
+	_fade_s = FADE_S
+
+
 ## Silenzio totale, senza mare: resta finché non si chiama start(), non cambia eroe o non si lascia la partita.
 func stop(fade_s := FADE_S) -> void:
 	if mode == Mode.MUSIC:

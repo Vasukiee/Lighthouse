@@ -9,8 +9,16 @@ const LOST_PER_S := 25.0
 
 
 func show_state(s: RunState) -> void:
-	%Round.text = Db.text("gioco.round" if s.night == 0 else "campagna.round") % [s.round, s.total_rounds()]
+	%Oil.get_parent().visible = not s.is_vigil()
+	%Eyes.get_parent().visible = not s.is_vigil()
+	%Round.text = _vigil_text(s) if s.is_vigil() else Db.text("campagna.round" if s.is_night() else "gioco.round") % [s.round, s.total_rounds()]
 	show_totals(s)
+
+
+static func _vigil_text(s: RunState) -> String:
+	if s.vigil.order.is_empty():
+		return Db.text("veglia.rivincita")
+	return Db.text("veglia.punto") % [s.vigil.place + 1, s.vigil.order.size()]
 
 
 ## Solo olio, Occhi e salute.

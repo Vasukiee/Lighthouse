@@ -15,7 +15,6 @@
 #   --games       con --night, quante partite per notte e per modo: 480 se mancano sia questo sia --seeds, che lì sono le
 #                 partite per squadra. Si arrotonda per eccesso, perché ogni squadra ne giochi tante uguali. Ogni partita
 #                 ha un seme suo: due giri sono indipendenti se i --first-seed distano almeno quante sono le partite
-#   --nights      un file con altre notti, per quelle non ancora in notti.json: game/tests/dati/notti_intere.json
 #   --processes   quante partite insieme, da 1 a 20. Se manca al massimo 12, e due meno dei processori
 #   --first-seed  il primo seme, 1 se manca
 #   --artifact    none, o un artefatto da avere sempre dalla prima offerta: per confrontarli a parità di semi
@@ -33,7 +32,7 @@ DEFEATS=200
 DEFEATS_PER_JOB=2
 
 usage() {
-	sed -n '3,23s/^# //p' "$0" >&2
+	sed -n '3,22s/^# //p' "$0" >&2
 	exit 2
 }
 
@@ -71,7 +70,6 @@ first_seed=1
 artifact=""
 heroes=""
 nights=""
-nights_file=""
 games=""
 processes=$(($(nproc) - 2))
 processes=$((processes > 12 ? 12 : processes < 1 ? 1 : processes))
@@ -90,7 +88,6 @@ while [[ $# -gt 0 ]]; do
 			[[ $heroes == *,*,*,* ]] || TRIOS=1
 			shift 2 ;;
 		--night) nights=${2:-}; [[ $nights =~ ^[1-9][0-9]*(,[1-9][0-9]*)*$ ]] || usage; shift 2 ;;
-		--nights) nights_file=${2:-}; [[ -f $nights_file ]] || usage; nights_file=$(realpath "$nights_file"); shift 2 ;;
 		--games) games=${2:-}; [[ $games =~ ^[1-9][0-9]*$ ]] || usage; shift 2 ;;
 		--processes)
 			processes=${2:-}
@@ -109,7 +106,7 @@ if [[ -n $nights ]]; then
 	[[ -n $games || -n $seeds ]] || games=$NIGHT_GAMES
 	[[ ${#modes[@]} -gt 0 ]] || modes=(reasoned attentive random)
 else
-	[[ -z $games && -z $nights_file ]] || usage
+	[[ -z $games ]] || usage
 fi
 [[ ${#modes[@]} -gt 0 ]] || modes=(reasoned attentive random saving)
 [[ -n $seeds || -n $nights ]] || seeds=$default_seeds
@@ -121,7 +118,6 @@ printf -- '--set=%s\n' "${overrides[@]}" > "$out/overrides"
 [[ ${#overrides[@]} -gt 0 ]] || : > "$out/overrides"
 [[ -z $artifact ]] || echo "--artifact=$artifact" >> "$out/overrides"
 [[ -z $heroes ]] || echo "--heroes=$heroes" >> "$out/overrides"
-[[ -z $nights_file ]] || echo "--nights=$nights_file" >> "$out/overrides"
 
 # Un lavoro: scrive le sue partite in $out/NUMERO.rows. Godot esce con 0 anche dopo un errore
 # di script, quindi si guarda ciò che ha scritto. Il codice 255 ferma anche gli altri lavori.

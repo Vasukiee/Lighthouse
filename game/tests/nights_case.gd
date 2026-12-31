@@ -1,10 +1,9 @@
 class_name NightsCase
 extends TestCase
-## Base dei test sulle notti 7-30: quelle non ancora in notti.json si leggono da un file di prova.
+## Base dei test sulle notti 7-30.
 
-const FILE := "res://tests/dati/notti_intere.json"
 const HUGE_HP := 1e6
-## Le notti di prova, dalla prima all'ultima.
+## Dalla prima all'ultima.
 const FIRST := 7
 const LAST := 30
 
@@ -12,7 +11,6 @@ const LAST := 30
 ## Ogni test ha un oggetto suo, quindi comincia da qui.
 func _init() -> void:
 	Db.reset()
-	Db.load_nights(FILE)
 
 
 ## Una partita in preparazione a quel round, senza carte. `team` vuota: la prima squadra possibile.

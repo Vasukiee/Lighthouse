@@ -362,6 +362,7 @@ func test_whole_campaign() -> void:
 	await _choose_team()
 	await _win()
 	await _read_if_any(last, &"dopo")
+	await _pass_credits()
 	ok(_main.screen is ResultScreen)
 	eq([_main.screen.get_node("%Next").visible, _main.screen.get_node("%Retry").visible], [false, false])
 	await _tap_on(_main.screen.get_node("%Campaign"))
@@ -556,17 +557,6 @@ func _says_aid() -> bool:
 
 
 ## I nemici cadono subito e il faro regge.
-func _easy() -> void:
-	_set_enemy_health(1)
-	Db.override("regole.faro.salute", 300)
-
-
-## Una cartella di salvataggi vuota, per provare più volte nello stesso test.
-func _start_clean() -> void:
-	for file in DirAccess.get_files_at(temp_dir()):
-		DirAccess.remove_absolute(temp_dir().path_join(file))
-
-
 func _start_night() -> void:
 	await _tap_on(_main.screen.get_node("%Campaign"))
 	await _tap_on(_main.screen.get_node("%Start"))
@@ -586,14 +576,6 @@ func _reopen_and_continue_night() -> void:
 func _check_story(night: int, part: StringName) -> void:
 	ok(_main.screen is StoryScreen and _main.screen.night == night and _main.screen.part == part,
 			"notte %d, %s: si legge" % [night, part])
-
-
-## Un tocco per pagina, fino in fondo.
-func _read_story() -> void:
-	var story := _main.screen
-	for i in Story.pages(story.night, story.part).size():
-		await _tap_on(story.get_node("%Tap"))
-	ok(_main.screen != story, "letta fino in fondo")
 
 
 func _choose_team() -> void:

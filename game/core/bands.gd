@@ -39,6 +39,15 @@ static func lit_in(mode: StringName) -> Array[StringName]:
 	return ALL.filter(func(band: StringName) -> bool: return span(band, radius) != Vector2.ZERO)
 
 
+## La fascia che vale anche come Centro, dove la regola `centro_vicino` c'è e la luce scelta non ci arriva: l'ultima
+## accesa. &"" se non ce n'è bisogno.
+static func stand_in(s: RunState) -> StringName:
+	if Nights.rule(s.night, &"centro_vicino") == null:
+		return &""
+	var lit := lit_in(s.light_mode)
+	return &"" if &"centro" in lit else lit[-1]
+
+
 ## Quanto una luce moltiplica ciò che gli eroi fanno nella loro fascia: meno fasce, più forza.
 static func strength(mode: StringName) -> float:
 	return Db.rules().luce.modi[mode].forza

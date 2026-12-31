@@ -2,15 +2,15 @@ class_name Campaign
 extends RefCounted
 ## I progressi della campagna: quali notti sono vinte, quante volte di fila si è perso e cosa si è già letto.
 ## `profile` è il risultato di SaveStore.profile(). Sotto `campagna` tiene {vinte, sconfitte, lette, finita}:
-##   vinte      difficoltà → {notte: vero se si è vinta solo con la scorta}
+##   vinte      difficoltà → {notte: vero se si è vinta solo con la scorta, che in Esperto non c'è}
 ##   sconfitte  notte → quante di fila
 ##   lette      notte → le parti della storia già lette, tra PARTS
 ##   finita     il seme dell'ultima notte annotata: chiudendo l'app prima che la partita si cancelli il round si
 ##              rifà, e senza questo segno una sconfitta conterebbe due volte
 
 const PARTS: Array[StringName] = [&"prima", &"dopo"]
-## L'unica difficoltà che c'è.
 const NORMAL := &"normale"
+const EXPERT := &"esperto"
 ## Il segno quando non c'è nessuna notte annotata: nessuna partita ha questo seme.
 const NO_SEED := -1
 
@@ -18,13 +18,17 @@ const NO_SEED := -1
 ## La parte valida di un profilo letto dal disco.
 static func read(data: Dictionary) -> Dictionary:
 	var saved := _dictionary(data.get("campagna"))
-	var won := _dictionary(_dictionary(saved.get("vinte")).get(NORMAL))
+	var won := _dictionary(saved.get("vinte"))
+	var won_normal := _dictionary(won.get(NORMAL))
+	var won_expert := _dictionary(won.get(EXPERT))
 	var defeats := _dictionary(saved.get("sconfitte"))
 	var parts := _dictionary(saved.get("lette"))
-	var result := {vinte = {NORMAL: {}}, sconfitte = {}, lette = {}, finita = NO_SEED}
+	var result := {vinte = {NORMAL: {}, EXPERT: {}}, sconfitte = {}, lette = {}, finita = NO_SEED}
 	for night in range(1, Nights.count() + 1):
-		if won.get(night) is bool:
-			result.vinte[NORMAL][night] = won[night]
+		if won_normal.get(night) is bool:
+			result.vinte[NORMAL][night] = won_normal[night]
+		if won_expert.get(night) is bool:
+			result.vinte[EXPERT][night] = false
 		if defeats.get(night) is int and defeats[night] > 0:
 			result.sconfitte[night] = defeats[night]
 		var known: Variant = parts.get(night)
@@ -40,7 +44,10 @@ static func read(data: Dictionary) -> Dictionary:
 ## Annota una notte finita, vinta o persa. Chiamarla di nuovo per la stessa partita non aggiunge sconfitte.
 static func record_end(profile: Dictionary, s: RunState) -> void:
 	var progress: Dictionary = profile.campagna
-	if s.phase == &"won":
+	if Expert.is_on(s.night):
+		if s.phase == &"won":
+			progress.vinte[EXPERT][Expert.base(s.night)] = false
+	elif s.phase == &"won":
 		var won: Dictionary = progress.vinte[NORMAL]
 		# Vinta una volta senza scorta, il segno non torna più.
 		won[s.night] = s.aid and won.get(s.night, true)
@@ -50,8 +57,9 @@ static func record_end(profile: Dictionary, s: RunState) -> void:
 	progress.finita = s.seed
 
 
+## Le notti in Esperto hanno i numeri di Expert, qui e sotto.
 static func is_won(profile: Dictionary, night: int) -> bool:
-	return night in profile.campagna.vinte[NORMAL]
+	return Expert.base(night) in profile.campagna.vinte[EXPERT if Expert.is_on(night) else NORMAL]
 
 
 ## Vero se finora si è vinta solo con la scorta.
@@ -59,9 +67,16 @@ static func has_aid_mark(profile: Dictionary, night: int) -> bool:
 	return profile.campagna.vinte[NORMAL].get(night, false)
 
 
-## Le notti si aprono una alla volta, e quelle vinte restano aperte.
+## Le notti si aprono una alla volta, e quelle vinte restano aperte. In Esperto si aprono tutte insieme.
 static func is_open(profile: Dictionary, night: int) -> bool:
+	if Expert.is_on(night):
+		return is_expert_open(profile, night)
 	return night == 1 or is_won(profile, night) or (night <= Nights.count() and is_won(profile, night - 1))
+
+
+## Vero se una notte si può giocare in Esperto: serve la campagna finita.
+static func is_expert_open(profile: Dictionary, _night := Expert.FIRST) -> bool:
+	return current(profile) > Nights.total()
 
 
 ## La prima notte aperta non ancora vinta, Nights.count() + 1 se sono tutte vinte.

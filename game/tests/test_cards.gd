@@ -1,5 +1,5 @@
 extends TestCase
-## I valori attesi sono quelli decisi per il gioco.
+## I valori attesi sono quelli della spec, sezione 7.
 ## Gli effetti di fine round si provano con le fasi della partita.
 
 const TICK := Combat.TICK
@@ -377,11 +377,16 @@ func test_occhio_nel_buio() -> void:
 ## Con ciascuno dei suoi due che combatte, e con il terzo se la luce accende tutti e due: allora ha un effetto vero.
 ## Altrimenti il combattimento è lo stesso di chi non ha la carta.
 func test_every_synergy_works() -> void:
-	# I combattimenti di prova sono scelti con questo danno: con un altro in qualcuno la carta non trova l'occasione.
+	# I combattimenti di prova sono scelti con questo danno e questi nemici: con altri in qualcuno la carta non trova l'occasione.
 	Db.override("personaggi.veggente.danno", 22)
-	# Sangue amaro serve solo contro i boss: uno fragile, e la carta vale dal primo colpo invece che da metà salute.
-	Db.override("regole.boss.moltiplicatori_salute", [0.3, 0.3, 0.3])
+	Db.override("regole.nemici.crescita_salute.libera", 0.09)
+	Db.override("regole.composizione.per_round.libera", 1.4)
+	Db.override("personaggi.cerusico.danno", 20)
+	# Sangue amaro serve solo contro i boss: uno fragile, e la carta vale dal primo colpo invece che da metà salute. E vale
+	# di più, perché il boss muoia con un colpo in meno.
+	Db.override("regole.boss.moltiplicatori_salute", [0.18, 0.18, 0.18])
 	Db.override("carte.sangue_amaro.sotto_salute", 1.0)
+	Db.override("carte.sangue_amaro.danno_subito", 0.6)
 	for card in Db.ids(&"carte"):
 		if Db.card(card).tipo != &"sincronia":
 			continue
@@ -451,11 +456,11 @@ func test_notte_corta() -> void:
 	var c := _combat(&"becchino", [&"notte_corta"])
 	near(c.spawn(&"naufrago", 0.0, 9.0).max_hp, 22.1)
 	near(c.spawn(&"larva", 0.0, 9.0).hp, 8.5)
-	near(c.spawn(&"palombaro", 0.0, 9.0).hp, 493.0)
+	near(c.spawn(&"palombaro", 0.0, 9.0).hp, 813.45)
 	c.step()
 	for i in 3:
 		var e := c.enemies[i]
-		near((e.prev_r - e.r) / TICK, [1.25, 1.5, 1.0][i], 0.001, e.kind)
+		near((e.prev_r - e.r) / TICK, [1.25, 1.5, 0.75][i], 0.001, e.kind)
 
 
 func test_voci_nella_nebbia() -> void:

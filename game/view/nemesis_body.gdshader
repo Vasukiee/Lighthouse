@@ -7,7 +7,7 @@ uniform float light_px;
 uniform float edge_px;
 uniform float burning = 1.0; // quanto resta della luce del faro, vedi ending.gd
 
-const vec3 WARM = vec3(1.55, 1.24, 0.86);
+uniform vec3 warm = vec3(1.55, 1.24, 0.86); // quanto la luce tinge il corpo vicino al faro, vedi lamp.gd
 
 varying vec2 canvas_pos;
 
@@ -17,6 +17,6 @@ void vertex() {
 
 void fragment() {
 	float dist = distance(canvas_pos, center_px);
-	COLOR.rgb *= mix(WARM, vec3(1.0), smoothstep(0.0, light_px, dist));
+	COLOR.rgb *= mix(warm, vec3(1.0), smoothstep(0.0, light_px, dist));
 	COLOR.a *= burning * (1.0 - smoothstep(light_px - edge_px, light_px, dist));
 }

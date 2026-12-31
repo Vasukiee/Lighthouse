@@ -256,6 +256,7 @@ func test_attentive_takes_every_fossa() -> void:
 	Db.override("personaggi.becchino.danno", Db.character(&"becchino").danno / 3.0)
 	c.state.growth[&"becchino"] = 1.0
 	c.state.hp = 1e5
+	Db.override("regole.composizione.per_round.libera", 1.4)
 	var bot := BotAttentive.new()
 	var most := 0
 	for number in range(2, 6):

@@ -4,11 +4,16 @@ extends RefCounted
 ## Le usano il combattimento e le schede: nessuno dei due rifà questi conti da solo.
 
 
-## Le fasce di un personaggio: la sua e, solo mentre combatte, quella che gli dà la carta.
+## Le fasce di un personaggio: la sua e, solo mentre combatte, quella che gli dà la carta. Chi ha il Centro ha anche
+## quella che ne fa le veci, vedi Bands.stand_in().
 static func home_bands(s: RunState, id: StringName) -> Array[StringName]:
 	var bands: Array[StringName] = [Db.character(id).fascia]
 	if id == s.active() and s.char_card != &"" and "anche" in Db.card(s.char_card):
 		bands.append(Db.card(s.char_card).anche)
+	if &"centro" in bands:
+		var stand_in := Bands.stand_in(s)
+		if stand_in != &"" and stand_in not in bands:
+			bands.append(stand_in)
 	return bands
 
 
@@ -26,7 +31,14 @@ static func is_bar_still(s: RunState, lit: Array[StringName]) -> bool:
 
 ## Vero se il personaggio aiuta chi combatte: è di supporto, e la luce scelta accende la sua fascia.
 static func is_passive_on(s: RunState, id: StringName) -> bool:
-	return id in s.char_order and id != s.active() and Db.character(id).fascia in Bands.lit_in(s.light_mode)
+	return id in s.char_order and id != s.active() and helping_band(s, id) in Bands.lit_in(s.light_mode)
+
+
+## La fascia in cui un personaggio aiuta: la sua, o quella che ne fa le veci.
+static func helping_band(s: RunState, id: StringName) -> StringName:
+	var band: StringName = Db.character(id).fascia
+	var stand_in := Bands.stand_in(s) if band == &"centro" else &""
+	return band if stand_in == &"" else stand_in
 
 
 ## Ogni quanti secondi scatta la Fossa: la barra delle Anime accorcia l'attesa.

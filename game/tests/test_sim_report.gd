@@ -24,7 +24,7 @@ func test_all_lost_and_empty_lists() -> void:
 
 ## I traguardi delle vittorie, con il valore appena dentro e appena fuori, su 36 partite.
 func test_difficulty() -> void:
-	for case: Array in [["reasoned", "ragionato", 24, 27], ["attentive", "attento", 27, 31], ["random", "a caso", 0, 14]]:
+	for case: Array in [["reasoned", "ragionato", 26, 28], ["attentive", "attento", 29, 31], ["random", "a caso", 0, 14]]:
 		for wins: int in [case[2] - 1, case[2], case[3], case[3] + 1]:
 			if wins < 0:
 				continue
@@ -32,7 +32,7 @@ func test_difficulty() -> void:
 			var output := _report(rows + (_rows("reasoned") if case[0] == "attentive" else []))
 			var inside: bool = wins >= case[2] and wins <= case[3]
 			_has(output, "%s  %s: %.1f%% ±" % ["OK   " if inside else "FUORI", case[1], 100.0 * wins / 36.0])
-			if case[0] == "reasoned" and wins == 24:
+			if case[0] == "reasoned" and wins == 26:
 				_has(output, "ragionato, sconfitte tra un boss e l'altro: 50.0%; per round: 5: 50.0%, 6: 50.0%")
 
 
@@ -226,24 +226,25 @@ func test_night() -> void:
 		_has(output, "ogni squadra: Bec-Veg 50.0% ±")
 		_has(_line(output, 3), " %d  %s" % [case[4], case[5]], str(case))
 		_has(output, "lune: %d" % case[4], str(case))
-		for part: String in ["Tabella", "Creature", "Tetto", "tra 65% e 75%"]:
+		for part: String in ["Tabella", "Creature", "Tetto", "tra 70% e 78%"]:
 			ok(part not in output, output)
 	_has(_night_report([["reasoned", 90, 100]]), "ragionato, sconfitte tra un boss e l'altro: 0.0%; per round: 5: 100.0%")
 	ok("lune:" not in _night_report([["random", 50, 30]]), "le lune vengono dal ragionato")
 
 
-## I traguardi di ogni notte, appena dentro e appena fuori. Con 200 partite la soglia vicina è sempre in dubbio.
+## I traguardi, appena dentro e appena fuori. Con 200 partite la soglia vicina è sempre in dubbio.
 func test_targets_of_every_night() -> void:
 	for case: Array in [
 		# [notte, vittorie su 100 del ragionato, dell'attento, del caso, esito]
-		[6, 90, 90, 90, "dentro"], [7, 80, 85, 90, "dentro"], [7, 79, 85, 90, "FUORI: ragionato?"], [14, 92, 97, 90, "dentro"],
-		[14, 93, 98, 90, "FUORI: ragionato?"], [14, 98, 98, 90, "FUORI: ragionato"], [14, 92, 95, 90, "dentro"], [14, 90, 94, 90, "FUORI: attento?"],
-		[14, 90, 80, 90, "FUORI: attento"], [15, 72, 77, 44, "dentro"], [15, 72, 77, 45, "FUORI: a caso?"], [22, 85, 90, 60, "FUORI: a caso"],
-		[22, 86, 91, 0, "FUORI: ragionato?"], [23, 65, 70, 0, "dentro"], [27, 78, 83, 0, "dentro"], [27, 79, 84, 0, "FUORI: ragionato?"],
-		[28, 58, 63, 0, "dentro"], [29, 71, 76, 0, "FUORI: ragionato?"], [30, 55, 60, 0, "dentro"], [30, 66, 71, 0, "FUORI: ragionato?"],
-		[7, 85, 80, 90, "FUORI: attento"], [15, 71, 76, 0, "FUORI: ragionato?"], [22, 71, 76, 0, "FUORI: ragionato?"],
-		[23, 64, 69, 0, "FUORI: ragionato?"], [27, 64, 69, 0, "FUORI: ragionato?"], [28, 57, 62, 0, "FUORI: ragionato?"],
-		[29, 57, 62, 0, "FUORI: ragionato?"], [29, 70, 75, 0, "dentro"], [30, 54, 59, 0, "FUORI: ragionato?"],
+		[6, 90, 90, 90, "dentro"], [7, 80, 85, 50, "dentro"], [7, 79, 85, 50, "FUORI: ragionato?"], [14, 92, 97, 50, "dentro"],
+		[14, 92, 97, 51, "FUORI: a caso?"], [14, 92, 97, 60, "FUORI: a caso"],
+		[14, 93, 98, 0, "FUORI: ragionato?"], [14, 98, 98, 0, "FUORI: ragionato"], [14, 92, 95, 0, "dentro"], [14, 90, 94, 0, "FUORI: attento?"],
+		[14, 90, 80, 0, "FUORI: attento"], [15, 72, 77, 40, "dentro"], [15, 72, 77, 41, "FUORI: a caso?"], [22, 85, 90, 60, "FUORI: a caso"],
+		[22, 86, 91, 0, "FUORI: ragionato?"], [23, 65, 70, 0, "dentro"], [27, 78, 83, 40, "dentro"], [27, 79, 84, 0, "FUORI: ragionato?"],
+		[28, 55, 60, 30, "dentro"], [28, 55, 60, 31, "FUORI: a caso?"], [29, 71, 76, 0, "FUORI: ragionato?"], [30, 55, 60, 0, "dentro"],
+		[7, 85, 80, 0, "FUORI: attento"], [15, 71, 76, 0, "FUORI: ragionato?"], [22, 71, 76, 0, "FUORI: ragionato?"],
+		[23, 64, 69, 0, "FUORI: ragionato?"], [27, 64, 69, 0, "FUORI: ragionato?"], [28, 54, 59, 0, "FUORI: ragionato?"],
+		[29, 70, 75, 0, "dentro"], [30, 71, 76, 0, "FUORI: ragionato?"],
 	]:
 		var output := _night_report([["reasoned", case[1], case[1]], ["attentive", case[2], case[2]], ["random", case[3], case[3]]], case[0])
 		ok(_line(output, case[0]).ends_with("  " + case[4]), "%s\n%s" % [case, output])

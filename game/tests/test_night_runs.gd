@@ -42,13 +42,16 @@ func test_resume_with_a_boss_already_dead() -> void:
 		var c := _last_fight(night, [], store)
 		c.combat.step()
 		var count := _bosses(c).size()
-		while _bosses(c).size() == count and c.combat.t < 400.0:
+		# Dividendosi i boss in campo aumentano: si aspetta che per la prima volta calino.
+		while _bosses(c).size() >= count and c.combat.t < 400.0:
+			count = _bosses(c).size()
 			c.combat.step()
-		eq(_bosses(c).size(), count - 1, "notte %d" % night)
+		var left := _bosses(c).size()
+		ok(left > 0 and left < count, "notte %d: da %d a %d" % [night, count, left])
 		c.save_fight()
 		var again := RunController.new(SaveStore.new(temp_dir()))
 		eq(again.resume(true), true)
-		eq([again.combat.tick, _bosses(again).size()], [c.combat.tick, count - 1])
+		eq([again.combat.tick, _bosses(again).size()], [c.combat.tick, left])
 		for one: RunController in [c, again]:
 			while not one.combat.finished:
 				one.combat.step()
@@ -65,9 +68,9 @@ func test_forbidden_by_the_rule() -> void:
 	var bought := func(id: StringName) -> Dictionary: return RunState.new_run(1).stats.merged({upgrades_bought = [id]}, true)
 	var taken := func(id: StringName) -> Dictionary: return RunState.new_run(1).stats.merged({cards_taken = [id]}, true)
 	var cases := [
-		[12, &"light_mode", &"larga"], [12, &"light_mode", &"stretta"], [20, &"light_mode", &"media"],
+		[12, &"light_mode", &"stretta"], [20, &"light_mode", &"media"],
 		[27, &"light_mode", &"larga"], [27, &"lights_used", _names([&"larga"])],
-		[11, &"upgrades", level.call(&"riserva")], [12, &"upgrades", level.call(&"lente")],
+		[11, &"upgrades", level.call(&"riserva")], [20, &"upgrades", level.call(&"lente")],
 		[17, &"upgrades", level.call(&"mura")], [17, &"stats", bought.call(&"mura")],
 		[7, &"char_order", _names([&"becchino", &"veggente"])], [15, &"char_order", _names([&"becchino", &"guardiano"])],
 		[26, &"char_order", _names([&"guardiano", &"veggente", &"cerusico"])],
@@ -99,7 +102,7 @@ func test_forbidden_by_the_rule() -> void:
 
 ## Un acquisto vietato fatto dopo "Accendi": nessuno può averlo fatto, quindi non si riparte da lì.
 func test_forbidden_purchase_in_a_fight() -> void:
-	for case: Array in [[17, &"mura", false], [17, &"riserva", true], [11, &"riserva", false], [12, &"lente", false], [8, &"mura", true]]:
+	for case: Array in [[17, &"mura", false], [17, &"riserva", true], [11, &"riserva", false], [12, &"lente", true], [20, &"lente", false], [8, &"mura", true]]:
 		var store := SaveStore.new(temp_dir())
 		var c := _in_prep(case[0], 1, [], store)
 		c.state.oil = 100

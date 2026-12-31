@@ -12,9 +12,12 @@ signal settings_requested
 signal look_requested(hero: StringName, on: bool)
 ## Il momento di fine round è passato e la partita aspetta un'altra schermata: card, won o lost.
 signal left(phase: StringName)
+## Finita una rivincita o una Veglia, se ne vuole subito un'altra.
+signal again_requested
 
 ## Argomento di avvio delle copie di prova, vedi Main.TEST_DIR.
 const FORCED := "--nemesi="
+const FORCED_BOSS := "--boss="
 
 enum Moment { PREP, START, FIGHT, END }
 
@@ -26,6 +29,9 @@ const TIDE_S := 2.0
 const ALONE_S := 2.0
 ## Quanto ci mette la luce ad accendersi o a spegnersi.
 const LAMP_S := 0.8
+## In quanto il faro scivola al suo posto quando compare o sparisce la scelta tra due ondate, e di quanto alla volta.
+const SLIDE_S := 0.35
+const SLIDE_STEP_PX := 2.0
 ## La scritta sfuma negli ultimi istanti.
 const BANNER_FADE_S := 0.3
 ## Cambiato pannello o chiusa una scheda, per un attimo non si tocca nulla: sotto il dito c'è un altro pulsante.
@@ -88,8 +94,16 @@ var _speed_before := 0
 ## Il suggerimento che il duello dà in questo passo, e per quanti secondi veri si legge ancora l'ultimo comparso.
 var _hint := &""
 var _hint_left := 0.0
+## Quanto manca perché il faro sia al suo posto, e da dove è partito: vedi _show_waves().
+var _slide_left := 0.0
+var _slide_from := Vector2.ZERO
+## Vero da quando il faro ha un posto: prima non c'è da dove scivolare.
+var _is_placed := false
 ## La carta o l'artefatto di cui si legge l'effetto, &"" se nessuno.
 var _info := &""
+
+## Vero se nessuna Veglia è ancora stata completata: la prima dà la luce, e lo si dice.
+var is_first_vigil := false
 
 @onready var arena: Arena = $Arena
 @onready var notice: Notice = %Notice
@@ -111,13 +125,23 @@ func _ready() -> void:
 	var night := controller.state.night
 	var rules := rule_lines(night)
 	%PauseNight.visible = night != 0
-	%PauseNight.text = Db.text("campagna.notte") % night
+	%PauseNight.text = _place_name(night)
 	%PauseRules.visible = not rules.is_empty()
 	%PauseRules.text = "\n".join(rules)
 	%Resume.text = Db.text("gioco.riprendi")
 	%Settings.text = Db.text("gioco.impostazioni")
 	%Menu.text = Db.text("gioco.menu")
 	%PauseButton.pressed.connect(pause)
+	%Again.text = Db.text("veglia.ancora")
+	%Again.pressed.connect(again_requested.emit)
+	%ToBestiary.text = Db.text("bestiario.titolo")
+	%ToBestiary.pressed.connect(_leave_round)
+	if controller.state.is_vigil():
+		# Senza niente da comprare il pannello è basso, e il campo più grande.
+		_bottom.custom_minimum_size.y = 0.0
+	if OilLamp.is_on(controller.state):
+		# Le luci con il prezzo sono più alte. Lo spazio c'è sempre, così il faro non si sposta da una pagina all'altra.
+		_bottom.custom_minimum_size.y += ControlPanel.PAID_LIGHT_PX - ControlPanel.LIGHT_PX
 	for speed in Ticker.SPEEDS:
 		var button: Button = get_node("%%Speed%d" % speed)
 		button.text = Db.text("gioco.velocita") % speed
@@ -134,6 +158,7 @@ func _ready() -> void:
 	_panel.fossa_requested.connect(_ask_fossa.bind(Vector2.ZERO))
 	_panel.auto_requested.connect(_give_order.bind({kind = &"auto"}))
 	_panel.artifact_pressed.connect(_tap_artifact)
+	%Waves.chosen.connect(_choose_wave)
 	_offer.chosen.connect(_choose_artifact)
 	%Space.gui_input.connect(_on_field_input)
 	%Skip.gui_input.connect(_on_skip_input)
@@ -177,6 +202,7 @@ func show_phase() -> void:
 	_panel.show_fight(fighting)
 	_panel.show_artifact(controller.combat, not fighting)
 	_offer.visible = _is_choosing()
+	_show_waves()
 	%Rows.visible = not _offer.visible
 	if _offer.visible:
 		_offer.show_state(controller.state)
@@ -202,8 +228,35 @@ func show_phase() -> void:
 		_say(Db.text("gioco.inizio") % controller.state.round, "", START_S)
 	else:
 		var s := controller.state
-		arena.show_preview(RoundGen.preview(s))
+		_show_preview()
 		arena.set_bands(s.light, Abilities.home_bands(s, s.active()))
+
+
+func _show_preview() -> void:
+	arena.show_preview(RoundGen.preview(controller.state), Maps.has_two_waves(controller.state))
+
+
+## La scelta tra due ondate c'è solo in preparazione, dopo quella dell'artefatto. Toglie spazio al campo: quando compare
+## o sparisce il faro scivola al suo posto nuovo, invece di saltarci.
+func _show_waves() -> void:
+	var on := _moment == Moment.PREP and not _offer.visible and Maps.has_two_waves(controller.state)
+	if on:
+		%Waves.show_state(controller.state)
+	if on != %Waves.visible:
+		%Waves.visible = on
+		# Un'altezza decisa qui: se dipendesse dalla pagina aperta, il faro si sposterebbe a ogni linguetta.
+		_bottom.custom_minimum_size.y += (1.0 if on else -1.0) * \
+				(%Waves.get_combined_minimum_size().y + %Rows.get_theme_constant("separation"))
+		if _is_placed:
+			_slide_left = SLIDE_S
+			_slide_from = arena.global_position
+
+
+func _choose_wave(heavy: bool) -> void:
+	# Un secondo dito può avere ancora sotto il pulsante a combattimento cominciato.
+	if _moment == Moment.PREP and controller.choose_wave(heavy):
+		%Waves.show_state(controller.state)
+		_show_preview()
 
 
 ## Fa scorrere il tempo. Lo chiama _process(): si può anche dare a mano.
@@ -214,6 +267,9 @@ func advance(delta: float) -> void:
 	if ticker.paused or _sheet.visible:
 		return
 	_moment_t += delta
+	if _slide_left > 0.0:
+		_slide_left = maxf(0.0, _slide_left - delta)
+		_place_arena()
 	match _moment:
 		Moment.START:
 			arena.set_light(_combat.light * ease(minf(1.0, _moment_t / LAMP_S), 0.4))
@@ -221,6 +277,9 @@ func advance(delta: float) -> void:
 				_moment = Moment.FIGHT
 		Moment.FIGHT:
 			_fight(delta)
+		Moment.END when _ending == null and controller.state.is_vigil():
+			if _moment_t >= _verdict_at:
+				_go_on_after_duel()
 		Moment.END when _ending == null:
 			if _moment_t >= _verdict_at:
 				_say_verdict()
@@ -233,7 +292,7 @@ func advance(delta: float) -> void:
 				else:
 					_leave_round()
 	arena.advance(delta)
-	if _ending != null and _moment == Moment.END:
+	if _ending != null and _moment == Moment.END and not %After.visible:
 		_advance_ending(delta)
 	_hud.advance(delta)
 	_panel.advance(delta)
@@ -258,6 +317,7 @@ func pause() -> void:
 			sfx.paused = true
 	ticker.paused = true
 	_show_pause_hints()
+	_show_challenges()
 	%Pause.visible = true
 
 
@@ -289,10 +349,27 @@ static func device_margins(item: CanvasItem) -> Vector4:
 	return safe_margins(DisplayServer.get_display_safe_area(), item.get_window().size, item.get_viewport_rect().size)
 
 
+## Dove si sta giocando, come si legge in pausa.
+static func _place_name(night: int) -> String:
+	if Maps.is_map(night):
+		return Db.text("mappe.%s.nome" % Maps.id_of(night))
+	return Db.text("campagna.notte.esperto" if Expert.is_on(night) else "campagna.notte") % Expert.base(night)
+
+
 ## Le regole speciali di una notte, una per riga, come si leggono prima e durante. Che manchino gli artefatti non
 ## si dice: a chi comincia parlerebbe di una cosa mai vista.
 static func rule_lines(night: int) -> PackedStringArray:
 	var lines := PackedStringArray()
+	if Maps.is_map(night):
+		for i in Nights.rule_ids(night).size():
+			lines.append(Db.text("mappe.%s.regola.%d" % [Maps.id_of(night), i + 1]))
+		return lines
+	if Expert.is_on(night):
+		for rule: String in ["colpi", "luce", "boss", "squadre"]:
+			# Con una luce sola non c'è niente da alternare, e con una squadra sola niente da scegliere.
+			if not (rule == "luce" and Nights.light_modes(night).size() < 2 \
+					or rule == "squadre" and Nights.teams(night).size() < 2):
+				lines.append(Db.text("campagna.esperto.%s" % rule))
 	var together := Nights.together(night).size()
 	if together > 0:
 		lines.append(Db.text("campagna.regola") % [
@@ -483,7 +560,7 @@ func _tap_artifact() -> void:
 	if controller.use_artifact():
 		_panel.show_artifact(_combat, true)
 	elif not _combat.artifact_used:
-		var why := "artefatti.%s.inutile" % id
+		var why := Artifacts.why_not(_combat)
 		if _combat is Duel and (id != &"catrame" or not _is_dueling()):
 			why = "nemesi.artefatto"
 		_panel.notify(Db.text("artefatti.%s.nome" % id), Db.text(why))
@@ -550,6 +627,9 @@ func _end_round() -> void:
 	arena.effects.lasting = &""
 	arena.effects.patching = false
 	controller.finish_combat()
+	if controller.state.is_vigil():
+		_tell_vigil(duel, hp)
+		return
 	if controller.combat is Duel:
 		_start_duel()
 		return
@@ -674,6 +754,31 @@ func _show_pause_hints() -> void:
 	%PauseHints.visible = not lines.is_empty()
 
 
+## Su una mappa in pausa si legge a che punto sono le sfide.
+func _show_challenges() -> void:
+	for label: Label in [%PauseChallengesTitle, %PauseChallenges]:
+		label.visible = controller.state.is_map()
+	if not controller.state.is_map():
+		return
+	%PauseChallengesTitle.text = Db.text("mappe.sfide")
+	var lines := PackedStringArray()
+	for challenge in Maps.challenges(Maps.id_of(controller.state.night)):
+		lines.append(challenge_line(controller.state, challenge))
+	%PauseChallenges.text = "\n".join(lines)
+
+
+## Una sfida e a che punto è in questa partita. Il nome breve serve dove segue altro.
+static func challenge_line(s: RunState, challenge: StringName) -> String:
+	var path := "mappe.sfida.%s" % challenge
+	var progress := Maps.progress(s, challenge)
+	if progress.of > 0:
+		var short := Db.text(path + ".breve")
+		if progress.state == Maps.FAILED:
+			return Db.text("mappe.sfida.fallita") % short
+		return Db.text("mappe.sfida.conta") % [short, progress.count, progress.of]
+	return Db.text("mappe.sfida.fallita") % Db.text(path) if progress.state == Maps.FAILED else Db.text(path)
+
+
 ## Com'è finito un duello. Anche se ha vinto lei il round è superato, e all'ultimo la partita è vinta.
 func _tell_duel(duel: Duel, number: int, hp: int, oil: int, was_beaten: bool) -> void:
 	var s := controller.state
@@ -693,9 +798,56 @@ func _tell_duel(duel: Duel, number: int, hp: int, oil: int, was_beaten: bool) ->
 	if duel.won and not was_beaten:
 		var hero := Db.text("personaggi.%s.nome" % Db.nemesis(duel.nemesis).eroe)
 		lines.append(Db.text("nemesi.vinto.aspetto") % (hero[0].to_lower() + hero.substr(1)))
+		if s.nemeses.beaten.is_empty():
+			lines.append(Db.text("veglia.annuncio"))
+		elif s.nemeses.beaten.size() == Db.nemesis_ids().size() - 1:
+			lines.append(Db.text("veglia.annuncio.tutte"))
 	_verdict = [Db.text(end), "\n".join(lines)]
 	notice.release()
 	_verdict_at = maxf(DUEL_END_S, arena.deaths_left_s())
+
+
+## Com'è finito un duello di una rivincita o di una Veglia. Se ne segue un altro la partita è già quella dopo.
+func _tell_vigil(duel: Duel, hp: int) -> void:
+	var s := controller.state
+	var order: Array = s.vigil.order
+	_verdict_at = maxf(DUEL_END_S, arena.deaths_left_s())
+	if s.phase == &"combat":
+		var gained := Hud.shown(s.hp) - hp
+		_verdict = [Db.text("nemesi.vinto"), Db.text("gioco.guadagno.salute") % gained if gained > 0 else ""]
+		return
+	%AfterTitle.text = Db.text("nemesi.perso" if not duel.won else "nemesi.vinto" if order.is_empty() else "veglia.finita")
+	%AfterDetail.visible = not order.is_empty()
+	if duel.won and is_first_vigil:
+		%AfterDetail.text = Db.text("veglia.luce.annuncio")
+	elif duel.won:
+		%AfterDetail.text = Db.text("veglia.salute") % [Hud.shown(s.hp), Hud.shown(s.max_hp())]
+	else:
+		%AfterDetail.text = Db.text("veglia.battute") % [s.vigil.place, order.size()]
+
+
+## Detto com'è andata: il duello dopo, l'alba di una Veglia completata, o subito il riquadro della fine.
+func _go_on_after_duel() -> void:
+	var s := controller.state
+	if s.phase == &"combat":
+		_say_verdict()
+		if _moment_t >= _verdict_at + END_S:
+			_start_duel()
+			_refresh()
+	elif s.phase == &"won" and not s.vigil.order.is_empty():
+		_moment_t = 0.0
+		_play_sound(&"vittoria")
+		_begin_ending()
+	elif not %After.visible:
+		_show_after()
+
+
+func _show_after() -> void:
+	%Skip.visible = false
+	_bottom.modulate.a = 1.0
+	%Rows.modulate.a = 0.0
+	%After.visible = true
+	_guard()
 
 
 ## Tutto resta com'è, e nessuna scritta copre il campo: com'è andata lo si vede, poi lo dice il resoconto.
@@ -754,6 +906,10 @@ func _say_verdict() -> void:
 
 
 func _leave_round() -> void:
+	# Dopo l'alba di una Veglia non c'è un resoconto: si sceglie qui.
+	if _ending != null and controller.state.is_vigil() and not %After.visible:
+		_show_after()
+		return
 	if controller.state.phase == &"prep":
 		show_phase()
 	else:
@@ -817,7 +973,8 @@ func _resume() -> void:
 func _choose_light(mode: StringName) -> void:
 	# Fuori dalla preparazione i pulsanti sono nascosti, ma un secondo dito può averne ancora uno sotto.
 	if _moment == Moment.PREP and controller.set_light(mode):
-		arena.set_light(controller.state.light)
+		# Anche le fasce di casa possono dipendere dalla luce.
+		arena.set_bands(controller.state.light, Abilities.home_bands(controller.state, controller.state.active()))
 
 
 func _buy(id: StringName, from_level: int) -> void:
@@ -864,7 +1021,12 @@ func _say(title: String, detail: String, seconds: float) -> void:
 
 ## Il faro sta al centro dello spazio libero, su un pixel intero.
 func _place_arena() -> void:
-	arena.global_position = %Space.get_global_rect().get_center().floor()
+	var to: Vector2 = %Space.get_global_rect().get_center().floor()
+	var left := smoothstep(0.0, 1.0, _slide_left / SLIDE_S)
+	# A quadretti interi, come il disegno: a metà la terra sfarfallerebbe.
+	arena.global_position = to + ((_slide_from - to) * left / SLIDE_STEP_PX).round() * SLIDE_STEP_PX
+	_is_placed = true
+	arena.room_px = %Space.size.y / 2.0
 
 
 func _update_safe_margins() -> void:
@@ -873,9 +1035,18 @@ func _update_safe_margins() -> void:
 
 ## Per le prove: la Nemesi chiesta all'avvio con --nemesi=ID, &"" se non se n'è chiesta nessuna.
 static func forced_nemesis(args := OS.get_cmdline_user_args()) -> StringName:
+	return _asked(FORCED, Db.nemesis_ids(), args)
+
+
+## Lo stesso per il boss chiesto con --boss=ID.
+static func forced_boss(args := OS.get_cmdline_user_args()) -> StringName:
+	return _asked(FORCED_BOSS, Db.ids(&"boss"), args)
+
+
+static func _asked(prefix: String, ids: Array[StringName], args: PackedStringArray) -> StringName:
 	for arg in args:
-		var id := StringName(arg.trim_prefix(FORCED))
-		if arg.begins_with(FORCED) and id in Db.nemesis_ids():
+		var id := StringName(arg.trim_prefix(prefix))
+		if arg.begins_with(prefix) and id in ids:
 			return id
 	return &""
 

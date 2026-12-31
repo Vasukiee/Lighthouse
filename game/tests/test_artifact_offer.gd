@@ -249,6 +249,10 @@ func test_use_is_an_action_of_the_fight() -> void:
 
 ## Una partita della 0.4 al round 3 in preparazione l'ha già passato: ne riceve al prossimo dei tre round.
 func test_runs_of_the_0_4_go_on() -> void:
+	# Le ondate con cui la partita è stata salvata: con quelle di adesso ripartirebbe da "Accendi".
+	Db.override("regole.nemici.crescita_salute.libera", 0.105)
+	Db.override("regole.composizione.per_round.libera", 1.4)
+	Db.override("personaggi.veggente.danno", 19)
 	var c := _resume_file(SAVES_0_4 % "preparazione")
 	eq([c.state.round, c.state.phase, c.state.artifact, c.state.offered_artifacts], [3, &"prep", &"", [] as Array[StringName]])
 	eq([c.state.hp, c.state.max_hp()], [80.0, 70.0], "il massimo di allora: lo tiene fino a fine round")
@@ -262,6 +266,7 @@ func test_runs_of_the_0_4_go_on() -> void:
 	var again := RunController.new(SaveStore.new(temp_dir()))
 	eq(again.resume(), true)
 	eq(again.state.to_dict(), c.state.to_dict())
+	Db.reset()
 
 
 func test_runs_of_the_0_3_go_on() -> void:
@@ -348,10 +353,12 @@ func _at_ignite(id: StringName) -> Dictionary:
 	s.char_order = ORDER.duplicate()
 	s.round = 10
 	s.phase = &"combat"
-	s.light_mode = &"larga"
+	# Con la Larga l'Ampolla non servirebbe.
+	s.light_mode = &"larga" if id != &"ampolla" else &"media"
 	s.upgrades[&"mura"] = 3
 	s.hp = 90.0
 	s.artifact = id
+	s.unlocked = Maps.prizes().filter(func(prize: StringName) -> bool: return prize == id)
 	return s.to_dict()
 
 

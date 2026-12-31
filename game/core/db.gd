@@ -20,12 +20,13 @@ const INT_FIELDS: Array[String] = [
 	"round_totali", "round_per_blocco", "round_senza_olio", "dal_round", "dal_colpo", "peso", "numero",
 	"nemici", "nemici_extra", "figli", "gruppi", "tipi_max", "nuovi_max", "colpi_di_seguito",
 	"colpi_fissare", "ogni_uccisi", "ai_round", "proposte", "valore_occhi", "uccisioni", "uccisioni_boss",
-	"round", "patti", "notti", "dopo_sconfitte", "avanti", "lune", "dispensa", "niente_mura",
+	"round", "patti", "notti", "dopo_sconfitte", "lune", "dispensa", "niente_mura", "volte",
+	"vinci", "pesanti", "boss_pesanti", "senza_riserva", "larga_finale",
 ]
 ## Campi che contengono id o nomi fissi: diventano StringName.
 const NAME_FIELDS: Array[String] = [
 	"id", "tipo", "di", "eroe", "figlio", "bersaglio", "fascia", "anche", "forma", "dimensione", "movimento",
-	"disposizione", "eroi", "obbligati", "turni_decisi", "boss", "insieme", "branco", "luce_fissa",
+	"disposizione", "eroi", "premio", "obbligati", "turni_decisi", "boss", "insieme", "branco", "luce_fissa",
 ]
 
 const CREATURE_FIELDS: Array[String] = [
@@ -42,9 +43,15 @@ const REQUIRED := {
 	&"obiettivi": ["nascosto"],
 }
 const DUEL_FIELDS: Array[String] = [
-	"luce_m", "silenzio_s", "fuori_momento", "salute_dopo_sconfitta", "probabilita", "aumento", "rivincita", "olio",
+	"luce_m", "silenzio_s", "fuori_momento", "salute_dopo_sconfitta", "recupero_veglia", "probabilita", "aumento", "rivincita", "olio",
 	"valore_occhi", "suggerimento_dopo_s", "suggerimento_s", "suggerimento_chiaro_s",
 ]
+## Le mosse dei boss, vedi BossMoves: ogni boss ne ha una.
+const BOSS_MOVES := {
+	"torna": ["sotto_salute", "da_m", "velocita", "lato_gradi"],
+	"fiato": ["dura_s", "quota", "danno_subito"],
+	"divide": ["volte", "apertura_gradi", "forza"],
+}
 const EYE_FIELDS: Array[String] = ["colore", "forma", "numero", "dimensione", "movimento", "disposizione"]
 ## Servono solo ai nemici estratti nei round, non a quelli generati da altri.
 const DRAWN_FIELDS: Array[String] = ["dal_round", "peso", "limitato", "garantito"]
@@ -68,7 +75,7 @@ const RULE_FIELDS := {
 	"marea": ["inizio_s", "danno_s", "aumento", "aumento_ogni_s"],
 	"bestiario": ["uccisioni", "uccisioni_boss"],
 	"artefatti": ["ai_round", "proposte", "sotto_salute"],
-	"campagna": ["notti", "scorta", "boss_insieme"],
+	"campagna": ["notti", "scorta", "boss_insieme", "esperto"],
 }
 ## Le luci tra cui si sceglie, dalla più stretta alla più larga, e cosa dice ognuna.
 const LIGHT_MODES: Array[StringName] = [&"stretta", &"media", &"larga"]
@@ -125,6 +132,7 @@ const CARD_FIELDS := {
 	&"voci_nella_nebbia": ["moltiplicatore_passive", "meno_danno"],
 	&"vetro_incrinato": ["bonus_velocita", "meno_salute_max"],
 	&"occhi_chiusi": ["salute", "ogni_uccisi"],
+	&"falo": ["olio", "piu_nemici"],
 }
 const HERO_UPGRADE_FIELDS := {
 	&"pala_affilata": ["bonus_danno"],
@@ -146,6 +154,7 @@ const ARTIFACT_FIELDS := {
 	&"cassa_di_sale": ["durata_s", "rallentamento"],
 	&"lanterna_rossa": ["durata_s"],
 	&"catrame": ["salute"],
+	&"ampolla": ["durata_s", "raggio_m"],
 }
 ## I numeri degli obiettivi che ne hanno.
 const ACHIEVEMENT_FIELDS := {
@@ -157,7 +166,12 @@ const ACHIEVEMENT_FIELDS := {
 	&"mietitura": ["uccisioni", "secondi"],
 }
 const AID_FIELDS: Array[String] = ["salute", "olio", "dopo_sconfitte"]
-const NIGHT_FIELDS: Array[String] = ["eroi", "boss", "avanti", "lune", "regole"]
+const MAP_FIELDS: Array[String] = ["eroi", "boss", "da", "a", "regole", "sfide", "premio"]
+const MAP_CHALLENGES: Array[String] = ["vinci", "pesanti", "boss_pesanti", "senza_riserva", "larga_finale"]
+## Le regole delle mappe: quelle che ci sono o non ci sono, e quelle con una quantità. In più vale `branco`.
+const MAP_FLAGS: Array[String] = ["occhi_falsi", "centro_vicino"]
+const MAP_AMOUNTS: Array[String] = ["due_ondate", "luce_a_pagamento"]
+const NIGHT_FIELDS: Array[String] = ["eroi", "boss", "da", "a", "esperto", "lune", "regole"]
 ## Le regole speciali di una notte che ci sono o non ci sono: valgono solo true. Quelle con un valore le conosce
 ## _is_rule_possible().
 const NIGHT_FLAGS: Array[String] = [
@@ -167,8 +181,10 @@ const NIGHT_RULES: Array[String] = [
 	"branco", "luce_fissa", "niente_mura", "dispensa", "faro_ferito", "turni_decisi", "tutti_insieme",
 ]
 const MAX_MOONS := 5
-## Quanto possono essere più indietro i nemici di una notte.
-const MIN_AHEAD := -5
+## Fin dove possono crescere i nemici comuni di una notte, in round della partita libera.
+const MAX_LEVEL := 30
+## Tra quanto e quanto può moltiplicare la salute dei nemici una squadra, o una partita, in Esperto.
+const EXPERT_HEALTH := Vector2(0.4, 2.0)
 const TEXTS := {
 	&"personaggi": ["nome", "ruolo", "abilita", "crescita", "passiva"],
 	&"nemici": ["nome", "aspetto", "comportamento", "storia"],
@@ -183,6 +199,12 @@ const TEXTS := {
 static var _original: Dictionary = _load_all()
 static var _data: Dictionary = _original
 static var _ids: Dictionary = _collect_ids()
+## Notti e boss come sono in Esperto, ricavati da `_expert_source`: finché i dati sono quelli non si rifanno.
+static var _expert: Dictionary = {}
+static var _expert_source: Dictionary = {}
+## Le notti già cercate, da `_nights_source`: una partita le chiede a ogni passo.
+static var _nights: Dictionary[int, Dictionary] = {}
+static var _nights_source: Dictionary = {}
 static var _placeholder := RegEx.create_from_string("\\{([^}%#]+)([%#]?)\\}")
 
 
@@ -234,8 +256,21 @@ static func achievement(id: StringName) -> Dictionary:
 	return _entry(&"obiettivi", id)
 
 
-## Una notte della campagna, da 1 in su. Si legge attraverso Nights.
+## Una notte della campagna, da 1 in su, anche in Esperto, o la mappa con quel numero. Si legge attraverso Nights.
 static func night(number: int) -> Dictionary:
+	if not is_same(_nights_source, _data):
+		_nights_source = _data
+		_nights = {}
+	if number not in _nights:
+		_nights[number] = _find_night(number)
+	return _nights[number]
+
+
+static func _find_night(number: int) -> Dictionary:
+	if Maps.is_map(number):
+		return map(Maps.id_of(number))
+	if Expert.is_on(number):
+		return _as_expert(&"notti", StringName(str(Expert.base(number))))
 	return _entry(&"notti", StringName(str(number)))
 
 
@@ -247,6 +282,48 @@ static func nemesis(id: StringName) -> Dictionary:
 ## Le regole comuni a tutti i duelli.
 static func duel_rules() -> Dictionary:
 	return _entry(&"nemesi", &"regole")
+
+
+## Ciò che una notte ha solo in Esperto, vedi Expert.health() ed Expert.draw(): {squadre, partite}.
+static func expert_night(number: int) -> Dictionary:
+	return _data[&"esperto"][str(number)]
+
+
+static func expert_boss(id: StringName) -> Dictionary:
+	return _as_expert(&"boss", id)
+
+
+## Una voce con sopra ciò che ha scritto sotto `esperto`.
+static func _as_expert(kind: StringName, id: StringName) -> Dictionary:
+	if not is_same(_expert_source, _data):
+		_expert_source = _data
+		_expert = {}
+	var key := "%s.%s" % [kind, id]
+	if key not in _expert:
+		var entry := _entry(kind, id).duplicate(true)
+		_overlay(entry, entry.get("esperto", {}))
+		_freeze(entry)
+		_expert[key] = entry
+	return _expert[key]
+
+
+static func _overlay(entry: Dictionary, changes: Dictionary) -> void:
+	for field: String in changes:
+		if changes[field] is Dictionary:
+			_overlay(entry[field], changes[field])
+		else:
+			entry[field] = changes[field]
+
+
+static func map(id: StringName) -> Dictionary:
+	return _entry(&"mappe", id)
+
+
+static func map_ids() -> Array[StringName]:
+	var result: Array[StringName] = []
+	for id: String in _data[&"mappe"]:
+		result.append(StringName(id))
+	return result
 
 
 static func nemesis_ids() -> Array[StringName]:
@@ -326,12 +403,15 @@ static func validate() -> PackedStringArray:
 				problems.append("%s: nemico sconosciuto: %s" % [path, entry.figlio])
 			if "arresto_m" in entry:
 				_check_fields(entry, ["attesa_s"], path, problems)
+	_check_boss_moves(problems)
 	_check_drawn_enemies(problems)
 	_check_traits(problems)
 	_check_costs(problems)
 	_check_cards(problems)
 	_check_artifacts(problems)
 	_check_nights(problems)
+	_check_expert(problems)
+	_check_maps(problems)
 	_check_nemeses(problems)
 	for id in ids(&"obiettivi"):
 		_check_fields(achievement(id), ACHIEVEMENT_FIELDS.get(id, []), "obiettivi.%s" % id, problems)
@@ -354,15 +434,6 @@ static func override(path: String, value: Variant) -> void:
 		push_error("tipo non valido: %s = %s" % [path, value])
 		return
 	parent[field] = converted
-	_freeze(changed)
-	_data = changed
-
-
-## Aggiunge le notti di un altro file fino al prossimo reset(): quelle non ancora tarate, per i test e il simulatore.
-## Le notti che ci sono già restano come sono.
-static func load_nights(path: String) -> void:
-	var changed := _data.duplicate()
-	changed[&"notti"] = _data[&"notti"].merged(_convert(_read(path), ""))
 	_freeze(changed)
 	_data = changed
 
@@ -396,7 +467,7 @@ static func _entry(kind: StringName, id: StringName) -> Dictionary:
 
 static func _load_all() -> Dictionary:
 	var all := {}
-	for file: StringName in [&"regole", &"testi", &"notti", &"nemesi"] + KINDS:
+	for file: StringName in [&"regole", &"testi", &"notti", &"mappe", &"nemesi", &"esperto"] + KINDS:
 		all[file] = _convert(_read(DATA_DIR.path_join(file + ".json")), "")
 	_freeze(all)
 	return all
@@ -514,6 +585,40 @@ static func _check_traits(problems: PackedStringArray) -> void:
 				problems.append("%s: id sconosciuto: %s" % [path, trait_id])
 
 
+static func _check_boss_moves(problems: PackedStringArray) -> void:
+	for id in ids(&"boss"):
+		_check_boss_move(boss(id), "boss.%s" % id, problems)
+		var changes: Variant = boss(id).get("esperto")
+		if not changes is Dictionary or not _fits(boss(id), changes):
+			problems.append("boss.%s.esperto: cambia ciò che non c'è" % id)
+		else:
+			_check_boss_move(expert_boss(id), "boss.%s.esperto" % id, problems)
+
+
+static func _check_boss_move(data: Dictionary, path: String, problems: PackedStringArray) -> void:
+	var moves := BOSS_MOVES.keys().filter(func(move: String) -> bool: return move in data)
+	if moves.size() != 1:
+		problems.append("%s: serve una mossa sola tra %s" % [path, ", ".join(BOSS_MOVES.keys())])
+		return
+	var entry: Dictionary = data[moves[0]]
+	_check_fields(entry, BOSS_MOVES[moves[0]], "%s.%s" % [path, moves[0]], problems)
+	if moves[0] == "fiato":
+		_check_fields(data, ["accorcia_m", "accorcia_ogni_s", "accorcia_durata_s"], path, problems)
+	elif moves[0] == "torna" and entry.get("lato_gradi", []).size() != 2:
+		problems.append("%s.torna.lato_gradi: servono due angoli" % path)
+	elif moves[0] == "divide":
+		_check_fields(data, ["figlio", "figli"], path, problems)
+		if entry.get("apertura_gradi", []).size() != entry.get("volte", 0):
+			problems.append("%s.divide.apertura_gradi: serve un angolo per ogni volta" % path)
+
+
+## Vero se ogni campo di `changes` c'è già in `entry`: così un nome sbagliato non passa per nuovo.
+static func _fits(entry: Dictionary, changes: Dictionary) -> bool:
+	return changes.keys().all(func(field: String) -> bool:
+		return field in entry and (not changes[field] is Dictionary \
+				or entry[field] is Dictionary and _fits(entry[field], changes[field])))
+
+
 static func _check_drawn_enemies(problems: PackedStringArray) -> void:
 	var spawned: Array[StringName] = []
 	for table: Dictionary in [_data[&"nemici"], _data[&"boss"]]:
@@ -594,6 +699,8 @@ static func _check_nemeses(problems: PackedStringArray) -> void:
 
 
 static func _check_nights(problems: PackedStringArray) -> void:
+	for path: Array in [["nemici", "crescita_salute"], ["composizione", "per_round"]]:
+		_check_fields(rules().get(path[0], {}).get(path[1], {}), ["libera", "campagna"], "regole.%s.%s" % path, problems)
 	var campaign: Dictionary = rules().get("campagna", {})
 	_check_fields(campaign.get("scorta", {}), AID_FIELDS, "regole.campagna.scorta", problems)
 	if not campaign.get("boss_insieme", {}).values().all(func(share: Variant) -> bool:
@@ -631,14 +738,85 @@ static func _check_night(entry: Variant, path: String, problems: PackedStringArr
 		problems.append(path + ": eroi impossibili")
 	elif are_bosses:
 		_check_team(entry, path, problems)
-	if not entry.get("avanti") is int or entry.avanti < MIN_AHEAD:
-		problems.append(path + ".avanti: valore impossibile")
+	_check_levels(entry, path, problems)
+	if entry.get("esperto") is Dictionary and entry.esperto.keys() == ["da", "a"]:
+		_check_levels(entry.esperto, path + ".esperto", problems)
+	else:
+		problems.append(path + ".esperto: servono da e a")
 	if not entry.get("lune") is int or entry.lune < 1 or entry.lune > MAX_MOONS:
 		problems.append(path + ".lune: valore impossibile")
 	if entry.get("regole") is Dictionary:
 		_check_night_rules(entry.regole, path + ".regole", problems)
 	else:
 		problems.append(path + ".regole: non è un oggetto")
+
+
+static func _check_levels(entry: Dictionary, path: String, problems: PackedStringArray) -> void:
+	if not _is_level(entry.get("da")) or entry.da < 1:
+		problems.append(path + ".da: valore impossibile")
+	elif not _is_level(entry.get("a")) or entry.a < entry.da or entry.a > MAX_LEVEL:
+		problems.append(path + ".a: valore impossibile")
+
+
+static func _is_expert_health(share: Variant) -> bool:
+	return share is float and share >= EXPERT_HEALTH.x and share <= EXPERT_HEALTH.y
+
+
+## Di ogni notte servono tutte le squadre. Nessuna partita vuol dire che non si sceglie.
+static func _check_expert(problems: PackedStringArray) -> void:
+	# Con le notti sbagliate non si sa quali squadre servono.
+	if not problems.is_empty():
+		return
+	var nights: Dictionary = _data[&"esperto"]
+	if nights.keys() != range(1, night_count() + 1).map(func(number: int) -> String: return str(number)):
+		problems.append("esperto: servono tutte le notti, in ordine")
+		return
+	for number in range(1, night_count() + 1):
+		var path := "esperto.%d" % number
+		var entry: Variant = nights[str(number)]
+		if not entry is Dictionary or entry.keys() != ["squadre", "partite"]:
+			problems.append(path + ": servono squadre e partite")
+			continue
+		var teams := Nights.teams(number).map(Expert.team_key)
+		var shares: Variant = entry.squadre
+		if not shares is Dictionary or shares.size() != teams.size() or not shares.has_all(teams):
+			problems.append(path + ".squadre: servono tutte quelle permesse")
+		elif not shares.values().all(_is_expert_health):
+			problems.append(path + ".squadre: valore impossibile")
+		var draws: Variant = entry.partite
+		if not draws is Dictionary or not draws.keys().all(func(draw: String) -> bool:
+				return draw.is_valid_int() and draws[draw] is float and _is_expert_health(draws[draw])):
+			problems.append(path + ".partite: valore impossibile")
+
+
+static func _check_maps(problems: PackedStringArray) -> void:
+	for id in map_ids():
+		var path := "mappe.%s" % id
+		var entry: Variant = _data[&"mappe"][String(id)]
+		if not entry is Dictionary:
+			problems.append(path + ": non è un oggetto")
+			continue
+		_check_fields(entry, MAP_FIELDS, path, problems)
+		if not _are_known(entry.get("boss"), &"boss") or entry.boss.size() > rules().boss.moltiplicatori_salute.size():
+			problems.append(path + ": boss impossibili")
+		elif not _are_different(entry.get("eroi"), ids(&"personaggi")) or entry.eroi.size() < entry.boss.size():
+			problems.append(path + ": eroi impossibili")
+		if not _is_level(entry.get("da")) or not _is_level(entry.get("a")) or entry.da < 1 or entry.a < entry.da or entry.a > MAX_LEVEL:
+			problems.append(path + ": livelli impossibili")
+		if not entry.get("premio") is StringName or entry.premio not in ids(&"carte") + ids(&"artefatti"):
+			problems.append(path + ".premio: non esiste")
+		if not entry.get("sfide") is Dictionary or entry.sfide.keys() != entry.sfide.keys().filter(func(key: String) -> bool:
+				return key in MAP_CHALLENGES and entry.sfide[key] is int) or "vinci" not in entry.sfide:
+			problems.append(path + ".sfide: valori impossibili")
+		if not entry.get("regole") is Dictionary or not entry.regole.keys().all(func(key: String) -> bool:
+				return key in MAP_FLAGS and is_same(entry.regole[key], true) \
+						or key in MAP_AMOUNTS and entry.regole[key] is float and entry.regole[key] > 0.0 \
+						or key == "branco" and _is_pack(entry.regole[key])):
+			problems.append(path + ".regole: valori impossibili")
+
+
+static func _is_level(value: Variant) -> bool:
+	return value is int or value is float
 
 
 ## Controlla chi deve esserci per forza. Eroi e boss della notte sono già a posto.

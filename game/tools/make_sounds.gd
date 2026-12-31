@@ -46,6 +46,11 @@ const MIX := {
 	&"morte": {db = -23.3, rise = 0.03, fall = 0.2},
 	&"esplosione": {db = -17.5, rise = 0.035, fall = 0.6},
 	&"marea": {db = -17.5, rise = 0.9, fall = 1.6},
+	&"tuffo": {db = -16.5, rise = 0.03, fall = 0.7},
+	&"fiato": {db = -17.5, rise = 0.3, fall = 0.12},
+	&"fiato_spezzato": {db = -17.0, rise = 0.01, fall = 0.4},
+	&"soffio": {db = -16.5, rise = 0.12, fall = 0.9},
+	&"divisione": {db = -17.5, rise = 0.03, fall = 0.4},
 }
 
 static var _rng := RandomNumberGenerator.new()
@@ -415,6 +420,72 @@ static func _marea() -> PackedFloat32Array:
 		var deep := _voice(4.5, [[0.0, note * 0.94], [2.2, note], [4.5, note * 0.89]], 0.003, 0.0)
 		deep = _filter(deep, &"low", _curve([[0.0, 420.0]]), 0.6)
 		_add(out, _shape(deep, _curve([[0.0, 0.0], [1.8, 1.0], [2.8, 0.9], [4.5, 0.0]])), 0.3)
+	return out
+
+
+## Il casco che si spacca, la corda che si tende, e il Palombaro trascinato via nell'acqua.
+static func _tuffo() -> PackedFloat32Array:
+	var out := _modes(2.0, 0.02, [
+		[311.0, 0.35, 1.0], [478.0, 0.3, 0.8], [842.0, 0.18, 0.6], [1390.0, 0.1, 0.35], [155.0, 0.3, 0.6],
+	])
+	var glass := _filter(_noise(2.0), &"band", _curve([[0.0, 3000.0], [0.3, 1800.0]]), 1.0)
+	_add(out, _shape(glass, _curve([[0.0, 1.0], [0.05, 0.5], [0.22, 0.0]])), 0.35)
+	var rope := _voice(0.7, [[0.0, 95.0], [0.6, 210.0]], 0.05, 0.7)
+	rope = _formants(rope, [[[[0.0, 500.0], [0.7, 1100.0]], 7.0, 1.0]])
+	_add(out, _shape(rope, _curve([[0.0, 0.0], [0.2, 0.7], [0.55, 1.0], [0.7, 0.0]])), 0.5, 0.2)
+	var water := _filter(_noise(1.3), &"low", _curve([[0.0, 1500.0], [0.3, 900.0], [1.3, 300.0]]), 0.7)
+	_add(out, _shape(water, _curve([[0.0, 0.0], [0.12, 1.0], [0.5, 0.45], [1.3, 0.0]])), 0.8, 0.7)
+	for i in 12:
+		_bubble(out, _rng.randf_range(0.9, 1.75), _rng.randf_range(220.0, 520.0), 0.09, 0.1)
+	return out
+
+
+## Il Soffio si riempie d'aria: un risucchio che sale e resta sospeso.
+static func _fiato() -> PackedFloat32Array:
+	var out := _formants(_noise(2.0), [
+		[[[0.0, 320.0], [1.6, 760.0], [2.0, 800.0]], 8.0, 1.2],
+		[[[0.0, 850.0], [1.6, 1900.0], [2.0, 2000.0]], 10.0, 0.9],
+		[[[0.0, 2300.0], [2.0, 3300.0]], 6.0, 0.25],
+	])
+	return _shape(out, _curve([[0.0, 0.0], [0.5, 0.35], [1.6, 1.0], [2.0, 0.6]]))
+
+
+## Il fiato che si spezza: un colpo di tosse, l'aria che scappa e la tela che si affloscia.
+static func _fiato_spezzato() -> PackedFloat32Array:
+	var throat := _voice(1.1, [[0.0, 190.0], [0.15, 120.0], [1.1, 62.0]], 0.08, 0.8)
+	_add(throat, _noise(1.1), 0.5)
+	var out := _formants(throat, [
+		[[[0.0, 820.0], [0.2, 520.0], [1.1, 280.0]], 5.0, 1.2],
+		[[[0.0, 1800.0], [0.2, 1200.0], [1.1, 800.0]], 6.0, 0.6],
+	])
+	out = _shape(out, _curve([[0.0, 1.0], [0.12, 0.9], [0.2, 0.15], [0.3, 0.75], [0.5, 0.2], [1.1, 0.0]]))
+	var sail := _filter(_noise(1.1), &"low", _curve([[0.0, 500.0], [1.1, 250.0]]), 0.8)
+	_add(out, _shape(_shape(sail, _flutter(11.0, 1.0, 1.1)), _curve([[0.0, 0.0], [0.3, 0.8], [1.1, 0.0]])), 0.5)
+	return out
+
+
+## Il soffio: una folata che arriva addosso, piena all'inizio e poi sempre più larga.
+static func _soffio() -> PackedFloat32Array:
+	var air := _filter(_noise(2.4), &"low", _curve([[0.0, 700.0], [0.3, 1500.0], [2.4, 350.0]]), 0.7)
+	var out := _formants(_noise(2.4), [
+		[[[0.0, 800.0], [0.3, 620.0], [2.4, 300.0]], 6.0, 1.0],
+		[[[0.0, 2000.0], [0.3, 1300.0], [2.4, 700.0]], 7.0, 0.6],
+	])
+	_add(out, air, 0.7)
+	return _shape(out, _curve([[0.0, 0.0], [0.15, 1.0], [0.8, 0.6], [2.4, 0.0]]))
+
+
+## Il Banco che si apre in due: uno strappo bagnato, con i pesci che guizzano via.
+static func _divisione() -> PackedFloat32Array:
+	var tear := _filter(_noise(1.0), &"band", _curve([[0.0, 500.0], [0.35, 1500.0], [1.0, 600.0]]), 0.9)
+	var out := _shape(tear, _curve([[0.0, 0.2], [0.3, 1.0], [0.4, 0.4], [1.0, 0.0]]))
+	out = _shape(out, _flutter(24.0, 0.8, 1.0))
+	for note: float in [98.0, 147.0]:
+		var throat := _voice(1.0, [[0.0, note], [0.3, note * 1.6], [1.0, note * 0.9]], 0.04, 0.4)
+		throat = _formants(throat, [[[[0.0, 350.0], [0.3, 700.0], [1.0, 350.0]], 5.0, 1.0]])
+		_add(out, _shape(throat, _curve([[0.0, 0.3], [0.3, 1.0], [1.0, 0.0]])), 0.5)
+	for i in 22:
+		_bubble(out, _rng.randf_range(0.2, 0.85), _rng.randf_range(400.0, 1100.0), 0.05, 0.14)
 	return out
 
 

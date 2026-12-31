@@ -1,6 +1,5 @@
 extends CampaignCase
-## Le schermate con le regole delle notti dalla 7 in poi, lette da dati/notti_intere.json: quelle che nel gioco non ci
-## sono ancora si provano già. La storia può mancare: qui non la si legge.
+## Le schermate con le regole delle notti dalla 7 in poi. La storia qui non la si legge.
 
 ## Notte → le righe delle sue regole. Le notti che mancano non ne hanno.
 const RULES := {
@@ -8,14 +7,16 @@ const RULES := {
 	6: ["Nebbia fitta: in preparazione non vedi gli occhi."],
 	9: ["Un solo lato: in ogni round arrivano tutti dallo stesso lato, ogni volta diverso."],
 	11: ["Dispensa: cominci con 100 di olio in più, ma a fine round non ne arriva."],
-	12: ["Luce fissa: si può accendere solo la luce Media."],
+	12: ["Luce fissa: si può accendere solo la luce Media o Larga.",
+			"Turni decisi: combattono Becchino e Veggente, in quest'ordine."],
 	13: ["Nebbia fitta: in preparazione non vedi gli occhi."],
 	14: ["Due boss insieme: all'ultimo round, con meno salute. Olio e Occhi li dà l'ultimo che cade."],
 	16: ["Faro ferito: il faro comincia con il 50% della salute."],
 	17: ["Niente Mura: le Mura non si comprano, ma il faro ha 80 di salute in più."],
-	18: ["Faro ferito: il faro comincia con il 50% della salute."],
+	18: ["Faro ferito: il faro comincia con il 50% della salute.",
+			"Branco: oltre ai boss e a chi portano con sé, arrivano solo polene, granchi campanari e naufraghi."],
 	19: ["Tutti insieme: i gruppi arrivano più ravvicinati."],
-	20: ["Luce fissa: si può accendere solo la luce Stretta."],
+	20: ["Luce fissa: si può accendere solo la luce Stretta.", "Senza patti: tra le carte non ci sono patti."],
 	21: ["Senza patti: tra le carte non ci sono patti."],
 	22: ["Due boss insieme: all'ultimo round, con meno salute. Olio e Occhi li dà l'ultimo che cade."],
 	23: ["Branco: oltre ai boss e a chi portano con sé, arrivano solo polene, granchi campanari e naufraghi."],
@@ -30,7 +31,7 @@ const RULES := {
 }
 ## Notte → chi combatte, nella pagina della campagna. Le altre dicono "Chi combatte".
 const TEAMS := {
-	7: "Il Guardiano, e uno a scelta", 9: "Chi combatte: due a scelta", 12: "Chi combatte: due a scelta",
+	7: "Il Guardiano, e uno a scelta", 9: "Chi combatte: due a scelta",
 	15: "Il Cerusico, e uno a scelta", 16: "Chi combatte: tre a scelta", 17: "Chi combatte: tre a scelta",
 	19: "Chi combatte: tre a scelta", 21: "Chi combatte: tre a scelta", 22: "Chi combatte: tre a scelta",
 	23: "Chi combatte: tre a scelta", 24: "Chi combatte: tre a scelta", 25: "Chi combatte: tre a scelta",
@@ -44,7 +45,6 @@ const COVERED_PX := 8.0
 
 
 func test_every_rule_has_its_line() -> void:
-	_all_nights()
 	for night in range(1, Nights.count() + 1):
 		eq(Array(Play.rule_lines(night)), RULES.get(night, []), "notte %d" % night)
 	Db.override("notti.11.regole.dispensa", 70)
@@ -55,7 +55,6 @@ func test_every_rule_has_its_line() -> void:
 
 ## Chi non può mancare sta per primo, e si legge quanti altri se ne scelgono. Con l'ordine già deciso si vede quello.
 func test_campaign_tells_who_fights() -> void:
-	_all_nights()
 	for night in range(1, Nights.count() + 1):
 		var page := await _campaign_page(night)
 		eq(page.get_node("%HeroesTitle").text, TEAMS.get(night, "Chi combatte"), "notte %d" % night)
@@ -74,7 +73,6 @@ func test_campaign_tells_who_fights() -> void:
 
 ## Dove eroi e boss stanno affiancati, gli occhi sono all'altezza del centro dei ritratti.
 func test_boss_eyes_are_level_with_the_portraits() -> void:
-	_all_nights()
 	var side_by_side := 0
 	for canvas: Vector2i in [PHONE, CANVASES[-1]]:
 		for night: int in [1, 2, 3, 4, 5, 6, 14, 20]:
@@ -95,7 +93,6 @@ func test_boss_eyes_are_level_with_the_portraits() -> void:
 
 ## La linea tra chi arriva insieme prende posto solo nelle notti in cui serve: le altre schermate restano com'erano.
 func test_line_takes_room_only_when_needed() -> void:
-	_all_nights()
 	for night: int in [0, 1, 6, 8, 14, 30]:
 		var screen := _order_screen(night)
 		await _open_alone(screen)
@@ -109,7 +106,6 @@ func test_line_takes_room_only_when_needed() -> void:
 
 ## I round scritti sui posti stanno dentro la cornice, anche in quattro.
 func test_rounds_stay_inside_the_frame() -> void:
-	_all_nights()
 	for canvas in CANVASES:
 		for night: int in [0, 7, 16, 28, 29, 30]:
 			var screen := _order_screen(night)
@@ -131,7 +127,6 @@ func test_rounds_stay_inside_the_frame() -> void:
 
 ## Un gruppo di occhi per blocco di round. Chi arriva insieme sta nello stesso gruppo, e ognuno si vede intero.
 func test_bosses_together_are_close() -> void:
-	_all_nights()
 	for night: int in [8, 14, 22, 28, 30]:
 		var expected := Nights.bosses(night).map(func(kind: StringName) -> Array: return [kind])
 		expected[-1].append_array(Nights.together(night))
@@ -149,7 +144,6 @@ func test_bosses_together_are_close() -> void:
 
 ## Senza chi non può mancare non si comincia, e si legge perché; toccando chi è di troppo si rimedia.
 func test_team_needs_the_required_hero() -> void:
-	_all_nights()
 	for case: Array in [[7, &"guardiano", "il Guardiano", [&"becchino", &"veggente"]],
 			[15, &"cerusico", "il Cerusico", [&"veggente", &"guardiano"]]]:
 		var screen := _order_screen(case[0])
@@ -186,7 +180,6 @@ func test_team_needs_the_required_hero() -> void:
 
 ## Una luce vietata resta al suo posto, spenta, e dice perché. Non la sceglie niente: né il dito, né la tastiera.
 func test_forbidden_light_does_not_answer() -> void:
-	_all_nights()
 	for night: int in [12, 20, 27, 8]:
 		var play := await _play(night, 1)
 		var panel: ControlPanel = play.get_node("%Panel")
@@ -214,9 +207,8 @@ func test_forbidden_light_does_not_answer() -> void:
 	Db.reset()
 
 
-## Con una luce sola non c'è niente da scegliere: si accende subito.
+## Con le luci contate non c'è altro da scegliere: si accende subito.
 func test_ignite_at_once_with_a_fixed_light() -> void:
-	_all_nights()
 	for night: int in [12, 20, 27]:
 		var controller := RunController.new()
 		controller.start(3, night)
@@ -235,8 +227,7 @@ func test_ignite_at_once_with_a_fixed_light() -> void:
 
 ## Ciò che la notte non vende resta al suo posto, spento, con scritto che non è serata. Gli altri si comprano.
 func test_upgrades_not_for_sale() -> void:
-	_all_nights()
-	for case: Array in [[11, [&"riserva"]], [12, [&"lente"]], [17, [&"mura"]], [20, [&"lente"]], [24, [&"riserva"]], [8, []]]:
+	for case: Array in [[11, [&"riserva"]], [12, []], [17, [&"mura"]], [20, [&"lente"]], [24, [&"riserva"]], [8, []]]:
 		var play := await _play(case[0], 1)
 		var s := play.controller.state
 		s.oil = 999
@@ -263,7 +254,6 @@ func test_upgrades_not_for_sale() -> void:
 
 ## Quanta salute dà la scorta lo si legge com'è davvero, anche se il faro comincia ferito.
 func test_aid_note_tells_the_real_health() -> void:
-	_all_nights()
 	for night: int in [8, 16, 18, 29]:
 		var page := await _campaign_page(night, true)
 		var extra := RunState.new_run(1, night, true).hp - RunState.new_run(1, night).hp
@@ -274,7 +264,6 @@ func test_aid_note_tells_the_real_health() -> void:
 
 ## Con le Mura vietate, anche se è l'unica cosa che ci si potrebbe permettere, nessun segno invita a comprarle.
 func test_nothing_invites_to_buy_what_is_not_sold() -> void:
-	_all_nights()
 	var play := await _play(17, 1)
 	var s := play.controller.state
 	s.oil = 999
@@ -289,7 +278,6 @@ func test_nothing_invites_to_buy_what_is_not_sold() -> void:
 
 ## Gli occhi in preparazione stanno dove poi arrivano davvero i boss.
 func test_preview_shows_every_boss_on_its_side() -> void:
-	_all_nights()
 	for night: int in [8, 14, 22, 30]:
 		var play := await _play(night, Nights.rounds(night))
 		var shown := play.arena.preview_views.filter(func(view: EnemyView) -> bool: return view.kind in Db.ids(&"boss"))
@@ -313,7 +301,6 @@ func test_preview_shows_every_boss_on_its_side() -> void:
 
 ## Con Turni decisi, o con un eroe solo, dopo la storia si va dritti alla carta.
 func test_decided_turns_skip_the_team() -> void:
-	_all_nights()
 	await _open_with(25)
 	_main._start(26, false)
 	await _ready_to_tap()
@@ -324,7 +311,6 @@ func test_decided_turns_skip_the_team() -> void:
 
 ## Ogni notte entra in pagina Campagna, anche nel caso più alto: con la scorta e in corso.
 func test_campaign_page_fits() -> void:
-	_all_nights()
 	for canvas in CANVASES:
 		for night in range(7, Nights.count() + 1):
 			for running: bool in [false, true]:
@@ -339,7 +325,6 @@ func test_campaign_page_fits() -> void:
 
 ## Ogni notte entra nelle altre schermate: squadra, carte, preparazione, pausa e fine.
 func test_other_screens_fit() -> void:
-	_all_nights()
 	for canvas in CANVASES:
 		var whole := Rect2(Vector2.ZERO, canvas)
 		for night in range(7, Nights.count() + 1):
@@ -374,7 +359,6 @@ func test_other_screens_fit() -> void:
 
 ## Alla fine della notte più lunga le carte sono quattro, più l'artefatto. Senza patti chi entra ne ha due sue.
 func test_cards_and_result_fit() -> void:
-	_all_nights()
 	var by_length := Db.ids(&"carte").duplicate()
 	by_length.sort_custom(func(a: StringName, b: StringName) -> bool: return Db.card_effect(a).length() > Db.card_effect(b).length())
 	for canvas in CANVASES:

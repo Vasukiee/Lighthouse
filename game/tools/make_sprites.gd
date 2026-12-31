@@ -10,6 +10,7 @@ extends SceneTree
 
 const ART_DIR := "res://art"
 const Logo := preload("res://tools/logo_art.gd")
+const Bosses := preload("res://tools/boss_art.gd")
 
 const PALETTE := {
 	# Grigi freddi, dal contorno al sale.
@@ -1317,6 +1318,24 @@ const ICONS := {
 		"............1661",
 		".............11.",
 	],
+	&"falo": [
+		"........1.......",
+		".......1o1......",
+		"......1oo1......",
+		"...1..1oyo1.....",
+		"..1o11oyyo1.1...",
+		"..1oo1oyyoo1o1..",
+		"..1oyooywyooo1..",
+		"..1oyyywwyyoo1..",
+		"...1oywwwyyo1...",
+		"....1oywwyo1....",
+		"..1111oyyo1111..",
+		".14441111114431.",
+		".15544111144331.",
+		"1556544415544331",
+		"1655444335543331",
+		"1111111111111111",
+	],
 	&"notte_corta": [
 		"........1.......",
 		".......1y1......",
@@ -1694,6 +1713,24 @@ const ICONS := {
 		".....166661.....",
 		"....15555551....",
 		"....11111111....",
+	],
+	&"ampolla": [
+		"......oooo......",
+		"......oooo......",
+		".....111111.....",
+		"......1771......",
+		"......1771......",
+		"......1771......",
+		".....178871.....",
+		"....17888871....",
+		"...1788888871...",
+		"..17wwyyyyyy71..",
+		"..17wyyyyyyy71..",
+		"..17wyyyyyyo71..",
+		"..17yyyyyyoo71..",
+		"...17yyyyoo71...",
+		"....11111111....",
+		"................",
 	],
 	# Obiettivi, e quello che non si conosce ancora.
 	&"prima_campana": [
@@ -2297,6 +2334,7 @@ static func build() -> Dictionary[String, Image]:
 		var size := Vector2i(rows[0].length(), rows.size())
 		images["%s_corpo" % id] = _strip([_draw(rows), _draw(second)] as Array[Image])
 		images["%s_occhi" % id] = _draw_eyes(id, size)
+	_add_boss_looks(images)
 	for id: StringName in CHARACTERS:
 		images[id] = _draw(CHARACTERS[id])
 	for id: StringName in ICONS:
@@ -2315,6 +2353,25 @@ static func build() -> Dictionary[String, Image]:
 	back.blend_rect(front, Rect2i(Vector2i.ZERO, front.get_size()), Vector2i.ZERO)
 	images["app_normale"] = _enlarge(back.get_region(APP_CROP), APP_CROP_SCALE)
 	return images
+
+
+## Gli aspetti che i boss prendono mentre combattono, vedi EnemyView.LOOKS.
+static func _add_boss_looks(images: Dictionary[String, Image]) -> void:
+	var suit := images["palombaro_corpo"]
+	var half := Vector2i(suit.get_width() / 2, suit.get_height())
+	var broken: Array[Image] = []
+	for i in 2:
+		broken.append(Bosses.broken_suit(suit.get_region(Rect2i(Vector2i(i * half.x, 0), half))))
+	images["palombaro_rotto_corpo"] = _strip(broken)
+	images["palombaro_rotto_occhi"] = Bosses.cracked_eye(images["palombaro_occhi"])
+	var colour := Color(Db.boss(&"banco").occhi.colore as String)
+	for id: StringName in Bosses.SHOALS:
+		images["%s_corpo" % id] = _strip([Bosses.shoal(id, 0), Bosses.shoal(id, 1)] as Array[Image])
+		var frames: Array[Image] = []
+		var ring: Dictionary = Bosses.EYE_RINGS[id]
+		for i in SWIM_FRAMES:
+			frames.append(_draw_eye_frame(_ring(ring, TAU / ring.repeat * i / SWIM_FRAMES), Bosses.SHOALS[id].size, colour))
+		images["%s_occhi" % id] = _strip(frames)
 
 
 ## La nebbia di notte e il chiarore della lanterna, a gradini sfumati con un retino.
@@ -2416,6 +2473,11 @@ static func _eye_frames(id: StringName, movement: StringName) -> Array[Array]:
 		&"si_aprono_a_turno":
 			for count in range(1, open.size()):
 				frames.append(open.slice(0, count))
+			# Mentre trattiene il fiato sono più grandi, e si chiudono uno alla volta. Senza fiato sono socchiusi.
+			var wide := open.map(func(eye: Array) -> Array: return [eye[0], eye[1], &"tondo_grande"])
+			for count in range(open.size(), 0, -1):
+				frames.append(wide.slice(0, count))
+			frames.append(open.map(func(eye: Array) -> Array: return [eye[0], eye[1], &"socchiuso"]))
 		&"tremolio":
 			for i in range(1, TREMBLE_FRAMES):
 				frames.append(_tremble(open, i))

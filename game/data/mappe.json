@@ -1,0 +1,11 @@
+{
+	"luce_falsa": {
+		"eroi": ["becchino", "veggente", "guardiano", "cerusico"], "boss": ["banco", "palombaro"], "da": 4, "a": 17,
+		"regole": {"occhi_falsi": true, "due_ondate": 0.25}, "sfide": {"vinci": 0, "pesanti": 6, "boss_pesanti": 0}, "premio": "falo"
+	},
+	"lampada_assetata": {
+		"eroi": ["becchino", "veggente", "guardiano", "cerusico"], "boss": ["banco", "soffio"], "da": 1, "a": 21,
+		"regole": {"luce_a_pagamento": 0.4, "centro_vicino": true, "branco": ["naufrago", "levriero", "grappolo", "polena", "falena"]},
+		"sfide": {"vinci": 0, "senza_riserva": 0, "larga_finale": 0}, "premio": "ampolla"
+	}
+}

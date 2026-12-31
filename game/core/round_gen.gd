@@ -9,16 +9,25 @@ const FALLBACK := &"naufrago"
 ## {groups: [{side: float (radianti), enemies: Array[StringName]}], bosses: Array[StringName]}.
 ## Se al posto del boss arriva una Nemesi il round è lo stesso, senza di lui: vedi Nemeses.
 ## Senza boss l'elenco è vuoto, con più di uno il primo è quello del blocco. Da che lato arrivano lo dice boss_sides().
-static func generate(s: RunState) -> Dictionary:
+## Dove le ondate sono due, `heavy` dice quale: senza, quella scelta.
+static func generate(s: RunState, heavy: bool = s.map.heavy) -> Dictionary:
 	var rules: Dictionary = Db.rules().composizione
-	var rng := s.rng("round")
+	# L'ondata pesante è un'altra, non la stessa con qualcuno in più.
+	var rng := s.rng("heavy" if heavy else "round")
 	var bosses := _bosses(s)
 	var number := s.enemy_round()
-	var weight := roundi(rules.base + rules.per_round * number)
-	if not bosses.is_empty():
-		weight = roundi(weight * rules.quota_con_boss)
-	var enemies := RunState.shuffled(_draw_enemies(_draw_kinds(s, rng), number, weight, rng), rng)
-	_show_guaranteed_debut(enemies, number)
+	var weight := roundi(rules.base + rules.per_round[Nights.growth_key(s.night)] * number)
+	var more: float = Nights.rule(s.night, &"due_ondate", 0.0) if heavy else 0.0
+	var share: float = 1.0 if bosses.is_empty() else rules.quota_con_boss
+	var usual := roundi(roundi(weight * (1.0 + more)) * share)
+	if s.has_card(&"falo"):
+		# Almeno uno in più: arrotondando, con il boss il prezzo del patto poteva sparire.
+		weight = maxi(usual + 1, roundi(roundi(weight * (1.0 + more + Db.card(&"falo").piu_nemici)) * share))
+	else:
+		weight = usual
+	var enemies := RunState.shuffled(_draw_enemies(_draw_kinds(s, rng), 1 if FalseEyes.are_on(s) else number, weight, rng), rng)
+	if not FalseEyes.are_on(s):
+		_show_guaranteed_debut(enemies, number)
 	var groups: Array[Dictionary] = []
 	for i: int in rules.gruppi:
 		var members: Array[StringName] = []
@@ -34,7 +43,8 @@ static func generate(s: RunState) -> Dictionary:
 
 
 ## Ciò che si vede in preparazione: {side, kinds: Array[StringName]} del primo gruppo, senza quantità, e
-## {bosses, boss_sides}, ogni boss con il suo lato. Vuoto con la carta Occhi chiusi e nelle notti di Nebbia fitta.
+## {bosses, boss_sides}, ogni boss con il suo lato. I tipi sono quelli che si vedono: dove gli occhi mentono, i loro.
+## Vuoto con la carta Occhi chiusi e nelle notti di Nebbia fitta.
 static func preview(s: RunState) -> Dictionary:
 	if &"occhi_chiusi" in s.cards or Nights.rule(s.night, &"nebbia_fitta"):
 		return {}
@@ -42,12 +52,34 @@ static func preview(s: RunState) -> Dictionary:
 	var first: Dictionary = result.groups[0]
 	var kinds: Array[StringName] = []
 	for id: StringName in first.enemies:
-		if id not in kinds:
-			kinds.append(id)
+		var shown := FalseEyes.seen_as(s, id)
+		if shown not in kinds:
+			kinds.append(shown)
 	return {
 		side = first.side, kinds = kinds, bosses = result.bosses,
 		boss_sides = boss_sides(s.night, first.side, result.bosses.size()),
 	}
+
+
+## Ciò che si sa delle due ondate tra cui si sceglie, prima la leggera: per ognuna, di chi sono gli occhi che si vedranno,
+## quanti, e chi è davvero, &"" se non si sa ancora. Dalla più numerosa. Vuoto dove non si sceglie.
+static func waves(s: RunState) -> Array[Array]:
+	var result: Array[Array] = []
+	if not Maps.has_two_waves(s):
+		return result
+	for heavy: bool in [false, true]:
+		var counts := {}
+		for group: Dictionary in generate(s, heavy).groups:
+			for kind: StringName in group.enemies:
+				counts[kind] = counts.get(kind, 0) + 1
+		var wave: Array[Dictionary] = []
+		for kind: StringName in counts:
+			wave.append({eyes = FalseEyes.seen_as(s, kind), count = counts[kind],
+					kind = kind if FalseEyes.is_known(s, kind) else &""})
+		wave.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return a.count > b.count or a.count == b.count and String(a.eyes) < String(b.eyes))
+		result.append(wave)
+	return result
 
 
 ## Da che lato arriva ognuno dei boss di un round: il primo con il primo gruppo, gli altri a parti uguali di giro.
@@ -101,7 +133,11 @@ static func _draw_kinds(s: RunState, rng: RandomNumberGenerator) -> Array[String
 	for id: StringName in Db.ids(&"nemici") if pack == null else pack:
 		# Chi nasce solo da altri nemici, come la Larva, non ha un round di comparsa.
 		var first_round: int = Db.enemy(id).get("dal_round", number + 1)
-		if first_round == number or (first_round < number and Db.enemy(id).garantito):
+		if FalseEyes.are_on(s):
+			# Tutte dal primo round: se comparissero una alla volta si capirebbe chi sono.
+			if id in FalseEyes.kinds():
+				old.append(id)
+		elif first_round == number or (first_round < number and Db.enemy(id).garantito):
 			kinds.append(id)
 		elif first_round < number:
 			old.append(id)

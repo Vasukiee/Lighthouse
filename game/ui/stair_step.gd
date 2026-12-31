@@ -31,11 +31,20 @@ const KNOWN_COLOUR := Color(1.0, 0.941, 0.784)
 const WAITING_COLOUR := Color(0.949, 0.706, 0.361)
 const CLOSED_COLOUR := Color(0.47, 0.54, 0.6)
 const OVER_COLOUR := Color(0.9, 0.95, 0.98)
+## Quanto dista dal bordo destro la luna rossa delle notti vinte in Esperto, e quanto posto le lasciano le scritte.
+const MOON_PX := 24.0
+const MOON_ROOM_PX := 30.0
+## In Esperto il numero sta sulla porta: dove comincia la porta, e di quanto si abbassa il numero.
+const DOOR_AT := Vector2(31, 2)
+const DOOR_NUMBER_PX := 14.0
 
 var _lamp := CLOSED
+var _has_moon := false
+var _has_door := false
+var _is_won := false
 
 
-## `run_round`: il round a cui è arrivata, se è quella in corso, altrimenti 0. `is_over`: la campagna è finita.
+## `night` è un numero di partita, vedi Expert. `run_round`: il round a cui è arrivata, se è quella in corso, altrimenti 0. `is_over`: la campagna è finita.
 func setup(night: int, profile: Dictionary, run_round: int, is_over: bool) -> void:
 	var is_open := Campaign.is_open(profile, night)
 	var is_won := Campaign.is_won(profile, night)
@@ -43,7 +52,7 @@ func setup(night: int, profile: Dictionary, run_round: int, is_over: bool) -> vo
 	mouse_filter = MOUSE_FILTER_PASS if is_open else MOUSE_FILTER_IGNORE
 	_lamp = OUT if is_over else LIT if is_won else WAITING if is_open else CLOSED
 	var colour := OVER_COLOUR if is_over else KNOWN_COLOUR if is_won else WAITING_COLOUR if is_open else CLOSED_COLOUR
-	var title := Story.title(night) if is_open else Db.text("campagna.ignoto")
+	var title := Story.title(Expert.base(night)) if is_open else Db.text("campagna.ignoto")
 	var state := ""
 	%Note.text = ""
 	if run_round > 0:
@@ -54,12 +63,17 @@ func setup(night: int, profile: Dictionary, run_round: int, is_over: bool) -> vo
 		%Note.text = Db.text("campagna.scorta.segno")
 	elif is_open:
 		state = Db.text("campagna.vinta" if is_won else "campagna.da_giocare")
-	%Number.text = str(night)
+	_has_door = Expert.is_on(night)
+	_is_won = is_won
+	_has_moon = is_won and _has_door
+	%Number.offset_top = DOOR_NUMBER_PX if _has_door else 0.0
+	%Texts.offset_right = -MOON_ROOM_PX if _has_moon else -PIXEL
+	%Number.text = str(Expert.base(night))
 	%Title.text = title
 	%Note.visible = not %Note.text.is_empty()
 	for label: Label in [%Number, %Title]:
 		label.add_theme_color_override("font_color", colour)
-	accessibility_name = ", ".join([Db.text("campagna.notte") % night, title, state].filter(
+	accessibility_name = ", ".join([Db.text("campagna.notte") % Expert.base(night), title, state].filter(
 			func(part: String) -> bool: return not part.is_empty()))
 	queue_redraw()
 
@@ -75,3 +89,7 @@ func _draw() -> void:
 		for x in LAMP[y].length():
 			if LAMP[y][x] != ".":
 				draw_rect(Rect2(from + Vector2(x, y) * PIXEL, Vector2(PIXEL, PIXEL)), _lamp[LAMP[y][x]])
+	if _has_door:
+		SkullDoor.draw(self, Vector2(DOOR_AT.x, size.y - DOOR_AT.y), _is_won)
+	if _has_moon:
+		Moons.draw_one(self, Vector2(size.x - MOON_PX, snappedf(size.y / 2.0, PIXEL) - Moons.SHAPE.size()), Moons.RED)

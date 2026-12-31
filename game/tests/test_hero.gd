@@ -1,6 +1,6 @@
 extends TestCase
-## Occhi e potenziamenti dell'eroe. I valori attesi sono quelli decisi per il gioco,
-## e per prezzi e rimborso quelli della 0.4.
+## Occhi e potenziamenti dell'eroe. I valori attesi sono quelli della spec, sezione 6,
+## e per prezzi e rimborso quelli della spec della 0.4.
 
 const ORDER: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 const TICK := Combat.TICK
@@ -24,7 +24,10 @@ func test_eyes_for_every_creature() -> void:
 			for kind: StringName in expected:
 				var c := _combat(source)
 				c.state.debt_rounds = debt
-				c.damage(c.spawn(kind, 0.0, 10.0), 1e5, source)
+				var e := c.spawn(kind, 0.0, 10.0)
+				# La prima volta il Palombaro non muore: torna.
+				e.act = 1
+				c.damage(e, 1e5, source)
 				eq(c.state.eyes, expected[kind], "%s ucciso da %s, debito %d" % [kind, source, debt])
 
 

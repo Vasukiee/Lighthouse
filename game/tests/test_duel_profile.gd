@@ -192,3 +192,26 @@ func test_the_test_copy() -> void:
 	await _reopen_and_continue()
 	eq([_main.controller.state.duel, _main.music.mode], [&"scucito", Music.Mode.SILENCE])
 	await _close()
+
+
+## Il boss chiesto è quello che si affronta, dalla preparazione del suo round e con ciò che si sarebbe guadagnato.
+func test_the_boss_copy() -> void:
+	eq([Play.forced_boss(["--boss=nessuno"]), Play.forced_boss(["--nemesi=scucito"]), Play.forced_boss(["--boss=banco"])],
+			[&"", &"", &"banco"])
+	await _open()
+	eq(_main._forced_boss, &"")
+	_main._forced_boss = &"banco"
+	await _tap_on(_main.screen.get_node("%Free"))
+	for id: StringName in [&"becchino", &"veggente", &"guardiano"]:
+		await _tap_on(_main.screen.tiles[id])
+	await _tap_on(_main.screen.get_node("%Confirm"))
+	await _choose_card()
+	var s: RunState = _main.controller.state
+	eq([s.phase, s.round, s.boss_order[0], s.active()], [&"prep", 5, &"banco", &"becchino"])
+	eq([s.oil, s.eyes, s.nemeses.rolls, s.artifact != &""], [171, 50, [1.0, 1.0, 1.0], true])
+	eq(RoundGen.preview(s).bosses, [&"banco"])
+	# Chiusa e riaperta è ancora lì, e non si salta un'altra volta.
+	await _reopen_and_continue()
+	eq([_main.controller.state.round, _main.controller.state.oil], [5, 171])
+	eq(_main.controller.skip_to_boss(&"soffio"), false)
+	await _close()

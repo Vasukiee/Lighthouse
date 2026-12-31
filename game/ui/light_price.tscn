@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://art/icona_olio.png" id="1"]
+
+[node name="Price" type="HBoxContainer"]
+layout_mode = 3
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -21.0
+offset_bottom = -5.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 3
+alignment = 1
+
+[node name="Icon" type="TextureRect" parent="."]
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("1")
+expand_mode = 1
+
+[node name="Now" type="Label" parent="."]
+layout_mode = 2
+
+[node name="Next" type="Label" parent="."]
+modulate = Color(1, 1, 1, 0.72)
+layout_mode = 2
+theme_type_variation = &"Small"

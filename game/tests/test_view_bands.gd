@@ -1,5 +1,5 @@
 extends BandsCase
-## Le fasce e le passive sul campo.
+## Le fasce e le passive sul campo: spec 0.3, sezioni 2, 3 e 6.
 
 const PX_PER_M := Arena.PX_PER_M
 const FRAME_S := 1.0 / 60.0
@@ -556,7 +556,7 @@ func test_hands_are_all_in_the_light() -> void:
 				e.angle = TAU * i / 12.0
 				e.data = e.data.merged({velocita = 0.0}, true)
 				e.data.erase("accorcia_max_m")
-				e.data.erase("accorcia_ogni_s")
+				e.data.erase("fiato")
 			arena.bind(c)
 			arena.sync(1.0)
 			_show_step(arena, c)

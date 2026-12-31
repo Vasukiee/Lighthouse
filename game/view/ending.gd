@@ -110,7 +110,7 @@ var _more_eyes: Array[EnemyView] = []
 static func kind_of(state: RunState) -> Kind:
 	if state.phase == &"lost":
 		return Kind.FALL
-	return Kind.DAWN if state.night in [0, Nights.total()] else Kind.GLOW
+	return Kind.DAWN if not state.is_night() or Expert.base(state.night) == Nights.total() else Kind.GLOW
 
 
 ## Prepara la fine sul campo che ha appena smesso di combattere. Va chiamata a partita chiusa; `light_m` è quanto
@@ -169,7 +169,7 @@ func go_on() -> void:
 
 
 func _is_last_night() -> bool:
-	return kind == Kind.DAWN and _state.night != 0
+	return kind == Kind.DAWN and _state.is_night()
 
 
 func _build() -> void:
@@ -229,6 +229,10 @@ func _build_ruin() -> void:
 
 func _fall() -> void:
 	_arena.calm = 0.0
+	if _t >= EYES_S.x:
+		# Quando si aprono gli altri, anche chi non era ancora arrivato alla luce guarda con i suoi occhi.
+		for view: EnemyView in _arena.views.values():
+			view.reveal()
 	_arena.tower.visible = false
 	_ruin.visible = true
 	_ruin.sideways = sideways
@@ -313,7 +317,7 @@ func _met() -> Dictionary:
 	var bosses: Array[StringName] = []
 	for number in range(1, _state.round):
 		past.round = number
-		var made := RoundGen.generate(past)
+		var made := RoundGen.generate(past, number in _state.map.heavies)
 		for group: Dictionary in made.groups:
 			_add_new(group.enemies, kinds)
 		bosses.append_array(made.bosses)
@@ -346,7 +350,8 @@ func _build_island() -> void:
 	if kind == Kind.GLOW:
 		for pit in _pits:
 			pit.material = EnemyView.BODY_MATERIAL
-			pit.modulate = PIT_LIT
+			# Si scoprono con la luce: la scena può cominciare dopo, quando il boss ha finito di morire.
+			pit.modulate = Color(PIT_LIT, 0.0)
 	else:
 		var shadow := _add_sprite(SHADOW)
 		shadow.centered = false

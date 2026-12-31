@@ -1,6 +1,6 @@
 extends TestCase
 ## Gli obiettivi: per ognuno chi lo ottiene e chi ci va vicino, quando si scrivono e cosa si ricava dal
-## passato.
+## passato. Spec degli obiettivi.
 
 const ORDER: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 const GUARDIAN_FIRST: Array[StringName] = [&"guardiano", &"becchino", &"veggente"]
@@ -26,7 +26,7 @@ class DyingStore extends SaveStore:
 		if not _dead:
 			super(d)
 
-	func clear_run(campaign := false) -> void:
+	func clear_run(campaign: int = 0) -> void:
 		if not _dead:
 			super(campaign)
 
@@ -39,7 +39,7 @@ func test_eighteen_with_texts() -> void:
 	eq(Achievements.ids().size(), 18)
 	var hidden := Achievements.ids().filter(func(id: StringName) -> bool: return Db.achievement(id).nascosto)
 	eq(hidden, [&"filo_di_fumo", &"colpo_alla_cieca"])
-	eq(Db.text("obiettivi.mietitura.come"), "Uccidi 18 nemici in 10 secondi.")
+	eq(Db.text("obiettivi.mietitura.come"), "Uccidi 14 nemici in 10 secondi.")
 	# Nessun testo svela una creatura a chi non l'ha ancora vista.
 	for id in Achievements.ids():
 		for creature in Bestiary.ids():
@@ -206,13 +206,13 @@ func test_mai_colpito_replaces_the_old_one() -> void:
 	var store := _store()
 	var profile := {
 		bestiary = {&"naufrago": _entry(4, 2)}, counted = {seed = 7, round = 3, discovered = [&"naufrago"]},
-		counted_night = {}, achievements = {
+		counted_night = {}, counted_map = {}, mappe = Maps.read({}), achievements = {
 			done = {&"alba": {seed = 7, read = true}, &"nemmeno_un_graffio": {seed = 7, read = true},
 					&"prima_campana": {seed = 7, read = false}, &"niente_mura": {seed = 7, read = true},
 					&"mani_pulite": {seed = 7, read = true}},
 			last_heroes = [&"guardiano"] as Array[StringName], full_bars = [&"becchino"] as Array[StringName],
 		},
-		nemesi = Nemeses.read({}), campagna = {vinte = {normale = {1: false}}, sconfitte = {2: 1}, lette = {1: [&"prima", &"dopo"]}, finita = 8},
+		nemesi = Nemeses.read({}), veglia = Vigil.read({}), campagna = {vinte = {normale = {1: false}, esperto = {}}, sconfitte = {2: 1}, lette = {1: [&"prima", &"dopo"]}, finita = 8},
 		settings = {volume = 0.5}, tutorial_seen = true,
 	}
 	store.save_profile(profile)

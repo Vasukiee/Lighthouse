@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://ui/sheet.tscn" id="7"]
 [ext_resource type="PackedScene" path="res://ui/artifact_offer.tscn" id="9"]
 [ext_resource type="PackedScene" path="res://ui/notice.tscn" id="8"]
+[ext_resource type="PackedScene" path="res://ui/wave_row.tscn" id="10"]
 [ext_resource type="FontFile" path="res://ui/caratteri/titoli.res" id="font_titoli"]
 
 [sub_resource type="ButtonGroup" id="speed"]
@@ -213,6 +214,11 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
 
+[node name="Waves" parent="Safe/Column/Bottom/Rows" instance=ExtResource("10")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
 [node name="Crew" parent="Safe/Column/Bottom/Rows" instance=ExtResource("5")]
 unique_name_in_owner = true
 layout_mode = 2
@@ -221,6 +227,51 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
+
+[node name="After" type="PanelContainer" parent="Safe/Column/Bottom"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"Bottom"
+
+[node name="Lines" type="VBoxContainer" parent="Safe/Column/Bottom/After"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="AfterTitle" type="Label" parent="Safe/Column/Bottom/After/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Warm"
+theme_override_fonts/font = ExtResource("font_titoli")
+theme_override_font_sizes/font_size = 32
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="AfterDetail" type="Label" parent="Safe/Column/Bottom/After/Lines"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="AfterButtons" type="HBoxContainer" parent="Safe/Column/Bottom/After/Lines"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Again" type="Button" parent="Safe/Column/Bottom/After/Lines/AfterButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Primary"
+
+[node name="ToBestiary" type="Button" parent="Safe/Column/Bottom/After/Lines/AfterButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="Guard" type="Control" parent="."]
 unique_name_in_owner = true
@@ -278,6 +329,20 @@ horizontal_alignment = 1
 
 [node name="PauseRules" type="Label" parent="Pause/Box"]
 unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="PauseChallengesTitle" type="Label" parent="Pause/Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"Warm"
+horizontal_alignment = 1
+
+[node name="PauseChallenges" type="Label" parent="Pause/Box"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 horizontal_alignment = 1
 autowrap_mode = 3

@@ -1,5 +1,5 @@
 extends BandsCase
-## Il Guardiano: chi sceglie, Lama di luce e la larghezza del raggio.
+## Il Guardiano: chi sceglie, Lama di luce e la larghezza del raggio. Spec delle fasce, sezioni 3-5.
 
 
 ## Prima chi minaccia il faro, poi il Bordo, dove colpisce meglio.

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cnbjjhhbqe7nt"
-path="res://.godot/imported/morte_palombaro.png-2363b824bd466df550bd970d9f99a058.ctex"
+uid="uid://bd3fe6ncbytjr"
+path="res://.godot/imported/icona_falo.png-905c12a5e244e8bea135acd2802f604f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/morte_palombaro.png"
-dest_files=["res://.godot/imported/morte_palombaro.png-2363b824bd466df550bd970d9f99a058.ctex"]
+source_file="res://art/icona_falo.png"
+dest_files=["res://.godot/imported/icona_falo.png-905c12a5e244e8bea135acd2802f604f.ctex"]
 
 [params]
 

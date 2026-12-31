@@ -656,8 +656,7 @@ func _shorten(play: Play, metres: float) -> void:
 	for i in roundi(by_moths / moth.accorcia_m):
 		c.spawn(&"falena", 0.0, 2.0).entered = true
 	if metres > by_moths:
-		c.spawn(&"soffio", 0.0, 12.0)
-		c.t = Db.boss(&"soffio").accorcia_ogni_s
+		c.spawn(&"soffio", 0.0, 12.0).is_blowing = true
 	c.refresh_light()
 	near(c.light, c.state.light - metres)
 

@@ -1,5 +1,5 @@
 extends TestCase
-## Cambiare le carte proposte, una volta per partita.
+## Cambiare le carte proposte, una volta per partita. Spec dei ritocchi 0.6.1, regola 3.
 
 const TRIO: Array[StringName] = [&"cerusico", &"becchino", &"guardiano"]
 ## Ricavate prima che le carte si potessero cambiare: [seme, notte, le proposte di tutta la partita]. A ogni scelta si

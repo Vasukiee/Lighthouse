@@ -4,5 +4,6 @@
 	"cassa_di_sale": {"durata_s": 5, "rallentamento": 0.4},
 	"lanterna_rossa": {"durata_s": 6},
 	"catrame": {"salute": 20},
-	"conchiglia": {}
+	"conchiglia": {},
+	"ampolla": {"durata_s": 6, "raggio_m": 8}
 }

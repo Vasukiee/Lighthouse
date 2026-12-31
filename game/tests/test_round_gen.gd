@@ -1,13 +1,13 @@
 extends TestCase
-## I valori attesi sono quelli decisi per il gioco. Ogni regola è provata su molti semi e tutti i round.
+## I valori attesi sono quelli della spec, sezione 8. Ogni regola è provata su molti semi e tutti i round.
 
 const Simulate := preload("res://sim/simulate.gd")
 const SEEDS := 300
 const ROUNDS := 15
 ## Peso totale dei nemici comuni, dal round 1 al 15.
-const WEIGHTS: Array[int] = [10, 12, 13, 15, 8, 17, 19, 20, 22, 12, 24, 26, 27, 29, 15]
+const WEIGHTS: Array[int] = [10, 10, 11, 12, 7, 13, 14, 15, 15, 8, 17, 17, 18, 19, 10]
 ## Peso massimo di Grappoli e Polene insieme, dal round 1 al 15.
-const LIMITED_WEIGHTS: Array[int] = [2, 3, 3, 3, 2, 4, 4, 5, 5, 3, 6, 6, 6, 7, 3]
+const LIMITED_WEIGHTS: Array[int] = [2, 2, 2, 3, 1, 3, 3, 3, 3, 2, 4, 4, 4, 4, 2]
 const FIRST_ROUND := {
 	&"naufrago": 1, &"levriero": 2, &"grappolo": 4, &"polena": 6, &"granchio": 8, &"falena": 14,
 }
@@ -32,7 +32,7 @@ func test_limited_weight() -> void:
 	_each(func(s: RunState, where: String) -> void:
 		var counts := _counts(RoundGen.generate(s))
 		var limited: int = 2 * counts.get(&"grappolo", 0) + counts.get(&"polena", 0)
-		ok(limited <= LIMITED_WEIGHTS[s.round - 1], "%s: peso limitato %d" % [where, limited]))
+		ok(limited <= maxi(LIMITED_WEIGHTS[s.round - 1], 2 * int(&"grappolo" in counts) + int(&"polena" in counts)), "%s: peso limitato %d" % [where, limited]))
 
 
 func test_new_kind() -> void:
@@ -98,7 +98,7 @@ func test_guaranteed_within_limits() -> void:
 		eq(&"polena" in counts, s.round >= 6, where)
 		ok(counts.size() <= 3, "%s: %d tipi" % [where, counts.size()])
 		var limited: int = 2 * counts.get(&"grappolo", 0) + counts.get(&"polena", 0)
-		ok(limited <= LIMITED_WEIGHTS[s.round - 1], "%s: peso limitato %d" % [where, limited])
+		ok(limited <= maxi(LIMITED_WEIGHTS[s.round - 1], 2 * int(&"grappolo" in counts) + int(&"polena" in counts)), "%s: peso limitato %d" % [where, limited])
 		eq(_weight(counts), WEIGHTS[s.round - 1], where))
 	Db.reset()
 

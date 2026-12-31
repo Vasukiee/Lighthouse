@@ -12,9 +12,11 @@ const NO_ACHIEVEMENTS := {
 	done = {}, last_heroes = [] as Array[StringName], full_bars = [] as Array[StringName],
 }
 const EMPTY_PROFILE := {
-	bestiary = {}, counted = {}, counted_night = {}, achievements = NO_ACHIEVEMENTS,
+	bestiary = {}, counted = {}, counted_night = {}, counted_map = {}, achievements = NO_ACHIEVEMENTS,
 	nemesi = {met = [], beaten = [], rematch = [], bosses = 0, counted = {}, theme = {}, read = {}, looks = []},
-	campagna = {vinte = {normale = {}}, sconfitte = {}, lette = {}, finita = -1}, settings = {}, tutorial_seen = false,
+	veglia = {theme = 0, done = 0, best = 0, light = true, counted = -1},
+	campagna = {vinte = {normale = {}, esperto = {}}, sconfitte = {}, lette = {}, finita = -1}, settings = {}, tutorial_seen = false,
+	mappe = {done = {}, last = {seed = -1, fresh = []}},
 }
 
 
@@ -134,8 +136,8 @@ func test_corrupt_save() -> void:
 ## Partite vere salvate dalla 0.2, in ogni fase: non si continuano, ma non sono un guasto.
 func test_runs_of_the_previous_version() -> void:
 	var profile := {
-		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}}, counted = {}, counted_night = {},
-		achievements = NO_ACHIEVEMENTS, nemesi = Nemeses.read({}), campagna = Campaign.read({}),
+		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}}, counted = {}, counted_night = {}, counted_map = {},
+		mappe = Maps.read({}), achievements = NO_ACHIEVEMENTS, nemesi = Nemeses.read({}), veglia = Vigil.read({}), campagna = Campaign.read({}),
 		settings = {volume = 0.5}, tutorial_seen = true,
 	}
 	for name: String in OLD_RUNS:
@@ -160,6 +162,9 @@ func test_runs_of_the_previous_version() -> void:
 
 ## Una partita della 0.3 a metà combattimento riprende, e gli Occhi spesi tornano ai prezzi nuovi.
 func test_fight_of_the_0_3_goes_on() -> void:
+	# Le ondate con cui la partita è stata salvata: con quelle di adesso ripartirebbe da "Accendi".
+	Db.override("regole.nemici.crescita_salute.libera", 0.105)
+	Db.override("regole.composizione.per_round.libera", 1.4)
 	Db.override("personaggi.veggente.danno", 22)
 	_write_bytes(SaveStore.RUN_FILE, FileAccess.get_file_as_bytes(LAST_SAVES % "combattimento"))
 	var store := SaveStore.new(temp_dir())
@@ -167,8 +172,9 @@ func test_fight_of_the_0_3_goes_on() -> void:
 	eq(c.resume(), true, store.last_error)
 	eq([c.state.phase, c.state.round, c.combat.tick, c.state.hp], [&"combat", 10, 295, 170.0])
 	eq(Db.hero_upgrades_of(&"veggente").map(func(id: StringName) -> int: return c.state.hero_upgrades[id]), [2, 1, 1])
-	# Ne restavano 5: l'acquisto rifatto adesso costa 50 e non 65.
-	eq(c.state.eyes, 20)
+	# Ne restavano 5: l'acquisto rifatto adesso costa 50 e non 65. Il boss, che allora a questo punto era già morto, dalla
+	# 0.9 è ancora vivo: mancano i suoi Occhi e quelli di chi non si è fatto in tempo a uccidere.
+	eq(c.state.eyes, 9)
 	eq(c.state.eyes_back, 0)
 	while not c.combat.finished:
 		c.combat.step()
@@ -179,6 +185,7 @@ func test_fight_of_the_0_3_goes_on() -> void:
 	c = RunController.new(SaveStore.new(temp_dir()))
 	eq(c.resume(), true)
 	eq([c.state.eyes_back, c.state.eyes], [110, left + 110], "salvata di nuovo")
+	Db.reset()
 
 
 ## Alla scelta della carta la 0.3 aveva già tolto i potenziamenti senza rendere nulla: non si dice il contrario.
@@ -335,13 +342,16 @@ func test_profile() -> void:
 		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}},
 		counted = {seed = 7, round = 3, discovered = [&"naufrago"]},
 		counted_night = {seed = 8, round = 2, discovered = []},
+		counted_map = {seed = 9, round = 3, discovered = []},
+		mappe = {done = {luce_falsa = [&"vinci", &"pesanti"]}, last = {seed = 9, fresh = [&"pesanti"]}},
 		achievements = {
 			done = {&"alba": {seed = 7, read = true}}, last_heroes = [&"veggente"] as Array[StringName],
 			full_bars = [&"becchino", &"guardiano"] as Array[StringName],
 		},
+		veglia = {theme = 2, done = 3, best = 41, light = false, counted = 9},
 		nemesi = {met = [&"lungo", &"scucito"], beaten = [&"scucito"], rematch = [&"lungo"], bosses = 12, counted = {seed = 7, round = 5},
 			theme = {seed = 7, number = 3}, read = {&"scucito": 2}, looks = [&"cerusico"]},
-		campagna = {vinte = {normale = {1: false, 2: true}}, sconfitte = {3: 2}, lette = {1: [&"prima", &"dopo"]}, finita = 8},
+		campagna = {vinte = {normale = {1: false, 2: true}, esperto = {4: false}}, sconfitte = {3: 2}, lette = {1: [&"prima", &"dopo"]}, finita = 8},
 		settings = {volume = 0.5},
 		tutorial_seen = true,
 	}

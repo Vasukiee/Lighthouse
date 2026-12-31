@@ -69,15 +69,15 @@ func test_a_night() -> void:
 	eq(_played(), {"reasoned notte 4": 20, "attentive notte 4": 20, "random notte 4": 20}, "480 partite da 5 round")
 
 
-## Più notti insieme, anche di quelle non ancora in notti.json. Chi è obbligato c'è sempre, con i turni decisi la
+## Più notti insieme. Chi è obbligato c'è sempre, con i turni decisi la
 ## squadra è una, e le partite si arrotondano per farne tante a squadra.
 func test_many_nights() -> void:
-	var result := _sim(["--night", "7,16,26,30,7", "--nights", "game/tests/dati/notti_intere.json", "--games", "50",
-			"--modes", "reasoned", "--processes", "20", "--set", "notti.7.avanti=1"])
+	var result := _sim(["--night", "7,16,26,30,7", "--games", "50",
+			"--modes", "reasoned", "--processes", "20", "--set", "notti.7.a=11"])
 	eq(result.code, 0, result.output)
 	# 52 partite da 10 round, 72 e 50 da 15, 72 da 20.
 	eq(_played(), {"reasoned notte 7": 5, "reasoned notte 16": 9, "reasoned notte 26": 7, "reasoned notte 30": 12})
-	ok("Partite per notte: almeno 50, dal seme 1. Valori cambiati: notti.7.avanti=1 Notte: 7,16,26,30\n" in result.output, result.output)
+	ok("Partite per notte: almeno 50, dal seme 1. Valori cambiati: notti.7.a=11 Notte: 7,16,26,30\n" in result.output, result.output)
 	for line: String in ["    7       4      52", "   16      24      72", "   26       1      50", "   30      24      72"]:
 		ok("\n" + line in result.output, result.output)
 
@@ -87,7 +87,6 @@ func test_wrong_nights() -> void:
 			["--night", "2", "--heroes", "becchino,veggente,guardiano"],
 			["--heroes", "becchino,veggente,guardiano", "--night", "2"],
 			["--night", "2", "--games", "10", "--seeds", "2"], ["--games", "10"], ["--night", "2", "--games", "0"],
-			["--night", "2", "--nights", "manca.json"], ["--nights", "game/tests/dati/notti_intere.json"],
 			["--processes", "21"], ["--processes", "0"], ["--processes"],
 			["--night", "2", "--modes", "reasoned,defeats"], ["--full", "--night", "2"]]:
 		eq(_sim(args).code, 2, str(args))
@@ -110,7 +109,7 @@ func test_simulator_options() -> void:
 
 func test_usage_tells_every_option() -> void:
 	var usage: String = _sim(["--aiuto"]).output
-	for option: String in ["--quick", "--full", "--modes", "--seeds", "--first-seed", "--artifact", "--heroes", "--night", "--games", "--nights",
+	for option: String in ["--quick", "--full", "--modes", "--seeds", "--first-seed", "--artifact", "--heroes", "--night", "--games",
 			"--processes", "--set", "minuti"]:
 		ok(option in usage, usage)
 

@@ -2,13 +2,16 @@ class_name RunState
 extends RefCounted
 ## Stato di una partita e valori che ne derivano. Non decide le fasi: lo fa RunController.
 
+## I tipi di partita: ognuno ha il suo file, e cominciarne una non tocca le altre.
+enum Kind { FREE, NIGHT, VIGIL, MAP }
+
 ## I campi salvati: tutti quelli dello stato.
 const FIELDS: Array[StringName] = [
 	&"seed", &"phase", &"boss_order", &"char_order", &"round", &"hp", &"oil", &"eyes", &"eyes_back", &"upgrades",
 	&"hero_upgrades", &"growth",
 	&"standing_order", &"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"closed_eyes_kills",
 	&"light_mode", &"lights_used", &"stats", &"artifact", &"offered_artifacts", &"seen_artifacts", &"night", &"aid",
-	&"redrawn", &"duel", &"nemeses",
+	&"redrawn", &"duel", &"nemeses", &"vigil", &"map", &"unlocked",
 ]
 ## Quelli che le prime partite della versione 2 dei salvataggi non hanno, con il valore che prendono.
 const LATER_FIELDS := {
@@ -17,13 +20,16 @@ const LATER_FIELDS := {
 	&"night": 0, &"aid": false, &"redrawn": false, &"duel": &"",
 	&"nemeses": {"rolls": [], "bosses": 0, "rematch": [] as Array[StringName], "beaten": [] as Array[StringName],
 		"round": 0, "artifact_used": false, "tally": {}, "outcome": &""},
+	&"vigil": {"nemesis": &"", "theme": 0, "order": [] as Array[StringName], "place": 0},
+	&"map": {"heavy": false, "heavies": [] as Array[int], "known": [] as Array[StringName], "wanted": &""},
+	&"unlocked": [] as Array[StringName],
 }
 ## Gli eroi arrivati dopo quelle partite: a loro mancano la barra e i potenziamenti.
 const LATER_HEROES: Array[StringName] = [&"cerusico"]
 
 @warning_ignore("shadowed_global_identifier")
 var seed: int
-## La notte della campagna, 0 nella partita libera. Vedi Nights.
+## La notte della campagna, 0 nella partita libera, da Maps.FIRST in su una mappa. Vedi Nights.
 var night := 0
 ## Vero se in questa notte c'è la scorta: più salute massima, e più olio all'inizio.
 var aid := false
@@ -63,6 +69,12 @@ var redrawn := false
 var duel := &""
 ## Quando arriva una Nemesi, vedi Nemeses.empty_run().
 var nemeses := Nemeses.empty_run()
+## La Nemesi che si riaffronta, vedi Vigil.empty_run().
+var vigil := Vigil.empty_run()
+## Ciò che riguarda la mappa, vedi Maps.empty_run().
+var map := Maps.empty_run()
+## I premi delle mappe che in questa partita possono uscire: si decide quando comincia.
+var unlocked: Array[StringName] = []
 ## Round in cui solo i boss danno ancora olio.
 var debt_rounds: int
 ## Nemici uccisi da quando si ha la carta Occhi chiusi.
@@ -114,12 +126,47 @@ static func new_run(seed: int, night := 0, aid := false) -> RunState:
 ## Aggiunge a una partita salvata prima ciò che allora non c'era.
 static func fill_later(data: Dictionary) -> void:
 	data.merge(LATER_FIELDS.duplicate(true))
+	# Le prime rivincite non sapevano della Veglia.
+	if data.vigil is Dictionary:
+		data.vigil.merge(Vigil.empty_run())
+	# Le prime prove sulle mappe non pagavano la luce.
+	if data.map is Dictionary:
+		data.map.merge(Maps.empty_run())
 	for id in LATER_HEROES:
 		if data.get(&"growth") is Dictionary:
 			data.growth.merge({id: 0.0})
 		if data.get(&"hero_upgrades") is Dictionary:
 			for upgrade in Db.hero_upgrades_of(id):
 				data.hero_upgrades.merge({upgrade: 0})
+
+
+## Che tipo di partita è.
+func kind() -> Kind:
+	return kind_of(night, vigil)
+
+
+@warning_ignore("shadowed_variable")
+static func kind_of(night: int, vigil: Dictionary) -> Kind:
+	if vigil.nemesis != &"":
+		return Kind.VIGIL
+	return Kind.FREE if night == 0 else Kind.MAP if Maps.is_map(night) else Kind.NIGHT
+
+
+func is_vigil() -> bool:
+	return kind() == Kind.VIGIL
+
+
+func is_night() -> bool:
+	return kind() == Kind.NIGHT
+
+
+func is_map() -> bool:
+	return kind() == Kind.MAP
+
+
+## Le luci che si possono scegliere adesso.
+func lights_now() -> Array[StringName]:
+	return Expert.lights(night, lights_used)
 
 
 func total_rounds() -> int:
@@ -130,10 +177,15 @@ func is_last_round() -> bool:
 	return round == total_rounds()
 
 
-## Il round da cui arrivano i nemici comuni: decide quali sono, quanti e con quanta salute. Per tutto il resto
+## Il round da cui arrivano i nemici comuni: decide quali sono e quanti. La salute segue enemy_level(). Per tutto il resto
 ## vale `round`.
 func enemy_round() -> int:
-	return maxi(1, round + Nights.ahead(night))
+	return floori(enemy_level() + 0.0001)
+
+
+## Lo stesso con la virgola: nella campagna i nemici crescono un poco a ogni round, anche quando i tipi sono gli stessi.
+func enemy_level() -> float:
+	return Nights.enemy_level(night, round)
 
 
 ## Il personaggio attivo nel round, &"" se l'ordine non è ancora scelto.
@@ -257,10 +309,10 @@ func passive_power(id: StringName) -> float:
 	return power
 
 
-## Generatore casuale sempre uguale a parità di seme, round e scopo.
+## Generatore casuale sempre uguale a parità di seme, notte, round e scopo.
 func rng(purpose: String) -> RandomNumberGenerator:
 	var generator := RandomNumberGenerator.new()
-	generator.seed = hash([seed, round, purpose])
+	generator.seed = hash([Expert.draw(night, seed), round, purpose])
 	return generator
 
 

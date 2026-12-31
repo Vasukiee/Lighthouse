@@ -1,12 +1,14 @@
 class_name MenuScreen
 extends Control
-## Il menu iniziale, con il tutorial sopra. Chi lo usa imposta `run`, `unreadable`, `outdated`, `night`, `night_run`,
-## `discovered`, `achieved`, `fewer_flashes`, `update` e `tutorial_seen` prima di aggiungerlo.
+## Il menu iniziale, con il tutorial sopra la prima volta che si gioca. Chi lo usa imposta `run`, `unreadable`,
+## `outdated`, `night`, `night_run`, `maps_open`, `challenges_done`, `map_run`, `discovered`, `achieved`,
+## `fewer_flashes`, `update` e `tutorial_seen` prima di aggiungerlo.
 
 signal campaign_requested
 signal continue_requested
 ## Una partita libera da capo. Se ce n'era una in corso si sa già che andrà persa.
 signal new_requested
+signal maps_requested
 signal bestiary_requested
 signal achievements_requested
 signal settings_requested
@@ -26,6 +28,12 @@ var outdated := false
 var night := 1
 ## La notte in corso, {} se non c'è.
 var night_run := {}
+## Vero se le mappe si possono già giocare.
+var maps_open := false
+## Quante sfide delle mappe sono riuscite, tra tutte.
+var challenges_done := 0
+## La partita in corso su una mappa, {} se non c'è.
+var map_run := {}
 ## Quante creature del bestiario sono state scoperte.
 var discovered := 0
 ## Quanti obiettivi sono riusciti.
@@ -41,7 +49,7 @@ var update := "":
 ## Senza averlo visto, la prima volta che si gioca si apre prima il tutorial.
 var tutorial_seen := false
 
-## Cosa si stava per aprire: parte quando il tutorial è finito. Un segnale vuoto se lo si è aperto dal suo pulsante.
+## Cosa si stava per aprire: parte quando il tutorial è finito.
 var _next := Signal()
 
 @onready var _arena: Arena = $Arena
@@ -57,7 +65,8 @@ func _ready() -> void:
 	_refresh_update()
 	%Campaign.text = _campaign_text()
 	%Free.text = Db.text("menu.libera")
-	%HowTo.text = Db.text("menu.tutorial")
+	%Maps.text = _maps_text()
+	%Maps.disabled = not maps_open
 	%Bestiary.text = Db.text("menu.bestiario") % [discovered, Bestiary.ids().size()]
 	%Achievements.text = Db.text("menu.obiettivi") % [achieved, Achievements.ids().size()]
 	%Settings.text = Db.text("menu.impostazioni")
@@ -74,7 +83,7 @@ func _ready() -> void:
 	%Continue.pressed.connect(continue_requested.emit)
 	%New.pressed.connect(_enter.bind(new_requested))
 	%Cancel.pressed.connect(close_confirm)
-	%HowTo.pressed.connect(_open_tutorial.bind(Signal()))
+	%Maps.pressed.connect(_enter.bind(maps_requested))
 	%Bestiary.pressed.connect(bestiary_requested.emit)
 	%Achievements.pressed.connect(achievements_requested.emit)
 	%Settings.pressed.connect(settings_requested.emit)
@@ -113,10 +122,20 @@ func _refresh_update() -> void:
 ## Cosa si sta giocando, o la prima notte da giocare.
 func _campaign_text() -> String:
 	if not night_run.is_empty():
-		return Db.text("menu.campagna.round") % [night_run.night, night_run.round]
+		var key := "menu.campagna.esperto" if Expert.is_on(night_run.night) else "menu.campagna.round"
+		return Db.text(key) % [Expert.base(night_run.night), night_run.round]
 	if night > Nights.count():
 		return Db.text("menu.campagna.vinte") % [Nights.count(), Nights.total()]
 	return Db.text("menu.campagna") % [night, Nights.total()]
+
+
+## La mappa che si sta giocando, o quante sfide sono riuscite. Finché sono chiuse, quando si aprono.
+func _maps_text() -> String:
+	if not maps_open:
+		return Db.text("menu.mappe.chiuse") % Maps.OPENS_AFTER
+	if not map_run.is_empty():
+		return Db.text("menu.mappe.round") % [MapsScreen.map_name(Maps.id_of(map_run.night)), map_run.round]
+	return Db.text("menu.mappe") % [challenges_done, MapsScreen.challenge_count()]
 
 
 func _ask_free() -> void:
@@ -128,7 +147,7 @@ func _ask_free() -> void:
 	_refresh_update()
 
 
-## Entra in una delle due modalità; la prima volta si legge prima il tutorial.
+## Entra in una delle modalità; la prima volta si legge prima il tutorial.
 func _enter(mode: Signal) -> void:
 	if tutorial_seen:
 		mode.emit()
@@ -145,7 +164,7 @@ func _open_tutorial(next: Signal) -> void:
 func _close_tutorial(seen: bool) -> void:
 	tutorial_seen = tutorial_seen or seen
 	tutorial_closed.emit(seen)
-	if seen and not _next.is_null():
+	if seen:
 		_next.emit()
 
 

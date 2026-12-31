@@ -63,7 +63,8 @@ func test_reasoned_buys_nothing_useless() -> void:
 
 ## Agli occhi della Polena si risponde con la Lente solo se serve. Con la nebbia fitta non c'è niente a cui rispondere.
 func test_reasoned_answers_the_preview_in_a_night() -> void:
-	Db.override("notti.3.avanti", 5)
+	Db.override("notti.3.a", 15)
+	Db.override("notti.3.da", 6)
 	for case: Array in [[[&"becchino", &"veggente"], &"lente"], [[&"veggente", &"becchino"], &"mura"]]:
 		var c := _in_prep(3, case[0], 6)
 		while &"polena" not in RoundGen.preview(c.state).kinds:

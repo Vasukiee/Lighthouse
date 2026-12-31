@@ -9,10 +9,12 @@ var _nodes: Array[Node] = []
 
 
 func test_every_boss_has_its_own_death() -> void:
-	eq(BossDeath.DURATIONS.size(), Db.ids(&"boss").size())
-	for kind in Db.ids(&"boss"):
-		ok(BossDeath.has(kind), kind)
-		ok(BossDeath.DURATIONS[kind] >= 1.0 and BossDeath.DURATIONS[kind] <= 1.5, kind)
+	for kind in _looks():
+		# Un pezzo più piccolo ci mette meno. Il Palombaro la prima volta non muore: ne ha una sola, a casco rotto.
+		var shortest := 1.0 if kind in Db.ids(&"boss") or kind == &"palombaro_rotto" else 0.8
+		ok(BossDeath.DURATIONS[kind] >= shortest and BossDeath.DURATIONS[kind] <= 1.5, kind)
+	eq(BossDeath.DURATIONS.size(), _looks().size())
+	eq(BossDeath.has(&"palombaro"), false)
 	for kind in Db.ids(&"nemici"):
 		ok(not BossDeath.has(kind), kind)
 
@@ -49,7 +51,7 @@ func test_death_starts_from_the_living_boss() -> void:
 
 
 func test_boss_dies_in_real_time_and_others_fade_as_before() -> void:
-	for kind in Db.ids(&"boss"):
+	for kind in _looks():
 		var view := await _view(kind, Vector2(-60, 20))
 		near(_seconds_to_fade(view), BossDeath.DURATIONS[kind], STEP + 0.001, kind)
 		ok(not view.body.visible and not view.eyes.visible and not view.mark.visible, kind)
@@ -60,7 +62,7 @@ func test_boss_dies_in_real_time_and_others_fade_as_before() -> void:
 
 ## Al buio si vedono solo gli occhi: il resto ha il materiale che lo copre.
 func test_only_the_eyes_show_in_the_dark() -> void:
-	for kind in Db.ids(&"boss"):
+	for kind in _looks():
 		var view := await _view(kind, Vector2(-60, 20))
 		view.fade(STEP)
 		var sprites := _death(view).get_children()
@@ -75,7 +77,7 @@ func test_only_the_eyes_show_in_the_dark() -> void:
 
 ## Chi arriva da destra guarda a sinistra, e muore specchiato.
 func test_death_faces_the_tower() -> void:
-	for kind in Db.ids(&"boss"):
+	for kind in _looks():
 		var boxes: Array[Rect2] = []
 		for x: float in [-60.0, 60.0]:
 			var view := await _view(kind, Vector2(x, 0))
@@ -103,7 +105,7 @@ func test_three_bosses_die_together() -> void:
 	arena.set_process(false)
 	var c := Combat.new(RunState.new_run(1), {groups = [], bosses = []})
 	c.light = 6.0
-	c.spawn(&"palombaro", 0.0, 3.0)
+	c.spawn(&"palombaro", 0.0, 3.0).act = 1
 	c.spawn(&"soffio", 2.0, 4.0)
 	c.spawn(&"banco", 4.0, 9.0)
 	arena.bind(c)
@@ -137,10 +139,26 @@ func _clear() -> void:
 func _view(kind: StringName, at: Vector2) -> EnemyView:
 	var view: EnemyView = load("res://view/enemy_view.tscn").instantiate()
 	await _add(view)
-	view.setup(kind)
+	view.setup(kind if kind in Db.ids(&"boss") or kind in Db.ids(&"nemici") else StringName(kind.get_slice("_", 0)))
+	if view.look != kind:
+		var e := Enemy.new()
+		e.kind = view.kind
+		e.data = Db.boss(e.kind)
+		e.act = EnemyView.LOOKS[e.kind].find(kind)
+		view.follow(e)
+	eq(view.look, kind)
 	view.position = at
 	view.face_tower()
 	return view
+
+
+## Tutti gli aspetti con cui un boss può morire.
+func _looks() -> Array[StringName]:
+	var result: Array[StringName] = []
+	for kind in Db.ids(&"boss"):
+		result.append_array(EnemyView.LOOKS.get(kind, [kind]))
+	result.erase(&"palombaro")
+	return result
 
 
 func _death(view: EnemyView) -> BossDeath:

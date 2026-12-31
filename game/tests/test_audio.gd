@@ -11,10 +11,12 @@ const ENEMIES: Array[StringName] = [
 const OTHERS: Array[StringName] = [
 	&"campana", &"colpo_becchino", &"colpo_veggente", &"colpo_guardiano", &"faro_colpito", &"fossa",
 	&"carta", &"acquisto", &"vittoria", &"sconfitta", &"morte", &"esplosione", &"marea",
+	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione",
 ]
 ## Suoni che possono far sobbalzare: devono crescere, non scattare.
 const SCARY_OTHERS: Array[StringName] = [&"campana", &"faro_colpito", &"fossa", &"sconfitta",
-	&"morte", &"esplosione", &"marea"]
+	&"morte", &"esplosione", &"marea",
+	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione"]
 const MAX_PEAK := 0.5012
 ## Limiti per non far male a chi ascolta in cuffia, uguali per ogni suono, anche futuro.
 ## Volume pesato A dei 50 ms più forti, in dB: appena sopra il più forte approvato, verso_soffio.

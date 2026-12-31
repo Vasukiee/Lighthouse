@@ -24,7 +24,11 @@ HERO_LIMIT = 0.15
 TEAM_LIMIT = 0.1
 TEAM_RANGE = (0.4, 0.9)
 # Le notti della campagna: fino a quale notte vale, e tra quanto e quanto deve vincere il ragionato.
-NIGHT_TARGETS = ((6, 0.9, 1), (14, 0.8, 0.92), (22, 0.72, 0.85), (27, 0.65, 0.78), (29, 0.58, 0.7), (30, 0.55, 0.65))
+NIGHT_TARGETS = ((6, 0.9, 1), (14, 0.8, 0.92), (22, 0.72, 0.85), (27, 0.65, 0.78), (30, 0.55, 0.7))
+# Da questo numero in su le notti sono in Esperto: la 201 è la prima.
+EXPERT_AFTER = 200
+EXPERT_TARGET = (0.30, 0.48)
+EXPERT_RANDOM = 0.20
 # Quanto almeno ogni squadra, e quanto nelle ultime notti.
 NIGHT_TEAM = 0.4
 LAST_NIGHTS = 28
@@ -35,9 +39,9 @@ TEAMS_SHOWN = 6
 ORDERS_FROM = 7
 ORDERS_GAIN = 0.05
 ORDERS_FULL = 0.95
-# Quanto al massimo vince chi sceglie a caso, e da quale notte.
-RANDOM_FROM = 15
-NIGHT_RANDOM = 0.45
+# Quanto al massimo vince chi sceglie a caso: fino a quale notte vale, e quanto. Nelle prime non conta.
+RANDOM_FROM = 7
+RANDOM_TARGETS = ((14, 0.5), (27, 0.4), (30, 0.3))
 # Da quale vittoria in su una notte ha 1, 2, 3 o 4 lune. Sotto ne ha 5.
 MOONS = (0.95, 0.85, 0.75, 0.62)
 NAMES = {"reasoned": "ragionato", "attentive": "attento", "random": "a caso"}
@@ -163,9 +167,9 @@ def order_weight(table, orders, bosses):
 def report_difficulty(reasoned, attentive, chance):
     title("Vittorie")
     if reasoned:
-        criterion("ragionato", rows_percent(reasoned), 0.65 <= rate(reasoned) <= 0.75, "tra 65% e 75%")
+        criterion("ragionato", rows_percent(reasoned), 0.7 <= rate(reasoned) <= 0.78, "tra 70% e 78%")
     if attentive:
-        criterion("attento", rows_percent(attentive), 0.75 <= rate(attentive) <= 0.87, "tra 75% e 87%")
+        criterion("attento", rows_percent(attentive), 0.8 <= rate(attentive) <= 0.88, "tra 80% e 88%")
     if chance:
         criterion("a caso", rows_percent(chance), rate(chance) < 0.4, "meno di 40%")
     report_lost(reasoned, "ragionato")
@@ -183,6 +187,8 @@ def report_lost(rows, name):
 
 def night_target(night):
     """Tra quanto e quanto deve vincere il ragionato."""
+    if night > EXPERT_AFTER:
+        return EXPERT_TARGET
     return next(limits for last, *limits in NIGHT_TARGETS if night <= last)
 
 
@@ -212,8 +218,9 @@ def night_checks(modes, night):
                              f"almeno +5 punti sul ragionato, o {ORDERS_FULL:.0%}", change + error >= ORDERS_GAIN)
     if night >= RANDOM_FROM and "random" in modes:
         rows = modes["random"]
-        checks["a caso"] = (rows_percent(rows), rate(rows) < NIGHT_RANDOM, f"meno di {NIGHT_RANDOM:.0%}",
-                            rate(rows) - margin(wins(rows), len(rows)) < NIGHT_RANDOM)
+        most = EXPERT_RANDOM if night > EXPERT_AFTER else next(limit for last, limit in RANDOM_TARGETS if night <= last)
+        checks["a caso"] = (rows_percent(rows), rate(rows) <= most, f"al massimo {most:.0%}",
+                            rate(rows) - margin(wins(rows), len(rows)) <= most)
     return checks
 
 
