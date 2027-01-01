@@ -15,6 +15,8 @@ static func generate(s: RunState, heavy: bool = s.map.heavy) -> Dictionary:
 	# L'ondata pesante è un'altra, non la stessa con qualcuno in più.
 	var rng := s.rng("heavy" if heavy else "round")
 	var bosses := _bosses(s)
+	if Wreck.SHIP in bosses and Wreck.has_waves() and not Nemeses.is_coming(s):
+		return _with_wreck(s, bosses)
 	var number := s.enemy_round()
 	var weight := roundi(rules.base + rules.per_round[Nights.growth_key(s.night)] * number)
 	var more: float = Nights.rule(s.night, &"due_ondate", 0.0) if heavy else 0.0
@@ -39,6 +41,16 @@ static func generate(s: RunState, heavy: bool = s.map.heavy) -> Dictionary:
 			group.side = groups[0].side
 	if Nemeses.is_coming(s):
 		bosses.clear()
+	return {groups = groups, bosses = bosses}
+
+
+## Con il Relitto ci sono solo lui e i suoi: qui la prima ondata, che è quella che si vede in preparazione. Gli altri li manda lui.
+static func _with_wreck(s: RunState, bosses: Array[StringName]) -> Dictionary:
+	var groups: Array[Dictionary] = []
+	for i: int in Db.rules().composizione.gruppi:
+		groups.append({side = Wreck.side(), enemies = [] as Array[StringName]})
+	groups[0].enemies.resize(Wreck.rowers(s)[0])
+	groups[0].enemies.fill(Wreck.ROWER)
 	return {groups = groups, bosses = bosses}
 
 

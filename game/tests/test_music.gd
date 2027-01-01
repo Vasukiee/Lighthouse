@@ -15,7 +15,7 @@ func _open() -> void:
 
 func test_every_track_loops() -> void:
 	ok(Music.TRACKS.size() >= 2)
-	for id in Music.TRACKS:
+	for id: StringName in Music.TRACKS + Music.OWN.values():
 		var stream: AudioStreamOggVorbis = load(Music.path_of(id))
 		eq([stream.loop, stream.loop_offset], [true, 0.0], id)
 		eq(stream.packet_sequence.sampling_rate, 22050.0, id)
@@ -24,7 +24,7 @@ func test_every_track_loops() -> void:
 ## Il secondo giro è uguale al primo, campione per campione, e dove si toccano non c'è uno scatto.
 func test_the_seam_is_exact() -> void:
 	var rate := AudioServer.get_mix_rate()
-	for id in Music.TRACKS:
+	for id: StringName in Music.TRACKS + Music.OWN.values():
 		var stream: AudioStream = load(Music.path_of(id))
 		# La durata arriva arrotondata: prima si ricava quanti campioni ha il file.
 		var period := roundi(roundi(stream.get_length() * 22050.0) * rate / 22050.0)
@@ -160,6 +160,27 @@ func test_all_tracks_before_repeating() -> void:
 		for i in range(1, played.size() if count > 1 else 0):
 			ok(played[i] != played[i - 1], "%d brani: %s" % [count, played])
 		music.free()
+	await _close()
+
+
+## Chi ha un brano suo sente sempre quello, e non lo sentono gli altri né i titoli di coda.
+func test_a_track_of_his_own() -> void:
+	await _open()
+	var music := _alone(5)
+	var his := music.player_of(5)
+	eq(his.stream.resource_path, Music.path_of(&"lenza"))
+	for i in 24:
+		var state := _state(i)
+		state.char_order.assign([&"pescatore", &"veggente", &"becchino"] if i % 3 == 0 else [&"veggente", &"pescatore", &"becchino"])
+		music.follow(state)
+		eq(music.current == 5, i % 3 == 0, str(i))
+		for step in ceili(Music.FADE_S / STEP_S) + 1:
+			music.advance(STEP_S)
+		eq(his.playing and not his.stream_paused, i % 3 == 0, str(i))
+	for i in 10:
+		music.play_out()
+		ok(music.current < 5, "titoli di coda")
+	music.free()
 	await _close()
 
 

@@ -448,7 +448,9 @@ def report_creatures(reasoned, chance):
     rows = reasoned + chance
     full = [row for row in rows if row["won"]]
     creatures = list(rows[0]["appeared"])
-    common = [name for name in creatures if name not in rows[0]["bosses"]]
+    # Il Relitto può mancare da tutte, e i suoi arrivano solo con lui: nessuno dei tre è una creatura comune.
+    special = {boss for row in rows for boss in row["bosses"]} | {"relitto", "rematore", "calafato"}
+    common = [name for name in creatures if name not in special]
     often = {}
     appearances = {name: sorted(min(row["appeared"][name]) for row in rows if row["appeared"][name]) for name in creatures}
     for name, firsts in sorted(appearances.items(), key=lambda item: (item[1] or [math.inf], item[0])):

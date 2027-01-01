@@ -10,6 +10,8 @@ const DIR := "res://audio/musica/"
 ## I brani, cioè i nomi dei file in DIR senza estensione. Ognuno ricomincia da capo senza stacco: nell'import `loop`
 ## dev'essere acceso.
 const TRACKS: Array[StringName] = [&"lampada", &"nebbia", &"turno", &"fondale", &"isola"]
+## Chi ha un brano suo: quando è il suo turno si sente sempre quello, e agli altri non capita mai.
+const OWN: Dictionary[StringName, StringName] = {&"pescatore": &"lenza"}
 const BUS := &"Musica"
 ## I temi dei duelli: il numero, da 1 a Nemeses.THEMES, e di chi è lo strumento che si sente. Cominciano con un'apertura,
 ## che nel giro dopo non torna: `loop_offset` nell'import.
@@ -44,7 +46,7 @@ var volume := 1.0:
 		_apply_volume()
 
 var mode := Mode.SEA
-## Il brano della partita, un posto in `tracks`: -1 finché non se n'è scelto uno.
+## Il brano della partita, un posto in `tracks`, e dopo quelli in OWN: -1 finché non se n'è scelto uno.
 var current := -1
 var sea_level := 1.0
 ## Quante volte un brano è partito dall'inizio.
@@ -83,7 +85,7 @@ func _ready() -> void:
 	limiter.ceiling_db = LIMIT_DB
 	Sfx.bus_effect(BUS, AudioServer.get_bus_name(0), limiter)
 	_apply_volume()
-	for id in tracks:
+	for id: StringName in tracks + OWN.values():
 		var track := Track.new()
 		track.player.stream = load(path_of(id))
 		track.player.bus = BUS
@@ -106,7 +108,7 @@ func _notification(what: int) -> void:
 
 
 ## Dice in quale partita siamo, null se fuori: menu, ordine e risultati. Un altro eroe o un'altra partita vogliono un
-## altro brano; altrimenti quello che c'è continua. Dello stato legge solo di chi è il turno.
+## altro brano, chi ne ha uno suo quello; altrimenti quello che c'è continua. Dello stato legge solo di chi è il turno.
 func follow(state: RunState) -> void:
 	if state == null or state.phase in [&"won", &"lost"]:
 		if mode != Mode.SEA:
@@ -118,7 +120,10 @@ func follow(state: RunState) -> void:
 		return
 	if key != _key:
 		_key = key
-		_change_track()
+		if state.active() in OWN:
+			_play_track(tracks.size() + OWN.keys().find(state.active()))
+		else:
+			_change_track()
 	mode = Mode.MUSIC
 	_fade_s = FADE_S
 
@@ -245,12 +250,17 @@ func _apply_volume() -> void:
 ## Il prossimo brano a caso: tutti prima di ripeterne uno, e mai lo stesso due volte di fila.
 func _change_track() -> void:
 	if _left.is_empty():
-		_left.assign(range(_voices.size()))
+		_left.assign(range(tracks.size()))
 	var choices := _left.filter(func(index: int) -> bool: return index != current)
 	if choices.is_empty():
 		choices = _left
-	current = choices[_rng.randi_range(0, choices.size() - 1)]
-	_left.erase(current)
+	var next: int = choices[_rng.randi_range(0, choices.size() - 1)]
+	_left.erase(next)
+	_play_track(next)
+
+
+func _play_track(index: int) -> void:
+	current = index
 	var track := _voices[current]
 	# Se sta ancora sfumando, torna su da dov'è.
 	if track.level == 0.0:

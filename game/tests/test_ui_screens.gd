@@ -9,7 +9,7 @@ func test_order_is_the_order_of_taps() -> void:
 	var screen: OrderScreen = _main.screen
 	eq(screen.slots.map(func(slot: HeroTile) -> String: return slot.get_node("%Caption").text),
 			["1 · Round 1-5", "2 · Round 6-10", "3 · Round 11-15"])
-	eq(screen.tiles.keys(), Db.ids(&"personaggi"))
+	eq(screen.tiles.keys(), Db.first_heroes())
 	for id: StringName in [&"becchino", &"cerusico", &"guardiano"]:
 		eq(screen.get_node("%Confirm").disabled, true)
 		await _tap_on(screen.tiles[id])
@@ -38,7 +38,7 @@ func test_fourth_hero_is_only_read() -> void:
 	var usual := guide.text
 	eq(usual, "Scegline 3 su 4, nell'ordine in cui combatteranno. Chi aspetta intanto aiuta.")
 	eq(screen.entries.values().any(func(e: Entry) -> bool: return e.visible), false, "prima di toccare c'è solo come si fa")
-	for id in Db.ids(&"personaggi"):
+	for id in Db.first_heroes():
 		screen.tiles[id].pressed.emit()
 		eq(screen.entries.values().filter(func(e: Entry) -> bool: return e.visible), [screen.entries[id]], id)
 	eq(screen.places, [&"becchino", &"veggente", &"guardiano"] as Array[StringName])
@@ -48,6 +48,18 @@ func test_fourth_hero_is_only_read() -> void:
 	screen.tiles[&"cerusico"].pressed.emit()
 	eq(screen.places[0], &"cerusico")
 	_viewport.free()
+
+
+## Chi arriva a campagna finita si vede solo allora: il conto di chi c'è non ne parla prima.
+func test_last_hero_appears_at_the_end() -> void:
+	for late: Array in [[], [&"pescatore"]]:
+		var screen: OrderScreen = load("res://ui/order.tscn").instantiate()
+		screen.state = RunState.new_run(1)
+		screen.late.assign(late)
+		await _open_alone(screen)
+		eq(&"pescatore" in screen.tiles, not late.is_empty())
+		ok("Scegline 3 su %d," % (4 + late.size()) in screen.get_node("%Guide").text, screen.get_node("%Guide").text)
+		_viewport.free()
 
 
 ## I boss si vedono in ordine d'arrivo, solo come occhi.
@@ -219,11 +231,11 @@ func test_order_of_a_night() -> void:
 		eq(bosses.map(func(cell: Node) -> String: return cell.get_node("Round").text),
 				range(1, Nights.places(night) + 1).map(func(i: int) -> String: return "Round %d" % (i * 5)))
 		eq(screen.slots.size(), Nights.places(night))
-		eq(screen.tiles.keys(), Nights.heroes(night))
+		eq(screen.tiles.keys(), Nights.heroes(night).filter(func(id: StringName) -> bool: return not Db.is_late(id)))
 		eq(screen.get_node("%Guide").text, guides[night])
 		eq(screen.get_node("%BossTitle").text,
 				("I tre boss" if night == 0 else "I boss") + ", nell'ordine in cui arriveranno")
-		var team: Array = Nights.teams(night)[-1]
+		var team: Array = Nights.teams(night).filter(func(ids: Array) -> bool: return not ids.any(Db.is_late))[-1]
 		for id: StringName in team:
 			eq(screen.get_node("%Confirm").disabled, true)
 			screen.tiles[id].pressed.emit()

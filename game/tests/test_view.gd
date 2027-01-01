@@ -43,8 +43,9 @@ func test_every_creature_has_files() -> void:
 ## Le griglie dello script sono regolari e coprono tutti i file: un errore qui fa fallire il test.
 func test_drawings_are_well_formed() -> void:
 	var images := MakeSprites.build()
-	# Oltre al loro, il Palombaro ha un aspetto in più e il Banco due, ognuno con corpo e occhi.
-	eq(images.size(), APP_ICONS.size() + 2 * _creatures().size() + 2 * 3 + 1 + Db.ids(&"personaggi").size()
+	# Oltre al loro, il Palombaro e il Relitto hanno un aspetto in più e il Banco due, ognuno con corpo, occhi e occhi
+	# spalancati. Poi il "?!", e il nero del Calafato.
+	eq(images.size(), APP_ICONS.size() + 3 * _creatures().size() + 3 * 4 + 1 + 1 + 1 + Db.ids(&"personaggi").size()
 			+ Db.ids(&"carte").size() + Db.ids(&"potenziamenti").size()
 			+ Db.ids(&"potenziamenti_eroe").size() + Db.ids(&"artefatti").size() + Db.ids(&"obiettivi").size()
 			+ HIDDEN.size() + CURRENCIES.size() + LOGO.size() + PASSIVES.size())
@@ -110,6 +111,9 @@ func test_bodies_size_and_colour() -> void:
 		@warning_ignore("integer_division")
 		var width := sheet.get_width() / 2
 		var limits := Vector2i(48, 64) if kind in Db.ids(&"boss") else Vector2i(16, 28)
+		if kind == Wreck.SHIP:
+			# È una nave: con i remi è larga quanto due boss.
+			limits.y = 108
 		var frames: Array[Image] = []
 		for i in 2:
 			var frame := sheet.get_region(Rect2i(i * width, 0, width, sheet.get_height()))
@@ -164,8 +168,9 @@ func test_eyes_texture() -> void:
 func test_eye_movements() -> void:
 	var arena := await _arena()
 	for kind in _creatures():
-		# Gli occhi del Soffio in combattimento seguono il respiro: vedi test_view_bosses.gd.
-		if kind == &"soffio":
+		# In combattimento gli occhi del Soffio seguono il respiro, vedi test_view_bosses.gd, e quelli del Relitto sono i suoi
+		# oblò, vedi test_relitto.gd.
+		if kind in [&"soffio", &"relitto"]:
 			continue
 		var view := _spawn_view(arena, kind)
 		var frames := {}
@@ -531,12 +536,13 @@ func test_each_character_has_its_attack() -> void:
 	arena.sync(0.0)
 	var shown := {}
 	for id in Db.ids(&"personaggi"):
+		c.state.char_order.assign([id])
 		arena.effects.clear()
 		arena.react([_hit(e, id), _hit(behind, id)] as Array[Dictionary])
 		shown[arena.effects.kinds()[0]] = true
 		if id == &"guardiano":
 			eq(arena.effects.kinds().size(), 1, "un raggio solo, che li attraversa")
-	eq(shown.size(), 4, "quattro segni diversi: %s" % [shown.keys()])
+	eq(shown.size(), 5, "cinque segni diversi: %s" % [shown.keys()])
 	arena.free()
 
 
@@ -718,7 +724,7 @@ func _check_shape(kind: StringName, eyes: Dictionary, shapes: Array[Dictionary])
 		var size: Vector2i = shape.rect.size
 		if eyes.forma in [&"tondo", &"puntino"]:
 			eq(size.x, size.y, "%s: tondo" % kind)
-		else:
+		elif eyes.forma != &"disuguali":
 			ok(size.x > size.y, "%s: allungato" % kind)
 		if eyes.dimensione in AREAS:
 			var limits: Vector2i = AREAS[eyes.dimensione]
@@ -740,6 +746,9 @@ func _check_layout(kind: StringName, layout: StringName, shapes: Array[Dictionar
 		&"fila_bassa":
 			eq(ys.size(), 1, "%s: in fila" % kind)
 			ok(middle.y > size.y / 2.0, "%s: bassi" % kind)
+		&"fila_lunga":
+			eq(ys.size(), 1, "%s: in fila" % kind)
+			ok(xs.keys().max() - xs.keys().min() > size.x / 2.0, "%s: larga più di metà di lui" % kind)
 		&"due_colonne":
 			eq([xs.size(), ys.size()], [2, 3], "%s: due colonne" % kind)
 		&"cerchio":

@@ -4,14 +4,14 @@ extends TestCase
 const Art := preload("res://tools/finale_art.gd")
 const MakeFinale := preload("res://tools/make_finale.gd")
 const LooksArt := preload("res://tools/finale_looks_art.gd")
-const HEROES: Array[StringName] = [&"becchino", &"veggente", &"guardiano", &"cerusico"]
-## Come di sempre, e con l'aspetto nuovo.
-const LOOKS := ["", "_nuovo"]
+const HEROES: Array[StringName] = [&"becchino", &"veggente", &"guardiano", &"cerusico", &"pescatore"]
+## Chi non ha una Nemesi, e quindi nemmeno un aspetto nuovo.
+const PLAIN_ONLY: Array[StringName] = [&"pescatore"]
 
 
 func test_pictures_match_the_drawings() -> void:
 	var drawn := MakeFinale.build()
-	eq(drawn.size(), HEROES.size() * LOOKS.size() + 2)
+	eq(drawn.size(), 2 * HEROES.size() - PLAIN_ONLY.size() + 2)
 	for id in drawn:
 		var saved := _saved(id)
 		eq(saved.get_size(), drawn[id].get_size(), id)
@@ -21,8 +21,9 @@ func test_pictures_match_the_drawings() -> void:
 func test_every_hero_has_every_pose() -> void:
 	for hero in HEROES:
 		eq(Art.HEROES[String(hero)].keys(), Art.POSES, hero)
-		eq(LooksArt.HEROES[String(hero)].keys(), Art.POSES, hero)
-		for look in LOOKS:
+		if hero not in PLAIN_ONLY:
+			eq(LooksArt.HEROES[String(hero)].keys(), Art.POSES, hero)
+		for look in _looks(hero):
 			var strip := _saved("scena_" + hero + look)
 			eq(strip.get_size(), Vector2i(Art.CELL.x * Art.POSES.size(), Art.CELL.y), hero)
 			for i in Art.POSES.size():
@@ -35,6 +36,8 @@ func test_every_hero_has_every_pose() -> void:
 ## L'aspetto nuovo cambia il vestito, non la misura: ogni posa occupa lo stesso posto, o un quadretto in più.
 func test_the_new_look_has_the_same_size() -> void:
 	for hero in HEROES:
+		if hero in PLAIN_ONLY:
+			continue
 		var plain := _saved("scena_" + hero)
 		var fresh := _saved("scena_" + hero + "_nuovo")
 		for i in Art.POSES.size():
@@ -49,7 +52,7 @@ func test_the_new_look_has_the_same_size() -> void:
 ## Dalla porta, larga tre, prima si vede solo la testa. Poi si cresce, e mai più del faro.
 func test_who_comes_out_grows() -> void:
 	for hero in HEROES:
-		for look in LOOKS:
+		for look in _looks(hero):
 			var strip := _saved("scena_" + hero + look)
 			for poses: Array in [["soglia_a", "soglia_b", "fermo"], ["soglia_a_schiena", "soglia_b_schiena", "schiena"]]:
 				var sizes := poses.map(func(pose: String) -> Vector2i:
@@ -61,7 +64,7 @@ func test_who_comes_out_grows() -> void:
 ## Con l'aspetto nuovo c'è anche il colore degli occhi della sua Nemesi, e nessun altro.
 func test_warm_light_is_only_of_the_lighthouse() -> void:
 	for hero in HEROES:
-		for look in LOOKS:
+		for look in _looks(hero):
 			var allowed := ""
 			if look != "":
 				for id in Db.nemesis_ids():
@@ -78,12 +81,17 @@ func test_warm_light_is_only_of_the_lighthouse() -> void:
 						ok(false, "%s%s: colore caldo in %d, %d" % [hero, look, x, y])
 						return
 			eq(used > 0, look != "", hero + look)
-	eq(HEROES.size(), 4)
+	eq(HEROES.size(), 5)
 
 
 func test_pits_and_shade() -> void:
 	eq(_saved("scena_fosse").get_size(), Vector2i(Art.PIT_CELL.x * 3, Art.PIT_CELL.y))
 	eq(_saved("scena_ombra").get_size(), Art.SHADE_SIZE)
+
+
+## Come di sempre, e con l'aspetto nuovo.
+func _looks(hero: StringName) -> Array[String]:
+	return [""] if hero in PLAIN_ONLY else ["", "_nuovo"]
 
 
 func _saved(id: String) -> Image:

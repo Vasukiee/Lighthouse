@@ -10,8 +10,9 @@ const SAME_CRY_MAX := 2
 const CRY_COPY_DB := -4.0
 const AMBIENCE: Array[StringName] = [&"mare", &"vento"]
 const EFFECTS: Array[StringName] = [
-	&"campana", &"faro_colpito", &"fossa", &"carta", &"acquisto", &"vittoria", &"sconfitta",
+	&"campana", &"faro_colpito", &"fossa", &"amo", &"carta", &"acquisto", &"vittoria", &"sconfitta",
 	&"morte", &"esplosione", &"marea", &"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione",
+	&"affonda", &"riemerge", &"oblo", &"uovo_rintocco", &"uovo_motivetto",
 ]
 ## Gli artefatti si sentono con i suoni che ci sono già.
 const ARTIFACTS: Dictionary[StringName, StringName] = {
@@ -28,6 +29,7 @@ const SAME_HIT: Dictionary[StringName, StringName] = {&"cerusico": &"veggente"}
 const IMPORTANT: Array[StringName] = [
 	&"campana", &"faro_colpito", &"carta", &"acquisto", &"vittoria", &"sconfitta", &"marea",
 	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione",
+	&"affonda", &"riemerge", &"oblo", &"uovo_rintocco", &"uovo_motivetto",
 ]
 ## Dove si mescola tutto prima del bus 0: un limitatore evita che tanti suoni insieme distorcano o assordino.
 const BUS := &"Suoni"
@@ -39,6 +41,7 @@ const PAN_FULL_M := 3.0
 ## Quanto si abbassa chi è alla distanza di comparsa.
 const FAR_DB := -4.0
 ## I suoni che si ripetono cambiano un po' di altezza ogni volta.
+const PORTHOLE_RISE := 0.035
 const PITCH_SPREAD := 0.05
 const VIBRATION_MS := 40
 const VIBRATION_PAUSE_S := 0.5
@@ -157,9 +160,10 @@ func stop_effects() -> void:
 		voice.player.stop()
 
 
-## Suona `id`, il nome del file senza estensione. `pan` va da -1, sinistra, a 1; `db` è il volume.
+## Suona `id`, il nome del file senza estensione. `pan` va da -1, sinistra, a 1; `db` è il volume. `pitch` vale solo per
+## un suono importante: gli altri ne hanno già uno a caso.
 ## Se non c'è posto, o ce ne sono già troppi uguali, il suono si perde.
-func play(id: StringName, pan := 0.0, db := 0.0) -> void:
+func play(id: StringName, pan := 0.0, db := 0.0, pitch := 1.0) -> void:
 	var is_cry := id.begins_with("verso_")
 	var copies := voices_of(id).size()
 	if _is_frozen() or copies >= (SAME_CRY_MAX if is_cry else SAME_MAX):
@@ -175,7 +179,7 @@ func play(id: StringName, pan := 0.0, db := 0.0) -> void:
 	voice.panner.pan = pan
 	# Spostando un suono mono il lato vicino raddoppia: così invece resta com'era e si abbassa l'altro.
 	voice.player.volume_db = db - linear_to_db(1.0 + absf(pan))
-	voice.player.pitch_scale = 1.0 if id in IMPORTANT else randf_range(1.0 - PITCH_SPREAD, 1.0 + PITCH_SPREAD)
+	voice.player.pitch_scale = pitch if id in IMPORTANT else randf_range(1.0 - PITCH_SPREAD, 1.0 + PITCH_SPREAD)
 	voice.player.stream = _streams[id]
 	voice.player.play()
 
@@ -222,33 +226,45 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 			&"spawn":
 				# Dove gli occhi mentono mente anche il verso: se no si saprebbe subito chi arriva.
 				_play_at("verso_" + _swaps.get(enemy.kind, enemy.kind), enemy, started, Pace.CROWD_GAP_S)
-			&"hit" when exploding.is_empty():
+			&"hit" when exploding.is_empty() and event.source == combat.state.active():
 				_play_at(hit_sound(event.source), enemy, started, Pace.attack_gap_s(combat))
 			&"explosion":
 				exploding.append(event.uid)
 				_play_at(&"esplosione", enemy, started, Pace.CROWD_GAP_S)
 			&"die":
-				_play_at(&"morte", enemy, started, Pace.CROWD_GAP_S)
+				if enemy != null and enemy.kind == Wreck.SHIP:
+					_play_at(&"affonda", enemy, started)
+				else:
+					_play_at(&"morte", enemy, started, Pace.CROWD_GAP_S)
 				exploding.erase(event.uid)
 				_known.erase(event.uid)
 			&"fossa":
 				_play_at(&"fossa", _known.get(event.uids[0]), started)
+			&"hook":
+				_play_at(&"amo", enemy, started, Pace.CROWD_GAP_S)
 			&"tower_hit":
 				# Il faro è al centro, da qualunque lato arrivi il colpo.
 				_play_at(&"faro_colpito", null, started, Pace.CROWD_GAP_S)
 				_vibrate()
 			&"dive":
 				_play_at(&"tuffo", enemy, started)
+			&"sink":
+				_play_at(&"affonda", enemy, started)
+			&"rise":
+				_play_at(&"riemerge", enemy, started)
+			&"porthole":
+				# Ogni oblò che si accende è un poco più alto: si sente che sta per tornare.
+				_play_at(&"oblo", enemy, started, Pace.PORTHOLE_GAP_S, 1.0 + PORTHOLE_RISE * (event.count - 1))
 			&"back":
 				# Il suo verso, dal lato da cui sta tornando.
 				_play_at("verso_" + enemy.kind, enemy, started)
 			&"inhale":
 				_play_at(&"fiato", enemy, started)
 			&"breath_broken":
-				_stop(&"fiato")
+				stop(&"fiato")
 				_play_at(&"fiato_spezzato", enemy, started)
 			&"blow":
-				_stop(&"fiato")
+				stop(&"fiato")
 				_play_at(&"soffio", enemy, started)
 			&"divide":
 				_play_at(&"divisione", enemy, started)
@@ -263,13 +279,13 @@ func voices_of(id: StringName) -> Array[Voice]:
 	return _voices.filter(func(voice: Voice) -> bool: return voice.id == id and voice.player.playing)
 
 
-func _stop(id: StringName) -> void:
+func stop(id: StringName) -> void:
 	for voice in voices_of(id):
 		voice.player.stop()
 
 
 ## Suona dal punto in cui sta `enemy`, o dal centro se non c'è. A ×4 non si ripete prima di `gap_s`.
-func _play_at(id: StringName, enemy: Enemy, started: Dictionary, gap_s := 0.0) -> void:
+func _play_at(id: StringName, enemy: Enemy, started: Dictionary, gap_s := 0.0, pitch := 1.0) -> void:
 	if id in started:
 		return
 	started[id] = true
@@ -280,7 +296,7 @@ func _play_at(id: StringName, enemy: Enemy, started: Dictionary, gap_s := 0.0) -
 		play(id)
 		return
 	var pan := PAN_MAX * cos(enemy.angle) * minf(1.0, enemy.r / PAN_FULL_M)
-	play(id, pan, FAR_DB * minf(1.0, enemy.r / Db.rules().luce.comparsa_m))
+	play(id, pan, FAR_DB * minf(1.0, enemy.r / Db.rules().luce.comparsa_m), pitch)
 
 
 ## Una voce libera. Se non ce ne sono, un suono importante prende la più vecchia tra le altre.

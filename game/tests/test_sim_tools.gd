@@ -2,7 +2,7 @@ extends TestCase
 ## tools/sim.sh e tools/sim_try.sh, con un finto `godot` che scrive partite pronte.
 
 ## Un lavoro gioca un seme di una terna di eroi.
-const TRIOS := 4
+const TRIOS := 10
 ## Una partita persa al primo round.
 const ROW := '{"mode":"$mode","number":$n,"won":false,"round":1,"offers":[],"taken":[],"damage":{},"most_kills":0,' \
 		+ '"durations":[],"growth":[],"eyes":[],"hits":[[0,0]],"last_level":[0,0],"appeared":{"naufrago":[1],"banco":[]},"seen":{"naufrago":[],"banco":[]},' \
@@ -35,7 +35,7 @@ func test_quick_and_full() -> void:
 	eq(_played(), {"reasoned": TRIOS, "attentive": TRIOS, "random": TRIOS, "saving": TRIOS})
 	var result := _sim(["--full", "--seeds", "1"])
 	eq(result.code, 0, result.output)
-	var expected := {"defeats": 72}
+	var expected := {"defeats": 100}
 	var modes: Array[String] = ["reasoned", "attentive", "random", "saving", "cards", "idle"]
 	for id in Db.ids(&"potenziamenti"):
 		modes.append("first:" + id)
@@ -124,7 +124,7 @@ func test_try_adds_one_line() -> void:
 	eq(lines.size(), 3)
 	eq(lines[2], "")
 	ok(lines[0].begins_with("base | Semi per casella: 2, dal 1. Valori cambiati: nessuno | "), lines[0])
-	ok("Vittorie, ragionato: 0.0% ± 0.7 FUORI; Vittorie, a caso: 0.0% ± 0.7 OK" in lines[0], lines[0])
+	ok("Vittorie, ragionato: 0.0% ± 0.3 FUORI; Vittorie, a caso: 0.0% ± 0.3 OK" in lines[0], lines[0])
 	ok(lines[1].begins_with("mura-30 | Semi per casella: 1, dal 7. Valori cambiati: "
 			+ "potenziamenti.mura.salute=30 boss.banco.salute=250 | Vittorie, a caso: "), lines[1])
 	# Ogni criterio del rapporto è nella riga, e il rapporto intero è accanto.

@@ -19,10 +19,11 @@ extends SceneTree
 ##   --reserve=N               quanti livelli di Riserva compra per primi il ragionato dove la luce si paga, 3 se manca
 ##   --lent=no                 la mappa non presta il suo artefatto
 ##   --unlocked=ID,ID,...      i premi delle mappe già vinti, per la partita libera
+##   --relitto                 nella partita libera può arrivare anche il Relitto: senza, le partite sono quelle di prima
 ##   --refuse=ID               la carta che il ragionato prende solo se non c'è altro
 ##   --prefer=ID               la carta che il ragionato prende appena c'è
 ##   --teams=N,N,...           non gioca: di ognuna di queste notti scrive numero, squadre e round
-##   --from=A --to=B           partite da A a B-1. Ogni 36 una terna di eroi: i suoi 6 ordini per i 6 dei boss.
+##   --from=A --to=B           partite da A a B-1. Ogni 36 una terna di eroi: i suoi 6 ordini per i 6 dei boss, 18 con il Relitto.
 ##                             Finite le terne si ricomincia con altri semi
 ##   --first-seed=K            il seme della prima partita. Le terne usano tutte gli stessi, casella per casella:
 ##                             così cambiando un eroe le partite restano appaiate
@@ -55,6 +56,8 @@ static var unlocked: Array[StringName] = []
 static var refused := &""
 ## Quella che prende sempre.
 static var preferred := &""
+## Gli ordini in cui arrivano i boss nella partita libera.
+static var boss_orders := RunState.boss_orders(Db.first_bosses())
 
 
 func _initialize() -> void:
@@ -62,6 +65,9 @@ func _initialize() -> void:
 	var given: Array[String] = []
 	var changes: Array[PackedStringArray] = []
 	for arg in OS.get_cmdline_user_args():
+		if arg == "--relitto":
+			boss_orders = RunState.boss_orders()
+			continue
 		var parts := arg.trim_prefix("--").split("=", true, 1)
 		if parts.size() != 2 or (parts[0] != "set" and parts[0] not in options):
 			push_error("opzione sconosciuta: " + arg)
@@ -284,16 +290,19 @@ static func seen(c: RunController) -> Dictionary:
 	for e in c.combat.enemies:
 		if attacks.can_hit(e):
 			enemies.append({uid = e.uid, kind = e.kind, r = e.r, angle = e.angle, inhales = e.is_inhaling})
+			if hero == &"pescatore":
+				enemies[-1].snaps = BotAttentive.when_snaps(e)
 	var touched: Array[Dictionary] = []
 	if artifact != &"":
 		for e in Artifacts.touched(c.combat):
-			touched.append({boss = e.is_boss, r = e.r})
+			touched.append({boss = e.is_boss, r = e.r, bites = c.combat.is_at_tower(e)})
 	return {
 		tick = c.combat.tick,
 		hero = hero,
 		enemies = enemies,
 		order = {kind = &"target", uid = target.uid} if target != null else c.state.standing_order,
 		fossa_ready = attacks.fossa_ready(),
+		hook_ready = attacks.hook_ready(),
 		# Serve solo a chi punta un raggio.
 		half_width = Abilities.beam_half_width_m(c.state) if "mezza_larghezza_m" in Db.character(hero) else 0.0,
 		artifact = artifact,
@@ -384,7 +393,7 @@ static func _cell(number: int) -> Dictionary:
 	var orders := teams()
 	var bosses: Array[Array] = [Nights.bosses(night)]
 	if night == 0:
-		bosses = permutations(Db.ids(&"boss"))
+		bosses = boss_orders
 	@warning_ignore("integer_division")
 	return {
 		order = orders[number / bosses.size() % orders.size()],
@@ -399,7 +408,7 @@ static func _cell(number: int) -> Dictionary:
 static func _seed(number: int, first_seed: int) -> int:
 	if night != 0:
 		return first_seed + number
-	var bosses := permutations(Db.ids(&"boss")).size()
+	var bosses := boss_orders.size()
 	var trio_cells := permutations(heroes.slice(0, Nights.places(0))).size() * bosses
 	var cells := teams().size() * bosses
 	return first_seed + number / cells * trio_cells + number % trio_cells

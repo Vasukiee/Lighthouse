@@ -24,8 +24,10 @@ static func build() -> Dictionary[String, Image]:
 	var images: Dictionary[String, Image] = {}
 	for hero: String in Art.HEROES:
 		images["scena_" + hero] = _draw_hero(hero, Art.HEROES[hero], MakeSprites.PALETTE)
-		images["scena_%s_nuovo" % hero] = _draw_hero(hero, LooksArt.HEROES[hero],
-				MakeSprites.PALETTE.merged(LooksArt.MORE))
+		# Chi non ha una Nemesi non ha un aspetto nuovo.
+		if hero in LooksArt.HEROES:
+			images["scena_%s_nuovo" % hero] = _draw_hero(hero, LooksArt.HEROES[hero],
+					MakeSprites.PALETTE.merged(LooksArt.MORE))
 	var palette := MakeSprites.PALETTE.merged(Art.MORE)
 	var pits: Array[Image] = []
 	for rows: Array in Art.PITS:

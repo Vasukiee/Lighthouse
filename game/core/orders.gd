@@ -4,20 +4,23 @@ extends RefCounted
 ##   {kind = &"fossa", x, y}      apre la Fossa vicino a un punto, in metri dal faro: 0, 0 è il faro. Se adesso non
 ##                                si può, la prossima resta in mano al giocatore
 ##   {kind = &"target", uid}      fissa un nemico
+##   {kind = &"amo", uid}         lancia l'amo a un nemico. Con 0, o se adesso non si può, il prossimo resta in mano al
+##                                giocatore
 ##   {kind = &"direction", angle} tiene il raggio puntato fino a fine round, in radianti
 ##   {kind = &"auto"}             restituisce il comando all'eroe
-## Quelli che restano in corso stanno in RunState.standing_order: {kind = &"fossa"}, la Fossa in mano al
-## giocatore, oppure la direzione. {} se l'eroe fa da solo, come all'inizio di ogni round.
+## Quelli che restano in corso stanno in RunState.standing_order: {kind = &"fossa"} o {kind = &"amo"}, la Fossa
+## o l'amo in mano al giocatore, oppure la direzione. {} se l'eroe fa da solo, come all'inizio di ogni round.
 
 ## Ordine → i suoi valori, con il loro tipo.
 const FIELDS := {
 	&"fossa": {x = TYPE_FLOAT, y = TYPE_FLOAT}, &"target": {uid = TYPE_INT},
-	&"direction": {angle = TYPE_FLOAT}, &"auto": {},
+	&"direction": {angle = TYPE_FLOAT}, &"amo": {uid = TYPE_INT}, &"auto": {},
 }
 ## Lo stesso per quelli che restano.
-const STANDING_FIELDS := {&"fossa": {}, &"direction": {angle = TYPE_FLOAT}}
+const STANDING_FIELDS := {&"fossa": {}, &"amo": {}, &"direction": {angle = TYPE_FLOAT}}
 ## Abilità → l'ordine che accetta.
-const BY_ABILITY := {&"fossa": &"fossa", &"fissare": &"target", &"sutura": &"target", &"lama_di_luce": &"direction"}
+const BY_ABILITY := {&"fossa": &"fossa", &"fissare": &"target", &"sutura": &"target", &"lama_di_luce": &"direction",
+	&"amo": &"amo"}
 
 
 ## L'ordine che accetta un personaggio.

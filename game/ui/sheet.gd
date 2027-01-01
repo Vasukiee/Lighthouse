@@ -9,23 +9,32 @@ signal look_requested(hero: StringName, on: bool)
 
 ## Le carte da leggere accanto a ogni parte. Le parti hanno l'id che hanno in personaggi.json.
 const CARDS := {
-	&"fossa": [&"doppia_pala", &"fossa_comune", &"fossa_luminosa", &"ultimo_metro", &"terra_di_sutura", &"ossa_e_filo"],
-	&"anime": [&"fame_di_terra", &"nome_sulla_lapide"],
-	&"mani": [&"fossa_luminosa", &"ultimo_metro", &"terra_di_sutura", &"ossa_e_filo", &"voci_nella_nebbia"],
+	&"fossa": [&"doppia_pala", &"fossa_comune", &"fossa_luminosa", &"ultimo_metro", &"terra_di_sutura", &"ossa_e_filo",
+			&"fondale_molle"],
+	&"anime": [&"fame_di_terra", &"nome_sulla_lapide", &"cimitero_di_mare"],
+	&"mani": [&"fossa_luminosa", &"ultimo_metro", &"terra_di_sutura", &"ossa_e_filo", &"fondale_molle",
+			&"voci_nella_nebbia"],
 	&"fissare": [&"terzo_occhio", &"sguardo_lungo", &"epitaffio", &"faro_puntato", &"occhio_nel_buio",
-			&"diagnosi", &"sangue_amaro"],
+			&"diagnosi", &"sangue_amaro", &"acque_ferme", &"sangue_nell_acqua"],
 	&"visioni": [&"presagio", &"nome_sulla_lapide"],
-	&"marchio": [&"epitaffio", &"diagnosi", &"sangue_amaro", &"voci_nella_nebbia"],
-	&"lama_di_luce": [&"cristallo", &"faro_puntato", &"occhio_nel_buio", &"marea_calma", &"luce_pulita"],
+	&"marchio": [&"epitaffio", &"diagnosi", &"sangue_amaro", &"acque_ferme", &"sangue_nell_acqua", &"voci_nella_nebbia"],
+	&"lama_di_luce": [&"cristallo", &"faro_puntato", &"occhio_nel_buio", &"marea_calma", &"luce_pulita",
+			&"strappo", &"acqua_nera"],
 	&"veglia": [&"turno_di_notte", &"stoppino_corto"],
-	&"risacca": [&"marea_calma", &"luce_pulita", &"voci_nella_nebbia"],
-	&"sutura": [&"emostasi", &"ricucire", &"mano_ferma", &"terra_di_sutura", &"diagnosi", &"sangue_amaro"],
+	&"risacca": [&"marea_calma", &"luce_pulita", &"strappo", &"acqua_nera", &"voci_nella_nebbia"],
+	&"sutura": [&"emostasi", &"ricucire", &"mano_ferma", &"terra_di_sutura", &"diagnosi", &"sangue_amaro",
+			&"pescato_fresco", &"cima_di_salvataggio"],
 	&"quiete": [&"ossa_e_filo", &"marea_calma", &"luce_pulita"],
 	&"rattoppo": [&"ossa_e_filo", &"terra_di_sutura", &"diagnosi", &"sangue_amaro", &"marea_calma", &"luce_pulita",
-			&"voci_nella_nebbia"],
+			&"pescato_fresco", &"cima_di_salvataggio", &"voci_nella_nebbia"],
+	&"amo": [&"fiocina_passante", &"due_ami", &"fondale_molle", &"acque_ferme", &"sangue_nell_acqua", &"strappo", &"acqua_nera",
+			&"pescato_fresco", &"cima_di_salvataggio"],
+	&"pescata": [&"acque_basse", &"cimitero_di_mare"],
+	&"rete": [&"fondale_molle", &"acque_ferme", &"sangue_nell_acqua", &"strappo", &"acqua_nera", &"pescato_fresco",
+			&"cima_di_salvataggio", &"voci_nella_nebbia"],
 }
 ## Queste agiscono anche sulla parte spenta: la barra che sale in supporto, la forza che avrà la passiva.
-const ALWAYS_CARDS: Array[StringName] = [&"nome_sulla_lapide", &"voci_nella_nebbia"]
+const ALWAYS_CARDS: Array[StringName] = [&"nome_sulla_lapide", &"cimitero_di_mare", &"voci_nella_nebbia"]
 
 ## Il personaggio della scheda aperta.
 var shown_id := &""
@@ -207,6 +216,17 @@ func _now(part_id: StringName) -> String:
 			var patch := _limited(part_id, [Abilities.patch_per_s(s)])
 			patch.insert(1, Db.number(Abilities.patch_cap(s)))
 			return (text % patch).strip_edges()
+		&"amo":
+			return text % [Db.number(Abilities.hook_s(s, false, true)), Db.number(Abilities.hook_s(s, true, true)),
+					Db.number(snappedf(Abilities.hook_wait_s(s), 0.1))]
+		&"pescata":
+			return text % [_percent(Abilities.pescata_per_snap(s)), _percent(Abilities.pescata_per_hit(s)), _where(),
+					roundi(Abilities.growth_damage(s, shown_id) * 100.0)]
+		&"rete":
+			var net := _limited(part_id, [Abilities.net_s(s, false), Abilities.net_s(s, true)])
+			net.insert(2, _percent(snappedf(Abilities.net_share(s, false), 0.001)))
+			net.insert(3, _percent(snappedf(Abilities.net_share(s, true), 0.001)))
+			return (text % net).strip_edges()
 	return text
 
 

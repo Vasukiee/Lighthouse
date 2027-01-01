@@ -6,8 +6,9 @@ const ROUNDS: Array[int] = [3, 5]
 const TEAMS: Array[Array] = [
 	[&"becchino", &"veggente", &"guardiano"], [&"veggente", &"becchino", &"guardiano"],
 	[&"guardiano", &"becchino", &"veggente"], [&"cerusico", &"veggente", &"becchino"],
+	[&"pescatore", &"veggente", &"becchino"],
 ]
-const ATTACKS: Array[StringName] = [&"shovel", &"gaze", &"beam", &"cut"]
+const ATTACKS: Array[StringName] = [&"shovel", &"gaze", &"beam", &"cut", &"harpoon"]
 
 
 ## Partite vere, fino a quando il pannello della preparazione torna: anche l'ultimo morto del round.
@@ -58,7 +59,7 @@ func test_a_withheld_hit_goes_with_the_next() -> void:
 
 ## Se non attacca più nessuno si vede da solo, ma mai più fitto che a ×2.
 func test_a_withheld_hit_alone() -> void:
-	for hero: StringName in [&"becchino", &"veggente", &"guardiano", &"cerusico"]:
+	for hero: StringName in [&"becchino", &"veggente", &"guardiano", &"cerusico", &"pescatore"]:
 		var arena := await _fast_arena(hero)
 		var c := arena._combat
 		var e := _put(c, 0.0)

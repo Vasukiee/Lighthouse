@@ -6,6 +6,9 @@ const ORDER: Array[StringName] = [&"guardiano", &"becchino", &"veggente"]
 const PHONE := Vector2i(360, 808)
 
 var _main: Main
+## Che giorno e che ora sono per l'app, e il numero che le esce a caso: a 1 nel menu non succede niente.
+var now := {month = 6, day = 15, hour = 20}
+var luck := 1.0
 ## Gli indirizzi chiesti e quelli aperti nel browser: nelle prove niente esce davvero dal computer.
 var _asked: Array[String] = []
 var _browsed: Array[String] = []
@@ -33,6 +36,8 @@ func _open() -> void:
 		_mark_tutorial(_main.store, true)
 	_main.sfx = _make_sfx()
 	_main.updates = _make_updates()
+	_main.now = func() -> Dictionary: return now
+	_main.luck = func() -> float: return luck
 	_viewport.add_child(_main)
 	await _ready_to_tap()
 

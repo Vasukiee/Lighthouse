@@ -6,17 +6,18 @@ const RATE := 22050
 const LOOPS: Array[StringName] = [&"mare", &"vento"]
 const ENEMIES: Array[StringName] = [
 	&"naufrago", &"levriero", &"grappolo", &"larva", &"polena", &"granchio", &"falena",
-	&"palombaro", &"soffio", &"banco",
+	&"palombaro", &"soffio", &"banco", &"relitto", &"rematore", &"calafato",
 ]
 const OTHERS: Array[StringName] = [
-	&"campana", &"colpo_becchino", &"colpo_veggente", &"colpo_guardiano", &"faro_colpito", &"fossa",
+	&"campana", &"colpo_becchino", &"colpo_veggente", &"colpo_guardiano", &"colpo_pescatore", &"amo", &"faro_colpito", &"fossa",
 	&"carta", &"acquisto", &"vittoria", &"sconfitta", &"morte", &"esplosione", &"marea",
-	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione",
+	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione", &"affonda", &"riemerge", &"oblo",
+	&"uovo_rintocco", &"uovo_motivetto",
 ]
 ## Suoni che possono far sobbalzare: devono crescere, non scattare.
 const SCARY_OTHERS: Array[StringName] = [&"campana", &"faro_colpito", &"fossa", &"sconfitta",
 	&"morte", &"esplosione", &"marea",
-	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione"]
+	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione", &"affonda", &"riemerge", &"oblo"]
 const MAX_PEAK := 0.5012
 ## Limiti per non far male a chi ascolta in cuffia, uguali per ogni suono, anche futuro.
 ## Volume pesato A dei 50 ms più forti, in dB: appena sopra il più forte approvato, verso_soffio.

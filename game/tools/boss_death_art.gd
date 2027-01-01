@@ -59,6 +59,8 @@ func start(new_kind: StringName, tower_way := Vector2.RIGHT) -> void:
 	match kind:
 		&"palombaro_rotto": _prepare_suit()
 		&"soffio": _prepare_cloth()
+		&"relitto": _prepare_list()
+		&"relitto_squarciato": _prepare_hull()
 		_: _prepare_shoal()
 	progress = 0.0
 
@@ -76,6 +78,8 @@ func _compose() -> void:
 		match kind:
 			&"palombaro_rotto": _slump()
 			&"soffio": _rip()
+			&"relitto": _go_under()
+			&"relitto_squarciato": _break_up()
 			_: _scatter()
 
 
@@ -250,6 +254,162 @@ func _lidded(rect: Rect2i, to: Vector2i, closed: float, low: int) -> void:
 					color = _eyes.get_pixel(rect.position.x + 2, rect.position.y + int(half.y))
 				if color.a > 0.0:
 					_eyes_out.set_pixel(to.x + x, to.y + y, color)
+
+
+# --- Relitto: la chiglia cede, le due metà si aprono, gli oblò si spengono da fuori e il mare lo riprende. ---
+
+const KEEL := Vector2i(54, 62)
+const HALF := Vector2i(168, 168)
+const LEANS: Array[float] = [0.0, 0.07, 0.15, 0.24, 0.34, 0.45]
+## In che ordine si spengono gli oblò: dai lati verso la prua. Gli ultimi due vanno giù accesi.
+const PORTHOLES_OUT: Array[int] = [0, 7, 1, 6, 2, 5, 3, 4]
+const SPLINTERS := 22
+
+
+func _prepare_hull() -> void:
+	_eye_rects.sort_custom(func(a: Rect2i, b: Rect2i) -> bool: return a.position.x < b.position.x)
+	for side in 2:
+		var half := Image.create_empty(HALF.x, HALF.y, false, Image.FORMAT_RGBA8)
+		for y in _body.get_height():
+			@warning_ignore("integer_division")
+			var cut: int = KEEL.x + [3, 1, 4, 2, 5, 2][posmod(y / 2, 6)] - 1
+			for x in _body.get_width():
+				if (x < cut) == (side == 0) and _body.get_pixel(x, y).a > 0.0:
+					half.set_pixelv(Vector2i(x, y) - KEEL + HALF / 2, _body.get_pixel(x, y))
+			# Il legno vivo della rottura, e il buio dietro.
+			if y > 22 and y < KEEL.y:
+				for i in 3:
+					half.set_pixelv(Vector2i(cut + (-1 - i if side == 0 else i), y) - KEEL + HALF / 2, INK["7" if i == 0 and y % 3 > 0 else "1"])
+		var turned: Array[Image] = []
+		for lean in LEANS:
+			turned.append(_sheared(half, lean * (-1.0 if side == 0 else 1.0)))
+		_pieces.append({turned = turned})
+
+
+func _break_up() -> void:
+	var t := progress
+	var ground := _at.y + _body.get_height() - 3
+	# Uno schianto, un attimo in bilico, poi si apre e scende.
+	var open := 0.22 * _ease(t, 0.04, 0.12) + 0.78 * _ease(t, 0.20, 0.62)
+	var lean := roundi(open * (LEANS.size() - 1))
+	var sink := roundi(4.0 * _ease(t, 0.04, 0.12) + 96.0 * pow(_part(t, 0.30, 0.94), 1.7))
+	var apart := roundi(9.0 * open)
+	_sea(Vector2i(SIZE.x / 2, ground - 3), _ease(t, 0.08, 0.50) * (1.0 - pow(_part(t, 0.86, 1.0), 1.5)))
+	# Finché l'acqua non c'è i remi poggiano a terra.
+	var water := ground + 3 - roundi(7.0 * _ease(t, 0.10, 0.28))
+	if t < 0.05:
+		_body_out.blend_rect(_body, Rect2i(Vector2i.ZERO, _body.get_size()), _at)
+		_eyes_out.blend_rect(_eyes, Rect2i(Vector2i.ZERO, _eyes.get_size()), _at)
+		return
+	for side in 2:
+		var way := -1 if side == 0 else 1
+		# La metà squarciata va giù per prima.
+		var deep := sink + roundi(7.0 * open) * int(side == 0)
+		var middle := _at + KEEL + Vector2i(way * apart, deep)
+		var top := middle - HALF / 2
+		var high := clampi(water - top.y, 0, HALF.y)
+		_body_out.blend_rect(_pieces[side].turned[lean], Rect2i(0, 0, HALF.x, high), top)
+		for i in _eye_rects.size():
+			if (i < 4) != (side == 0):
+				continue
+			var order := PORTHOLES_OUT.find(i)
+			var out := 1.0 if order > 5 else 0.14 + 0.075 * order
+			var from := Vector2(_eye_rects[i].get_center() - KEEL).rotated(LEANS[lean] * way)
+			_sunk_eye(_eye_rects[i], middle + Vector2i(from.round()) - _eye_rects[i].size / 2, _part(t, out - 0.06, out) if order <= 5 else 0.0, water)
+	_cut_black(Rect2i(_at.x - 30, _at.y - 10, 168, 110))
+	_foam(water, t)
+	_fly(ground, t)
+
+
+## Il Relitto intero non muore: affonda. Sbanda da un lato e va giù, e gli oblò finiscono sotto uno dopo l'altro.
+const LISTS: Array[float] = [0.0, 0.03, 0.06, 0.10, 0.14, 0.18]
+
+
+func _prepare_list() -> void:
+	_eye_rects.sort_custom(func(a: Rect2i, b: Rect2i) -> bool: return a.position.x < b.position.x)
+	var whole := Image.create_empty(HALF.x, HALF.y, false, Image.FORMAT_RGBA8)
+	whole.blit_rect(_body, Rect2i(Vector2i.ZERO, _body.get_size()), HALF / 2 - KEEL)
+	for lean in LISTS:
+		_pieces.append({turned = _sheared(whole, lean)})
+
+
+func _go_under() -> void:
+	var t := progress
+	var ground := _at.y + _body.get_height() - 3
+	if t < 0.05:
+		_body_out.blend_rect(_body, Rect2i(Vector2i.ZERO, _body.get_size()), _at)
+		_eyes_out.blend_rect(_eyes, Rect2i(Vector2i.ZERO, _eyes.get_size()), _at)
+		return
+	var lean := roundi(_ease(t, 0.10, 0.60) * (LISTS.size() - 1))
+	# Cede di colpo, resta un attimo a galla, poi scende.
+	var deep := roundi(5.0 * _ease(t, 0.05, 0.14) + 98.0 * pow(_part(t, 0.24, 0.92), 1.5))
+	_sea(Vector2i(SIZE.x / 2, ground - 3), _ease(t, 0.05, 0.40) * (1.0 - pow(_part(t, 0.86, 1.0), 1.5)))
+	var water := ground + 3 - roundi(7.0 * _ease(t, 0.08, 0.24))
+	var middle := _at + KEEL + Vector2i(0, deep)
+	var top := middle - HALF / 2
+	_body_out.blend_rect(_pieces[lean].turned, Rect2i(0, 0, HALF.x, clampi(water - top.y, 0, HALF.y)), top)
+	for rect in _eye_rects:
+		var from := Vector2(rect.get_center() - KEEL).rotated(LISTS[lean])
+		_sunk_eye(rect, middle + Vector2i(from.round()) - rect.size / 2, 0.0, water)
+	_cut_black(Rect2i(_at.x - 30, _at.y - 10, 168, 110))
+	_foam(water, t)
+
+
+## L'acqua nera che si apre sotto la nave, larga quanto lei.
+func _sea(center: Vector2i, amount: float) -> void:
+	var half := Vector2(66.0, 10.0) * Vector2(sqrt(amount), sqrt(amount))
+	for dy in range(-ceili(half.y), ceili(half.y) + 1):
+		var part := 1.0 - pow(dy / maxf(half.y, 1.0), 2.0)
+		if part <= 0.0 or amount <= 0.02:
+			continue
+		var wide := half.x * sqrt(part)
+		var a := center.x - roundi(wide * (0.9 + 0.2 * _hash(dy + 40, 1)))
+		var b := center.x + roundi(wide * (0.9 + 0.2 * _hash(dy + 40, 2)))
+		_black_out.fill_rect(Rect2i(a, center.y + dy, b - a, 1), INK["1"])
+		if posmod(dy, 3) == 1:
+			var glint := roundi(lerpf(a, b, fposmod(_hash(dy, 5) + progress * 0.35, 0.8)))
+			_black_out.fill_rect(Rect2i(glint, center.y + dy, mini(14, b - glint), 1), INK["2"])
+			_black_out.fill_rect(Rect2i(glint + 4, center.y + dy, mini(4, maxi(0, b - glint - 4)), 1), INK["4"])
+
+
+## La schiuma dove il legno entra nell'acqua.
+func _foam(water: int, t: float) -> void:
+	if t < 0.24 or t > 0.93:
+		return
+	for x in range(_at.x - 20, _at.x + _body.get_width() + 20):
+		if _body_out.get_pixel(x, water - 1).a > 0.0 and _hash(x, int(t * 24.0)) > 0.35:
+			_body_out.set_pixel(x, water - int(_hash(x, int(t * 24.0) + 9) > 0.6), INK["7"])
+
+
+## Un oblò che scende: sott'acqua si intravede ancora un poco, poi si spegne.
+func _sunk_eye(rect: Rect2i, to: Vector2i, closed: float, water: int) -> void:
+	var under := clampf((to.y + rect.size.y / 2.0 - water) / 9.0, 0.0, 1.0)
+	if closed >= 1.0 or under >= 1.0:
+		return
+	var keep := 1.0 - maxf(closed, under)
+	for y in rect.size.y:
+		for x in rect.size.x:
+			var color := _eyes.get_pixelv(rect.position + Vector2i(x, y))
+			if absf(y + 0.5 - rect.size.y / 2.0) <= maxf(0.5, keep * rect.size.y / 2.0) and color.a > 0.0:
+				_eyes_out.set_pixelv(to + Vector2i(x, y), color)
+
+
+## Le schegge dello schianto: saltano, ricadono e restano un attimo a galla.
+func _fly(ground: int, t: float) -> void:
+	for i in SPLINTERS:
+		var from := 0.05 + 0.16 * float(i % 3 == 0)
+		var u := (t - from) * 1.5
+		if u < 0.0 or t > 0.62 + 0.2 * _hash(i, 4):
+			continue
+		var speed := Vector2(lerpf(-78.0, 78.0, _hash(i, 1)), -lerpf(40.0, 105.0, _hash(i, 2)))
+		var at := Vector2(_at + KEEL) + Vector2(0, -22.0 + 30.0 * _hash(i, 3)) + speed * u + Vector2(0, 190.0 * u * u)
+		at.y = minf(at.y, ground - 2 - roundi(6.0 * _hash(i, 6)))
+		var long := 2 + i % 3
+		var way := Vector2i(1, [0, 1, -1][(i + int(t * 14.0)) % 3] if at.y < ground - 9 else 0)
+		for k in long:
+			var p := Vector2i(at.round()) + way * k
+			_body_out.set_pixelv(p, INK[["7", "5", "4"][i % 3]])
+			_body_out.set_pixelv(p + Vector2i(0, 1), INK["1"])
 
 
 # --- Soffio: si strappa come una vela, il vento porta via i teli. ---

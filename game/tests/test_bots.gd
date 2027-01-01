@@ -303,6 +303,7 @@ func test_attentive_uses_the_artifact() -> void:
 	for case: Array in [
 		[&"cassa_di_sale", far_ones, 1.0, true], [&"cassa_di_sale", far_ones.slice(1), 1.0, false],
 		[&"razzo", [{boss = true, r = 7.0}], 1.0, true], [&"campana", far_ones, 1.0, false],
+		[&"campana", [{boss = true, r = 2.0, bites = true}], 1.0, true], [&"campana", [{boss = true, r = 2.0, bites = false}], 1.0, false],
 		[&"campana", near_ones, 1.0, true], [&"catrame", [], 0.4, true], [&"catrame", [], 0.6, false],
 		[&"", [], 0.1, false],
 	]:
@@ -369,7 +370,7 @@ func test_view_of_the_artifact() -> void:
 	c.combat.spawn(&"naufrago", 1.0, 2.0)
 	c.combat.spawn(&"naufrago", 2.0, 9.0)
 	var view: Dictionary = Simulate.seen(c)
-	eq([view.artifact, view.touched, view.health], [&"campana", [{boss = false, r = 2.0}], 1.0])
+	eq([view.artifact, view.touched, view.health], [&"campana", [{boss = false, r = 2.0, bites = false}], 1.0])
 	eq(c.use_artifact(), true)
 	view = Simulate.seen(c)
 	eq([view.artifact, view.touched], [&"", []])
@@ -491,21 +492,21 @@ func test_teams() -> void:
 	var teams := {}
 	for team: Array[StringName] in Simulate.teams():
 		teams[team] = true
-	eq(teams.size(), 24)
+	eq(teams.size(), 60)
 	# Una terna dopo l'altra, con gli stessi semi e gli stessi boss casella per casella. Poi semi nuovi.
 	for number in 36:
 		var first: Dictionary = Simulate._cell(number)
-		for trio in range(1, 4):
+		for trio in range(1, 10):
 			var other: Dictionary = Simulate._cell(number + 36 * trio)
 			eq(other.bosses, first.bosses)
 			ok(other.order.any(func(id: StringName) -> bool: return id not in ORDER), "la prima terna è quella di sempre")
 			eq(Simulate._seed(number + 36 * trio, 7), 7 + number)
 		eq(Simulate._seed(number, 7), 7 + number)
-		eq(Simulate._seed(number + 144, 7), 7 + 36 + number)
-		eq(Simulate._cell(number + 144), first)
+		eq(Simulate._seed(number + 360, 7), 7 + 36 + number)
+		eq(Simulate._cell(number + 360), first)
 	for wrong: Array in [["becchino", "veggente"], ["becchino", "veggente", "nessuno"], ["becchino", "veggente", "veggente"]]:
 		eq(Simulate.choose_heroes(wrong), false, str(wrong))
-	eq(Simulate.teams().size(), 24, "una scelta sbagliata non cambia nulla")
+	eq(Simulate.teams().size(), 60, "una scelta sbagliata non cambia nulla")
 	eq(Simulate.choose_heroes(["cerusico", "veggente", "guardiano"]), true)
 	eq(Simulate.teams().size(), 6)
 	eq(Simulate.teams()[0], [&"cerusico", &"veggente", &"guardiano"])

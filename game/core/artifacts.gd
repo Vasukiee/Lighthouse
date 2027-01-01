@@ -5,7 +5,7 @@ extends RefCounted
 
 ## Le passive che agiscono su chi entra e possono rifarlo. Il Marchio resta fino alla morte e il Rattoppo non
 ## riguarda i nemici: non si ripetono.
-const REPEATABLE: Array[StringName] = [&"mani", &"risacca"]
+const REPEATABLE: Array[StringName] = [&"mani", &"risacca", &"rete"]
 
 
 ## Mette in `s.offered_artifacts` le proposte del round, o nessuna se non è uno di quelli giusti o se la notte non
@@ -62,6 +62,11 @@ static func would_work(c: Combat) -> bool:
 
 ## I nemici per cui usato adesso l'artefatto cambierebbe qualcosa. Il Catrame riguarda solo il faro.
 static func touched(c: Combat) -> Array[Enemy]:
+	var found := _in_reach(c)
+	return found if c.wreck == null else found.filter(func(e: Enemy) -> bool: return not c.is_untouchable(e))
+
+
+static func _in_reach(c: Combat) -> Array[Enemy]:
 	var s := c.state
 	match s.artifact:
 		&"campana":
@@ -110,7 +115,7 @@ static func apply(c: Combat) -> void:
 		&"conchiglia":
 			# Dimenticata la fascia, la passiva agisce come la prima volta: al prossimo passo su chi ci si trova.
 			for e in c.enemies:
-				if e.r <= c.light:
+				if e.r <= c.light and not c.is_shaded(e):
 					e.was_pushed = false
 					for band in repeatable_bands(c.state):
 						e.bands_entered.erase(band)

@@ -111,6 +111,11 @@ func _bonus_band(_e: Enemy) -> StringName:
 	return _active_data().fascia
 
 
+## Le carte del Pescatore parlano di ciò che in un duello non c'è: la rete, l'amo, la folla.
+func _synergy_on(id: StringName) -> bool:
+	return &"pescatore" not in Db.card(id).di and super(id)
+
+
 ## Nel duello le barre non salgono: la salute della Nemesi è già calcolata su quella di adesso.
 func _grow(_id: StringName, _amount: float) -> void:
 	pass

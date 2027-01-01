@@ -2,12 +2,13 @@ class_name BossDeath
 extends Node2D
 ## Un boss che muore a modo suo, al posto del suo disegno. Fa scorrere fotogrammi già pronti, che si rifanno con
 ## tools/make_deaths.gd. Dura in tempo vero anche a ×4 e non ferma nulla.
-## Al buio non cambia: corpo e nero hanno il materiale dei corpi, che li copre, e gli occhi si vedono sempre.
+## Al buio non cambia: corpo e nero hanno il materiale dei corpi, o del Relitto, e la nebbia li copre; e gli occhi si vedono sempre.
 
 const FPS := 20.0
-## Secondi veri. Ogni aspetto ha la sua morte, vedi EnemyView.LOOKS: il Palombaro muore solo a casco rotto.
+## Secondi veri. Ogni aspetto ha la sua morte, vedi EnemyView.LOOKS: il Palombaro muore solo a casco rotto. Il Relitto
+## intero non muore: affonda.
 const DURATIONS: Dictionary[StringName, float] = {
-	&"palombaro_rotto": 1.4, &"soffio": 1.3, &"banco": 1.35, &"banco_meta": 1.1, &"banco_quarto": 0.9,
+	&"palombaro_rotto": 1.4, &"soffio": 1.3, &"banco": 1.35, &"banco_meta": 1.1, &"banco_quarto": 0.9, &"relitto": 1.4, &"relitto_squarciato": 1.5,
 }
 ## Chi si sparge ha un disegno per ogni direzione del faro, in gradi: di là va meno lontano, o sembrerebbe un
 ## attacco. Il disegno guarda a destra, quindi il faro è sempre tra -90 e 90.
@@ -72,7 +73,7 @@ func setup(view: EnemyView) -> void:
 		sprite.centered = false
 		sprite.flip_h = _flip
 		if layer != DeathFrames.Layer.EYES:
-			sprite.material = view.body.material
+			sprite.material = view.body.material if layer == DeathFrames.Layer.BODY else EnemyView.BODY_MATERIAL
 			sprite.z_index = view.body.z_index if layer == DeathFrames.Layer.BODY else BLACK_Z
 		add_child(sprite)
 		_sprites.append(sprite)
@@ -85,6 +86,12 @@ func advance(delta: float, tint := Color.WHITE) -> bool:
 	_sprites[DeathFrames.Layer.BODY].modulate = tint
 	_show_frame()
 	return _time >= DURATIONS[kind]
+
+
+## Il ritaglio del corpo che si vede adesso: disegno, pezzo del disegno e angolo in alto, dal boss.
+func silhouette() -> Array:
+	var sprite := _sprites[DeathFrames.Layer.BODY]
+	return [sprite.texture, sprite.region_rect if sprite.visible else Rect2(), position + sprite.position, _flip]
 
 
 ## Quanti secondi mancano alla fine.

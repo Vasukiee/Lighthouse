@@ -15,7 +15,7 @@ const ROUNDS := {&"becchino": 1, &"veggente": 6, &"guardiano": 11}
 func test_eyes_for_every_creature() -> void:
 	var expected := {
 		&"naufrago": 1, &"levriero": 1, &"grappolo": 2, &"larva": 0, &"polena": 2, &"granchio": 3, &"falena": 2,
-		&"palombaro": 10, &"soffio": 10, &"banco": 10,
+		&"rematore": 0, &"calafato": 2, &"palombaro": 10, &"soffio": 10, &"banco": 10, &"relitto": 10,
 	}
 	eq(expected.keys(), Db.ids(&"nemici") + Db.ids(&"boss"))
 	eq(_state(&"becchino").eyes, 0)

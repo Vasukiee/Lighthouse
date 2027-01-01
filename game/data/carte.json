@@ -29,5 +29,16 @@
 	"voci_nella_nebbia": {"tipo": "patto", "di": [], "moltiplicatore_passive": 2, "meno_danno": 0.15},
 	"vetro_incrinato": {"tipo": "patto", "di": [], "bonus_velocita": 0.15, "meno_salute_max": 0.3},
 	"occhi_chiusi": {"tipo": "patto", "di": [], "salute": 1, "ogni_uccisi": 3},
-	"falo": {"tipo": "patto", "di": [], "olio": 30, "piu_nemici": 0.08}
+	"falo": {"tipo": "patto", "di": [], "olio": 30, "piu_nemici": 0.08},
+	"fiocina_passante": {"tipo": "personaggio", "di": ["pescatore"], "quota": 1},
+	"due_ami": {"tipo": "personaggio", "di": ["pescatore"], "ami": 2},
+	"acque_basse": {"tipo": "personaggio", "di": ["pescatore"], "anche": "centro"},
+	"fondale_molle": {"tipo": "sincronia", "di": ["becchino", "pescatore"], "durata_extra_s": 0.3, "durata_extra_boss_s": 0.1},
+	"cimitero_di_mare": {"tipo": "sincronia", "di": ["becchino", "pescatore"], "barra": 0.01},
+	"acque_ferme": {"tipo": "sincronia", "di": ["veggente", "pescatore"], "rallentamento": 0.15},
+	"sangue_nell_acqua": {"tipo": "sincronia", "di": ["veggente", "pescatore"], "sotto_salute": 0.5, "danno_subito": 0.2},
+	"strappo": {"tipo": "sincronia", "di": ["guardiano", "pescatore"], "spinta_m": 1.5, "spinta_boss_m": 0.75},
+	"acqua_nera": {"tipo": "sincronia", "di": ["guardiano", "pescatore"], "rallentamento": 0.3, "oltre_luce_m": 3},
+	"pescato_fresco": {"tipo": "sincronia", "di": ["cerusico", "pescatore"], "ripara": 2},
+	"cima_di_salvataggio": {"tipo": "sincronia", "di": ["cerusico", "pescatore"], "durata_s": 3, "durata_boss_s": 1}
 }

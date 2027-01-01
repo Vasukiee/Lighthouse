@@ -14,7 +14,7 @@ const EXPECTED: Array = [
 const STEPS := 600
 
 
-## Nella partita libera adesso i nemici sono meno: con quanti erano allora il resto è uguale.
+## Nella partita libera adesso i nemici sono meno, e c'è il Relitto: con quanti erano allora, e senza di lui, il resto è uguale.
 func test_events_and_offers_are_the_same() -> void:
 	Db.override("regole.composizione.per_round.libera", 1.4)
 	for night in EXPECTED.size():
@@ -25,7 +25,10 @@ func test_events_and_offers_are_the_same() -> void:
 ## Le carte e gli artefatti di tutta la partita, e tutto ciò che succede nel terzo e nell'ultimo round di ogni blocco.
 func _print_of(night: int, number: int) -> String:
 	var s := RunState.new_run(number, night)
-	var teams := Nights.teams(night)
+	if night == 0:
+		s.boss_order = without_wreck(s)
+	# Le impronte sono di quando gli eroi erano quattro.
+	var teams := Nights.teams(night).filter(func(team: Array) -> bool: return not team.any(Db.is_late))
 	s.char_order.assign(teams[number % teams.size()])
 	var lines := PackedStringArray([str([s.boss_order, s.light_mode, s.oil, s.hp])])
 	for i in s.total_rounds():

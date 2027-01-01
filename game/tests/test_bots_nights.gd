@@ -32,10 +32,10 @@ func test_every_night_game_has_its_seed() -> void:
 func test_wrong_nights_change_nothing() -> void:
 	for wrong: int in [-1, Nights.count() + 1]:
 		eq(Simulate.choose_night(wrong), false)
-	eq(Simulate.teams().size(), 24)
+	eq(Simulate.teams().size(), 60)
 	Simulate.choose_night(3)
 	Simulate.choose_night(0)
-	eq(Simulate.teams().size(), 24, "la partita libera torna com'era")
+	eq(Simulate.teams().size(), 60, "la partita libera torna com'era")
 
 
 ## Il ragionato non spende per ciò che da lì all'alba non servirebbe più.

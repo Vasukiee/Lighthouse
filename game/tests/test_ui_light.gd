@@ -225,6 +225,7 @@ func test_order_screen_names_the_bands() -> void:
 		_open_viewport(canvas)
 		var screen: OrderScreen = load("res://ui/order.tscn").instantiate()
 		screen.state = RunState.new_run(1)
+		screen.late = [&"pescatore"]
 		_viewport.add_child(screen)
 		await _settle()
 		for id in Db.ids(&"personaggi"):

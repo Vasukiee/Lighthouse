@@ -9,6 +9,8 @@ class FastCombat extends Combat:
 	const ALL_BANDS := 3
 
 	var _slowing_card: bool
+	## Vero con Acqua nera: rallenta anche chi è al buio.
+	var _slows_in_dark: bool
 	var _passives: Dictionary[StringName, bool] = {}
 	var _ignores_stuck: bool
 	var _speed: float
@@ -24,7 +26,8 @@ class FastCombat extends Combat:
 
 	func _init(s: RunState, round_def: Dictionary) -> void:
 		super(s, round_def)
-		_slowing_card = s.synergy_on(&"ultimo_metro") or s.synergy_on(&"luce_pulita")
+		_slowing_card = s.synergy_on(&"ultimo_metro") or s.synergy_on(&"luce_pulita") or s.synergy_on(&"acque_ferme")
+		_slows_in_dark = s.synergy_on(&"acqua_nera")
 		_ignores_stuck = s.synergy_on(&"ossa_e_filo")
 		_speed = super._speed_multiplier()
 
@@ -32,21 +35,26 @@ class FastCombat extends Combat:
 		if finished:
 			return
 		tick += 1
+		if wreck != null:
+			wreck.step()
 		if not _queue.is_empty():
 			_spawn_due()
 		_update_light()
 		_enter_bands()
+		_bury()
 		_look_at_heart()
 		if t + EPSILON >= _tide_s:
 			_apply_tide()
 		for e in enemies:
 			_step_enemy(e)
+		_bury()
 		if state.hp <= 0.0:
 			finished = true
 			return
 		_patch()
 		if attackers_enabled:
 			attacks.step()
+			_bury()
 		artifact_ticks = maxi(0, artifact_ticks - 1)
 		t += TICK
 		if enemies.is_empty() and _queue.is_empty():
@@ -86,25 +94,34 @@ class FastCombat extends Combat:
 		heart_empty = true
 		heart_calm = true
 		for e in enemies:
-			if e.r <= _heart_m and e.r <= light:
+			if e.r <= _heart_m and e.r <= light and not is_shaded(e):
 				heart_empty = false
 				if not _ignores_stuck or not is_stuck(e):
 					heart_calm = false
 					return
 
+	func walking_speed() -> float:
+		return _speed
+
 	func _step_enemy(e: Enemy) -> void:
+		if wreck != null and wreck.holds(e):
+			return
 		var data := e.data
 		if e.r != e.prev_r and "attesa_s" in data:
 			e.attack_t = maxf(e.attack_t, data.attesa_s)
 		e.prev_r = e.r
 		e.prev_angle = e.angle
-		# Al buio niente rallenta, e alla luce solo il Sale, una sincronia o un artefatto.
-		if e.r > light or (artifact_ticks == 0 and not _slowing_card and state.upgrades[&"sale"] == 0):
+		# Al buio rallenta solo Acqua nera, e alla luce solo il Sale, una sincronia o un artefatto.
+		if not _slows_in_dark and (e.r > light or (artifact_ticks == 0 and not _slowing_card and state.upgrades[&"sale"] == 0)):
 			e.slow = 0.0
 		else:
 			e.slow = _slow(e)
 		if e.is_boss:
 			BossMoves.step(self, e)
+		if _loosen(e):
+			return
+		if wreck != null:
+			wreck.look_at_stroke(e)
 		var is_stunned := e.stun_t > EPSILON
 		if is_stunned:
 			e.stun_t -= TICK
@@ -113,9 +130,16 @@ class FastCombat extends Combat:
 			return
 		if is_stunned:
 			return
-		var stop := maxf(_contact_m, light - data.arresto_m) if "arresto_m" in data else _contact_m
+		if wreck != null and e.kind == Wreck.CAULKER:
+			wreck.mend(e)
+			return
+		if wreck != null and wreck.rounds(e):
+			return
+		var stop: float = maxf(_contact_m, light - data.arresto_m) if "arresto_m" in data else data.get("si_ferma_m", _contact_m)
 		if e.r > stop:
-			e.r = maxf(stop, e.r - data.velocita * e.pace * _speed * (1.0 - e.slow) * TICK)
+			e.r = maxf(stop, e.r - _pace(e) * e.pace * _speed * (1.0 - e.slow) * TICK)
+			if e.r <= stop + EPSILON and _is_stopped(e):
+				return
 		var was_waiting := e.attack_t <= EPSILON
 		e.attack_t -= TICK
 		if e.attack_t > EPSILON:

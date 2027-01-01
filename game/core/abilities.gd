@@ -3,6 +3,9 @@ extends RefCounted
 ## Quanto valgono adesso abilità, crescita e passive dei personaggi, carte e potenziamenti compresi.
 ## Le usano il combattimento e le schede: nessuno dei due rifà questi conti da solo.
 
+## Le sincronie che riempiono le barre dei loro due, dovunque siano.
+const BAR_CARDS: Array[StringName] = [&"nome_sulla_lapide", &"cimitero_di_mare"]
+
 
 ## Le fasce di un personaggio: la sua e, solo mentre combatte, quella che gli dà la carta. Chi ha il Centro ha anche
 ## quella che ne fa le veci, vedi Bands.stand_in().
@@ -22,10 +25,12 @@ static func home_damage(s: RunState, band: StringName) -> float:
 	return Db.rules().fasce.bonus_danno * s.light_strength() if band in home_bands(s, s.active()) else 0.0
 
 
-## Vero se la barra di chi combatte non può salire: nessuna delle sue fasce è tra quelle accese, e non c'è
-## Nome sulla lapide, che ai suoi due la riempie anche da fuori.
+## Vero se la barra di chi combatte non può salire: nessuna delle sue fasce è tra quelle accese, non c'è una carta che ai
+## suoi due la riempie anche da fuori, e non è la Pescata, che sale con ogni scatto colto.
 static func is_bar_still(s: RunState, lit: Array[StringName]) -> bool:
-	return not (s.synergy_on(&"nome_sulla_lapide") and s.active() in Db.card(&"nome_sulla_lapide").di) \
+	if Db.character(s.active()).crescita.id == &"pescata":
+		return false
+	return not BAR_CARDS.any(func(id: StringName) -> bool: return s.synergy_on(id) and s.active() in Db.card(id).di) \
 			and not home_bands(s, s.active()).any(func(band: StringName) -> bool: return band in lit)
 
 
@@ -119,6 +124,58 @@ static func repair_cap(s: RunState) -> float:
 	return Db.card(&"emostasi").tetto_unico if s.has_card(&"emostasi") else Db.rules().limiti.riparazione
 
 
+## Ogni quanti secondi si ricarica l'amo: la barra della Pescata accorcia l'attesa.
+static func hook_wait_s(s: RunState) -> float:
+	var data := Db.character(&"pescatore")
+	return maxf(data.abilita.attesa_min_s,
+			data.abilita.attesa_s + (data.crescita.attesa_s - data.abilita.attesa_s) * s.growth[&"pescatore"]
+			- Db.hero_upgrade(&"lenza_corta").attesa_s * s.hero_level(&"lenza_corta"))
+
+
+static func hook_count(s: RunState) -> int:
+	return Db.card(&"due_ami").ami if s.has_card(&"due_ami") else 1
+
+
+## Per quanto l'amo tiene un nemico, `caught` se l'ha colto mentre scattava.
+static func hook_s(s: RunState, on_boss: bool, caught: bool) -> float:
+	var ability: Dictionary = Db.character(&"pescatore").abilita
+	return ability[("durata" if caught else "a_vuoto") + ("_boss_s" if on_boss else "_s")] + longer_hold_s(s, on_boss)
+
+
+## Quanto dura in più ogni blocco con Fondale molle.
+static func longer_hold_s(s: RunState, on_boss: bool) -> float:
+	if not s.has_card(&"fondale_molle") or not s.synergy_on(&"fondale_molle"):
+		return 0.0
+	return Db.card(&"fondale_molle").durata_extra_boss_s if on_boss else Db.card(&"fondale_molle").durata_extra_s
+
+
+## Quanto riempie la barra della Pescata ogni scatto colto dall'amo.
+static func pescata_per_snap(s: RunState) -> float:
+	return s.light_strength() * (Db.character(&"pescatore").crescita.per_scatto
+			+ Db.hero_upgrade(&"mani_callose").per_scatto * s.hero_level(&"mani_callose"))
+
+
+## Quanto la riempie ogni colpo di fiocina nella fascia del Pescatore.
+static func pescata_per_hit(s: RunState) -> float:
+	return s.light_strength() * Db.character(&"pescatore").crescita.per_colpo
+
+
+## Per quanto la Rete tiene chi entra nella sua fascia, entro il limite del gioco.
+static func net_s(s: RunState, on_boss: bool) -> float:
+	var passive: Dictionary = Db.character(&"pescatore").passiva
+	var limits: Dictionary = Db.rules().limiti
+	return minf(limits.rete_boss_s if on_boss else limits.rete_s,
+			(passive.durata_boss_s if on_boss else passive.durata_s) * passive_multiplier(s, &"pescatore"))
+
+
+## La parte della salute massima che la Rete toglie, entro il limite del gioco.
+static func net_share(s: RunState, on_boss: bool) -> float:
+	var passive: Dictionary = Db.character(&"pescatore").passiva
+	var limits: Dictionary = Db.rules().limiti
+	return minf(limits.rete_salute_boss if on_boss else limits.rete_salute,
+			(passive.quota_salute_boss if on_boss else passive.quota_salute) * passive_multiplier(s, &"pescatore"))
+
+
 ## Bonus al danno dato dai potenziamenti di chi è attivo.
 static func hero_damage(s: RunState) -> float:
 	var total := 0.0
@@ -204,6 +261,8 @@ static func is_passive_capped(s: RunState, id: StringName, on_boss: bool) -> boo
 		&"cerusico":
 			# Il suo limite è quanto ripara in un round, non quanto in fretta.
 			return false
+		&"pescatore":
+			return net_s(s, on_boss) >= (limits.rete_boss_s if on_boss else limits.rete_s) - Combat.EPSILON
 	return passive_vulnerability(s, id) >= limits.danno_subito - Combat.EPSILON
 
 
@@ -215,6 +274,11 @@ static func last_metre_slow(s: RunState) -> float:
 ## Rallentamento di Luce pulita sul Bordo.
 static func clean_light_slow(s: RunState) -> float:
 	return Db.card(&"luce_pulita").rallentamento * s.light_strength()
+
+
+## Rallentamento di Acque ferme nel Centro.
+static func still_water_slow(s: RunState) -> float:
+	return Db.card(&"acque_ferme").rallentamento * s.light_strength()
 
 
 ## Quanto è rafforzata una passiva: la barra e le carte, per la forza della luce.

@@ -11,10 +11,10 @@ const PLURALS := {
 ## Tocchi veri e gesto indietro: menu, griglia, scheda e ritorno, un passo alla volta.
 func test_navigation() -> void:
 	await _open_with({&"naufrago": _entry(4, 2), &"banco": _entry(1, 0)})
-	eq(_main.screen.get_node("%Bestiary").text, "Bestiario · 2 di 10")
+	eq(_main.screen.get_node("%Bestiary").text, "Bestiario · 2 di 13")
 	await _tap_on(_main.screen.get_node("%Bestiary"))
 	var screen: BestiaryScreen = _main.screen
-	eq([screen.get_node("%Title").text, screen.get_node("%Count").text], ["Bestiario", "2 di 10"])
+	eq([screen.get_node("%Title").text, screen.get_node("%Count").text], ["Bestiario", "2 di 13"])
 	eq(screen.tiles.keys(), Bestiary.ids())
 	for way: String in ["gesto", "pulsante"]:
 		await _tap_on(screen.tiles[&"banco"].get_node("%Tap"))
@@ -106,8 +106,8 @@ func test_larvae_are_named_once_known() -> void:
 func test_unknown_entries_reveal_nothing() -> void:
 	var known: Array[StringName] = [&"naufrago", &"soffio"]
 	var screen := await _screen({&"naufrago": _entry(20, 20), &"soffio": _entry(1, 0), &"falena": _entry(0, 4)})
-	eq(_texts(screen).count("???"), 8)
-	eq(screen.get_node("%Count").text, "2 di 10")
+	eq(_texts(screen).count("???"), 11)
+	eq(screen.get_node("%Count").text, "2 di 13")
 	eq(_pictures(screen), known)
 	_check_no_leaks(screen, known)
 	for id in Bestiary.ids():
@@ -159,12 +159,12 @@ func test_new_mark_lasts_one_visit() -> void:
 func test_lost_run_fills_it() -> void:
 	_set_enemy_health(999)
 	await _open()
-	eq(_main.screen.get_node("%Bestiary").text, "Bestiario · 0 di 10")
+	eq(_main.screen.get_node("%Bestiary").text, "Bestiario · 0 di 13")
 	await _to_first_preparation()
 	await _play_until_end()
 	ok("Nel bestiario c'è qualcosa di nuovo: Naufrago" in _texts(_main), str(_texts(_main)))
 	await _tap_on(_main.screen.get_node("%Menu"))
-	eq(_main.screen.get_node("%Bestiary").text, "Bestiario · 1 di 10")
+	eq(_main.screen.get_node("%Bestiary").text, "Bestiario · 1 di 13")
 	await _tap_on(_main.screen.get_node("%Bestiary"))
 	eq(_marked(_main.screen), [&"naufrago"])
 	await _close()
@@ -217,8 +217,9 @@ func test_pictures_have_whole_pixels() -> void:
 		await _settle()
 		for node: String in ["%Dark", "%Lit"]:
 			var big: CreaturePicture = screen.get_node(node)
-			_check_picture(big, 2, id)
-			ok(big.picture_rect().size.x > small.picture_rect().size.x, "%s: ingrandito" % id)
+			# Il Relitto è già grande così.
+			_check_picture(big, 1 if id == Wreck.SHIP else 2, id)
+			ok(big.picture_rect().size.x > small.picture_rect().size.x or id == Wreck.SHIP, "%s: ingrandito" % id)
 			eq(big.lit, node == "%Lit")
 		screen.close_sheet()
 		await _settle()
@@ -279,7 +280,9 @@ func _check_picture(picture: CreaturePicture, least: int, id: StringName) -> voi
 	eq(rect.size, frame * times, id)
 	ok(is_equal_approx(times, roundf(times)) and times >= least, "%s: %s volte" % [id, times])
 	eq(rect.position, rect.position.floor(), id)
-	ok(Rect2(Vector2.ZERO, picture.size).encloses(rect), "%s: %s in %s" % [id, rect, picture.size])
+	# Nella griglia al Relitto mancano le punte dei remi.
+	var spare := 3.0 if id == Wreck.SHIP else 0.0
+	ok(Rect2(Vector2.ZERO, picture.size).grow(spare).encloses(rect), "%s: %s in %s" % [id, rect, picture.size])
 
 
 ## In nessun testo, nemmeno nascosto, c'è il nome di chi non è tra `known`, e non ci sono segnaposto.

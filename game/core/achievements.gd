@@ -41,13 +41,13 @@ static func progress(profile: Dictionary, id: StringName) -> Vector2i:
 	var bestiary: Dictionary = profile.bestiary
 	match id:
 		&"cambio_della_guardia":
-			return Vector2i(profile.achievements.last_heroes.size(), Db.ids(&"personaggi").size())
+			return Vector2i(profile.achievements.last_heroes.size(), Db.first_heroes().size())
 		&"barra_colma":
-			return Vector2i(profile.achievements.full_bars.size(), Db.ids(&"personaggi").size())
+			return Vector2i(profile.achievements.full_bars.size(), Db.first_heroes().size())
 		&"tre_nomi":
-			var beaten := Db.ids(&"boss").filter(func(boss: StringName) -> bool:
+			var beaten := Db.first_bosses().filter(func(boss: StringName) -> bool:
 				return boss in bestiary and bestiary[boss].kills > 0)
-			return Vector2i(beaten.size(), Db.ids(&"boss").size())
+			return Vector2i(beaten.size(), Db.first_bosses().size())
 		&"conoscenza":
 			return Vector2i(Bestiary.discovered_count(bestiary), Bestiary.ids().size())
 		&"non_avere_paura":
@@ -164,8 +164,9 @@ static func _where(conditions: Dictionary) -> Array[StringName]:
 	return result
 
 
+## Chi arriva a campagna finita non conta: comparirebbe nella pagina prima del tempo.
 static func _add_part(parts: Array[StringName], id: StringName) -> void:
-	if id not in parts:
+	if id not in parts and id in Db.first_heroes():
 		parts.append(id)
 
 
@@ -188,7 +189,7 @@ static func _are_ids(values: Array, kind: StringName) -> bool:
 
 
 static func _heroes(saved: Variant) -> Array[StringName]:
-	return Db.ids(&"personaggi").filter(func(id: StringName) -> bool: return saved is Array and _has(saved, id))
+	return Db.first_heroes().filter(func(id: StringName) -> bool: return saved is Array and _has(saved, id))
 
 
 ## Come `in`, ma senza errori se nell'elenco letto dal disco c'è altro.

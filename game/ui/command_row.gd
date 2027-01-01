@@ -1,14 +1,16 @@
 class_name CommandRow
 extends HBoxContainer
 ## La riga degli ordini, in combattimento: cosa fa un tocco con l'eroe attivo, e "Auto" per restituirgli il
-## comando. Per il Becchino è il pulsante della Fossa, che si riempie mentre si ricarica.
+## comando. Per il Becchino e il Pescatore è il pulsante della Fossa o dell'amo, che si riempie mentre si ricarica.
 
 signal fossa_requested
 signal auto_requested
 
 ## Per quanto si legge perché la Fossa non si è aperta.
 const REFUSAL_S := 1.5
-const REASONS := {&"recharge": "ordini.fossa.presto", &"nobody": "ordini.fossa.nessuno", &"empty": "ordini.fossa.vuota"}
+const REASONS := {&"recharge": "presto", &"nobody": "nessuno", &"empty": "vuota"}
+## Gli ordini che hanno un pulsante.
+const WITH_BUTTON: Array[StringName] = [&"fossa", &"amo"]
 
 ## Per quanto si legge un avviso.
 const NOTICE_S := 1.8
@@ -31,16 +33,17 @@ func _ready() -> void:
 func show_state(c: Combat, on: bool) -> void:
 	var kind := Orders.kind_for(c.state.active())
 	var ordered := c.attacks.has_order()
-	%Fossa.visible = kind == &"fossa"
-	%Hint.visible = kind != &"fossa"
+	var has_button := kind in WITH_BUTTON
+	%Fossa.visible = has_button
+	%Hint.visible = not has_button
 	%Auto.visible = ordered
-	if kind == &"fossa":
-		_show_fossa(c.attacks, ordered)
+	if has_button:
+		_show_button(c.attacks, kind, ordered)
 	else:
 		%Hint.text = Db.text("ordini.%s.%s" % [Db.character(c.state.active()).abilita.id, "attivo" if ordered else "guida"]
 				+ (".duello" if c is Duel and (c as Duel).is_open() else ""))
 	if not _notice.is_empty():
-		_show_notice(kind == &"fossa")
+		_show_notice(has_button)
 	_enable(on)
 
 
@@ -81,19 +84,20 @@ func _show_notice(in_fossa: bool) -> void:
 		%Hint.text = Db.text("ordini.avviso") % [_notice_title, _notice[0].to_lower() + _notice.substr(1)]
 
 
-func _show_fossa(attacks: Attacks, by_hand: bool) -> void:
-	var ready := attacks.fossa_ready()
+func _show_button(attacks: Attacks, kind: StringName, by_hand: bool) -> void:
+	var is_hook := kind == &"amo"
+	var ready := attacks.hook_ready() if is_hook else attacks.fossa_ready()
 	var waiting := by_hand and ready
 	# Il motivo si legge solo finché è vero.
 	if not by_hand or (ready and _refusal == &"recharge"):
 		_refusal = &""
-	%Charge.value = 1.0 if ready else attacks.fossa_charge()
+	%Charge.value = 1.0 if ready else attacks.hook_charge() if is_hook else attacks.fossa_charge()
 	%Charge.theme_type_variation = &"ChargeReady" if waiting else &"Charge"
 	%Fossa.theme_type_variation = &"ActiveCell" if waiting else &""
 	%FossaTitle.theme_type_variation = &"Warm" if waiting else &""
 	var state := "automatica" if not by_hand else ("pronta" if ready else "ricarica")
-	%FossaTitle.text = Db.text("ordini.fossa." + state)
-	%FossaNote.text = Db.text(REASONS[_refusal] if _refusal != &"" else "ordini.fossa.%s.nota" % state)
+	%FossaTitle.text = Db.text("ordini.%s.%s" % [kind, state])
+	%FossaNote.text = Db.text("ordini.%s.%s" % [kind, REASONS[_refusal] if _refusal != &"" else state + ".nota"])
 
 
 func _enable(on: bool) -> void:

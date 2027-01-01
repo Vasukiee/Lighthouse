@@ -1,7 +1,8 @@
 class_name BossMoves
 extends RefCounted
 ## Ciò che fa solo un boss, uno diverso per ognuno: il Palombaro sparisce e torna, il Soffio trattiene il fiato,
-## il Banco si divide. Quale sia lo dice la voce che ha in boss.json: `torna`, `fiato` o `divide`. Lo chiama Combat.
+## il Banco si divide, il Relitto affonda. Quale sia lo dice la voce che ha nei dati: `torna`, `fiato`, `divide` o `affonda`.
+## Lo chiama Combat. Del Relitto qui c'è solo quando affonda: il resto lo fa Wreck.
 
 
 ## Dopo quanti metri di strada si sente che chi è sparito nel buio sta tornando.
@@ -10,26 +11,40 @@ const HEARD_AFTER_M := 1.0
 
 ## Quanto di un colpo arriva davvero: quello che porta alla soglia chi poi torna non gli toglie altro.
 static func limit(e: Enemy, amount: float) -> float:
-	if not _will_come_back(e):
+	var at := _leaves_at(e)
+	if at < 0.0:
 		return amount
-	return minf(amount, maxf(0.0, e.hp - e.data.torna.sotto_salute[e.act] * e.max_hp))
+	# Appeso alla corda prende ancora qualche colpo.
+	var more: float = Db.character(&"pescatore").abilita.appeso if e.is_hung else 0.0
+	return minf(amount, maxf(0.0, e.hp - (at - more) * e.max_hp))
 
 
-## Vero se deve ancora sparire e tornare: una volta per ogni soglia di salute.
-static func _will_come_back(e: Enemy) -> bool:
-	return "torna" in e.data and e.act < e.data.torna.sotto_salute.size()
+## A che parte della salute sparirà la prossima volta: una per ogni soglia, poi -1.
+static func _leaves_at(e: Enemy) -> float:
+	if not e.is_boss:
+		return -1.0
+	var away: Dictionary = e.data.torna if "torna" in e.data else e.data.affonda if "affonda" in e.data else {}
+	var at: Array = away.get("sotto_salute", [])
+	return at[e.act] if e.act < at.size() else -1.0
 
 
 ## Da chiamare dopo ogni colpo che non l'ha ucciso.
 static func after_hit(c: Combat, e: Enemy, dealt: float) -> void:
+	if e.is_hung:
+		return
 	if e.is_inhaling:
 		e.breath_left -= dealt
 		if e.breath_left <= Combat.EPSILON:
 			break_breath(c, e)
-	if _will_come_back(e) and e.hp <= e.data.torna.sotto_salute[e.act] * e.max_hp + Combat.EPSILON:
-		_come_back(c, e)
+	var at := _leaves_at(e)
+	if at >= 0.0 and e.hp <= at * e.max_hp + Combat.EPSILON:
+		# Se l'amo lo coglie resta appeso: sparisce quando si libera, vedi Combat.
+		e.is_hung = c.attacks.snaps(e)
+		if not e.is_hung:
+			leave(c, e)
 	elif "divide" in e.data and e.act < e.data.divide.volte and e.hp <= e.max_hp / 2.0 + Combat.EPSILON:
 		_divide(c, e)
+		c.attacks.snaps(e)
 
 
 ## Fa passare un passo a un boss, anche se è bloccato. Il Soffio respira da quando è entrato nella luce la prima volta.
@@ -57,6 +72,7 @@ static func step(c: Combat, e: Enemy) -> void:
 		e.breath_need = e.data.fiato.quota * c.attacks.plain_damage(e.data.fiato.dura_s)
 		e.breath_left = e.breath_need
 		c.emit_event({type = &"inhale", uid = e.uid})
+		c.attacks.snaps(e, e.data.fiato.dura_s)
 
 
 ## Il fiato si spezza: niente soffio, e fino al prossimo subisce più danni. Niente se non lo sta trattenendo.
@@ -66,14 +82,24 @@ static func break_breath(c: Combat, e: Enemy) -> void:
 	e.is_inhaling = false
 	e.breath_broken = true
 	e.is_breathless = true
+	e.snap_t = 0.0
 	c.emit_event({type = &"breath_broken", uid = e.uid})
 
 
-## Sparisce nel buio e torna da un altro lato. Per la luce è un nemico nuovo: chi aiuta agisce su di lui un'altra volta.
+## Sparisce. Per la luce sarà un nemico nuovo: chi aiuta agisce su di lui un'altra volta.
+static func leave(c: Combat, e: Enemy) -> void:
+	e.act += 1
+	_clean(e)
+	if "torna" in e.data:
+		_come_back(c, e)
+	elif c.wreck != null:
+		c.wreck.sink()
+
+
+## Torna subito dal buio, da un altro lato.
 static func _come_back(c: Combat, e: Enemy) -> void:
 	var data: Dictionary = e.data.torna
 	c.emit_event({type = &"dive", uid = e.uid})
-	e.act += 1
 	e.is_heard = false
 	if Nights.rule(c.state.night, &"un_solo_lato") == null:
 		e.angle += deg_to_rad(c.roll(data.lato_gradi[0], data.lato_gradi[1]))
@@ -81,8 +107,16 @@ static func _come_back(c: Combat, e: Enemy) -> void:
 	e.r = data.da_m
 	e.prev_r = e.r
 	e.pace = data.velocita
+
+
+## Ciò che aveva addosso svanisce.
+static func _clean(e: Enemy) -> void:
 	e.lit = false
 	e.stun_t = 0.0
+	e.hook_t = 0.0
+	e.net_t = 0.0
+	e.snap_t = 0.0
+	e.is_hung = false
 	e.push_left_m = 0.0
 	e.attack_t = 0.0
 	e.hits_in_row = 0

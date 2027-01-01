@@ -9,8 +9,8 @@ signal changed
 signal achieved(id: StringName)
 
 ## Ogni quanti passi di combattimento si cercano obiettivi: un quarto di secondo di gioco.
-## Olio e Occhi avuti in tutto da chi arriva al primo boss senza saltare round.
-const EARNED_BY_BOSS := Vector2i(171, 50)
+## Olio e Occhi avuti in tutto da chi arriva al primo boss senza saltare round, e al secondo.
+const EARNED_BY_BOSS: Array[Vector2i] = [Vector2i(171, 50), Vector2i(387, 136)]
 const CHECK_TICKS := 5
 
 const ARTIFACT := &"artifact"
@@ -150,6 +150,11 @@ func save_fight() -> void:
 func choose_order(ids: Array[StringName]) -> bool:
 	if not _in_phase(&"order") or not Nights.is_team(ids, state.night):
 		return false
+	# Senza profilo, nelle prove, ci sono tutti.
+	if _store != null and ids.any(Db.is_late):
+		var late := Campaign.late_heroes(_store.profile())
+		if ids.any(func(id: StringName) -> bool: return Db.is_late(id) and id not in late):
+			return false
 	state.char_order = ids.duplicate()
 	_enter_character()
 	_commit()
@@ -356,19 +361,22 @@ func skip_to_duel() -> bool:
 
 ## Per le prove: dalla prima preparazione di una partita libera si arriva a quella del primo boss, che è quello chiesto,
 ## con ciò che si è guadagnato fin lì ancora da spendere e uno degli artefatti portati dal mare. In questa partita non
-## arrivano Nemesi.
+## arrivano Nemesi. Chi non può arrivare per primo è il secondo: allora combatte lo stesso eroe, con la sua carta.
 func skip_to_boss(boss: StringName) -> bool:
 	if not _is_preparing() or state.night != 0 or state.round != 1:
 		return false
+	var block := 0 if Db.boss(boss).get("mai_prima_del_round", 0) <= Db.rules().partita.round_per_blocco else 1
 	state.boss_order.erase(boss)
-	state.boss_order.push_front(boss)
+	state.boss_order.insert(block, boss)
+	state.boss_order.resize(state.total_rounds() / Db.rules().partita.round_per_blocco)
+	state.char_order.insert(block, state.char_order.pop_front())
 	state.nemeses.rolls.fill(1.0)
-	state.oil = EARNED_BY_BOSS.x
-	state.eyes = EARNED_BY_BOSS.y
-	state.round = Db.rules().artefatti.ai_round[0]
+	state.oil = EARNED_BY_BOSS[block].x
+	state.eyes = EARNED_BY_BOSS[block].y
+	state.round = Db.rules().artefatti.ai_round[block]
 	Artifacts.offer(state)
 	Artifacts.take(state, state.offered_artifacts[0])
-	state.round = Db.rules().partita.round_per_blocco
+	state.round = Db.rules().partita.round_per_blocco * (block + 1)
 	_commit()
 	return true
 

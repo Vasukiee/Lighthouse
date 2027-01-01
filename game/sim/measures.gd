@@ -49,6 +49,8 @@ class CountingAttacks extends Attacks:
 		if e.hp <= 0.0:
 			return false
 		var c := _c()
+		if c.is_untouchable(e):
+			return false
 		if e.r <= c.light:
 			if e.lit:
 				return true

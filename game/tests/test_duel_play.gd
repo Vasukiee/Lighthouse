@@ -23,7 +23,7 @@ class SpySfx extends Sfx:
 	func _init() -> void:
 		vibrate = func(_ms: int) -> void: vibrations += 1
 
-	func play(id: StringName, _pan := 0.0, _db := 0.0) -> void:
+	func play(id: StringName, _pan := 0.0, _db := 0.0, _pitch := 1.0) -> void:
 		started.append(id)
 
 

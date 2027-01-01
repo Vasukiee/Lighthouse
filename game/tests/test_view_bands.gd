@@ -579,7 +579,8 @@ func test_hands_are_all_in_the_light() -> void:
 						for other in rects:
 							ok(rect.intersection(other).get_area() < 0.35 * rect.get_area(), label + ": una sull'altra")
 						rects.append(rect)
-						ok(rect.grow(6.0).intersects(view.body.get_rect() * Transform2D(0.0, -view.position)),
+						# Il Relitto è preso per la prua, e le mani si aprono a ventaglio lì davanti.
+						ok(rect.grow(12.0 if kind == Wreck.SHIP else 6.0).intersects(view.body.get_rect() * Transform2D(0.0, -view.position)),
 								label + ": lontana da chi tiene")
 			arena.free()
 

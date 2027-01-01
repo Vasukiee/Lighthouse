@@ -32,10 +32,9 @@ func test_start() -> void:
 	eq(s.light_mode, &"larga")
 	near(s.light, 8.0)
 	eq(s.upgrades, {&"mura": 0, &"riparazione": 0, &"lente": 0, &"sale": 0, &"riserva": 0})
-	eq(s.growth, {&"becchino": 0.0, &"veggente": 0.0, &"guardiano": 0.0, &"cerusico": 0.0})
+	eq(s.growth, {&"becchino": 0.0, &"veggente": 0.0, &"guardiano": 0.0, &"cerusico": 0.0, &"pescatore": 0.0})
 	eq(s.boss_order.size(), 3)
-	for id in Db.ids(&"boss"):
-		ok(id in s.boss_order, "manca %s" % id)
+	ok(s.boss_order in RunState.boss_orders(), str(s.boss_order))
 
 
 func test_max_hp() -> void:
@@ -199,9 +198,9 @@ func test_dict_is_independent() -> void:
 
 func test_boss_order_varies() -> void:
 	var seen := {}
-	for number in 60:
+	for number in 400:
 		seen[RunState.new_run(number).boss_order] = true
-	eq(seen.size(), 6)
+	eq(seen.size(), 18)
 	eq(RunState.new_run(9).boss_order, RunState.new_run(9).boss_order)
 
 

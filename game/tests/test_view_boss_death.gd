@@ -56,7 +56,8 @@ func test_boss_dies_in_real_time_and_others_fade_as_before() -> void:
 		near(_seconds_to_fade(view), BossDeath.DURATIONS[kind], STEP + 0.001, kind)
 		ok(not view.body.visible and not view.eyes.visible and not view.mark.visible, kind)
 		eq(view.modulate.a, 1.0, kind)
-	near(_seconds_to_fade(await _view(&"naufrago", Vector2(-60, 20))), EnemyView.DEATH_S, STEP + 0.001)
+	for kind: StringName in [&"naufrago", &"calafato"]:
+		near(_seconds_to_fade(await _view(kind, Vector2(-60, 20))), EnemyView.DEATH_S, STEP + 0.001, kind)
 	_clear()
 
 
@@ -68,7 +69,9 @@ func test_only_the_eyes_show_in_the_dark() -> void:
 		var sprites := _death(view).get_children()
 		eq(sprites.size(), DeathFrames.Layer.size())
 		for layer in sprites.size():
-			var covered: bool = sprites[layer].material == EnemyView.BODY_MATERIAL
+			# Il Relitto lo copre la nebbia, che oltre la luce lo lascia intravedere.
+			var covered: bool = sprites[layer].material == EnemyView.BODY_MATERIAL \
+					or sprites[layer].material == EnemyView.SHIP_MATERIAL and view.kind == Wreck.SHIP
 			eq(covered, layer != DeathFrames.Layer.EYES, "%s, strato %d" % [kind, layer])
 		eq(sprites[DeathFrames.Layer.BODY].z_index, view.body.z_index)
 		eq(sprites[DeathFrames.Layer.EYES].z_index, view.eyes.z_index)
@@ -152,7 +155,7 @@ func _view(kind: StringName, at: Vector2) -> EnemyView:
 	return view
 
 
-## Tutti gli aspetti con cui un boss può morire.
+## Tutti gli aspetti con cui un boss può morire. La morte del Relitto non è ancora disegnata: per ora svanisce.
 func _looks() -> Array[StringName]:
 	var result: Array[StringName] = []
 	for kind in Db.ids(&"boss"):

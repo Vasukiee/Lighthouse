@@ -79,6 +79,13 @@ static func is_expert_open(profile: Dictionary, _night := Expert.FIRST) -> bool:
 	return current(profile) > Nights.total()
 
 
+## Gli eroi arrivati a campagna finita: prima non si vedono, e niente ne parla.
+static func late_heroes(profile: Dictionary) -> Array[StringName]:
+	if not is_expert_open(profile):
+		return []
+	return Db.ids(&"personaggi").filter(Db.is_late)
+
+
 ## La prima notte aperta non ancora vinta, Nights.count() + 1 se sono tutte vinte.
 static func current(profile: Dictionary) -> int:
 	var night := 1

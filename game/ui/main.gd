@@ -39,6 +39,9 @@ var settings: Dictionary
 var screen: Control
 ## Cosa fa il gesto "indietro" nel menu.
 var quit := func() -> void: get_tree().quit()
+## Che giorno e che ora sono, e un numero a caso da 0 a 1: per ciò che nel menu succede solo ogni tanto.
+var now := func() -> Dictionary: return Time.get_datetime_dict_from_system()
+var luck := func() -> float: return randf()
 
 ## La partita in pausa sotto le impostazioni, null se non ci sono sopra.
 var _covered: Play
@@ -118,6 +121,11 @@ func show_menu() -> void:
 	menu.achieved = Achievements.done_count(store.profile())
 	menu.tutorial_seen = store.profile().tutorial_seen
 	menu.fewer_flashes = settings.fewer_flashes
+	menu.now = now.call()
+	menu.luck = luck
+	menu.known.assign(Bestiary.ids().filter(func(id: StringName) -> bool:
+		return Bestiary.level(store.profile().bestiary, id) != Bestiary.UNKNOWN))
+	menu.note_opened.connect(sfx.play.bind(&"carta"))
 	menu.tutorial_closed.connect(_leave_tutorial)
 	menu.campaign_requested.connect(_open_campaign)
 	menu.maps_requested.connect(_show_maps)
@@ -143,9 +151,11 @@ func _tell_update() -> void:
 func show_phase() -> void:
 	match controller.state.phase:
 		&"order":
-			Looks.follow(store.profile())
+			var profile := store.profile()
+			Looks.follow(profile)
 			var order: OrderScreen = ORDER.instantiate()
 			order.state = controller.state
+			order.late = Campaign.late_heroes(profile)
 			if _forced != &"" and controller.state.night == 0:
 				order.first = Db.nemesis(_forced).eroe
 			order.look_requested.connect(_change_look)
@@ -177,6 +187,7 @@ func show_phase() -> void:
 			play.sfx = sfx
 			play.music = music
 			play.ticker.speed = _speed
+			play.knows_larva = Bestiary.level(store.profile().bestiary, &"larva") >= Bestiary.SEEN
 			play.left.connect(func(_phase: StringName) -> void: show_phase())
 			play.menu_requested.connect(_leave_play)
 			play.again_requested.connect(func() -> void:
@@ -430,6 +441,7 @@ func _show_bestiary() -> void:
 	var page: BestiaryScreen = BESTIARY.instantiate()
 	# Una copia: i segni "nuovo" restano per tutta la visita, nel profilo sono già letti.
 	page.bestiary = profile.bestiary.duplicate(true)
+	page.gentle = settings.fewer_flashes
 	page.nemeses = {}
 	for id: StringName in profile.nemesi.met:
 		page.nemeses[id] = {level = Nemeses.level(profile, id), is_new = Nemeses.is_new(profile, id)}
@@ -439,6 +451,8 @@ func _show_bestiary() -> void:
 	page.light_changed.connect(_change_light)
 	page.rematch_requested.connect(_start_rematch)
 	page.resume_requested.connect(_continue.bind(RunState.Kind.VIGIL))
+	page.sounded.connect(sfx.play)
+	page.hushed.connect(sfx.stop.bind(BellCrab.TUNE))
 	# Tutte e due: con `or` la seconda si salterebbe.
 	var read_nemeses := Nemeses.mark_read(profile)
 	if Bestiary.mark_read(profile) or read_nemeses:

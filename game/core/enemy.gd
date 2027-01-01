@@ -28,6 +28,13 @@ var marked: bool
 var was_pushed: bool
 ## Tempo di blocco rimasto.
 var stun_t: float
+## Quanto lo tengono ancora l'amo e la rete del Pescatore: intanto è anche bloccato, vedi `stun_t`.
+var hook_t: float
+var net_t: float
+## Quanto dura ancora lo scatto che l'amo può cogliere, vedi Attacks.snaps().
+var snap_t: float
+## Vero mentre pende dalla corda invece di sparire nel buio, vedi BossMoves.
+var is_hung: bool
 ## Quanto la Risacca o la Campana deve ancora spingerlo verso il buio.
 var push_left_m: float
 ## Rallentamento totale nell'ultimo passo: 0.3 = 30%.
@@ -60,3 +67,18 @@ var breath_broken: bool
 var is_breathless: bool
 ## Vero da quando si è sentito che sta tornando dal buio.
 var is_heard: bool
+
+# --- Solo del Relitto e dei suoi, vedi Wreck ---
+
+## Vero mentre è al largo: niente lo può toccare.
+var is_sunk: bool
+## Quanti oblò ha accesi: tutti, tranne mentre è al largo.
+var portholes: int
+## Vero se è andato giù con lui: alla fine del passo non c'è più.
+var is_drowned: bool
+## Vero finché resta al riparo dietro di lui. Quanto gli sta dietro e quanto di lato, in metri: il segno dice da che parte.
+var is_hiding: bool
+var behind_m: float
+var side_m: float
+## Vero finché gli gira attorno: da quando esce a quando ne supera la prua.
+var is_rounding: bool

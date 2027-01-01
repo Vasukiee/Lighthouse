@@ -60,7 +60,7 @@ func test_what_each_level_tells() -> void:
 				var page := await _bestiary(profile, canvas)
 				var area := Rect2(Vector2.ZERO, canvas)
 				eq(page.get_node("%Nemeses").get_child_count(), 1)
-				eq(page.get_node("%Count").text, "10 di 10")
+				eq(page.get_node("%Count").text, "13 di 13")
 				_check_controls(page, area, "griglia %s" % canvas)
 				page.tiles[id].tapped.emit()
 				await _settle()

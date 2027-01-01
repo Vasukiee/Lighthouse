@@ -12,6 +12,13 @@ var _attack_t := 0.0
 var _fossa_t := 0.0
 ## Quanto dura la ricarica in corso, da quando la Fossa si è aperta l'ultima volta.
 var _fossa_wait := 0.0
+## Quanto manca a ogni amo per essere pronto, e quanto dura la sua ricarica.
+var _hook_t: Array[float] = [0.0, 0.0]
+var _hook_wait: Array[float] = [0.0, 0.0]
+## L'uid dell'ultimo preso da ogni amo.
+var _hooked: Array[int] = [0, 0]
+## Chi il Pescatore sta colpendo, null se nessuno.
+var _prey: Enemy
 ## Dove il giocatore vuole la prossima Fossa, in metri dal faro. Vale per un passo solo: null se non l'ha chiesta.
 var _fossa_at: Variant = null
 ## Il nemico che il giocatore ha detto di colpire, null se l'eroe sceglie da solo.
@@ -36,6 +43,8 @@ func step() -> void:
 		_ordered = null
 	if _active_data().abilita.id == &"fossa":
 		_step_fossa()
+	for i in _hook_t.size():
+		_hook_t[i] = maxf(0.0, _hook_t[i] - Combat.TICK)
 	if _active_data().crescita.id == &"quiete" and _c().heart_calm and _c().has_appeared(1):
 		_grow(_c().state.active(), Abilities.quiete_per_s(_c().state) * Combat.TICK)
 	# Un tempo già a zero vuol dire che si aspettava un bersaglio.
@@ -44,6 +53,8 @@ func step() -> void:
 	if _attack_t > Combat.EPSILON:
 		return
 	var hit := targets()
+	if _active_data().bersaglio == &"vicino_finche_muore":
+		_prey = null if hit.is_empty() else hit[0]
 	if hit.is_empty():
 		_attack_t = 0.0
 		return
@@ -68,6 +79,8 @@ func obey(order: Dictionary) -> void:
 			_ordered = _hittable(order.uid)
 		&"direction":
 			_c().state.standing_order = {kind = &"direction", angle = order.angle}
+		&"amo":
+			_throw(order.uid)
 		&"auto":
 			_c().state.standing_order = {}
 			_fossa_at = null
@@ -104,6 +117,36 @@ func fossa_charge() -> float:
 	return 1.0 if _fossa_wait <= 0.0 else clampf(1.0 - _fossa_t / _fossa_wait, 0.0, 1.0)
 
 
+## Vero se un amo è pronto.
+func hook_ready() -> bool:
+	return _free_hook() >= 0
+
+
+## Quanto è carico l'amo più vicino a essere pronto: da 0, appena lanciato, a 1.
+func hook_charge() -> float:
+	var best := 0.0
+	for i in Abilities.hook_count(_c().state):
+		best = maxf(best, 1.0 if _hook_wait[i] <= 0.0 else clampf(1.0 - _hook_t[i] / _hook_wait[i], 0.0, 1.0))
+	return best
+
+
+## Da chiamare quando una creatura scatta: per `window_s` secondi chi la prende la coglie in pieno. L'amo ci pensa da solo,
+## se è pronto e non è in mano al giocatore. Vero se la tiene: perché la prende adesso, o perché l'aveva già presa.
+func snaps(e: Enemy, window_s := 0.0) -> bool:
+	if not _c().attackers_enabled or _active_data().abilita.id != &"amo":
+		return false
+	e.snap_t = window_s
+	if e.hook_t > Combat.EPSILON:
+		_catch(e, _slot_of(e))
+		return true
+	var slot := _free_hook()
+	if _c().state.standing_order.get("kind") == &"amo" or slot < 0 or not can_trap(e):
+		return false
+	e.snap_t = maxf(window_s, Combat.TICK)
+	_launch(slot, e)
+	return true
+
+
 ## Moltiplicatore del danno per la somma di tutti i bonus, entro il limite.
 func multiplier(bonus: float) -> float:
 	return minf(Db.rules().limiti.moltiplicatore_colpo, 1.0 + bonus)
@@ -120,6 +163,8 @@ func vulnerability(e: Enemy) -> float:
 		total += e.data.fiato.danno_subito
 	if e.is_boss and _synergy_on(&"sangue_amaro") and e.hp < Db.card(&"sangue_amaro").sotto_salute * e.max_hp:
 		total += Db.card(&"sangue_amaro").danno_subito
+	if not e.is_boss and _synergy_on(&"sangue_nell_acqua") and e.hp < Db.card(&"sangue_nell_acqua").sotto_salute * e.max_hp:
+		total += Db.card(&"sangue_nell_acqua").danno_subito
 	return minf(total, Db.rules().limiti.danno_subito)
 
 
@@ -155,6 +200,8 @@ func targets() -> Array[Enemy]:
 			main = _least_healthy()
 		&"bordo":
 			main = _nearest_threat()
+		&"vicino_finche_muore":
+			main = _nearest_kept()
 		_:
 			main = _nearest()
 	if main == null:
@@ -191,6 +238,9 @@ func on_death(e: Enemy, source: StringName) -> void:
 	if _triggers(&"nome_sulla_lapide", e) and _c().band_of(e) == &"cuore":
 		for id: StringName in Db.card(&"nome_sulla_lapide").di:
 			_grow(id, Db.card(&"nome_sulla_lapide").barra)
+	if _synergy_on(&"cimitero_di_mare") and _c().is_stuck(e):
+		for id: StringName in Db.card(&"cimitero_di_mare").di:
+			_grow(id, Db.card(&"cimitero_di_mare").barra)
 	_sew(e, source)
 	if _triggers(&"epitaffio", e):
 		_explode(e)
@@ -206,6 +256,8 @@ func _sew(e: Enemy, source: StringName) -> void:
 		given += _c().repair(Db.card(&"terra_di_sutura").ripara, &"terra_di_sutura")
 	if _triggers(&"diagnosi", e):
 		given += _c().repair(Db.card(&"diagnosi").ripara, &"diagnosi")
+	if _synergy_on(&"pescato_fresco") and _c().band_of(e) == &"bordo":
+		given += _c().repair(Db.card(&"pescato_fresco").ripara, &"pescato_fresco")
 	if given > 0.0:
 		_c().emit_event({type = &"suture", uid = e.uid, amount = given})
 
@@ -250,7 +302,7 @@ func _step_fossa() -> void:
 	_fossa_t = Combat.next_wait(_fossa_t, _fossa_wait, was_waiting)
 	var uids: Array[int] = []
 	for e: Enemy in trapped:
-		e.stun_t = maxf(e.stun_t, Abilities.fossa_duration_s(state, e.is_boss))
+		e.stun_t = maxf(e.stun_t, Abilities.fossa_duration_s(state, e.is_boss) + Abilities.longer_hold_s(state, e.is_boss))
 		BossMoves.break_breath(_c(), e)
 		uids.append(e.uid)
 	if at != null:
@@ -258,6 +310,63 @@ func _step_fossa() -> void:
 		state.standing_order = {}
 		_c().most_in_fossa = maxi(_c().most_in_fossa, trapped.size())
 	_c().emit_event({type = &"fossa", uid = 0, uids = uids})
+
+
+## L'amo lanciato dal giocatore a un nemico. Se non può prenderlo, il prossimo resta in mano a lui.
+func _throw(uid: int) -> void:
+	var state := _c().state
+	state.standing_order = {kind = &"amo"}
+	if uid == 0:
+		return
+	var slot := _free_hook()
+	for e in _c().enemies:
+		if e.uid == uid and can_trap(e) and slot >= 0:
+			_launch(slot, e)
+			# Un tocco ne comanda uno solo.
+			state.standing_order = {}
+			return
+	_c().emit_event({type = &"hook_refused", uid = 0, why = &"recharge" if slot < 0 else &"nobody"})
+
+
+func _free_hook() -> int:
+	for i in Abilities.hook_count(_c().state):
+		if _hook_t[i] <= Combat.EPSILON:
+			return i
+	return -1
+
+
+## Quale amo lo tiene: con due, quello lanciato a lui. Serve solo a chi lo disegna.
+func _slot_of(e: Enemy) -> int:
+	return maxi(0, _hooked.find(e.uid))
+
+
+func _launch(slot: int, e: Enemy) -> void:
+	_hook_wait[slot] = Abilities.hook_wait_s(_c().state)
+	_hook_t[slot] = _hook_wait[slot]
+	_hooked[slot] = e.uid
+	if e.snap_t > Combat.EPSILON:
+		_catch(e, slot)
+	else:
+		_hold(e, slot, false)
+
+
+## Colto mentre scattava: vale intero e riempie la barra.
+func _catch(e: Enemy, slot: int) -> void:
+	e.snap_t = 0.0
+	_grow(_c().state.active(), Abilities.pescata_per_snap(_c().state))
+	if e.is_inhaling:
+		# Chi trattiene il fiato non si ferma: lo trattiene di più.
+		e.breath_t -= _active_data().abilita.fiato_s
+		_c().emit_event({type = &"hook", uid = e.uid, duration_s = _active_data().abilita.fiato_s, caught = true, slot = slot})
+		return
+	_hold(e, slot, true)
+
+
+func _hold(e: Enemy, slot: int, caught: bool) -> void:
+	var duration := Abilities.hook_s(_c().state, e.is_boss, caught)
+	e.hook_t = maxf(e.hook_t, duration)
+	e.stun_t = maxf(e.stun_t, duration)
+	_c().emit_event({type = &"hook", uid = e.uid, duration_s = duration, caught = caught, slot = slot})
 
 
 ## `in_line` sono i nemici colpiti insieme, `share` è la quota del colpo che arriva a questo.
@@ -280,7 +389,27 @@ func _attack(e: Enemy, in_line: int, share := 1.0) -> void:
 		e.hits_in_row += 1
 		if data.crescita.id == &"visioni" and e.hits_in_row >= data.crescita.dal_colpo and _fills_bar(e):
 			_grow(state.active(), Abilities.visioni_per_hit(state))
-	_c().damage(e, amount, state.active())
+	if data.crescita.id == &"pescata" and _fills_bar(e):
+		_grow(state.active(), Abilities.pescata_per_hit(state))
+	if state.has_card(&"fiocina_passante"):
+		_pierce(e, amount)
+	else:
+		_c().damage(e, amount, state.active())
+
+
+## Fiocina passante: una parte di ciò che avanza uccidendo passa a chi è più vicino, e così via.
+func _pierce(first: Enemy, amount: float) -> void:
+	var e := first
+	while e != null and amount > 0.0:
+		var arrives: float = maxf(e.data.danno_minimo, amount - e.data.corazza) if "corazza" in e.data else amount
+		var left := arrives - e.hp
+		var from := Vector2.from_angle(e.angle) * e.r
+		_c().damage(e, amount, _c().state.active())
+		if e.hp > 0.0 or left <= 0.0:
+			return
+		amount = left * Db.card(&"fiocina_passante").quota
+		var near := _by_distance(_c().enemies.filter(can_hit), from)
+		e = null if near.is_empty() else near[0]
 
 
 ## Bonus al danno dato dall'abilità.
@@ -327,8 +456,8 @@ func _most_healthy() -> Enemy:
 	if _ordered != null and can_hit(_ordered):
 		return _ordered
 	var held := _focus if _focus != null and can_hit(_focus) else null
-	if held == null or not _is_at_tower(held):
-		var biting := _nearest(_is_at_tower)
+	if held == null or not _c().is_at_tower(held):
+		var biting := _nearest(_c().is_at_tower)
 		if biting != null:
 			return biting
 	if held != null:
@@ -338,6 +467,16 @@ func _most_healthy() -> Enemy:
 		if can_hit(e) and (best == null or e.hp > best.hp):
 			best = e
 	return best
+
+
+## Chi sta già colpendo il faro, altrimenti quello di prima finché muore o esce dalla luce, altrimenti il più vicino.
+func _nearest_kept() -> Enemy:
+	var held := _prey if _prey != null and can_hit(_prey) else null
+	if held == null or not _c().is_at_tower(held):
+		var biting := _nearest(_c().is_at_tower)
+		if biting != null:
+			return biting
+	return held if held != null else _nearest()
 
 
 ## Quello scelto dal giocatore, altrimenti quello con meno salute. A parità, il primo comparso.
@@ -355,11 +494,6 @@ func _least_healthy() -> Enemy:
 func _side_card() -> Dictionary:
 	var id := _c().state.char_card
 	return Db.card(id) if id != &"" and "quota_danno" in Db.card(id) else {}
-
-
-## Vero se un nemico è addosso al faro e lo colpisce. Chi lancia da lontano non conta.
-func _is_at_tower(e: Enemy) -> bool:
-	return e.r <= Db.rules().nemici.contatto_m + Combat.EPSILON
 
 
 ## Vero se un nemico si trova in una fascia di chi combatte.
@@ -435,13 +569,14 @@ func _by_health(list: Array[Enemy]) -> Array[Enemy]:
 
 ## Vero se l'eroe può colpire questo nemico: è alla luce, o poco oltre se qualcosa glielo permette.
 func can_hit(e: Enemy) -> bool:
-	return can_trap(e) or (e.hp > 0.0 and beyond_light_m() > 0.0 and e.r <= _c().light + beyond_light_m())
+	return can_trap(e) or (e.hp > 0.0 and beyond_light_m() > 0.0 and e.r <= _c().light + beyond_light_m() \
+			and not _c().is_untouchable(e))
 
 
 ## Vero se la Fossa può prendere questo nemico: solo alla luce, dove la si vede.
 func can_trap(e: Enemy) -> bool:
 	# `lit` è di inizio passo: la Risacca può averlo già riportato al buio.
-	return e.hp > 0.0 and e.lit and e.r <= _c().light
+	return e.hp > 0.0 and e.lit and e.r <= _c().light and not _c().is_untouchable(e)
 
 
 ## Fin dove colpisce l'eroe oltre la luce, in metri. Occhio nel buio e il Razzo si sommano: da soli arrivano

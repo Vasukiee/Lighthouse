@@ -5,11 +5,13 @@ extends RefCounted
 
 ## Le carte dalla preferita alla meno gradita.
 var ranking: Array[StringName] = [
-	&"vetro_incrinato", &"olio_nero", &"doppia_pala", &"mano_ferma", &"cristallo", &"marea_calma", &"faro_puntato", &"epitaffio",
-	&"fossa_luminosa", &"ossa_e_filo", &"notte_corta", &"sguardo_lungo", &"presagio", &"fossa_comune",
-	&"luce_pulita", &"emostasi", &"terra_di_sutura", &"diagnosi", &"sangue_amaro", &"ricucire",
-	&"stoppino_corto", &"occhio_nel_buio", &"terzo_occhio", &"voci_nella_nebbia", &"ultimo_metro",
-	&"fame_di_terra", &"turno_di_notte", &"debito", &"falo", &"occhi_chiusi", &"nome_sulla_lapide",
+	&"vetro_incrinato", &"olio_nero", &"fiocina_passante", &"doppia_pala", &"mano_ferma", &"cristallo",
+	&"cimitero_di_mare", &"marea_calma", &"faro_puntato", &"epitaffio", &"fossa_luminosa", &"ossa_e_filo",
+	&"notte_corta", &"due_ami", &"sguardo_lungo", &"presagio", &"fondale_molle", &"acque_ferme", &"cima_di_salvataggio",
+	&"strappo", &"acqua_nera", &"fossa_comune", &"luce_pulita", &"emostasi", &"terra_di_sutura", &"diagnosi",
+	&"pescato_fresco", &"sangue_nell_acqua", &"sangue_amaro", &"acque_basse", &"ricucire", &"stoppino_corto",
+	&"occhio_nel_buio", &"terzo_occhio", &"voci_nella_nebbia", &"ultimo_metro", &"fame_di_terra", &"turno_di_notte",
+	&"debito", &"falo", &"occhi_chiusi", &"nome_sulla_lapide",
 ]
 ## I primi acquisti, in ordine. Finiti questi si segue `rotation`, più volte.
 var plan: Array[StringName] = [
@@ -22,6 +24,7 @@ var hero_order := {
 	&"veggente": [&"sguardo_ardente", &"memoria", &"pupilla_fissa"],
 	&"guardiano": [&"lampada_rovente", &"fuoco_vivo", &"raggio_lungo"],
 	&"cerusico": [&"bisturi_affilato", &"filo_doppio", &"sangue_freddo"],
+	&"pescatore": [&"punta_dentata", &"lenza_corta", &"mani_callose"],
 }
 ## Il potenziamento dell'eroe da portare al massimo prima degli altri, &"" se nessuno.
 var hero_first := &""
@@ -32,7 +35,8 @@ var reserve_rounds := 6
 ## Vero se il primo acquisto di ogni preparazione risponde agli occhi visti.
 var reads_preview := true
 ## Luce voluta quando un personaggio è attivo.
-var light_by_character := {&"becchino": &"media", &"veggente": &"larga", &"guardiano": &"media", &"cerusico": &"larga"}
+var light_by_character := {&"becchino": &"media", &"veggente": &"larga", &"guardiano": &"media", &"cerusico": &"larga",
+	&"pescatore": &"larga"}
 ## Carta → la luce che la sfrutta, al posto di quella di sopra. Vedi light() per quando vale.
 var light_by_card := {&"presagio": &"media", &"stoppino_corto": &"stretta"}
 
@@ -134,8 +138,17 @@ func light(s: RunState) -> StringName:
 	if lamp != null:
 		lamp.decide(s)
 		return lamp.mode
+	# Chi sa usare la luce allarga contro il Relitto: è lento, e così cammina alla luce più a lungo.
+	if not light_by_card.is_empty() and _meets_wreck(s):
+		return &"larga"
 	var wanted := _wanted_light(s)
 	return _in_turn(s, wanted) if Expert.is_on(s.night) else wanted
+
+
+func _meets_wreck(s: RunState) -> bool:
+	@warning_ignore("integer_division")
+	return RoundGen.is_boss_round(s.round) and Wreck.has_waves() \
+			and s.boss_order[s.round / Db.rules().partita.round_per_blocco - 1] == Wreck.SHIP
 
 
 func _wanted_light(s: RunState) -> StringName:

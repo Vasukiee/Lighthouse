@@ -51,7 +51,7 @@ func test_parts() -> void:
 	profile.bestiary = {&"banco": {seen = 1, kills = 2, read = 0}, &"larva": {seen = 1, kills = 1, read = 0}}
 	var expected := {
 		&"cambio_della_guardia": "1 di 4", &"barra_colma": "0 di 4", &"tre_nomi": "1 di 3",
-		&"conoscenza": "2 di 10", &"non_avere_paura": "1 di 10", &"alba": "",
+		&"conoscenza": "2 di 13", &"non_avere_paura": "1 di 13", &"alba": "",
 	}
 	var screen := await _page_of(profile)
 	for id: StringName in expected:
@@ -253,6 +253,7 @@ func test_won_run_lists_them() -> void:
 	_set_enemy_health(1)
 	await _open()
 	await _to_first_preparation()
+	_main.controller.state.boss_order = without_wreck(_main.controller.state)
 	await _play_until_end()
 	var earned := Achievements.of_run(_main.store.profile(), _main.controller.state.seed)
 	ok(&"alba" in earned and &"tre_nomi" in earned and &"niente_mura" in earned, str(earned))

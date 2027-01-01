@@ -5,6 +5,9 @@ extends TestCase
 const TICK := Combat.TICK
 const HUGE_HP := 1e6
 ## Con luce Media, un punto fuori dalla fascia di ciascuno: lì niente bonus di fascia, che ha i suoi test.
+## I combattimenti senza la carta, che valgono per tutte: [eroe, squadra, round] → come sono finiti.
+var _without := {}
+
 const AWAY := {&"becchino": 5.0, &"veggente": 4.0, &"guardiano": 4.0}
 
 
@@ -39,7 +42,7 @@ func test_offer_reaches_every_card() -> void:
 		s.char_order = RunState.shuffled(Db.ids(&"personaggi"), s.rng("test")).slice(0, 3)
 		for id in Deck.offer(s):
 			seen[id] = true
-	eq(seen.size(), 30)
+	eq(seen.size(), 41)
 
 
 func test_take() -> void:
@@ -377,11 +380,13 @@ func test_occhio_nel_buio() -> void:
 ## Con ciascuno dei suoi due che combatte, e con il terzo se la luce accende tutti e due: allora ha un effetto vero.
 ## Altrimenti il combattimento è lo stesso di chi non ha la carta.
 func test_every_synergy_works() -> void:
+	_without.clear()
 	# I combattimenti di prova sono scelti con questo danno e questi nemici: con altri in qualcuno la carta non trova l'occasione.
 	Db.override("personaggi.veggente.danno", 22)
 	Db.override("regole.nemici.crescita_salute.libera", 0.09)
 	Db.override("regole.composizione.per_round.libera", 1.4)
 	Db.override("personaggi.cerusico.danno", 20)
+	Db.override("personaggi.pescatore.danno", 24)
 	# Sangue amaro serve solo contro i boss: uno fragile, e la carta vale dal primo colpo invece che da metà salute. E vale
 	# di più, perché il boss muoia con un colpo in meno.
 	Db.override("regole.boss.moltiplicatori_salute", [0.18, 0.18, 0.18])
@@ -400,16 +405,22 @@ func test_every_synergy_works() -> void:
 			var expected := Db.LIGHT_MODES.map(func(mode: StringName) -> bool:
 				s.light_mode = mode
 				return s.synergy_on(card))
-			eq(_differences(third, card, members + [third]), expected, "%s con %s attivo" % [card, third])
+			eq(_differences(third, card, members + [third], expected), expected, "%s con %s attivo" % [card, third])
 	Db.reset()
 
 
-## Per ogni luce, se con la carta uno dei combattimenti va in un altro modo.
-func _differences(id: StringName, card: StringName, team: Array) -> Array:
+## Per ogni luce, se con la carta uno dei combattimenti va in un altro modo. Gli ultimi round servono solo se in quelli di
+## prima la carta non ha trovato l'occasione attesa.
+func _differences(id: StringName, card: StringName, team: Array, expected := []) -> Array:
 	var result := [false, false, false]
-	for number: int in [13, 14, 15]:
+	for number: int in [13, 14, 15, 11, 12, 9, 8, 7, 6, 4, 10, 5, 3]:
+		if number < 13 and (expected.is_empty() or result == expected):
+			break
 		var with_card := _outcomes(id, [card], team, number)
-		var without := _outcomes(id, [], team, number)
+		var key := [id, team, number]
+		if key not in _without:
+			_without[key] = _outcomes(id, [], team, number)
+		var without: Array = _without[key]
 		for i in result.size():
 			result[i] = result[i] or with_card[i] != without[i]
 	return result
@@ -421,7 +432,7 @@ func test_nome_sulla_lapide_with_the_third() -> void:
 	Db.override("personaggi.guardiano.crescita.per_morte", 0.0)
 	var c := _combat(&"guardiano", [&"nome_sulla_lapide"], 11, &"larga")
 	_kill(c, _marked(c, 4.0))
-	eq(c.state.growth, {&"becchino": gain, &"veggente": gain, &"guardiano": 0.0, &"cerusico": 0.0})
+	eq(c.state.growth, {&"becchino": gain, &"veggente": gain, &"guardiano": 0.0, &"cerusico": 0.0, &"pescatore": 0.0})
 	Db.reset()
 	for case: Array in [[&"becchino", false], [&"veggente", false], [&"guardiano", true]]:
 		c = _combat(case[0], [&"nome_sulla_lapide"], 1, &"larga")
@@ -582,7 +593,8 @@ func _outcomes(id: StringName, cards: Array, team: Array, number := 14) -> Array
 		var s := _state(id, number, team)
 		s.light_mode = mode
 		_give(s, cards)
-		var c := Combat.new(s, RoundGen.generate(s))
+		# Gli stessi conti di Combat, in meno tempo: vedi test_simulate e test_pescatore.
+		var c := FastController.FastCombat.new(s, RoundGen.generate(s))
 		while not c.finished:
 			c.step()
 		return {t = c.t, hp = s.hp, growth = s.growth, stats = s.stats})

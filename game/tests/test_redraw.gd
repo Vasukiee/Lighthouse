@@ -184,7 +184,7 @@ func test_closing_the_app() -> void:
 		var c := RunController.new(store)
 		c.start(9, night)
 		if c.state.phase == &"order":
-			c.choose_order(Nights.teams(night)[-1])
+			c.choose_order(Nights.teams(night).filter(func(team: Array) -> bool: return not team.any(Db.is_late))[-1])
 		var early := RunController.new(SaveStore.new(temp_dir()))
 		eq(early.resume(night != 0), true)
 		eq(c.redraw_cards(), true)

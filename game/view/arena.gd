@@ -6,6 +6,9 @@ extends Node2D
 ## terra alla luce -4, corpi -3, nebbia -2, faro e segni degli attacchi -1, occhi 0.
 
 const PX_PER_M := 12.0
+## La rete si vede almeno per tanto, in tempo vero, e quanto ci mette la cima a comparire.
+const NET_LEAST_S := 0.45
+const MOOR_S := 0.12
 ## Fotogrammi di camminata per ogni metro percorso.
 const STEPS_PER_M := 3.0
 ## Sfasamento tra un nemico e l'altro, perché non sbattano gli occhi insieme.
@@ -15,6 +18,8 @@ const PREVIEW_PLACES: Array[Vector2] = [
 	Vector2(-27.0, 10.6), Vector2(17.0, 10.6), Vector2(-17.0, 13.2), Vector2(27.0, 13.2),
 ]
 const PREVIEW_BOSS_PLACE := Vector2(0.0, 12.4)
+## Il Relitto ha una fila di oblò così larga che sta più in là degli altri.
+const PREVIEW_SHIP_PLACE := Vector2(0.0, 16.0)
 ## Dove si sceglie tra due ondate il campo è più basso: gli occhi stanno su un cerchio solo, più larghi, e nemmeno il
 ## boss sta più lontano.
 const LOW_PREVIEW_PLACES: Array[Vector2] = [
@@ -33,6 +38,17 @@ const GENTLE_SLOWDOWN := 3.0
 const SHAKE_PX := 2.0
 const SHAKES_PER_S := 14.0
 const SHAKE_S := 0.3
+const TREMOR_S := 1.2
+## Il Relitto oltre la luce si intravede: quanto, e in quanta strada da quando la prua entra nella luce.
+const HULL_IN_DARK := 0.45
+const HULL_SEEN_M := 2.0
+## L'ombra c'è tutta già quando si intravede per questa parte. Poi, senza di lui, quanto ci mette a svanire.
+const SHADE_IN := 0.5
+const SHADE_OUT_S := 0.5
+## Quanto resta tra il centro del Relitto al largo e il bordo del campo, al minimo: gli oblò sono un poco più su.
+const SUNK_EDGE_PX := 16.0
+## Fin dove, dietro la prua, un Calafato è ancora a bordo.
+const ABOARD_M := 3.0
 const TOWER_HIT_COLOR := Color(2.2, 2.2, 2.4)
 ## Quanto si vede la linea in fondo a una fascia, e quella attorno alla fascia di chi combatte.
 const LINE := 0.09
@@ -149,6 +165,12 @@ var _dying: Array[EnemyView] = []
 var _pulled: Array[EnemyView] = []
 ## Chi guarda dal buio a partita persa, vedi add_eyes().
 var _watching: Array[EnemyView] = []
+## Il Pescatore: chi è agganciato → da quanto, in secondi, e dov'è; chi ha la rete addosso → da quanto e per quanto si
+## vede; chi è legato dalla cima → da quanto.
+var _hooked: Dictionary[int, float] = {}
+var _hooked_at: Dictionary[int, Vector2] = {}
+var _netted: Dictionary[int, Vector2] = {}
+var _moored: Dictionary[int, float] = {}
 ## Chi ha ricevuto un colpo che il ritmo ha taciuto → {source, power, angle, explodes}: da chi, &"" se da
 ## un'esplosione, quanto era forte lo sguardo, dove puntava il raggio e se morendo è esploso. Si vede con il
 ## prossimo attacco, o da solo.
@@ -158,6 +180,16 @@ var _attack_wait_s := 0.0
 var _alone_left := 0.0
 ## Da 1, faro appena colpito, a 0.
 var _shake := 0.0
+## Quanto trema il faro perché il Relitto affonda: qui non l'ha colpito nessuno, e non lampeggia.
+var _tremor := 0.0
+## Il Relitto che si vede, anche mentre affonda o muore; quanto si intravede al buio e quanto resta della sua ombra, da 0 a 1.
+var _hull: EnemyView
+var _hull_seen := 0.0
+var _shade_power := 0.0
+## Dove sta aggrappato ogni Calafato, e fin quando lo si è guardato.
+var _places: Dictionary[int, int] = {}
+var _clung_t := 0.0
+var _ship_at := Vector2.ZERO
 var _time := 0.0
 ## Il mare e la nebbia hanno un tempo loro: con meno lampi va più piano, e cambiando l'impostazione non salta.
 var _weather_time := 0.0
@@ -177,8 +209,8 @@ var _rng := RandomNumberGenerator.new()
 @onready var _fog_material: ShaderMaterial = fog.material
 ## Tutti quelli che dipendono dalla luce del faro.
 @onready var _lit_materials: Array[ShaderMaterial] = [
-	_fog_material, EnemyView.BODY_MATERIAL, EnemyView.HANDS_MATERIAL, NemesisView.MATERIAL,
-	upgrades.salt.material,
+	_fog_material, EnemyView.BODY_MATERIAL, EnemyView.SHIP_MATERIAL, EnemyView.CREW_MATERIAL, EnemyView.HANDS_MATERIAL,
+	NemesisView.MATERIAL, upgrades.salt.material,
 ]
 
 
@@ -194,6 +226,7 @@ func _ready() -> void:
 		show_look(look, Ending.LOOKS[look])
 	_fog_material.set_shader_parameter("sea_deep", Sea.DEEP)
 	_fog_material.set_shader_parameter("sea_wave", Sea.WAVE)
+	_show_hull()
 	_show_lamp(Lamp.AMBER)
 	set_light(Db.rules().luce.modi.larga.raggio_m)
 	set_notify_transform(true)
@@ -252,7 +285,8 @@ func show_preview(p: Dictionary, low := false) -> void:
 	for i in places.size():
 		_add_preview(p.kinds[i % p.kinds.size()], p.side, places[i])
 	for i in p.bosses.size():
-		_add_preview(p.bosses[i], p.boss_sides[i], LOW_PREVIEW_BOSS_PLACE if low else PREVIEW_BOSS_PLACE)
+		_add_preview(p.bosses[i], p.boss_sides[i],
+				LOW_PREVIEW_BOSS_PLACE if low else PREVIEW_SHIP_PLACE if p.bosses[i] == Wreck.SHIP else PREVIEW_BOSS_PLACE)
 	_keep_preview_inside()
 
 
@@ -318,6 +352,11 @@ func react(events: Array[Dictionary]) -> void:
 					elif view not in _withheld:
 						_withheld[view] = {source = &""}
 					continue
+				if event.source == &"pescatore" and _combat.state.active() != &"pescatore":
+					# La rete di chi aiuta: non è un attacco, e non ne prende il posto.
+					if _is_shown(&"net", Pace.CROWD_GAP_S, shown):
+						view.hit()
+					continue
 				if event.source == &"guardiano":
 					pierced.append(view)
 				if not _is_shown(&"attack", Pace.attack_gap_s(_combat), shown):
@@ -338,9 +377,9 @@ func react(events: Array[Dictionary]) -> void:
 					(view as NemesisView).leave(_last_pose(view.kind, true))
 			&"tower_hit" when view != null and _is_shown(&"tower", Pace.CROWD_GAP_S, shown):
 				_shake = 1.0
-				var far: bool = view.position.length() > 2.0 * Db.rules().nemici.contatto_m * PX_PER_M \
+				var far: bool = view.kind != Wreck.SHIP and view.position.length() > 2.0 * Db.rules().nemici.contatto_m * PX_PER_M \
 						and not (view is NemesisView and (view as NemesisView).is_striking())
-				effects.add(&"splinter" if far else &"impact", view.position)
+				effects.add(&"splinter" if far else &"impact", view.front())
 			&"fossa":
 				for uid: int in event.uids:
 					if uid in views:
@@ -361,6 +400,12 @@ func react(events: Array[Dictionary]) -> void:
 				idle_beams.append(event.angle)
 			&"dive" when view != null:
 				_pull_away(event.uid)
+			&"sink" when view != null:
+				# Svanisce dov'era. Al largo lo mostra un disegno nuovo, con gli oblò ancora spenti.
+				views.erase(event.uid)
+				view.hold(0.0)
+				_dying.append(view)
+				_tremor = 1.0
 			&"blow" when view != null:
 				effects.add(&"gust", view.position)
 			&"breath_broken" when view != null:
@@ -371,6 +416,17 @@ func react(events: Array[Dictionary]) -> void:
 				effects.add(&"moment", view.middle())
 			&"scatter" when view != null:
 				effects.add(&"refused", view.position)
+			&"hook" when _has_view(event.uid):
+				view = views[event.uid]
+				if event.caught and _is_shown(&"startle", Pace.CROWD_GAP_S, shown):
+					view.startle()
+				_hooked[event.uid] = 0.0
+				_hooked_at[event.uid] = view.position
+			&"net" when _has_view(event.uid) and _is_shown(&"net_falls", Pace.CROWD_GAP_S, shown):
+				# A tempo vero: a ×4 una rete che dura quanto il gioco la tiene sarebbe solo un lampo.
+				_netted[event.uid] = Vector2(0.0, maxf(NET_LEAST_S, event.duration_s / pace.speed))
+			&"line" when _has_view(event.uid):
+				_moored[event.uid] = 0.0
 			&"fossa_empty":
 				# Dal pulsante non ha un punto: si apre davanti al faro.
 				var at: Vector2 = event.at * PX_PER_M if event.at != Vector2.ZERO else EMPTY_PIT_AT
@@ -428,7 +484,12 @@ func sync(alpha: float) -> void:
 	var gone := views.duplicate()
 	effects.pits.clear()
 	effects.breaths.clear()
+	effects.lines.clear()
+	effects.nets.clear()
+	effects.moorings.clear()
 	var lit_px := _lit_px()
+	var held: Array[int] = []
+	var caulkers: Array[Enemy] = []
 	for e in _combat.enemies:
 		gone.erase(e.uid)
 		if e.uid not in views:
@@ -438,6 +499,8 @@ func sync(alpha: float) -> void:
 			view.reveal()
 		if e.is_boss:
 			view.follow(e)
+		if _combat.wreck != null:
+			view.beat_s = _combat.t
 		if view is NemesisView:
 			view.marked = e.marked and _marks_on
 			(view as NemesisView).show_duel(_duel, e, alpha)
@@ -445,30 +508,142 @@ func sync(alpha: float) -> void:
 				(view as NemesisView).begin()
 			continue
 		var r := lerpf(e.prev_r, e.r, alpha)
-		view.position = Vector2.from_angle(e.angle + view.swing) * view.shown_distance(r) * PX_PER_M
+		var away := view.shown_distance(r) * PX_PER_M
+		if e.kind == Wreck.SHIP:
+			away += EnemyView.SHIP_OUT_PX
+			if e.act > 0:
+				# Sugli schermi bassi il largo sarebbe sotto la barra in alto: aspetta lì, e da lì torna.
+				away = minf(away, room_px - SUNK_EDGE_PX)
+		view.position = Vector2.from_angle(lerp_angle(e.prev_angle, e.angle, alpha) + view.swing) * away
+		if e.kind == Wreck.CAULKER:
+			caulkers.append(e)
 		if e.is_inhaling:
 			effects.breaths.append(view.position + BREATH_AT)
 		view.face_tower()
+		# Nell'ombra del Relitto si vedono solo gli occhi, anche dove la luce arriva. Di lui, al largo, solo gli oblò.
+		view.body.visible = not _combat.is_shaded(e) and not e.is_sunk
 		# I passi seguono la strada fatta: chi è fermo non cammina sul posto.
 		view.walk(e.uid - floori(r * STEPS_PER_M))
 		# Come Combat.is_marked(), ma la passiva è già controllata in bind(): rifarlo qui, per ognuno e a ogni
 		# fotogramma, costa. A luce spenta il segno resta, anche se non conta più.
 		view.marked = e.marked and _marks_on
-		var stuck := e.stun_t > Combat.EPSILON
+		if e.hook_t > Combat.EPSILON:
+			held.append(e.uid)
+		# Chi è tenuto solo dal Pescatore mostra lenza, rete o cima: lì sotto non c'è nessuna fossa.
+		var is_caught := _show_catch(e, view)
+		var stuck := e.stun_t > Combat.EPSILON and not is_caught
 		# Le mani si vedono finché tengono, anche se intanto la luce si è accorciata: si deve capire perché è
 		# fermo. La fossa invece al buio non c'è.
 		if _hands_on:
 			view.hold(e.stun_t + (1.0 - alpha) * Combat.TICK if stuck else 0.0, lit_px)
 		elif stuck and e.r <= _combat.light:
 			effects.pits.append(_ground(view, Effects.PIT_BOX))
+	_show_caulkers(caulkers)
+	_loosen_lines(held)
 	show_orders()
 	for uid: int in gone:
 		var view := views[uid]
+		_moored.erase(uid)
 		views.erase(uid)
 		_dying.append(view)
 		view.hold(0.0)
 		if view not in _withheld:
 			_raise_dust(view)
+	# Chi è appena morto adesso è tra chi muore: la sua sagoma resta.
+	_show_shade(alpha)
+
+
+## I Calafati non scendono a terra: escono dal ponte e stanno aggrappati allo scafo, ognuno al posto suo. Arrivati alla prua
+## picchiano.
+func _show_caulkers(caulkers: Array[Enemy]) -> void:
+	var passed := maxf(0.0, _combat.t - _clung_t)
+	_clung_t = _combat.t
+	var ship: Enemy = null if _combat.wreck == null else _combat.wreck.ship
+	var is_here := ship != null and not ship.is_sunk and ship.uid in views
+	if is_here:
+		_ship_at = views[ship.uid].position
+	for uid: int in _places.keys():
+		if uid not in views:
+			_places.erase(uid)
+	for e in caulkers:
+		var view := views[e.uid]
+		var is_aboard := is_here and e.r <= ship.r + ABOARD_M
+		if is_aboard and e.uid not in _places:
+			_places[e.uid] = range(_places.size() + 1).filter(func(i: int) -> bool: return i not in _places.values())[0]
+		if e.uid in _places:
+			# Quando affonda vanno giù con lui: restano dov'erano.
+			view.cling(is_aboard or ship != null and ship.is_sunk, _ship_at, _places[e.uid], passed)
+		if is_aboard:
+			view.knock(_combat.t if _combat.wreck.is_at_prow(e) and e.stun_t <= Combat.EPSILON else INF, e.uid)
+
+
+## Il Relitto: l'ombra che si tira dietro, e quanto si intravede oltre la luce. Comincia quando la prua entra nella luce.
+func _show_shade(alpha: float) -> void:
+	var ship: Enemy = null if _combat.wreck == null else _combat.wreck.ship
+	if ship == null or ship.is_sunk or ship.uid not in views:
+		if _hull not in _dying:
+			_hull = null
+		return
+	_hull = views[ship.uid]
+	_shade_power = 1.0
+	var r := lerpf(ship.prev_r, ship.r, alpha)
+	_hull_seen = clampf((_shown_m - r) / HULL_SEEN_M, 0.0, 1.0)
+	var way := Vector2.from_angle(ship.angle)
+	_fog_material.set_shader_parameter("shade",
+			Vector4(way.x, way.y, (r + ship.data.ombra_da_m) * PX_PER_M, ship.data.ombra_mezza_m * PX_PER_M))
+
+
+## La sagoma segue il disegno anche mentre va giù; l'ombra intanto svanisce.
+func _show_hull() -> void:
+	if _hull == null:
+		_hull_seen = 0.0
+		_shade_power = 0.0
+	else:
+		var shape := _hull.silhouette()
+		var part: Rect2 = shape[1]
+		_fog_material.set_shader_parameter("hull", shape[0])
+		_fog_material.set_shader_parameter("hull_part", Vector4(part.position.x, part.position.y, part.size.x, part.size.y))
+		_fog_material.set_shader_parameter("hull_px", shape[2])
+		_fog_material.set_shader_parameter("hull_turned", shape[3])
+	_fog_material.set_shader_parameter("shade_power", _shade_power * smoothstep(0.0, SHADE_IN, _hull_seen))
+	_fog_material.set_shader_parameter("faint", HULL_IN_DARK * _hull_seen)
+
+
+## Vero se dietro il Relitto adesso c'è la sua ombra.
+func has_shade() -> bool:
+	return _hull != null and _hull not in _dying and _hull_seen > 0.0
+
+
+## Mostra ciò con cui il Pescatore tiene un nemico. Vero se a fermarlo non c'è altro.
+func _show_catch(e: Enemy, view: EnemyView) -> bool:
+	var half := Vector2(view.body.get_rect().size) / 2.0
+	var is_lit := e.r <= _combat.light
+	if e.hook_t > Combat.EPSILON:
+		if e.uid not in _hooked:
+			# Un combattimento ripreso: la lenza è già tesa.
+			_hooked[e.uid] = INF
+		_hooked_at[e.uid] = view.position
+		effects.lines.append([view.position, _hooked[e.uid]])
+	if e.uid in _netted and is_lit:
+		effects.nets.append([view.position, half, _netted[e.uid].x / _netted[e.uid].y])
+	if e.uid in _moored:
+		if e.stun_t <= Combat.EPSILON:
+			_moored.erase(e.uid)
+		else:
+			effects.moorings.append([view.position, half, minf(1.0, _moored[e.uid] / MOOR_S)])
+			return true
+	var held_s := maxf(e.hook_t, e.net_t)
+	return held_s > Combat.EPSILON and e.stun_t <= held_s + Combat.TICK
+
+
+## Chi non è più tra gli agganciati `held`, perché libero o morto: la lenza si allenta. Chi trattiene il fiato non si ferma
+## mai: la lenza arriva e sfuma.
+func _loosen_lines(held: Array[int]) -> void:
+	for uid: int in _hooked.keys():
+		if uid not in held:
+			effects.add(&"slack" if _hooked[uid] > 0.0 else &"cast", _hooked_at[uid])
+			_hooked.erase(uid)
+			_hooked_at.erase(uid)
 
 
 ## Per quanto ancora si guarda morire un boss, in secondi: 0 se nessuno.
@@ -515,6 +690,14 @@ func advance(delta: float) -> void:
 	_sea = move_toward(_sea, 0.0 if is_hushed else 1.0, delta / (HUSH_S if is_hushed else SEA_BACK_S))
 	if _parting_s < RELIT_S:
 		_part(delta)
+	for uid in _hooked:
+		_hooked[uid] += delta
+	for uid: int in _netted.keys():
+		_netted[uid].x += delta
+		if _netted[uid].x >= _netted[uid].y:
+			_netted.erase(uid)
+	for uid in _moored:
+		_moored[uid] += delta
 	_weather_time += delta * calm * _sea / (Sea.GENTLE_SLOWDOWN if gentle else 1.0)
 	_fog_material.set_shader_parameter("time_s", _weather_time)
 	_fog_material.set_shader_parameter("sea_drift", Sea.drift(_weather_time))
@@ -540,9 +723,15 @@ func advance(delta: float) -> void:
 	for view in _pulled:
 		effects.ropes.append([view.position + ROPE_AT, view.position.normalized(), view.rope_tension(), view.modulate.a])
 	_dying = _dying.filter(func(view: EnemyView) -> bool: return not view.is_queued_for_deletion())
+	if _hull in _dying:
+		_shade_power = maxf(0.0, _shade_power - delta / SHADE_OUT_S)
+	elif _hull != null and _hull.is_queued_for_deletion():
+		_hull = null
+	_show_hull()
 	effects.advance(delta)
 	_shake = maxf(0.0, _shake - delta / SHAKE_S)
-	tower.position.x = SHAKE_PX * _shake * cos(_time * TAU * SHAKES_PER_S)
+	_tremor = maxf(0.0, _tremor - delta / TREMOR_S)
+	tower.position.x = SHAKE_PX * maxf(_shake, _tremor) * cos(_time * TAU * SHAKES_PER_S)
 	tower.modulate = Color.WHITE if gentle else Color.WHITE.lerp(TOWER_HIT_COLOR, _shake)
 	upgrades.follow()
 	for i in preview_views.size():
@@ -572,12 +761,20 @@ func _clear(keep_dying := false) -> void:
 	_left_from.clear()
 	_parting_s = INF
 	_lamp_s = INF
+	_hull = null
+	_show_hull()
+	_places.clear()
+	_clung_t = 0.0
 	if not keep_dying:
 		for view in _dying + _pulled:
 			view.queue_free()
 		_dying.clear()
 		_pulled.clear()
 		_withheld.clear()
+		_hooked.clear()
+		_hooked_at.clear()
+		_netted.clear()
+		_moored.clear()
 		effects.clear()
 	preview_views.clear()
 	_preview_at.clear()
@@ -687,6 +884,8 @@ func _show_attack(source: StringName, at: Vector2, power: float) -> void:
 		effects.add(&"gaze", at, power)
 	elif source == &"cerusico":
 		effects.add(&"cut", at)
+	elif source == &"pescatore":
+		effects.add(&"harpoon", at)
 
 
 ## Mostra i colpi taciuti, ognuno dove il nemico si trova adesso, insieme ai raggi di questo attacco: `beams`,
@@ -811,7 +1010,8 @@ func _show_lamp(color: Color) -> void:
 	var value := Vector3(color.r, color.g, color.b)
 	_fog_material.set_shader_parameter("lamp_colour", value)
 	(tower.material as ShaderMaterial).set_shader_parameter("lamp_colour", value)
-	NemesisView.MATERIAL.set_shader_parameter("warm", Lamp.on_body(color))
+	for shader_material: ShaderMaterial in [NemesisView.MATERIAL, EnemyView.CREW_MATERIAL]:
+		shader_material.set_shader_parameter("warm", Lamp.on_body(color))
 
 
 func _end_duel() -> void:

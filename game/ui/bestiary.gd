@@ -14,8 +14,13 @@ signal vigil_requested(order: Array[StringName])
 signal light_changed(on: bool)
 ## Riprende quella in corso, rivincita o Veglia.
 signal resume_requested
+## Si tocca una figura che suona, e quando smette a metà.
+signal sounded(id: StringName)
+signal hushed
 
 const FREES_LARVAE: Array[StringName] = [&"grappolo", &"banco"]
+## Quanto sono alti i due disegni in cima alla scheda.
+const PICTURES_PX := 140.0
 const TILE: PackedScene = preload("res://ui/bestiary_tile.tscn")
 
 ## Le voci del profilo, vedi Bestiary.
@@ -27,6 +32,8 @@ var current := Vigil.empty_run()
 ## La voce `veglia` del profilo. {} finché non le si è battute tutte: allora niente dice che la Veglia c'è.
 var vigil := {}
 var tiles: Dictionary[StringName, BestiaryTile] = {}
+## Meno lampi.
+var gentle := false
 
 ## La Nemesi della scheda aperta.
 var _shown := &""
@@ -51,6 +58,9 @@ func _ready() -> void:
 			tile.setup(&"", Db.text("bestiario.ignoto"), false)
 		else:
 			tile.setup(id, Db.text(Db.creature_path(id) + ".nome"), Bestiary.is_new(bestiary, id))
+	%BellCrab.picture = %Lit
+	%BellCrab.sounded.connect(sounded.emit)
+	%BellCrab.hushed.connect(hushed.emit)
 	_add_nemeses()
 	%Rematch.pressed.connect(_ask_rematch)
 	%RematchNew.text = Db.text("veglia.altra")
@@ -182,6 +192,9 @@ func close_sheet() -> bool:
 
 
 func _show_page(sheet: bool) -> void:
+	if not sheet:
+		%Move.close()
+		%BellCrab.stop()
 	%Sheet.visible = sheet
 	%Grid.visible = not sheet
 	page_changed.emit()
@@ -198,9 +211,13 @@ func _open_sheet(id: StringName) -> void:
 	%Pictures.visible = known
 	%Dark.kind = id if known else &""
 	%Lit.kind = %Dark.kind
+	%BellCrab.start(known and id == BellCrab.KIND)
 	_write(%Name, Db.text(path + ".nome") if known else Db.text("bestiario.ignoto"))
 	_write(%Look, Db.text(path + ".aspetto") if known else Db.text("bestiario.ignoto.nota"))
 	_write(%Behaviour, _behaviour(id) if faced else "")
+	_show_move(id, level)
+	# Chi ha una scena più alta ha il disegno già grande: gli basta un riquadro più basso.
+	%Pictures.custom_minimum_size.y = PICTURES_PX - (%Move.custom_minimum_size.y - BossScene.TALL_PX if %Move.visible else 0.0)
 	%Values.visible = studied
 	_write(%Health, Db.text("bestiario.salute.boss" if id in Db.ids(&"boss") else "bestiario.salute") % Db.number(data.salute) if studied else "")
 	_write(%Speed, Db.text("bestiario.velocita") % Db.number(data.velocita) if studied else "")
@@ -218,11 +235,13 @@ func _open_nemesis(id: StringName) -> void:
 	var path := Db.creature_path(id)
 	var level: int = nemeses[id].level
 	%Pictures.visible = true
+	%Pictures.custom_minimum_size.y = PICTURES_PX
 	%Dark.kind = Looks.creature(id)
 	%Lit.kind = %Dark.kind
 	_write(%Name, Db.text(path + ".nome"))
 	_write(%Look, Db.text(path + ".aspetto"))
 	_write(%Behaviour, "")
+	%Move.close()
 	%Values.visible = false
 	var story := Db.text(path + ".storia") if level >= Nemeses.BEATEN else ""
 	if level >= Nemeses.WHOLE:
@@ -235,6 +254,16 @@ func _open_nemesis(id: StringName) -> void:
 	%Rematch.text = Db.text("veglia.riprendi" if _is_resumable(id) else "veglia.rivincita")
 	%RematchConfirm.visible = false
 	_show_page(true)
+
+
+## La mossa di un boss si vede appena lo si è incontrato, come si contrasta solo quando si legge.
+func _show_move(id: StringName, level: int) -> void:
+	if level < Bestiary.SEEN:
+		%Move.close()
+		return
+	%Move.gentle = gentle
+	%Move.open(id, level >= Bestiary.FACED, Db.ids(&"nemici").filter(func(other: StringName) -> bool:
+		return Bestiary.level(bestiary, other) == Bestiary.UNKNOWN))
 
 
 ## Chi libera larve non ne fa il nome a chi non ne ha ancora vista una.

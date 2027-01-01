@@ -12,13 +12,13 @@ const MAX_MARKS := 48
 const DURATIONS := {
 	&"shovel": 0.28, &"gaze": 0.4, &"beam": 0.4, &"burst": 0.4, &"splinter": 0.18, &"impact": 0.2,
 	&"wave": 0.6, &"clods": 0.45, &"dust": 0.45, &"order": 0.5, &"refused": 0.5,
-	&"cut": 0.3, &"thread": 0.6,
+	&"cut": 0.3, &"thread": 0.6, &"harpoon": 0.45, &"cast": 0.4, &"slack": 0.3,
 	&"campana": 1.0, &"razzo": 0.5, &"catrame": 1.4, &"conchiglia": 1.0,
 	&"moment": 1.1,
 	&"gust": 0.8, &"gasp": 0.6,
 }
 ## I segni degli attacchi, che `haste` accorcia.
-const ATTACKS: Array[StringName] = [&"shovel", &"gaze", &"beam", &"cut"]
+const ATTACKS: Array[StringName] = [&"shovel", &"gaze", &"beam", &"cut", &"harpoon"]
 ## Gli artefatti che agiscono subito, o il loro inizio. Quelli che durano si vedono finché agiscono: `lasting`.
 const ARTIFACTS: Array[StringName] = [&"campana", &"razzo", &"catrame", &"conchiglia"]
 const RED := Color("cf4a3c")
@@ -84,6 +84,18 @@ const GUST_PX := 90.0
 const GUST_HALF := 0.55
 ## Fin dove va la corda del Palombaro, dal casco.
 const ROPE_PX := 130.0
+## La fiocina: quanto è lunga, in che parte del suo tempo arriva e da quando la lenza la riporta indietro, e di quanto.
+const HARPOON_PX := 20.0
+const HARPOON_FLIES := 0.2
+const HARPOON_STAYS := 0.55
+const HARPOON_BACK_PX := 14.0
+## Quanto ci mette l'amo ad arrivare, in secondi, e di quanto cede la lenza quando si allenta.
+const CAST_S := 0.1
+const SLACK_PX := 12.0
+## Le maglie della rete: quanto sono larghe, e da quanto più grande cala addosso, nella prima parte del suo tempo.
+const MESH_PX := 6.0
+const NET_FALLS := 0.2
+const NET_FROM := 1.7
 ## Direzioni delle zolle che saltano, sempre le stesse.
 const CLODS: Array[Vector2] = [
 	Vector2(-7, -9), Vector2(-3, -14), Vector2(2, -12), Vector2(6, -15), Vector2(9, -8),
@@ -104,6 +116,13 @@ var pits := PackedVector2Array()
 var breaths := PackedVector2Array()
 ## La corda di chi viene tirato via nel buio: dove è legata, da che parte tira, quanto è tesa e quanto si vede, da 0 a 1.
 var ropes: Array[Array] = []
+
+## Le lenze tese: dov'è chi è agganciato, e da quanti secondi.
+var lines: Array[Array] = []
+## Le reti addosso: dov'è chi è preso, metà della sua misura, e a che punto è, da 0 a 1.
+var nets: Array[Array] = []
+## Chi è legato dalla cima: dov'è, metà della sua misura, e quanto si vede, da 0 a 1.
+var moorings: Array[Array] = []
 
 ## Dov'è il nemico scelto dal giocatore, null se non c'è.
 var target_at: Variant = null
@@ -242,6 +261,9 @@ func clear() -> void:
 	pits.clear()
 	breaths.clear()
 	ropes.clear()
+	lines.clear()
+	nets.clear()
+	moorings.clear()
 	queue_redraw()
 
 
@@ -283,6 +305,12 @@ func _draw() -> void:
 		_draw_air(at)
 	for rope in ropes:
 		_draw_rope(rope[0], rope[1], rope[2], rope[3])
+	for net in nets:
+		_draw_net(net[0], net[1], net[2])
+	for mooring in moorings:
+		_draw_mooring(mooring[0], mooring[1], mooring[2])
+	for line in lines:
+		_draw_line_to(line[0], 1.0 if gentle else minf(1.0, line[1] / CAST_S), minf(1.0, line[1] / CAST_S) if gentle else 1.0)
 	if direction != null:
 		_draw_direction(direction)
 	if target_at != null:
@@ -299,6 +327,12 @@ func _draw() -> void:
 				_draw_beam(mark.at, progress)
 			&"cut":
 				_draw_cut(mark.at, progress)
+			&"harpoon":
+				_draw_harpoon(mark.at, progress)
+			&"cast":
+				_draw_line_to(mark.at, 1.0 if gentle else minf(1.0, mark.age / CAST_S), (1.0 - progress * progress) * _glow)
+			&"slack":
+				_draw_slack(mark.at, progress)
 			&"thread":
 				_draw_thread(mark.at, progress)
 			&"moment":
@@ -484,6 +518,119 @@ func _draw_cut(at: Vector2, progress: float) -> void:
 		if gentle or 11.0 + along < 22.0 * open:
 			var middle := at + way * along
 			draw_line(middle - way.orthogonal() * 4.0, middle + way.orthogonal() * 4.0, _tint(BONE, fade), 1.0)
+
+
+## Pescatore: la fiocina parte dal faro, si pianta, e la lenza la riporta indietro. Con meno lampi è già piantata.
+func _draw_harpoon(at: Vector2, progress: float) -> void:
+	var way := (at - LANTERN).normalized()
+	var fade := 1.0 - smoothstep(HARPOON_STAYS, 1.0, progress)
+	var flown := 1.0 if gentle else minf(1.0, progress / HARPOON_FLIES)
+	var back := 0.0 if gentle else HARPOON_BACK_PX * smoothstep(HARPOON_STAYS, 1.0, progress)
+	var tip := LANTERN.lerp(at + way * 3.0, flown) - way * back
+	var butt := tip - way * minf(HARPOON_PX, tip.distance_to(LANTERN))
+	draw_line(LANTERN, butt, _tint(BONE, 0.45 * fade), 1.0)
+	draw_line(butt - way, tip, _tint(TAR, 0.9 * fade), 4.0)
+	draw_line(butt, tip, _tint(EARTH.lightened(0.35), fade), 2.0)
+	var barb := tip - way * 6.0
+	var side := way.orthogonal()
+	draw_colored_polygon([tip + way * 3.0, barb + side * 5.0, barb + way * 2.0, barb - side * 5.0], _tint(TAR, fade))
+	draw_colored_polygon([tip + way * 1.5, barb + side * 3.5, barb + way * 2.5, barb - side * 3.5], _tint(SALT, fade))
+	if flown < 1.0 or progress > HARPOON_STAYS:
+		return
+	# Tre schegge dove si è piantata.
+	var burst := (progress - HARPOON_FLIES) / (HARPOON_STAYS - HARPOON_FLIES) if not gentle else 0.5
+	for turn: float in [-2.2, 2.2, 2.8]:
+		var out := way.rotated(turn)
+		draw_line(at + out * lerpf(4.0, 9.0, burst), at + out * lerpf(7.0, 11.0, burst), _tint(PALE, 1.0 - burst), 2.0)
+
+
+## La lenza tesa dal faro a chi è agganciato, con l'amo in fondo. `flown` è quanta strada ha già fatto l'amo.
+func _draw_line_to(at: Vector2, flown: float, alpha: float) -> void:
+	var way := (at - LANTERN).normalized()
+	var tip := LANTERN.lerp(at, flown)
+	draw_line(LANTERN, tip, Color(TAR, 0.55 * alpha), 3.0)
+	draw_line(LANTERN, tip, Color(SALT, 0.95 * alpha), 1.0)
+	_draw_hook(tip, way, alpha)
+
+
+## L'amo: la curva guarda indietro, verso il faro.
+func _draw_hook(tip: Vector2, way: Vector2, alpha: float) -> void:
+	var bend := tip - way * 2.0 + way.orthogonal() * 2.5
+	var from := way.angle() - PI / 2.0
+	draw_arc(bend, 2.5, from, from + PI * 1.15, 8, Color(TAR, alpha), 3.0)
+	draw_arc(bend, 2.5, from, from + PI * 1.15, 8, Color(SALT, alpha), 1.5)
+
+
+## La lenza che si allenta quando lo lascia. Con meno lampi sfuma e basta.
+func _draw_slack(at: Vector2, progress: float) -> void:
+	const PARTS := 8
+	var points := PackedVector2Array()
+	for i in PARTS + 1:
+		var along := float(i) / PARTS
+		var sag := 0.0 if gentle else SLACK_PX * progress * sin(along * PI)
+		points.append(LANTERN.lerp(at.lerp(LANTERN, 0.0 if gentle else 0.35 * progress), along) + Vector2(0, sag))
+	draw_polyline(points, _tint(SALT, 0.9 * (1.0 - progress)), 1.0)
+
+
+## La rete addosso a chi entra sul Bordo: maglie a rombi larghe quanto lui, con i piombi in basso.
+func _draw_net(at: Vector2, half: Vector2, progress: float) -> void:
+	var fallen := 1.0 if gentle else minf(1.0, progress / NET_FALLS)
+	var alpha := minf(1.0, 4.0 * (1.0 - progress)) * (minf(1.0, progress / NET_FALLS) if gentle else 1.0)
+	var size := half * lerpf(NET_FROM, 1.0, fallen)
+	var center := at - Vector2(0, 8.0 * (1.0 - fallen))
+	var mesh := net_mesh(size)
+	var shifted := PackedVector2Array()
+	var placed := PackedVector2Array()
+	for point in mesh:
+		placed.append(center + point)
+		shifted.append(center + point + Vector2(0, 1))
+	draw_multiline(shifted, Color(TAR, 0.5 * alpha), 1.0)
+	draw_multiline(placed, Color(BONE, 0.7 * alpha), 1.0)
+	for i in 5:
+		var along := PI * (i + 1.0) / 6.0
+		_dot(center + Vector2(cos(along) * size.x, sin(along) * size.y), 2.0, Color(BONE, 0.9 * alpha))
+
+
+## I fili della rete attorno al suo centro, a coppie di estremi: due fasci di diagonali tagliati da un ovale.
+static func net_mesh(half: Vector2) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for way: Vector2 in [Vector2(1, 1).normalized(), Vector2(1, -1).normalized()]:
+		var side := way.orthogonal()
+		var reach_px := maxf(half.x, half.y)
+		var steps := ceili(reach_px / MESH_PX)
+		for i in range(-steps, steps + 1):
+			var from := side * (i * MESH_PX)
+			# Dove la retta from + way * t incontra l'ovale.
+			var a := (way / half).length_squared()
+			var b := (from / half).dot(way / half)
+			var c := (from / half).length_squared() - 1.0
+			var inside_root := b * b - a * c
+			if inside_root > 0.0:
+				points.append(from + way * ((-b - sqrt(inside_root)) / a))
+				points.append(from + way * ((-b + sqrt(inside_root)) / a))
+	return points
+
+
+## Cima di salvataggio: due giri di corda attorno a chi è arrivato, legata ai piedi del faro.
+func _draw_mooring(at: Vector2, half: Vector2, alpha: float) -> void:
+	var near := at - at.normalized() * half.x * 0.6
+	_draw_twine([Vector2(0, 9), near], alpha)
+	for height: float in [-0.15, 0.3]:
+		var loop := PackedVector2Array()
+		for i in 9:
+			var along := PI * i / 8.0
+			loop.append(at + Vector2(cos(along) * half.x * 0.75, half.y * height + sin(along) * 3.0))
+		_draw_twine(loop, alpha)
+
+
+## Una corda grossa: scura attorno, calda, con i trefoli chiari.
+func _draw_twine(points: PackedVector2Array, alpha: float) -> void:
+	draw_polyline(points, Color(TAR, alpha), 4.0)
+	draw_polyline(points, Color(WARM.darkened(0.25), alpha), 2.0)
+	for i in points.size() - 1:
+		var long := points[i].distance_to(points[i + 1])
+		for k in ceili(long / 4.0):
+			_dot(points[i].move_toward(points[i + 1], k * 4.0), 1.0, Color(PALE, alpha))
 
 
 ## Sutura: un pezzo di filo di luce che dal nemico morto corre a ricucire il faro. Con meno lampi il filo è

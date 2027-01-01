@@ -13,9 +13,11 @@ const HERO_FIELDS := {
 	&"lampada_rovente": [&"bonus_danno"], &"raggio_lungo": [&"nemici_extra", &"mezza_larghezza_m"],
 	&"fuoco_vivo": [&"per_nemico"],
 	&"bisturi_affilato": [&"bonus_danno"], &"filo_doppio": [&"ripara", &"tetto"], &"sangue_freddo": [&"al_secondo"],
+	&"punta_dentata": [&"bonus_danno"], &"lenza_corta": [&"attesa_s"], &"mani_callose": [&"per_scatto"],
 }
 ## Questi si leggono in percentuale.
-const SHARES: Array[StringName] = [&"rallentamento", &"bonus_danno", &"per_morte", &"per_colpo", &"per_nemico", &"al_secondo"]
+const SHARES: Array[StringName] = [&"rallentamento", &"bonus_danno", &"per_morte", &"per_colpo", &"per_nemico", &"al_secondo",
+	&"per_scatto"]
 const DISABLED_ALPHA := 0.6
 
 var id: StringName

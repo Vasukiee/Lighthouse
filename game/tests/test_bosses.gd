@@ -88,6 +88,7 @@ func test_palombaro_with_one_side_only() -> void:
 			night = number
 	ok(night > 0, "c'è una notte così")
 	var s := RunState.new_run(5, night)
+	s.char_order.assign(Nights.teams(night)[0])
 	var c := Combat.new(s, {bosses = [], groups = []})
 	var boss := c.spawn(&"palombaro", 1.0, 4.0)
 	c.damage(boss, 1e6, &"becchino")

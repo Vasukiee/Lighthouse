@@ -83,6 +83,34 @@ const float SHEEN_STEPS = 10.0;
 
 #include "day.gdshaderinc"
 
+// Il Relitto. L'ombra dietro di lui è una striscia: da che parte va, a quanti pixel dal faro comincia e quanto è larga a
+// metà; 0 se non c'è. Lo scafo ne resta fuori, e oltre la luce si intravede: quanto, lo dice `faint`.
+uniform vec4 shade = vec4(0.0);
+uniform float shade_power = 0.0; // 1 quando c'è, 0 quando è svanita
+uniform sampler2D hull : filter_nearest, hint_default_transparent;
+uniform vec4 hull_part; // quale pezzo del disegno: angolo e misura
+uniform vec2 hull_px; // dove sta il suo angolo in alto, dal faro
+uniform bool hull_turned = false;
+uniform float faint = 0.0;
+const vec2 SHADE_SIDE_PX = vec2(4.0, 2.0); // quanto sfuma ai lati, dentro e fuori
+const vec2 SHADE_START_PX = vec2(2.0, 6.0);
+const float SHADED_SEA = 0.35;
+
+float on_hull(vec2 way) {
+	vec2 on = way - hull_px;
+	if (any(lessThan(on, vec2(0.0))) || any(greaterThanEqual(on, hull_part.zw))) {
+		return 0.0;
+	}
+	on.x = hull_turned ? hull_part.z - on.x : on.x;
+	return step(0.5, texelFetch(hull, ivec2(hull_part.xy + on), 0).a);
+}
+
+float shaded(vec2 way) {
+	float along = dot(way, shade.xy);
+	float across = abs(dot(way, vec2(-shade.y, shade.x)));
+	return (1.0 - smoothstep(shade.w - SHADE_SIDE_PX.x, shade.w + SHADE_SIDE_PX.y, across))
+			* smoothstep(shade.z - SHADE_START_PX.x, shade.z + SHADE_START_PX.y, along);
+}
 varying vec2 canvas_pos;
 
 void vertex() {
@@ -147,14 +175,18 @@ void fragment() {
 		line_more = found.b * LINE_MORE;
 	}
 	float edge = mix(edge_px, SPREAD_EDGE_PX, spread);
-	float lit = burning * (1.0 - smoothstep(light_px - edge, light_px, dist));
+	// La sagoma si legge nel pixel vero: nel quadretto, che è il doppio, perderebbe i bordi.
+	float ship = faint > 0.0 ? on_hull(canvas_pos - center_px) : 0.0;
+	float shadow = shade_power > 0.0 ? shade_power * shaded(way) * (1.0 - ship) * burning : 0.0;
+	float open_air = 1.0 - shadow;
+	float lit = open_air * burning * (1.0 - smoothstep(light_px - edge, light_px, dist));
 	// Quanto l'acqua qui riflette: niente in gioco, e niente al largo.
 	float sheen = spread * lit * (1.0 - smoothstep(SHEEN_PX.x, SHEEN_PX.y, dist));
 	float warm = floor(sheen * SHEEN_STEPS + dither) / SHEEN_STEPS;
 	vec3 by_day;
 	if (land == SEA) {
-		bool wave = is_wave(cell, shore_px, sheen, dither);
-		COLOR = vec4(wave ? sea_wave : sea_deep, 1.0);
+		bool wave = is_wave(cell, shore_px, sheen, dither) && shadow < 0.5;
+		COLOR = vec4(wave ? sea_wave : sea_deep * mix(1.0, SHADED_SEA, shadow), 1.0);
 		COLOR.rgb = mix(COLOR.rgb, lamp_colour, (wave ? SHEEN.y : SHEEN.z) * warm);
 		by_day = wave ? day_wave : day_colours[SEA];
 	} else if (land == FOAM) {
@@ -182,7 +214,7 @@ void fragment() {
 		// Il chiarore si spegne nella nebbia appena oltre il bordo. Verso la riva si perde del tutto: un gradino
 		// sembrerebbe un'altra fascia.
 		float spill = exp(-max(dist - light_px, 0.0) / 20.0) * (0.30 + 0.70 * fog) * 0.13 * lamp * burning;
-		spill *= smoothstep(0.0, SHORE_FADE_PX, shore_px);
+		spill *= open_air * smoothstep(0.0, SHORE_FADE_PX, shore_px);
 		if (dist < light_px || spill > FAINT) {
 			float falloff = max(1.0 - dist / max(light_px, 0.01), 0.0);
 			float glow = 0.10 + 0.18 * falloff + 0.42 * falloff * falloff + 0.30 * fog * fog;
@@ -208,4 +240,5 @@ void fragment() {
 		float from_sea = clamp((dot(way, DAWN_FROM) + 30.0) / 260.0, 0.0, 1.0);
 		COLOR.rgb = mix(COLOR.rgb, DAWN, floor(from_sea * 6.0 + dither) / 6.0 * DAWN_SEEN * dawn);
 	}
+	COLOR *= 1.0 - faint * burning * ship * smoothstep(light_px - edge_px, light_px, dist);
 }

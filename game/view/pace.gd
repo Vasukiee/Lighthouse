@@ -9,6 +9,8 @@ const CROWD_GAP_S := 0.5
 ## Le onde della Risacca partono in posti diversi e dicono chi è stato spinto: se ne perdono meno. Quelle di un gruppo
 ## partono insieme e contano per una.
 const WAVE_GAP_S := 0.3
+## Gli oblò del Relitto: a ×4 se ne sente uno su due.
+const PORTHOLE_GAP_S := 1.2
 ## Oltre ×2, quanti suoni in tutto possono partire in un secondo vero prima di tacere quelli comuni.
 const SOUNDS_PER_S := 10
 ## Quanta parte dell'attesa tra due attacchi a ×2 si pretende: i fotogrammi non cadono mai precisi.

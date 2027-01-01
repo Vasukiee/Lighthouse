@@ -4,6 +4,8 @@
 [ext_resource type="Theme" path="res://ui/tema.tres" id="2"]
 [ext_resource type="Script" path="res://ui/creature_picture.gd" id="3"]
 [ext_resource type="FontFile" path="res://ui/caratteri/titoli.res" id="font_titoli"]
+[ext_resource type="Script" path="res://ui/boss_scene.gd" id="5"]
+[ext_resource type="Script" path="res://ui/bell_crab.gd" id="bell_crab"]
 
 [node name="Bestiary" type="Control"]
 layout_mode = 3
@@ -181,6 +183,15 @@ script = ExtResource("3")
 lit = true
 max_times = 4
 
+[node name="BellCrab" type="Control" parent="Page/Column/Sheet/Pictures/Lit"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("bell_crab")
+
 [node name="Name" type="Label" parent="Page/Column/Sheet"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -195,6 +206,15 @@ unique_name_in_owner = true
 layout_mode = 2
 horizontal_alignment = 1
 autowrap_mode = 3
+
+[node name="Move" type="Control" parent="Page/Column/Sheet"]
+unique_name_in_owner = true
+visible = false
+clip_contents = true
+custom_minimum_size = Vector2(0, 126)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("5")
 
 [node name="Behaviour" type="Label" parent="Page/Column/Sheet"]
 unique_name_in_owner = true

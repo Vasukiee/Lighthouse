@@ -338,7 +338,8 @@ func test_no_number_is_too_big() -> void:
 				var health := c.combat.spawn(kind, 0.0, 9.0).max_hp
 				ok(health <= 999.0, "notte %d, round %d, %s: %s" % [night, number, kind, health])
 	for id in Db.ids(&"boss"):
-		ok(Db.boss(id).salute <= 999, id)
+		# Il Relitto ne ha di più apposta, e la scheda è il solo posto dove la sua si legge.
+		ok(Db.boss(id).salute <= (9999 if id == &"relitto" else 999), id)
 	eq([Hud.shown(1500), Hud.shown(998.2)], [999, 999])
 
 

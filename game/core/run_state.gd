@@ -25,7 +25,7 @@ const LATER_FIELDS := {
 	&"unlocked": [] as Array[StringName],
 }
 ## Gli eroi arrivati dopo quelle partite: a loro mancano la barra e i potenziamenti.
-const LATER_HEROES: Array[StringName] = [&"cerusico"]
+const LATER_HEROES: Array[StringName] = [&"cerusico", &"pescatore"]
 
 @warning_ignore("shadowed_global_identifier")
 var seed: int
@@ -116,11 +116,35 @@ static func new_run(seed: int, night := 0, aid := false) -> RunState:
 	s.lose_hero_upgrades()
 	for id in Db.ids(&"personaggi"):
 		s.growth[id] = 0.0
-	s.boss_order = shuffled(Db.ids(&"boss"), s.rng("boss")) if night == 0 else Nights.bosses(night).duplicate()
+	s.boss_order = _draw_bosses(s.rng("boss")) if night == 0 else Nights.bosses(night).duplicate()
 	s.light_mode = Nights.light_modes(night)[-1]
 	s.oil = Db.rules().olio.iniziale + (Db.rules().campagna.scorta.olio if aid else 0) + Nights.rule(night, &"dispensa", 0)
 	s.hp = s.max_hp() * Nights.rule(night, &"faro_ferito", 1.0)
 	return s
+
+
+## Tutti gli ordini in cui questi boss possono arrivare nella partita libera, uno per blocco, sempre nella stessa sequenza.
+## Qualcuno non arriva mai prima di un certo round.
+static func boss_orders(among: Array[StringName] = Db.ids(&"boss")) -> Array[Array]:
+	return _boss_orders(among, [] as Array[StringName])
+
+
+static func _boss_orders(among: Array[StringName], first: Array[StringName]) -> Array[Array]:
+	var rules: Dictionary = Db.rules().partita
+	if first.size() * rules.round_per_blocco == rules.round_totali:
+		return [first]
+	var result: Array[Array] = []
+	for id in among:
+		if id not in first and (first.size() + 1) * rules.round_per_blocco >= Db.boss(id).get("mai_prima_del_round", 0):
+			var longer := first.duplicate()
+			longer.append(id)
+			result.append_array(_boss_orders(among, longer))
+	return result
+
+
+static func _draw_bosses(rng: RandomNumberGenerator) -> Array[StringName]:
+	var orders := boss_orders()
+	return orders[rng.randi_range(0, orders.size() - 1)]
 
 
 ## Aggiunge a una partita salvata prima ciò che allora non c'era.

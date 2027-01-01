@@ -15,6 +15,8 @@ const REQUIRED_PX := 16.0
 var state: RunState
 ## Un eroe già messo al primo posto, &"" se nessuno.
 var first := &""
+## Gli eroi arrivati più tardi che si possono scegliere, vedi Campaign.late_heroes().
+var late: Array[StringName] = []
 ## Chi sta in ogni posto, &"" se è libero.
 var places: Array[StringName] = []
 ## I posti, dal primo a combattere: toccandone uno pieno si libera.
@@ -41,6 +43,8 @@ func _ready() -> void:
 	if not Nights.required(state.night).is_empty():
 		%Heroes.custom_minimum_size.y += REQUIRED_PX
 	for id in Nights.heroes(state.night):
+		if Db.is_late(id) and id not in late:
+			continue
 		tiles[id] = _add_tile(%Heroes)
 		tiles[id].pressed.connect(_toggle.bind(id))
 		_add_entry(id)

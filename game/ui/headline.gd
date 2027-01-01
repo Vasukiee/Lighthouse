@@ -12,6 +12,8 @@ const TO_PX := 350.0
 
 ## Con "Meno lampi" il fascio non passa: resta il chiarore intorno alla lanterna.
 var gentle := false
+## Quanto è accesa la lanterna, da 0 a 1: si spegne insieme a quella del menu.
+var burning := 1.0
 var _time := 0.0
 
 
@@ -23,4 +25,5 @@ func advance(delta: float) -> void:
 	_time = fmod(_time + delta, TURN_S)
 	var part := _time / TURN_S
 	material.set_shader_parameter(&"spot", lerpf(FROM_PX, TO_PX, part))
+	material.set_shader_parameter(&"burning", burning)
 	material.set_shader_parameter(&"power", 0.0 if gentle else smoothstep(0.0, RISE, part) * (1.0 - smoothstep(FALL, 1.0, part)))

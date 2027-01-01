@@ -360,6 +360,7 @@ func _in_prep(order: Array[StringName], store: SaveStore = null) -> RunControlle
 	c.choose_order(order)
 	c.choose_card(c.state.offered[0])
 	c.state.char_card = &""
+	c.state.boss_order = without_wreck(c.state)
 	return c
 
 

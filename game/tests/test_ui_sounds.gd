@@ -18,7 +18,7 @@ class SpySfx extends Sfx:
 	func _init() -> void:
 		vibrate = func(_ms: int) -> void: vibrations += 1
 
-	func play(id: StringName, pan := 0.0, db := 0.0) -> void:
+	func play(id: StringName, pan := 0.0, db := 0.0, pitch := 1.0) -> void:
 		var before := _last_order
 		super(id, pan, db)
 		if _last_order > before:

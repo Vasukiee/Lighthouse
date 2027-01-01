@@ -11,6 +11,7 @@ extends SceneTree
 const ART_DIR := "res://art"
 const Logo := preload("res://tools/logo_art.gd")
 const Bosses := preload("res://tools/boss_art.gd")
+const WreckArt := preload("res://tools/wreck_art.gd")
 
 const PALETTE := {
 	# Grigi freddi, dal contorno al sale.
@@ -24,6 +25,9 @@ const PALETTE := {
 	"r": Color("14181d"), "s": Color("232a31"), "a": Color("2b333c"),
 	"u": Color("5d6062"), "t": Color("8d8d88"),
 }
+
+## Di chi il nero va anche a parte, in NOME_nero.png: nell'arena sta sopra la luce.
+const BLACK_APART: Array[StringName] = [&"calafato"]
 
 ## Occhi: "#" è pieno, "+" smussa gli angoli. Il colore viene dai dati.
 const EYE_SHAPES := {
@@ -47,13 +51,24 @@ const EYE_SHAPES := {
 		"....#####....",
 	],
 	&"socchiuso": ["..", "##"],
+	&"oblo": ["+##+", "####", "####", "+##+"],
+	&"trattino": ["##"],
+	&"croce": ["+#+", "###", "+#+"],
+	&"scheggia": ["#", "#"],
 	&"fessura_sinistra": ["##..", ".###", "..#+"],
 	&"fessura_destra": ["..##", "###.", "+#.."],
 	&"mandorla_sinistra": ["+##+.", "##.##", ".+##+"],
 	&"mandorla_destra": [".+##+", "##.##", "+##+."],
+	&"stupito": [".###.", "#####", "##.##", "#####", ".###."],
 }
 const EYE_CORNER_ALPHA := 0.65
 const EYE_GLOW_ALPHA := 0.22
+
+## Gli occhi stretti, quando si spalancano, diventano tondi: la forma e di quanto si sposta. Gli altri crescono e basta.
+const WIDE_SHAPES := {
+	&"fessura_sinistra": [&"tondo_grande", Vector2i(0, -1)], &"fessura_destra": [&"tondo_grande", Vector2i(0, -1)],
+	&"mandorla_sinistra": [&"stupito", Vector2i(0, -1)], &"mandorla_destra": [&"stupito", Vector2i(0, -1)],
+}
 
 ## Angolo in alto a sinistra di ogni occhio dentro il corpo: [x, y, forma].
 const EYES := {
@@ -72,6 +87,12 @@ const EYES := {
 		[18, 16, &"tondo_medio"], [24, 16, &"tondo_medio"],
 		[18, 22, &"tondo_medio"], [24, 22, &"tondo_medio"],
 	],
+	&"relitto": [
+		[21, 36, &"oblo"], [30, 36, &"oblo"], [39, 36, &"oblo"], [48, 36, &"oblo"],
+		[57, 36, &"oblo"], [66, 36, &"oblo"], [75, 36, &"oblo"], [84, 36, &"oblo"],
+	],
+	&"rematore": [[9, 6, &"trattino"], [13, 6, &"trattino"]],
+	&"calafato": [[12, 7, &"croce"], [17, 8, &"scheggia"]],
 }
 ## Occhi in cerchio: centro, raggio, angolo del primo e forme, ripetute `repeat` volte.
 const EYE_RINGS := {
@@ -789,6 +810,19 @@ const MARK: Array[String] = [
 	"....1....",
 ]
 
+## Il "?!" di chi l'amo coglie mentre scatta.
+const STARTLE: Array[String] = [
+	".1111111111.",
+	"1wwwwy11wwy1",
+	"1wy1wwy1wwy1",
+	"1111wwy1wwy1",
+	"..1wwy11wwy1",
+	"..1wy111wwy1",
+	"..1111111111",
+	"..1wy111wwy1",
+	"..1111111111",
+]
+
 const CHARACTERS := {
 	&"becchino": [
 		"......1555541.1444441.",
@@ -917,6 +951,38 @@ const CHARACTERS := {
 		"..14331777777713331...",
 		"..133331111111333331..",
 		"...11111.....111111...",
+	],
+	&"pescatore": [
+		"..................1...",
+		".................181..",
+		"................17871.",
+		".......1111.....17671.",
+		".....1155551....16561.",
+		"....155665541....151..",
+		"...15566555441...151..",
+		"...15555554431...151..",
+		"..1444554443331..151..",
+		".144332222223331.151..",
+		"14431222222221331151..",
+		"14311245225421131151..",
+		".11.1125554211.1.151..",
+		"...144224422441..141..",
+		"..15544222244331.151..",
+		".1565444224434331151..",
+		".1565544334334335511..",
+		"156544433433333347761.",
+		"177775433433323336761.",
+		"16666643343332222151..",
+		"17777743343332111151..",
+		"1666664334333221.151..",
+		".1777543343332221141..",
+		".135544334333221.151..",
+		"..15544334333221.151..",
+		"..15444334333221.151..",
+		"..15443333332221.151..",
+		"...144331133221..151..",
+		"..14443311332221.141..",
+		"...11111..11111...1...",
 	],
 }
 
@@ -2291,6 +2357,258 @@ const ICONS := {
 		"...1.111111.1...",
 		"................",
 	],
+	&"punta_dentata": [
+		"........1111111.",
+		".......188888881",
+		"........11777781",
+		".......161667781",
+		"......1661156781",
+		".......156611781",
+		"......1715616181",
+		".....17715661181",
+		"......166541..1.",
+		"......14551.....",
+		"...1114541......",
+		"..1oyo541.......",
+		"..1yo541........",
+		"..1o541.........",
+		".15411..........",
+		"..11............",
+	],
+	&"lenza_corta": [
+		"..11111111......",
+		".1777777771.....",
+		".1455555541.....",
+		"..1ywywyw111....",
+		"..1oyoyoyoyy1...",
+		"..1ywywyw111y1..",
+		"..1oyoyoy1.1y1..",
+		"..1ywywyw1.1y1..",
+		"..1oyoyoy1.171..",
+		".17777777717771.",
+		".1455555541171..",
+		"..11111111.171..",
+		".......161.171..",
+		".......1671671..",
+		"........16771...",
+		".........111....",
+	],
+	&"mani_callose": [
+		"....11.11.11....",
+		"...1771771771...",
+		"..17767767761...",
+		"..1776776776111.",
+		".117767767761771",
+		"1yo7767767767761",
+		"1wyoyoyoyoyoyoy1",
+		"1oyoyoyoyoyoyow1",
+		".1177777777771o1",
+		"..1776666667761.",
+		"..176655556661..",
+		"..17666666661...",
+		"...176666661....",
+		"....1555551.....",
+		"....1444441.....",
+		".....11111......",
+	],
+	&"fiocina_passante": [
+		"..........11111.",
+		".........1888881",
+		"..........177781",
+		".....111..167781",
+		"....166611661781",
+		"...168886161.181",
+		"..168228861...1.",
+		"..168228861.....",
+		"..168888861.....",
+		".166168861......",
+		"1688661661......",
+		"182288611.......",
+		"18228861........",
+		"18888861........",
+		".166661.........",
+		"..1111..........",
+	],
+	&"due_ami": [
+		"..11.......11...",
+		".1771.....1771..",
+		"171171...171171.",
+		"171171...171171.",
+		".1771.....1771..",
+		"..171......171..",
+		"..171.1....1711.",
+		"..1711711..17171",
+		"..17177171.17771",
+		"..17117177117171",
+		"..1711617171611.",
+		"..161161611161..",
+		"..166161661161..",
+		"...16661166661..",
+		"....151..1551...",
+		".....1....11....",
+	],
+	&"acque_basse": [
+		".......11.......",
+		"......1ww1......",
+		"......1yy1......",
+		".....166661.....",
+		"......1551......",
+		"......1771......",
+		"......1331......",
+		"......1771......",
+		"..11..1331..11..",
+		".1661.1771.1661.",
+		"1644616336164461",
+		"1411446116441141",
+		".15511155111551.",
+		"1533515335153351",
+		"1311335115331131",
+		".1..111..111..1.",
+	],
+	&"fondale_molle": [
+		"......1111......",
+		".....155551.....",
+		".....156641.....",
+		".....155641.....",
+		".....155641.....",
+		".....155641.....",
+		".....15564411...",
+		"..11.155566441..",
+		".14411555556611.",
+		"1433414455544331",
+		"1333343333333331",
+		".1o1113311133o1.",
+		"133133oo33313331",
+		"13333333oo333331",
+		".13333333333331.",
+		"..111111111111..",
+	],
+	&"cimitero_di_mare": [
+		".......11.......",
+		"......1771......",
+		"...1..1771..1...",
+		"..161177771161..",
+		"..161177771161..",
+		".16661166116661.",
+		"..161.1661.161..",
+		"..151.1661.151..",
+		"..151.1551.151..",
+		".1661.1551.1661.",
+		"1644616556164461",
+		"1411446116441141",
+		".15511155111551.",
+		"1533515335153351",
+		"1311335115331131",
+		".1..111..111..1.",
+	],
+	&"acque_ferme": [
+		"......1111......",
+		".....1wwww1.....",
+		"....1wwwwyw1....",
+		"....1wwwwwy1....",
+		"....1wywwww1....",
+		".....1wwww1.....",
+		".11111111111111.",
+		"1666666666666661",
+		".11111111111111.",
+		"..144yyyyyy441..",
+		"..111111111111..",
+		".15555yyyy55551.",
+		"..111111111111..",
+		"...133oooo331...",
+		"....11111111....",
+		"................",
+	],
+	&"sangue_nell_acqua": [
+		"...1............",
+		"..1y1...11......",
+		"..1y1..16611....",
+		".1yyo1..17661...",
+		".1ywo1..157661..",
+		"..1o1...1557661.",
+		"...1....15557661",
+		".......145555761",
+		"..11..1445555571",
+		".1661.1445555661",
+		"1644616445514461",
+		"1411446116441141",
+		".15511yooy11551.",
+		"15335yo11oy53351",
+		"1311331yy1331131",
+		".1..11.11.11..1.",
+	],
+	&"strappo": [
+		".1..............",
+		"171........1....",
+		"1671......1y1...",
+		".1671...11y1....",
+		"..1671.1w1111...",
+		"...16711ww1yy1..",
+		"....11.1w1.11...",
+		"....1y1.1.11....",
+		"...1.1...1671...",
+		"..1y1y1..17671..",
+		".1y1.161..1671..",
+		"..1..1771.1671..",
+		".....161..1671..",
+		".....17611671...",
+		"......167761....",
+		".......1111.....",
+	],
+	&"acqua_nera": [
+		"................",
+		".....11111......",
+		"...113333311....",
+		"..13332222331...",
+		".1332222222231..",
+		".13227722772211.",
+		"133227y227y22231",
+		"1322222222222221",
+		"1322222222222221",
+		"1322122221222221",
+		"1221.1221.12221.",
+		".1551.1551.1551.",
+		"1533515335153351",
+		"1311335115331131",
+		".1..111..111..1.",
+		"................",
+	],
+	&"pescato_fresco": [
+		"................",
+		".....1..........",
+		"....1y1.........",
+		"...1yyy1111.....",
+		"....1y114441....",
+		".1...115666111..",
+		"161.15567766551.",
+		"1661567777776651",
+		".166676776778171",
+		".166677767777771",
+		"1661576776777761",
+		"161.15577776611.",
+		".1...11566111...",
+		".......1551.....",
+		"........11......",
+		"................",
+	],
+	&"cima_di_salvataggio": [
+		".....11111......",
+		"...1188yy811....",
+		"..188888yyyo1...",
+		".18887777yyyo1..",
+		".188711111yyo1..",
+		".1y71.....18871.",
+		"1yyy1.....17881.",
+		"1yyo1.....17881.",
+		"1yyo1.....17881.",
+		".1y81.....17yo1.",
+		".178811111yyyo1.",
+		"..17888777yyo1y1",
+		"...17888yyyo1y1.",
+		"....1178oo11yo1.",
+		"......11111oy1..",
+		"...........11...",
+	],
 }
 
 ## Icona dell'app: una griglia di quadretti grande come l'icona adattiva di Android (108 dp).
@@ -2326,21 +2644,32 @@ func _initialize() -> void:
 ## Tutte le immagini: nome del file senza estensione → Image.
 static func build() -> Dictionary[String, Image]:
 	var images: Dictionary[String, Image] = {"faro": _draw(TOWER)}
-	for id: StringName in BODIES:
-		var rows: Array = BODIES[id].rows
+	var bodies := BODIES.merged(WreckArt.BODIES)
+	for id: StringName in bodies:
+		var rows: Array = bodies[id].rows
 		var second := rows.duplicate()
-		for y: int in BODIES[id].step:
-			second[y] = BODIES[id].step[y]
+		for y: int in bodies[id].step:
+			second[y] = bodies[id].step[y]
 		var size := Vector2i(rows[0].length(), rows.size())
 		images["%s_corpo" % id] = _strip([_draw(rows), _draw(second)] as Array[Image])
-		images["%s_occhi" % id] = _draw_eyes(id, size)
+		if id in BLACK_APART:
+			images["%s_nero" % id] = _only(images["%s_corpo" % id], PALETTE["1"])
+		# Il Relitto squarciato ha gli stessi oblò.
+		images["%s_occhi" % id] = _draw_eyes(&"relitto" if id == &"relitto_squarciato" else id, size)
 	_add_boss_looks(images)
+	for id: String in images.keys():
+		if id.ends_with("_occhi"):
+			var kind := id.trim_suffix("_occhi")
+			var half := Vector2i(images[kind + "_corpo"].get_width() / 2, images[id].get_height())
+			images[id + "_spalancati"] = _draw_eyes(kind, half, true) if EYES.get(StringName(kind), [[0, 0, &""]])[0][2] in WIDE_SHAPES \
+					else _widened(images[id], half.x, kind == "granchio")
 	for id: StringName in CHARACTERS:
 		images[id] = _draw(CHARACTERS[id])
 	for id: StringName in ICONS:
 		images["icona_%s" % id] = _draw(ICONS[id])
 	images["mani"] = _draw_hands()
 	images["segno"] = _draw(MARK)
+	images["stupore"] = _draw(STARTLE)
 	for layer: StringName in Logo.LAYERS:
 		var drawing := _draw(Logo.LAYERS[layer].rows, Logo.PALETTE)
 		var image := Image.create_empty(Logo.SIZE.x, Logo.SIZE.y, false, Image.FORMAT_RGBA8)
@@ -2429,6 +2758,16 @@ static func _draw(rows: Array, palette := PALETTE) -> Image:
 
 
 ## Fotogrammi della stessa misura, uno accanto all'altro.
+## Solo i pixel di quel colore.
+static func _only(image: Image, colour: Color) -> Image:
+	var result := Image.create_empty(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8)
+	for y in image.get_height():
+		for x in image.get_width():
+			if image.get_pixel(x, y).is_equal_approx(colour):
+				result.set_pixel(x, y, colour)
+	return result
+
+
 static func _strip(frames: Array[Image]) -> Image:
 	var size := frames[0].get_size()
 	var strip := Image.create_empty(size.x * frames.size(), size.y, false, Image.FORMAT_RGBA8)
@@ -2452,10 +2791,14 @@ static func _draw_hands() -> Image:
 	return _strip(frames)
 
 
-static func _draw_eyes(id: StringName, size: Vector2i) -> Image:
+static func _draw_eyes(id: StringName, size: Vector2i, wide := false) -> Image:
 	var data := Db.boss(id) if id in Db.ids(&"boss") else Db.enemy(id)
 	var frames: Array[Image] = []
 	for eyes in _eye_frames(id, data.occhi.movimento):
+		if wide:
+			eyes = eyes.map(func(eye: Array) -> Array:
+				var shape: Array = WIDE_SHAPES[eye[2]]
+				return [eye[0] + shape[1].x, eye[1] + shape[1].y, shape[0]])
 		frames.append(_draw_eye_frame(eyes, size, Color(data.occhi.colore as String)))
 	return _strip(frames)
 
@@ -2478,6 +2821,9 @@ static func _eye_frames(id: StringName, movement: StringName) -> Array[Array]:
 			for count in range(open.size(), 0, -1):
 				frames.append(wide.slice(0, count))
 			frames.append(open.map(func(eye: Array) -> Array: return [eye[0], eye[1], &"socchiuso"]))
+		&"si_accendono_uno_a_uno":
+			for count in open.size():
+				frames.append(open.slice(0, count))
 		&"tremolio":
 			for i in range(1, TREMBLE_FRAMES):
 				frames.append(_tremble(open, i))
@@ -2520,6 +2866,27 @@ static func _draw_eye_frame(eyes: Array, size: Vector2i, colour: Color) -> Image
 					image.set_pixel(eye[0] + x, eye[1] + y, Color(colour, alpha))
 	_add_glow(image, colour)
 	return image
+
+
+## Gli stessi occhi spalancati: un pixel in più tutto attorno, in ogni fotogramma largo `width`. Una pupilla si stringe.
+## Quelli in fila crescono solo in altezza, se no diventano una striscia.
+static func _widened(eyes: Image, width: int, in_a_row := false) -> Image:
+	var frames: Array[Image] = []
+	for i in eyes.get_width() / width:
+		var open := eyes.get_region(Rect2i(i * width, 0, width, eyes.get_height()))
+		var wide := Image.create_empty(width, eyes.get_height(), false, Image.FORMAT_RGBA8)
+		var colour := Color.TRANSPARENT
+		for y in wide.get_height():
+			for x in width:
+				if open.get_pixel(x, y).a < 0.5:
+					continue
+				colour = Color(open.get_pixel(x, y), 1.0)
+				for side: Vector2i in [Vector2i.ZERO, Vector2i.UP, Vector2i.DOWN] + ([] if in_a_row else [Vector2i.LEFT, Vector2i.RIGHT]):
+					if Rect2i(0, 0, width, wide.get_height()).has_point(Vector2i(x, y) + side):
+						wide.set_pixelv(Vector2i(x, y) + side, colour)
+		_add_glow(wide, colour)
+		frames.append(wide)
+	return _strip(frames)
 
 
 ## Un alone tenue attorno ai pixel pieni.

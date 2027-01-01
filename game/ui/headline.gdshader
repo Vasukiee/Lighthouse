@@ -4,6 +4,9 @@ shader_type canvas_item;
 
 const int MATERIALS = 9;
 const float STEPS = 5.0;
+// Il vetro della lanterna, e la pietra di cui prende il colore da spento.
+const int GLASS = 6;
+const int UNLIT = 2;
 // La lanterna sulla "i", in quadretti, e quanto arriva il chiarore che ha sempre intorno.
 const vec2 LAMP = vec2(57.0, 22.0);
 const vec2 HOME = vec2(6.0, 34.0);
@@ -18,6 +21,8 @@ uniform vec4 lit[MATERIALS] : source_color;
 // Dove cade la luce, in quadretti, e quanto è forte.
 uniform float spot;
 uniform float power : hint_range(0.0, 1.0) = 0.0;
+// Quanto è accesa la lanterna.
+uniform float burning : hint_range(0.0, 1.0) = 1.0;
 
 // Retino 4×4, da 0 a 1.
 float threshold(ivec2 p) {
@@ -32,8 +37,11 @@ void fragment() {
 	float dots = threshold(pixel / 2);
 	float near = 1.0 - smoothstep(0.0, REACH, abs(cell.x - spot));
 	float home = HOME_LIGHT * (1.0 - smoothstep(HOME.x, HOME.y, distance(cell, LAMP)));
-	float light = clamp(max(near * power, home), 0.0, 1.0);
+	float light = clamp(max(near * power, home) * burning, 0.0, 1.0);
 	COLOR = mix(dark[material], lit[material], floor(light * STEPS + dots) / STEPS);
+	if (material == GLASS) {
+		COLOR = mix(dark[UNLIT], COLOR, floor(burning * STEPS + dots) / STEPS);
+	}
 	if (material == 0) {
 		// Nel vuoto intorno alle lettere si vede il fascio, che si allarga e finisce prima del bordo.
 		float width = 1.0 / TEXTURE_PIXEL_SIZE.x;
@@ -43,6 +51,6 @@ void fragment() {
 		float beam = step(0.0, along) * (1.0 - smoothstep(end - REACH, end, along));
 		beam *= 1.0 - smoothstep(wide * 0.45, wide, abs(cell.y - LAMP.y));
 		beam *= 1.0 - smoothstep(width - EDGE.x, width - EDGE.y, cell.x);
-		COLOR = vec4(lit[0].rgb, lit[0].a * floor(beam * power * BEAM_STEPS + dots) / BEAM_STEPS);
+		COLOR = vec4(lit[0].rgb, lit[0].a * floor(beam * power * burning * BEAM_STEPS + dots) / BEAM_STEPS);
 	}
 }

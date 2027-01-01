@@ -230,6 +230,8 @@ func test_falo_costs_in_every_wave() -> void:
 				for i in 2:
 					var s := RunState.new_run(number, night)
 					s.char_order.assign([&"becchino", &"guardiano", &"veggente"].slice(0, Nights.places(night)))
+					if night == 0:
+						s.boss_order = without_wreck(s)
 					s.round = round_number
 					s.cards.assign([&"falo"] if i == 1 else [])
 					for group: Dictionary in RoundGen.generate(s).groups:

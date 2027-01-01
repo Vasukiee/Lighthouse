@@ -2,7 +2,7 @@ class_name MenuScreen
 extends Control
 ## Il menu iniziale, con il tutorial sopra la prima volta che si gioca. Chi lo usa imposta `run`, `unreadable`,
 ## `outdated`, `night`, `night_run`, `maps_open`, `challenges_done`, `map_run`, `discovered`, `achieved`,
-## `fewer_flashes`, `update` e `tutorial_seen` prima di aggiungerlo.
+## `fewer_flashes`, `update`, `tutorial_seen`, `now`, `luck` e `known` prima di aggiungerlo.
 
 signal campaign_requested
 signal continue_requested
@@ -15,8 +15,15 @@ signal settings_requested
 signal update_requested
 ## Con `seen`, letto o saltato; altrimenti solo chiuso. Sotto il dito c'è di nuovo il menu.
 signal tutorial_closed(seen: bool)
+## Si è aperto il biglietto nella bottiglia.
+signal note_opened
 
 const LIGHT_M := 6.0
+## Quanto sta sopra il faro la rotta della bottiglia, e quanto deve restare sotto la frase, in pixel.
+const LANE_PX := 148.0
+const LANE_LEAST_PX := 16.0
+## Il dito che ha aperto il biglietto non lo richiude.
+const NOTE_GUARD_S := 0.4
 
 ## La partita libera in corso, {} se non c'è.
 var run := {}
@@ -48,9 +55,18 @@ var update := "":
 			_refresh_update()
 ## Senza averlo visto, la prima volta che si gioca si apre prima il tutorial.
 var tutorial_seen := false
+## Il momento, vedi Calendar. Vuoto, è uno qualunque.
+var now := {}
+## Un numero a caso da 0 a 1, vedi Bottle.
+var luck := Callable()
+## Le creature già scoperte.
+var known: Array[StringName] = []
 
 ## Cosa si stava per aprire: parte quando il tutorial è finito.
 var _next := Signal()
+var _lights: FeastLights
+var _note_s := 0.0
+var _is_note_pressed := false
 
 @onready var _arena: Arena = $Arena
 
@@ -58,7 +74,7 @@ var _next := Signal()
 func _ready() -> void:
 	%Title.accessibility_name = Db.text("menu.titolo")
 	%Title.gentle = fewer_flashes
-	%Motto.text = Db.text("menu.motto")
+	%Motto.text = Calendar.motto(now)
 	%Notice.text = Db.text("menu.versione" if outdated else "menu.illeggibile")
 	%Notice.visible = unreadable or outdated
 	%Download.text = Db.text("menu.scarica")
@@ -92,12 +108,38 @@ func _ready() -> void:
 	%Tutorial.dismissed.connect(_close_tutorial.bind(false))
 	_arena.gentle = fewer_flashes
 	_arena.set_light(LIGHT_M)
+	if Calendar.moment(now) == Calendar.Moment.FEAST:
+		_lights = FeastLights.new()
+		_lights.gentle = fewer_flashes
+		_arena.tower.add_child(_lights)
+	%Lamp.arena = _arena
+	%Lamp.light_m = LIGHT_M
+	%Lamp.kinds = known
+	%Lamp.gentle = fewer_flashes
+	%Bottle.opened.connect(_open_note)
+	%Bottle.start(luck)
+	%Note.gui_input.connect(_touch_note)
 	%Space.item_rect_changed.connect(_place_arena)
 	_place_arena()
 
 
+func _process(delta: float) -> void:
+	advance(delta)
+
+
+func advance(delta: float) -> void:
+	_note_s += delta
+	%Title.burning = %Lamp.burning()
+	%Bottle.is_free = _has_lane() and not (%Confirm.visible or %Tutorial.visible or %Note.visible)
+	if _lights != null:
+		_lights.visible = not %Lamp.is_on()
+
+
 ## Il gesto "indietro". Falso se non c'era niente da chiudere.
 func go_back() -> bool:
+	if %Note.visible:
+		%Note.visible = false
+		return true
 	if %Tutorial.visible:
 		%Tutorial.go_back()
 		return true
@@ -168,5 +210,34 @@ func _close_tutorial(seen: bool) -> void:
 		_next.emit()
 
 
+func _open_note(note: int) -> void:
+	_note_s = 0.0
+	_is_note_pressed = false
+	%NoteText.text = Db.text("menu.biglietto.%d" % note)
+	%Note.visible = true
+	note_opened.emit()
+
+
+## Si chiude quando il dito si alza: appena tocca, lo stesso dito premerebbe il pulsante che c'è sotto.
+func _touch_note(event: InputEvent) -> void:
+	if not event is InputEventMouseButton:
+		return
+	if event.pressed:
+		_is_note_pressed = _note_s >= NOTE_GUARD_S
+	elif _is_note_pressed:
+		%Note.visible = false
+
+
 func _place_arena() -> void:
 	_arena.global_position = %Space.get_global_rect().get_center().floor()
+	%Lamp.global_position = _arena.global_position - %Lamp.size / 2.0
+	%Bottle.lane = Vector2(size.x, _lane_y() - global_position.y)
+
+
+## Dove passa la bottiglia: nel mare tra la frase e l'isola. Con un avviso sotto, il campo sale e il posto non c'è più.
+func _lane_y() -> float:
+	return %Space.get_global_rect().get_center().y - LANE_PX
+
+
+func _has_lane() -> bool:
+	return _lane_y() >= %Space.get_global_rect().position.y + LANE_LEAST_PX

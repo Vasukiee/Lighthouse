@@ -75,7 +75,9 @@ class AlwaysLooking extends BotAttentive:
 ## L'attento non guarda il campo quando non potrebbe rispondere: gli ordini restano gli stessi.
 func test_attentive_looks_only_when_needed() -> void:
 	for order: Array[StringName] in [Simulate.teams()[0], Simulate.teams()[20]] as Array[Array]:
-		var boss_order: Array[StringName] = Db.ids(&"boss").duplicate()
+		var boss_order := Db.first_bosses()
+		if order == Simulate.teams()[20]:
+			boss_order[1] = &"relitto"
 		var records := [BotAttentive.new(), AlwaysLooking.new()].map(func(bot: RefCounted) -> Dictionary:
 			return Simulate.play(FastController.new(), 5, order, boss_order, bot))
 		eq(records[0], records[1], str(order))

@@ -538,8 +538,23 @@ func test_layout_guardiano_stretta() -> void:
 ## che si leggono sulla sua scheda, in ogni squadra e con chiunque combatta.
 func test_layout_of_the_supports() -> void:
 	for canvas: Vector2i in [CANVASES[0], CANVASES[2]]:
-		for absent in Db.ids(&"personaggi"):
-			var team: Array[StringName] = Db.ids(&"personaggi").filter(func(id: StringName) -> bool: return id != absent)
+		await _check_every_team(canvas, false)
+
+
+func test_layout_of_the_supports_with_the_last_hero() -> void:
+	await _check_every_team(CANVASES[0], true)
+
+
+func test_layout_of_the_supports_with_the_last_hero_on_a_big_screen() -> void:
+	await _check_every_team(CANVASES[2], true)
+
+
+## Le terne con chi arriva a campagna finita, o quelle senza.
+func _check_every_team(canvas: Vector2i, late: bool) -> void:
+	for team: Array[StringName] in Nights.teams(0):
+		# Una volta per terna, nell'ordine dei dati: a chi tocca lo decide il round.
+		var ids := Db.ids(&"personaggi")
+		if team.any(Db.is_late) == late and ids.find(team[0]) < ids.find(team[1]) and ids.find(team[1]) < ids.find(team[2]):
 			for number: int in [1, 6, 11]:
 				await _check_supports(team, number, canvas)
 

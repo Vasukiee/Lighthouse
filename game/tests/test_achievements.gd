@@ -403,12 +403,12 @@ func test_bestiary_ones() -> void:
 		c.combat.enemies.erase(e)
 	var meet_in_dark := func(c: RunController) -> void: _kill(c.combat, c.combat.spawn(&"falena", 0.0, 12.0))
 	eq(_after_round({}, meet_in_dark, store), [&"colpo_alla_cieca"], "morta al buio, nessuno l'ha vista")
-	eq(Achievements.progress(store.profile(), &"conoscenza"), Vector2i(9, 10))
+	eq(Achievements.progress(store.profile(), &"conoscenza"), Vector2i(12, 13))
 	eq(_after_round({}, meet, store), [&"conoscenza"])
 	all[&"falena"] = _entry(15, 14)
 	all[&"soffio"].kills = 2
 	store.save_profile({bestiary = all, achievements = store.profile().achievements})
-	eq(Achievements.progress(store.profile(), &"non_avere_paura"), Vector2i(9, 10))
+	eq(Achievements.progress(store.profile(), &"non_avere_paura"), Vector2i(12, 13))
 	eq(_after_round({}, func(c: RunController) -> void: _kill(c.combat, _dummy(c.combat, 3.0)), store), [&"tre_nomi"])
 	var last_kill := func(c: RunController) -> void: _kill(c.combat, c.combat.spawn(&"falena", 0.0, 3.0))
 	eq(_after_round({}, last_kill, store), [&"non_avere_paura"])
@@ -766,6 +766,7 @@ func _in_prep(store: SaveStore, values: Dictionary, seed := 4) -> RunController:
 	c.choose_card(c.state.offered[0])
 	c.state.char_card = &""
 	c.state.light_mode = &"media"
+	c.state.boss_order = without_wreck(c.state)
 	for field: String in values:
 		c.state.set(field, values[field])
 	c.achieved.connect(_announced.append)

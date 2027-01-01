@@ -18,6 +18,18 @@ var kind := &"":
 		_eyes = load(EnemyView.ART_PATH % [kind, "occhi"]) if kind != &"" else null
 		queue_redraw()
 
+## Di quanto è spostata, in quadretti, e quale fotogramma della camminata si vede.
+var shift := Vector2i.ZERO:
+	set(value):
+		if value != shift:
+			shift = value
+			queue_redraw()
+var body_frame := 0:
+	set(value):
+		if value != body_frame:
+			body_frame = value
+			queue_redraw()
+
 ## Si conservano: chi disegna non lo fa, e senza immagini resterebbe un rettangolo bianco.
 var _body: Texture2D
 var _eyes: Texture2D
@@ -29,11 +41,21 @@ func frame_size() -> Vector2:
 	return Vector2(_body.get_width() / EnemyView.BODY_FRAMES, _body.get_height())
 
 
-## Dove cade il disegno, al centro del riquadro.
-func picture_rect() -> Rect2:
+## Quante volte è ingrandita.
+func times() -> int:
 	var frame := frame_size()
-	var times := clampi(floori(minf(size.x / frame.x, size.y / frame.y)), 1, max_times)
-	return Rect2(((size - frame * times) / 2.0).floor(), frame * times)
+	return clampi(floori(minf(size.x / frame.x, size.y / frame.y)), 1, max_times)
+
+
+## Dove cade il disegno: al centro del riquadro, se non è spostato.
+func picture_rect() -> Rect2:
+	var drawn := frame_size() * times()
+	return Rect2(((size - drawn) / 2.0).floor() + Vector2(shift * times()), drawn)
+
+
+## Di quanti quadretti va spostata perché non si veda più.
+func squares_to_leave() -> int:
+	return ceili((size.x + frame_size().x * times()) / 2.0 / times()) + 1
 
 
 func _draw() -> void:
@@ -45,5 +67,5 @@ func _draw() -> void:
 		var radius := minf(size.x, size.y) / 2.0
 		for i in GLOW.size():
 			draw_circle((size / 2.0).floor(), radius * (GLOW.size() - i) / GLOW.size(), GLOW[i])
-		draw_texture_rect_region(_body, picture_rect(), frame)
+		draw_texture_rect_region(_body, picture_rect(), Rect2(Vector2(frame.size.x * body_frame, 0.0), frame.size))
 	draw_texture_rect_region(_eyes, picture_rect(), frame)

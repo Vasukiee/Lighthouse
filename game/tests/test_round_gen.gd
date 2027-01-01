@@ -1,5 +1,6 @@
 extends TestCase
-## I valori attesi sono quelli della spec, sezione 8. Ogni regola è provata su molti semi e tutti i round.
+## I valori attesi sono quelli della spec, sezione 8. Ogni regola è provata su molti semi e tutti i round. Nel round del
+## Relitto ci sono solo i suoi: vedi test_relitto.gd.
 
 const Simulate := preload("res://sim/simulate.gd")
 const SEEDS := 300
@@ -48,7 +49,7 @@ func test_new_kind() -> void:
 func test_falena_only_at_the_end() -> void:
 	_each(func(s: RunState, where: String) -> void:
 		eq(&"falena" in _counts(RoundGen.generate(s)), s.round >= 14, where))
-	for bosses: Array[StringName] in Simulate.permutations(Db.ids(&"boss")):
+	for bosses: Array[StringName] in RunState.boss_orders(Db.first_bosses()):
 		for number_seed in 50:
 			for number: int in [14, 15]:
 				var s := _state(number_seed, number)
@@ -179,6 +180,7 @@ func _each(check: Callable) -> void:
 
 func _state(number_seed: int, number: int) -> RunState:
 	var s := RunState.new_run(number_seed)
+	s.boss_order = without_wreck(s)
 	s.round = number
 	return s
 

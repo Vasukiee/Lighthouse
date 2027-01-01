@@ -1,8 +1,9 @@
 extends TestCase
-## La squadra: tre eroi su quattro. Le partite cominciate quando erano solo tre vanno avanti con i loro.
+## La squadra: tre eroi su cinque. Le partite cominciate quando erano solo tre vanno avanti con i loro.
 
 const OLD: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 const LATER_UPGRADES: Array[StringName] = [&"bisturi_affilato", &"filo_doppio", &"sangue_freddo"]
+const LAST_UPGRADES: Array[StringName] = [&"punta_dentata", &"lenza_corta", &"mani_callose"]
 
 
 func test_any_three_in_any_order() -> void:
@@ -19,7 +20,7 @@ func test_any_three_in_any_order() -> void:
 				if allowed:
 					teams[ids] = true
 					eq(c.state.char_order, ids)
-	eq(teams.size(), 24)
+	eq(teams.size(), 60)
 	for wrong: Array in [[], [&"cerusico"], [&"cerusico", &"becchino"], Db.ids(&"personaggi"), [&"cerusico", &"becchino", &"mura"]]:
 		var c := RunController.new()
 		c.start(4)
@@ -47,7 +48,7 @@ func test_only_cards_of_the_team() -> void:
 			Deck.take(s, s.offered[0])
 	for id in Db.ids(&"carte"):
 		# I premi delle mappe escono solo a chi li ha vinti.
-		eq(id in seen, &"becchino" not in Db.card(id).di and id not in Maps.prizes(), id)
+		eq(id in seen, &"becchino" not in Db.card(id).di and &"pescatore" not in Db.card(id).di and id not in Maps.prizes(), id)
 
 
 ## Tutte le partite salvate prima di lui: si caricano, tengono i loro tre e si finiscono.
@@ -61,9 +62,10 @@ func test_old_runs_keep_their_three() -> void:
 		eq(c.resume(), true, name)
 		var order := c.state.char_order.duplicate()
 		eq(order.size(), 3, name)
-		ok(&"cerusico" not in order, name)
-		eq(c.state.growth[&"cerusico"], 0.0, name)
-		for id in LATER_UPGRADES:
+		ok(&"cerusico" not in order and &"pescatore" not in order, name)
+		for hero in RunState.LATER_HEROES:
+			eq(c.state.growth[hero], 0.0, name)
+		for id: StringName in LATER_UPGRADES + LAST_UPGRADES:
 			eq(c.state.hero_upgrades[id], 0, name)
 			eq(c.state.can_buy(id), false, "%s: di chi non c'è" % name)
 		var steps := 0
@@ -124,3 +126,36 @@ func test_impossible_teams() -> void:
 		eq(SaveStore.new(temp_dir()).load_run(), {}, str(case))
 	store.save_run(good)
 	eq(SaveStore.new(temp_dir()).load_run(), good)
+
+
+## Il Pescatore c'è solo a campagna finita, e solo nella partita libera. Scelto lui, la partita si salva come le altre.
+func test_last_hero_waits_for_the_end() -> void:
+	var team: Array[StringName] = [&"pescatore", &"guardiano", &"becchino"]
+	for finished: bool in [false, true]:
+		var store := SaveStore.new(temp_dir())
+		var profile := store.profile()
+		for night in range(1, Nights.total() + (1 if finished else 0)):
+			profile.campagna.vinte[Campaign.NORMAL][night] = false
+		store.save_profile(profile)
+		eq(Campaign.late_heroes(profile), [&"pescatore"] as Array[StringName] if finished else [] as Array[StringName])
+		var c := RunController.new(store)
+		c.start(4)
+		eq(c.choose_order(team), finished)
+		if not finished:
+			eq(c.choose_order(OLD), true)
+			continue
+		c.choose_card(c.state.offered[0])
+		c.state.eyes = 200
+		for id in LAST_UPGRADES:
+			eq(c.buy(id, 0), true, id)
+		c.ignite()
+		eq(c.give_order({kind = &"amo", uid = 0}), true)
+		for i in 200:
+			c.combat.step()
+		c.save_fight()
+		var again := RunController.new(SaveStore.new(temp_dir()))
+		eq(again.resume(), true)
+		eq(again.state.to_dict(), c.state.to_dict())
+		eq(again.combat.attacks.has_order(), true)
+	for night in range(1, Nights.count() + 1):
+		eq(&"pescatore" in Nights.heroes(night), false, "notte %d" % night)

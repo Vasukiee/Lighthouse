@@ -104,6 +104,8 @@ var _info := &""
 
 ## Vero se nessuna Veglia è ancora stata completata: la prima dà la luce, e lo si dice.
 var is_first_vigil := false
+## Vero se la larva è già stata scoperta, vedi PauseVisitor.
+var knows_larva := false
 
 @onready var arena: Arena = $Arena
 @onready var notice: Notice = %Notice
@@ -147,6 +149,7 @@ func _ready() -> void:
 		button.text = Db.text("gioco.velocita") % speed
 		button.button_pressed = ticker.speed == speed
 		button.pressed.connect(func() -> void: ticker.speed = speed)
+	%PauseVisitor.box = %PauseTitle
 	%Resume.pressed.connect(_resume)
 	%Settings.pressed.connect(settings_requested.emit)
 	%Menu.pressed.connect(menu_requested.emit)
@@ -155,7 +158,7 @@ func _ready() -> void:
 	_panel.buy_requested.connect(_buy)
 	_panel.ignite_requested.connect(_ignite)
 	_panel.card_opened.connect(_show_card)
-	_panel.fossa_requested.connect(_ask_fossa.bind(Vector2.ZERO))
+	_panel.fossa_requested.connect(_press_ability)
 	_panel.auto_requested.connect(_give_order.bind({kind = &"auto"}))
 	_panel.artifact_pressed.connect(_tap_artifact)
 	%Waves.chosen.connect(_choose_wave)
@@ -315,6 +318,8 @@ func pause() -> void:
 		# Solo la prima volta: con le Impostazioni sopra il mare si deve sentire.
 		if sfx != null:
 			sfx.paused = true
+		%PauseVisitor.top = %Safe.get_child(0).global_position.y
+		%PauseVisitor.start(knows_larva and not _is_dueling())
 	ticker.paused = true
 	_show_pause_hints()
 	_show_challenges()
@@ -434,7 +439,7 @@ static func debug_controller(round_number: int, team: Array[StringName] = [&"bec
 			s.cards.append(&"notte_corta")
 		s.growth[team[3]] = 0.4
 	s.char_card = {&"becchino": &"fame_di_terra", &"veggente": &"sguardo_lungo", &"guardiano": &"cristallo",
-			&"cerusico": &"mano_ferma"}[s.active()]
+			&"cerusico": &"mano_ferma", &"pescatore": &"fiocina_passante"}[s.active()]
 	s.hp = s.max_hp()
 	s.oil = 60
 	if &"media" in Nights.light_modes(night):
@@ -483,6 +488,8 @@ func _fight(delta: float) -> void:
 					_panel.refuse_fossa(event.why)
 				_refusal_shown = false
 				_fossa_asked = false
+			&"hook_refused":
+				_panel.refuse_fossa(event.why)
 	arena.sync(alpha)
 	_hud.show_state(_combat.state)
 	_crew.show_state(_combat.state)
@@ -511,6 +518,9 @@ func _tap_field(at: Vector2) -> void:
 		&"fossa":
 			_ask_fossa(at)
 			return
+		&"amo":
+			_ask_hook(near, at)
+			return
 		&"target" when near != null:
 			order = {kind = &"target", uid = near.uid}
 			at = arena.views[near.uid].position
@@ -537,6 +547,35 @@ func _ask_fossa(at: Vector2) -> void:
 	_panel.refuse_fossa(why)
 	_mark_tap(why == &"", at)
 	_fossa_asked = _give_order({kind = &"fossa", x = at.x / Arena.PX_PER_M, y = at.y / Arena.PX_PER_M})
+
+
+## Il pulsante dell'abilità: la Fossa si apre, l'amo passa in mano a chi gioca.
+func _press_ability() -> void:
+	if Orders.kind_for(_combat.state.active()) == &"amo":
+		if _can_order():
+			_refusal_shown = false
+			_panel.refuse_fossa(&"")
+			_give_order({kind = &"amo", uid = 0})
+	else:
+		_ask_fossa(Vector2.ZERO)
+
+
+## Lancia l'amo a `near`, o senza nessuno lì lo prende in mano.
+func _ask_hook(near: Enemy, at: Vector2) -> void:
+	if _double_tap_left > 0.0:
+		return
+	var why := &""
+	if near != null and not _combat.attacks.hook_ready():
+		why = &"recharge"
+	elif near == null and _combat.attacks.has_order():
+		why = &"nobody"
+	_refusal_shown = why != &""
+	_panel.refuse_fossa(why)
+	_mark_tap(why == &"", at if near == null else arena.views[near.uid].position)
+	_give_order({kind = &"amo", uid = near.uid if near != null and why == &"" else 0})
+	if near != null and not _combat.attacks.has_order():
+		# Lanciato: un secondo tocco in fretta non deve riprenderlo in mano.
+		_double_tap_left = DOUBLE_TAP_S
 
 
 ## Il segno di un tocco sul campo. Nel silenzio prima di un duello nessuno risponde.
@@ -967,6 +1006,7 @@ func _resume() -> void:
 	ticker.paused = false
 	if sfx != null:
 		sfx.paused = false
+	%PauseVisitor.stop()
 	%Pause.visible = false
 
 

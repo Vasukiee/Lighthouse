@@ -137,6 +137,8 @@ static func fight(saved: Dictionary, nemesis: StringName, player: StringName, se
 func _make_snap(path: String) -> void:
 	const Sim := preload("res://sim/simulate.gd")
 	var out: Array = []
+	# Solo chi ha una Nemesi: le stesse squadre con cui si sono misurate.
+	Sim.choose_heroes(Db.first_heroes())
 	for mode in MODES:
 		for number in GAMES:
 			var cell: Dictionary = Sim._cell(number)

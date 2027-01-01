@@ -10,5 +10,8 @@
 	"fuoco_vivo": {"eroe": "guardiano", "costi": [20, 50, 90], "per_nemico": 0.05},
 	"bisturi_affilato": {"eroe": "cerusico", "costi": [20, 50, 90], "bonus_danno": 0.25},
 	"filo_doppio": {"eroe": "cerusico", "costi": [20, 50, 90], "ripara": 1, "tetto": 5},
-	"sangue_freddo": {"eroe": "cerusico", "costi": [20, 50, 90], "al_secondo": 0.003}
+	"sangue_freddo": {"eroe": "cerusico", "costi": [20, 50, 90], "al_secondo": 0.003},
+	"punta_dentata": {"eroe": "pescatore", "costi": [20, 50, 90], "bonus_danno": 0.25},
+	"lenza_corta": {"eroe": "pescatore", "costi": [20, 50, 90], "attesa_s": 1},
+	"mani_callose": {"eroe": "pescatore", "costi": [20, 50, 90], "per_scatto": 0.05}
 }

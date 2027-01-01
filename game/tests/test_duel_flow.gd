@@ -33,6 +33,7 @@ func _in_prep(number: int, store: SaveStore, rolls := [HERE, HERE, HERE], team :
 	c.choose_card(c.state.offered[0])
 	var s := c.state
 	s.char_card = &""
+	s.boss_order = without_wreck(s)
 	s.round = number
 	s.nemeses.rolls = rolls.duplicate()
 	for id: StringName in s.upgrades:
@@ -156,10 +157,34 @@ func test_when_it_comes() -> void:
 	c.ignite()
 	eq(Nemeses.is_coming(c.state), false, "una sola per partita")
 	_clean()
-	for hero in Db.ids(&"personaggi"):
+	for hero in Db.first_heroes():
 		var team: Array[StringName] = [hero]
 		team.append_array(Db.ids(&"personaggi").filter(func(id: StringName) -> bool: return id != hero).slice(0, 2))
 		eq(_in_duel(5, _store(), [HERE, HERE, HERE], team).state.duel, Db.nemesis_of(hero))
+
+
+## Con il Pescatore in campo, che c'è solo a campagna finita e non ha una Nemesi, arriva il boss di sempre e si va avanti.
+func test_the_last_hero_meets_the_boss() -> void:
+	for place in 3:
+		_clean()
+		var store := _store()
+		var profile := store.profile()
+		for night in range(1, Nights.total() + 1):
+			profile.campagna.vinte[Campaign.NORMAL][night] = false
+		store.save_profile(profile)
+		var team: Array[StringName] = [&"becchino", &"veggente"]
+		team.insert(place, &"pescatore")
+		var number: int = 5 * (place + 1)
+		var c := _in_prep(number, store, [HERE, HERE, HERE], team)
+		eq([c.state.active(), c.state.nemeses.rolls.size()], [&"pescatore", 3])
+		c.ignite()
+		eq([Nemeses.is_coming(c.state), RoundGen.generate(c.state).bosses.size()], [false, 1], "round %d" % number)
+		_to_the_end(c)
+		c.finish_combat()
+		eq([c.combat is Duel, c.state.duel], [false, &""])
+		ok(c.state.phase == &"won" if number == 15 else c.state.round == number + 1, "round %d: %s" % [number, c.state.phase])
+		if number < 15:
+			eq(_resumed().state.to_dict(), c.state.to_dict())
 
 
 ## Prima si vedono gli occhi del boss atteso. Poi arrivano gli stessi nemici di sempre, senza di lui.
@@ -863,7 +888,7 @@ func _whole_game(number: int, reopening: bool) -> Array:
 	rng.seed = number
 	var c := RunController.new(_store())
 	c.start(100 + number)
-	var teams := Nights.teams(0)
+	var teams := Nights.teams(0).filter(func(team: Array) -> bool: return not team.any(Db.is_late))
 	c.choose_order(Array(teams[number * 5 % teams.size()], TYPE_STRING_NAME, "", null))
 	c.state.nemeses.rolls = [NEVER, NEVER, NEVER]
 	c.state.nemeses.rolls[number % 3] = HERE

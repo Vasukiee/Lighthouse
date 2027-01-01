@@ -585,8 +585,8 @@ func _in_prep(number: int, store: SaveStore = null, boss := &"") -> RunControlle
 	c.state.char_card = &""
 	c.state.round = number
 	if boss != &"":
-		c.state.boss_order.erase(boss)
-		c.state.boss_order.insert(1, boss)
+		var others := Db.first_bosses().filter(func(id: StringName) -> bool: return id != boss)
+		c.state.boss_order.assign([others[0], boss, others[1]])
 	if number > 1:
 		for id: StringName in c.state.upgrades:
 			c.state.upgrades[id] = 1

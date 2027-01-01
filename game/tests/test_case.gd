@@ -42,6 +42,12 @@ func temp_dir() -> String:
 	return _temp_dir
 
 
+## I boss che questa partita libera avrebbe avuto prima che arrivasse il Relitto, nello stesso ordine: nel suo round ci sono
+## solo i suoi, e molte regole si provano con le creature di sempre.
+static func without_wreck(s: RunState) -> Array[StringName]:
+	return RunState.shuffled(Db.first_bosses(), s.rng("boss"))
+
+
 static func _remove_dir(path: String) -> void:
 	for file in DirAccess.get_files_at(path):
 		DirAccess.remove_absolute(path.path_join(file))

@@ -9,7 +9,7 @@ const CHAPTER: Array[int] = [1, 2, 3, 4, 5, 6]
 
 func test_free_run_is_the_same() -> void:
 	eq([Nights.rounds(0), Nights.places(0)], [15, 3])
-	eq(Nights.teams(0).size(), 24)
+	eq(Nights.teams(0).size(), 60)
 	eq(RunState.new_run(5).night, 0)
 	eq(RunState.new_run(5).aid, false)
 	eq(Nights.heroes(0), Db.ids(&"personaggi"))

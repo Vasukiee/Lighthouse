@@ -7,6 +7,8 @@ extends Node2D
 const BODY_MATERIAL: ShaderMaterial = preload("res://view/body_material.tres")
 ## Come BODY_MATERIAL, ma al buio resta un po' visibile: è delle mani.
 const HANDS_MATERIAL: ShaderMaterial = preload("res://view/hands_material.tres")
+## Del Relitto: il buio lo fa la nebbia, che oltre la luce lo lascia intravedere.
+const SHIP_MATERIAL: ShaderMaterial = preload("res://view/ship_material.tres")
 const ART_PATH := "res://art/%s_%s.png"
 ## Fotogrammi della camminata in ogni disegno: gli stessi di Body nella scena.
 const BODY_FRAMES := 2
@@ -17,7 +19,24 @@ const ALL_OPEN_S := 2.0
 const DARTS: Array[float] = [0.0, 0.0, 2.0, 1.0, 1.0, -1.0, -2.0, -2.0, 0.0, 1.0]
 const DART_S := 0.12
 ## Movimenti che chiudono qualche occhio.
-const CLOSING: Array[StringName] = [&"battito_lento", &"uno_si_spegne", &"si_aprono_a_turno"]
+const CLOSING: Array[StringName] = [&"battito_lento", &"uno_si_spegne", &"si_aprono_a_turno", &"si_accendono_uno_a_uno"]
+## Di quanti pixel si abbassa il Rematore quando tira.
+const STROKE_PX := 2.0
+## Il Relitto sta dov'è la sua prua: il centro del disegno è più in là di così.
+const SHIP_OUT_PX := 42.0
+## Dove si attaccano i Calafati, dal centro del Relitto che arriva dall'alto: lontano dai remi e sotto gli oblò.
+const CAULKER_PLACES: Array[Vector2] = [
+	Vector2(-13, 6), Vector2(14, 7), Vector2(-38, 4), Vector2(39, 5), Vector2(-23, 28), Vector2(25, 30),
+]
+## Quanto ci mette un Calafato ad aggrapparsi, e ogni quanto picchia, e per quanto il mazzuolo resta giù.
+const CLING_S := 0.5
+const BODY_Z := -3
+## Sullo scafo i Calafati stanno sopra la nebbia, e anche al buio si vedono più della nave.
+const CREW_MATERIAL: ShaderMaterial = preload("res://view/crew_material.tres")
+const KNOCK_S := 0.9
+const KNOCK_DOWN_S := 0.22
+## Il nero del Calafato sta sopra il bagliore della luce, o si perderebbe nello scafo.
+const BLACK_LOOKS: Array[StringName] = [&"calafato"]
 
 ## Colpo ricevuto: colore moltiplicato, rinculo in pixel e durata.
 const FLASH_COLOR := Color(2.8, 2.6, 2.2)
@@ -37,6 +56,8 @@ const HAND_OUT_PX := 1.0
 ## Quando ai piedi è già buio escono davanti al nemico, una accanto all'altra: a quanti radianti, visti
 ## dal faro.
 const HANDS_APART := 0.46
+## Davanti alla prua del Relitto stanno più strette, o sembrerebbero tenere la terra.
+const HANDS_AT_PROW := 0.3
 ## Il segno del Marchio appena messo: quanto dura l'arrivo, e quanto è grande all'inizio.
 const STAMP_S := 0.35
 const STAMP_SCALE := 3.0
@@ -44,6 +65,7 @@ const STAMP_SCALE := 3.0
 ## Come si presenta un boss ogni volta che torna o si divide, vedi BossMoves: a ogni aspetto il suo disegno e la sua morte.
 const LOOKS: Dictionary[StringName, Array] = {
 	&"palombaro": [&"palombaro", &"palombaro_rotto"], &"banco": [&"banco", &"banco_meta", &"banco_quarto"],
+	&"relitto": [&"relitto", &"relitto_squarciato"],
 }
 ## Quanto ci mette un pezzo ad arrivare al suo posto.
 const SWING_S := 0.45
@@ -61,6 +83,16 @@ const PIECES_APART_M := 1.7
 ## Lo stesso quando si è diviso così tante volte che i pezzi sono otto.
 const MANY_PIECES_APART_M := 2.6
 const MANY_PIECES_ACT := 3
+
+## Chi l'amo coglie mentre scatta: il "?!" sopra la testa e gli occhi spalancati. Quanto durano in tempo vero, qualunque
+## sia la velocità, quanto ci mette il segno a saltare fuori e a sparire, e da quanto sotto il suo posto parte.
+const STARTLE_TEXTURE: Texture2D = preload("res://art/stupore.png")
+const STARTLE_S := 0.55
+const STARTLE_IN_S := 0.09
+const STARTLE_OUT_S := 0.12
+const GENTLE_STARTLE_FADE_S := 0.18
+const STARTLE_JUMP_PX := 5.0
+const WIDE_EYES := "occhi_spalancati"
 
 var kind: StringName
 ## Quale dei disegni ha adesso: è l'id, o uno di LOOKS.
@@ -92,9 +124,11 @@ var marked := false:
 var _movement: StringName
 ## Quante volte è tornato o si è diviso, vedi Enemy.act.
 var _act := 0
-## Quanti occhi ha, e il fotogramma che dicono di mostrare mentre respira: -1 se vanno per conto loro.
+## Quanti occhi ha, e il fotogramma che mostrano mentre respira o accende gli oblò: -1 se vanno per conto loro.
 var _eye_count := 0
-var _breath_frame := -1
+var _told_frame := -1
+## Il tempo del combattimento, su cui remano tutti insieme: -1 fuori.
+var beat_s := -1.0
 ## Da quale angolo viene, e quanto manca: da 1 a 0.
 var _swing_from := 0.0
 var _swing_left := 0.0
@@ -106,6 +140,11 @@ var _pulled_s := 0.0
 var _flash := 0.0
 ## Da 1, segno appena messo, a 0.
 var _stamp := 0.0
+## Da quanto è sorpreso, in secondi: INF se non lo è. Il segno c'è dalla prima volta che serve.
+var _startled_s := INF
+var _startle_mark: Sprite2D
+## Di quale disegno sono gli occhi che si vedono.
+var _eyes_look: StringName
 ## Quanto dura la presa delle mani. Da un combattimento ripreso non si sa: sono già fuori.
 var _hold_s := INF
 ## Create la prima volta che servono: a molti non servono mai.
@@ -116,6 +155,11 @@ var _hand_places := PackedVector2Array()
 var _death: BossDeath
 ## Per quale posto e quale luce sono già sistemate.
 var _placed_for := Vector3.INF
+
+## Da 0 a 1, quanto un Calafato è ormai aggrappato al Relitto.
+var _cling := 0.0
+## Il nero del corpo, per chi lo ha a parte.
+var _black: Sprite2D
 
 @onready var body: Sprite2D = $Body
 @onready var eyes: Sprite2D = $Eyes
@@ -141,7 +185,9 @@ func follow(e: Enemy) -> void:
 		_act = e.act
 		_dress()
 	if "fiato" in e.data:
-		_breath_frame = _frame_of_breath(e)
+		_told_frame = _frame_of_breath(e)
+	elif "affonda" in e.data:
+		_told_frame = 0 if e.portholes == _eye_count else 1 + e.portholes
 	elif "torna" in e.data:
 		presence = 1.0 if e.act == 0 or not e.bands_entered.is_empty() \
 				else smoothstep(RETURN_M.x, RETURN_M.y, e.data.torna.da_m - e.r)
@@ -166,6 +212,16 @@ func _dress() -> void:
 	look = looks[mini(_act, looks.size() - 1)]
 	body.texture = load(ART_PATH % [look, "corpo"])
 	_dress_eyes(look)
+	if kind == Wreck.SHIP:
+		body.material = SHIP_MATERIAL
+	if look in BLACK_LOOKS and _black == null:
+		_black = Sprite2D.new()
+		_black.texture = load(ART_PATH % [look, "nero"])
+		_black.hframes = BODY_FRAMES
+		_black.material = BODY_MATERIAL
+		_black.z_index = BossDeath.BLACK_Z
+		add_child(_black)
+		move_child(_black, body.get_index() + 1)
 	mark.position.y = -(body.texture.get_height() + mark.texture.get_height()) / 2.0
 	# Le mani stanno ai lati del corpo: con un'altra misura si rifanno.
 	for hand in _hands:
@@ -178,8 +234,9 @@ func _dress() -> void:
 ## Gli occhi di un disegno: ogni fotogramma è largo come uno del corpo dello stesso disegno.
 func _dress_eyes(whose: StringName) -> void:
 	var its_body: Texture2D = load(ART_PATH % [whose, "corpo"])
+	_eyes_look = whose
 	eyes.frame = 0
-	eyes.texture = load(ART_PATH % [whose, "occhi"])
+	eyes.texture = load(ART_PATH % [whose, WIDE_EYES if is_startled() else "occhi"])
 	@warning_ignore("integer_division")
 	eyes.hframes = eyes.texture.get_width() / (its_body.get_width() / BODY_FRAMES)
 
@@ -266,6 +323,35 @@ static func eyes_texture(new_kind: StringName) -> AtlasTexture:
 	return result
 
 
+## La sagoma del corpo com'è adesso, anche mentre muore: disegno, pezzo del disegno, angolo in alto e se è girata.
+func silhouette() -> Array:
+	if _death != null:
+		var dying := _death.silhouette()
+		dying[2] += position
+		return dying
+	var size := body.get_rect().size
+	return [body.texture, Rect2(Vector2(body.frame * size.x, 0), size), position + body.position - size / 2.0, body.flip_h]
+
+
+## Dove il suo colpo arriva al faro: del Relitto, la prua.
+func front() -> Vector2:
+	return position - position.normalized() * SHIP_OUT_PX if kind == Wreck.SHIP else position
+
+
+## Un Calafato a bordo: si aggrappa al posto `place` del Relitto, che sta in `ship_at`, e come lui si intravede al buio.
+func cling(is_aboard: bool, ship_at: Vector2, place: int, game_delta: float) -> void:
+	_cling = move_toward(_cling, float(is_aboard), game_delta / CLING_S)
+	body.material = CREW_MATERIAL if _cling > 0.0 else BODY_MATERIAL
+	body.z_index = BossDeath.BLACK_Z if _cling > 0.0 else BODY_Z
+	if _cling > 0.0:
+		position = position.lerp(ship_at + CAULKER_PLACES[place % CAULKER_PLACES.size()], smoothstep(0.0, 1.0, _cling))
+
+
+## Il colpo di mazzuolo, ognuno al momento suo. Con INF lo tiene su.
+func knock(time: float, number: int) -> void:
+	body.frame = 0 if time == INF else int(fposmod(time + number * KNOCK_S * 0.37, KNOCK_S) < KNOCK_DOWN_S)
+
+
 ## Dove posa i piedi, dal suo centro.
 func feet() -> Vector2:
 	return Vector2(0, body.texture.get_height() / 2.0)
@@ -301,7 +387,14 @@ func animate(time: float, keep_open := false) -> void:
 			frame = int(t >= 0.45 and t < 1.1 or not gentle and (t < 0.12 or t >= 0.25 and t < 0.32))
 		&"si_aprono_a_turno":
 			var t := fposmod(time, ALL_OPEN_S + OPENING_S * (_eye_count - 1)) - ALL_OPEN_S
-			frame = _breath_frame if _breath_frame >= 0 else 0 if t < 0.0 else 1 + int(t / OPENING_S)
+			frame = _told_frame if _told_frame >= 0 else 0 if t < 0.0 else 1 + int(t / OPENING_S)
+		&"si_accendono_uno_a_uno":
+			var t := fposmod(time, ALL_OPEN_S + OPENING_S * _eye_count) - ALL_OPEN_S
+			frame = _told_frame if _told_frame >= 0 else 0 if t < 0.0 else 1 + int(t / OPENING_S)
+		&"a_strappi":
+			var stroke: Dictionary = Db.enemy(eyes_kind).strappo
+			var t := fposmod(time if beat_s < 0.0 else beat_s, stroke.ciclo_s)
+			offset.y = STROKE_PX * float(t >= stroke.ciclo_s - stroke.scatto_s)
 		&"tremolio":
 			frame = int(time * 10.0)
 		&"nuoto_in_cerchio":
@@ -310,12 +403,18 @@ func animate(time: float, keep_open := false) -> void:
 			offset.y = -absf(sin(time * 2.2)) if still else -2.5 * absf(sin(time * 9.0))
 		&"guizzo":
 			offset.x = DARTS[int(time / DART_S) % DARTS.size()]
-	if keep_open and _movement in CLOSING:
+	# Chi è sorpreso li tiene aperti, tranne chi intanto respira: lì dicono a che punto è.
+	if (keep_open or is_startled() and _told_frame < 0) and _movement in CLOSING:
 		frame = 0
 	eyes.frame = frame % eyes.hframes
 	var recoil := position.normalized() * RECOIL_PX * _flash
 	eyes.position = offset + recoil
 	body.position = recoil if still else offset + recoil
+	if _black != null:
+		_black.position = body.position
+		_black.frame = body.frame
+		_black.flip_h = body.flip_h
+		_black.visible = body.visible
 
 
 ## Un lampo sul corpo, che nel buio resta coperto. Gli occhi rinculano, ma non cambiano colore.
@@ -360,8 +459,49 @@ func stamp() -> void:
 	_stamp = 1.0
 
 
+## L'amo l'ha colto mentre scattava: spalanca gli occhi, e sopra la testa compare "?!".
+func startle() -> void:
+	if _startle_mark == null:
+		_startle_mark = Sprite2D.new()
+		_startle_mark.texture = STARTLE_TEXTURE
+		add_child(_startle_mark)
+	var was_startled := is_startled()
+	_startled_s = 0.0
+	if not was_startled:
+		eyes.texture = load(ART_PATH % [_eyes_look, WIDE_EYES])
+	_show_startle()
+
+
+func is_startled() -> bool:
+	return _startled_s < STARTLE_S
+
+
+func startle_mark() -> Sprite2D:
+	return _startle_mark
+
+
+func _show_startle() -> void:
+	_startle_mark.visible = is_startled()
+	if not is_startled():
+		eyes.texture = load(ART_PATH % [_eyes_look, "occhi"])
+		return
+	var left := STARTLE_S - _startled_s
+	var top := -(body.texture.get_height() + STARTLE_TEXTURE.get_height()) / 2.0 - 1.0
+	if marked:
+		top -= mark.texture.get_height()
+	if gentle:
+		_startle_mark.modulate.a = minf(1.0, minf(_startled_s, left) / GENTLE_STARTLE_FADE_S)
+	else:
+		_startle_mark.modulate.a = minf(1.0, left / STARTLE_OUT_S)
+		top += roundf(STARTLE_JUMP_PX * (1.0 - minf(1.0, _startled_s / STARTLE_IN_S)))
+	_startle_mark.position = Vector2(0, top)
+
+
 ## Fa svanire il lampo del colpo. Va chiamato prima di animate().
 func recover(delta: float) -> void:
+	if is_startled():
+		_startled_s += delta
+		_show_startle()
 	if _stamp > 0.0:
 		_stamp = maxf(0.0, _stamp - delta / STAMP_S)
 		mark.modulate.a = 1.0 - _stamp if gentle else 1.0
@@ -391,8 +531,10 @@ func _die(delta: float) -> bool:
 		_death = BossDeath.new()
 		_death.setup(self)
 		add_child(_death)
-		for part: Sprite2D in [body, eyes, mark]:
-			part.visible = false
+		for part: Sprite2D in [body, eyes, mark, _startle_mark]:
+			if part != null:
+				part.visible = false
+		_startled_s = INF
 	recover(delta)
 	return _death.advance(delta, body.modulate)
 
@@ -405,7 +547,9 @@ func _place_hands(lit_px: float) -> void:
 	if now == _placed_for:
 		return
 	_placed_for = now
-	lit_px = maxf(lit_px, position.length() - BODY_MATERIAL.get_shader_parameter("edge_px"))
+	# Il Relitto si tiene per la prua.
+	var held := front().length()
+	lit_px = maxf(lit_px, held - BODY_MATERIAL.get_shader_parameter("edge_px"))
 	var half := _hands[0].get_rect().size / 2.0
 	var fits := true
 	for place in _hand_places:
@@ -414,8 +558,9 @@ func _place_hands(lit_px: float) -> void:
 		var hand := _hands[i]
 		hand.position = _hand_places[i]
 		if not fits:
-			var way := Vector2.from_angle(position.angle() + (i - (_hands.size() - 1) / 2.0) * HANDS_APART)
-			hand.position = way * minf(position.length(), Effects.farthest(way, half, lit_px)) - position
+			var way := Vector2.from_angle(position.angle() + (i - (_hands.size() - 1) / 2.0)
+					* (HANDS_AT_PROW if kind == Wreck.SHIP else HANDS_APART))
+			hand.position = way * minf(held, Effects.farthest(way, half, lit_px)) - position
 		# Piegate verso il centro del corpo.
 		hand.flip_h = hand.position.x > 0.0
 

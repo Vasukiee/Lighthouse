@@ -35,12 +35,10 @@ func test_offered_three_times() -> void:
 ## La Conchiglia ripete solo Mani e Risacca: se chi aiuta adesso non le ha non arriva, nemmeno tra quelli già
 ## visti. Con i primi tre eroi uno dei due c'è sempre, e le loro offerte restano quelle.
 func test_conchiglia_only_if_it_can_repeat() -> void:
-	var heroes := Db.ids(&"personaggi")
-	for active in heroes:
-		for absent in heroes:
-			if absent == active:
-				continue
-			var helpers := heroes.filter(func(id: StringName) -> bool: return id not in [active, absent])
+	for team: Array[StringName] in Nights.teams(0):
+		var active: StringName = team[0]
+		var helpers := team.slice(1)
+		if helpers[0] < helpers[1]:
 			var offered := 0
 			for number_seed in 40:
 				var s := RunState.new_run(number_seed)
@@ -51,7 +49,7 @@ func test_conchiglia_only_if_it_can_repeat() -> void:
 				Artifacts.offer(s)
 				eq(s.offered_artifacts.size(), 2)
 				offered += s.offered_artifacts.count(&"conchiglia")
-			eq(offered > 0, &"becchino" in helpers or &"guardiano" in helpers, str([active, helpers]))
+			eq(offered > 0, [&"becchino", &"guardiano", &"pescatore"].any(func(id: StringName) -> bool: return id in helpers), str([active, helpers]))
 
 
 ## Se i nuovi non bastano tornano quelli già visti, mai quello che si ha.

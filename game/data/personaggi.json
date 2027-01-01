@@ -22,5 +22,14 @@
 		"abilita": {"id": "sutura", "ripara": 2, "tetto": 30},
 		"crescita": {"id": "quiete", "al_secondo": 0.01, "bonus_danno": 0.5, "bonus_sutura": 1},
 		"passiva": {"id": "rattoppo", "al_secondo": 0.5, "tetto": 30}
+	},
+	"pescatore": {
+		"danno": 62, "colpi_s": 0.75, "bersaglio": "vicino_finche_muore", "fascia": "bordo", "dopo_campagna": true,
+		"abilita": {
+			"id": "amo", "attesa_s": 10, "attesa_min_s": 4, "durata_s": 2, "durata_boss_s": 1.5, "a_vuoto_s": 1, "a_vuoto_boss_s": 0.5,
+			"fiato_s": 2, "appeso": 0.1, "scatto_s": 1
+		},
+		"crescita": {"id": "pescata", "per_scatto": 0.15, "per_colpo": 0.005, "bonus_danno": 0.5, "attesa_s": 6},
+		"passiva": {"id": "rete", "durata_s": 0.7, "durata_boss_s": 0.25, "quota_salute": 0.02, "quota_salute_boss": 0.01}
 	}
 }

@@ -14,7 +14,8 @@
 	"crescita": {"bonus_per_round": 0.02, "passiva_piena": 1.5},
 	"limiti": {
 		"moltiplicatore_colpo": 3, "danno_subito": 0.5, "rallentamento": 0.6,
-		"mani_s": 3, "risacca_m": 3, "risacca_fino_a_m": 12, "riparazione": 60
+		"mani_s": 3, "risacca_m": 3, "risacca_fino_a_m": 12, "riparazione": 60,
+		"rete_s": 1, "rete_boss_s": 0.5, "rete_salute": 0.08, "rete_salute_boss": 0.02
 	},
 	"nemici": {"crescita_salute": {"libera": 0.235, "campagna": 0.09}, "contatto_m": 0.5},
 	"boss": {"moltiplicatori_salute": [1, 1.3, 1.8, 1.8]},

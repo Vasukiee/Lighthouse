@@ -47,7 +47,7 @@ func test_same_light_for_everyone() -> void:
 
 
 func test_every_hero_has_one() -> void:
-	for hero in Db.ids(&"personaggi"):
+	for hero in Db.first_heroes():
 		var id := Db.nemesis_of(hero)
 		ok(id != &"", hero)
 		var team: Array[StringName] = [hero]

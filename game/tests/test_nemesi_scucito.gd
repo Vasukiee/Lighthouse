@@ -237,7 +237,7 @@ func test_preferred_target() -> void:
 	eq(d.preferred_target(), d.main)
 	_until_shut(d)
 	eq(d.preferred_target(), null)
-	for hero in Db.ids(&"personaggi"):
+	for hero in Db.first_heroes():
 		if hero != &"cerusico":
 			s.duel = Db.nemesis_of(hero)
 			eq(Duel.create(s).preferred_target(), null, hero)

@@ -234,7 +234,7 @@ static func _value_problem(data: Dictionary) -> String:
 		round = data.round >= 1 and data.round <= Nights.rounds(data.night),
 		phase = data.phase in PHASES,
 		char_order = data.phase == &"order" or (Nights.is_team(data.char_order, data.night) if data.vigil.nemesis == &"" else Vigil.is_team(data)),
-		boss_order = _is_permutation(data.boss_order, Db.ids(&"boss")) if data.night == 0 \
+		boss_order = data.boss_order in RunState.boss_orders() if data.night == 0 \
 				else data.boss_order == Nights.bosses(data.night),
 		cards = cards.all(func(id: Variant) -> bool:
 			# Una carta che riguarda chi non è in squadra non si può proporre, quindi nemmeno avere.
@@ -358,10 +358,6 @@ static func _rebuild_fight(data: Dictionary) -> RunController:
 		return null
 	var rebuilt := RunController.new()
 	return rebuilt if fight.tick >= earliest and rebuilt.restore(data) else null
-
-
-static func _is_permutation(ids: Array[StringName], expected: Array[StringName]) -> bool:
-	return ids.size() == expected.size() and expected.all(func(id: StringName) -> bool: return id in ids)
 
 
 ## Falso se dentro `value`, a qualsiasi profondità, c'è un NAN o un infinito.

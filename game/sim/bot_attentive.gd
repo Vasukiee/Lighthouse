@@ -18,6 +18,10 @@ const TAR_HEALTH := 0.45
 ## Chi da solo sceglie il più debole riceve un ordine solo per chi è nel Cuore o a questa distanza dall'entrarci,
 ## in metri: è chi arriva lì a fermarlo.
 const HEART_NEAR_M := 1.0
+## Un boss sta per scattare quando gli resta questa parte di salute sopra la soglia.
+const SNAP_NEAR := 0.15
+## Con il Relitto si bada solo al Rematore che sta per arrivare, a meno di tanti metri.
+const ROWER_NEAR_M := 2.5
 
 ## Ciò che si è visto negli ultimi passi, dal più vecchio.
 var _views: Array[Dictionary] = []
@@ -30,7 +34,7 @@ func looks(tick: int) -> bool:
 	return _is_another_round(tick) or tick + REACTION_TICKS - _last_order >= ORDER_TICKS
 
 
-## Va chiamato a ogni passo. `view` è ciò che si vede: {tick, hero, enemies, order, fossa_ready,
+## Va chiamato a ogni passo. `view` è ciò che si vede: {tick, hero, enemies, order, fossa_ready, hook_ready,
 ## half_width, artifact, touched, health}, con i soli nemici che si possono colpire. Restituisce l'ordine da dare, {} se nessuno.
 func order(view: Dictionary) -> Dictionary:
 	if _is_another_round(view.tick):
@@ -49,6 +53,8 @@ func order(view: Dictionary) -> Dictionary:
 		match Orders.kind_for(past.hero):
 			&"fossa":
 				result = _fossa(past)
+			&"amo":
+				result = _hook(past)
 			&"target":
 				result = _target(past)
 			&"direction":
@@ -67,7 +73,7 @@ func _wants_artifact(view: Dictionary) -> bool:
 		return view.health < TAR_HEALTH
 	var touched: Array = view.touched
 	if view.artifact == &"campana":
-		touched = touched.filter(func(e: Dictionary) -> bool: return e.r <= CLOSE_M)
+		touched = touched.filter(func(e: Dictionary) -> bool: return e.r <= CLOSE_M or e.get("bites", false))
 	return touched.size() >= ARTIFACT_ENEMIES or touched.any(func(e: Dictionary) -> bool: return e.boss)
 
 
@@ -92,8 +98,38 @@ func _fossa(view: Dictionary) -> Dictionary:
 	return {kind = &"fossa", x = at.x, y = at.y}
 
 
+## L'amo si tiene in mano finché un boss deve ancora scattare, così nessun altro lo consuma. A chi trattiene il fiato si
+## lancia; per gli altri, quando sono vicini alla soglia, lo si lascia fare da solo.
+func _hook(view: Dictionary) -> Dictionary:
+	var inhaling := _inhaling(view)
+	if not inhaling.is_empty():
+		return {kind = &"amo", uid = inhaling.uid} if view.hook_ready else {}
+	var in_hand: bool = view.order.get("kind") == &"amo"
+	var waits: bool = view.enemies.any(func(e: Dictionary) -> bool: return e.snaps == &"later")
+	var is_near: bool = view.enemies.any(func(e: Dictionary) -> bool: return e.snaps == &"soon")
+	if waits and not is_near:
+		return {} if in_hand else {kind = &"amo", uid = 0}
+	return {kind = &"auto"} if in_hand else {}
+
+
+## Quando un boss scatterà: later, soon se è vicino alla soglia, &"" se non lo farà più.
+static func when_snaps(e: Enemy) -> StringName:
+	var at := -1.0
+	if "torna" in e.data and e.act < e.data.torna.sotto_salute.size():
+		at = e.data.torna.sotto_salute[e.act]
+	elif "divide" in e.data and e.act < e.data.divide.volte:
+		at = 0.5
+	elif "fiato" in e.data:
+		return &"later"
+	if at < 0.0:
+		return &""
+	return &"soon" if e.hp <= (at + SNAP_NEAR) * e.max_hp else &"later"
+
+
 ## Il più pericoloso, e poi quello finché muore o esce dalla luce.
 func _target(view: Dictionary) -> Dictionary:
+	if view.enemies.any(func(e: Dictionary) -> bool: return e.kind in [Wreck.SHIP, Wreck.ROWER, Wreck.CAULKER]):
+		return _target_with_wreck(view)
 	var inhaling := _inhaling(view)
 	if not inhaling.is_empty():
 		return {} if view.order.get("uid") == inhaling.uid else {kind = &"target", uid = inhaling.uid}
@@ -108,6 +144,21 @@ func _target(view: Dictionary) -> Dictionary:
 		if _danger(e) > _danger(best):
 			best = e
 	return {kind = &"target", uid = best.uid}
+
+
+## Con il Relitto si lascia fare, e si toglie di mezzo solo il Rematore che sta per arrivare o, se no, un Calafato.
+func _target_with_wreck(view: Dictionary) -> Dictionary:
+	if not view.order.is_empty():
+		return {}
+	var rower := {}
+	var caulker := {}
+	for e: Dictionary in view.enemies:
+		if e.kind == Wreck.ROWER and e.r < ROWER_NEAR_M and (rower.is_empty() or e.r < rower.r):
+			rower = e
+		elif e.kind == Wreck.CAULKER and (caulker.is_empty() or e.r < caulker.r):
+			caulker = e
+	var chosen := rower if not rower.is_empty() else caulker
+	return {} if chosen.is_empty() else {kind = &"target", uid = chosen.uid}
 
 
 ## Dove ci sono più nemici in fila.

@@ -6,7 +6,7 @@
 	},
 	"levriero": {
 		"salute": 18, "velocita": 2, "danno": 12, "intervallo_s": 1.5, "olio": 1, "valore_occhi": 1,
-		"dal_round": 2, "peso": 1, "limitato": false, "garantito": false,
+		"dal_round": 2, "peso": 1, "limitato": false, "garantito": false, "scatta_entrando": true,
 		"occhi": {"colore": "e5483c", "forma": "fessura_inclinata", "numero": 2, "dimensione": "media", "movimento": "sobbalzo", "disposizione": "coppia"}
 	},
 	"grappolo": {
@@ -34,7 +34,7 @@
 	"falena": {
 		"salute": 24, "velocita": 1.2, "danno": 3, "intervallo_s": 1.5, "olio": 1, "valore_occhi": 2,
 		"dal_round": 14, "peso": 1, "limitato": false, "garantito": true,
-		"accorcia_m": 0.5, "accorcia_max_m": 2,
+		"accorcia_m": 0.5, "accorcia_max_m": 2, "scatta_entrando": true,
 		"occhi": {"colore": "b38cf0", "forma": "puntino", "numero": 8, "dimensione": "piccola", "movimento": "tremolio", "disposizione": "cerchio"}
 	}
 }

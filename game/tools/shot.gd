@@ -34,11 +34,15 @@ extends Node
 ##              le pagine del tutorial, sopra il menu
 ##   bestiario  la griglia con voci di ogni livello, alcune nuove
 ##   voce_studiata, voce_avvistata, voce_boss  le schede di tre voci del bestiario
+##   mossa_BOSS_UCCISIONI_SECONDI  la scheda di un boss con la sua scena a quel punto, per esempio mossa_soffio_0_3
+##   relitto_METRI, relitto_largo_OBLO, relitto_torna_METRI  il round 10 con il Relitto arrivato a quei metri, al largo con
+##              quegli oblò accesi, o a quei metri dopo che è tornato, con la luce larga. Gli eroi non lo colpiscono
 ##   notte_NOTTE_CASO  la schermata di gioco, o una tra ordine, carte e fine, in quella notte: per esempio
 ##              notte_6_pausa. Con "quattro" al posto del numero, una notte di prova con tutti gli eroi
 ##   notte_NOTTE_anteprima  la preparazione con tutti gli occhi accesi insieme, come in gioco non succede
 ##   notte_NOTTE_faro, notte_NOTTE_squadra  la pagina Faro in preparazione, e la squadra piena ma senza chi non può
 ##              mancare
+##   pescatore_CASO  lo stesso caso della partita libera, con il Pescatore che combatte o tra cui scegliere
 ##   storia_NOTTE_PARTE[_PAGINA]  una pagina della storia, per esempio storia_6_dopo_2
 ##   nemesi_NOME_MOMENTO[_GRADI]  il campo di un duello: silenzio, occhi (appena aperti), una posa (cammina, terra...), frusta,
 ##              una posa con _tardi quando sta per finire, momento, muore, svanita, guarda (ha vinto lei). GRADI è da
@@ -154,6 +158,8 @@ const SEA_STILL_S := 1.5
 var _failed := false
 ## La notte del caso, 0 per la partita libera.
 var _night := 0
+## La squadra dei casi con il Pescatore, vuota negli altri.
+var _team: Array[StringName] = []
 
 
 func _ready() -> void:
@@ -190,6 +196,10 @@ func _shoot(case_name: String, size_text: String) -> Image:
 	if viewport == null:
 		return null
 	_night = 0
+	_team.clear()
+	if case_name.begins_with("pescatore_"):
+		case_name = case_name.trim_prefix("pescatore_")
+		_team.assign([&"veggente", &"becchino", &"pescatore"])
 	Db.reset()
 	if case_name.begins_with("notte_"):
 		case_name = _begin_night(case_name.trim_prefix("notte_"))
@@ -199,6 +209,10 @@ func _shoot(case_name: String, size_text: String) -> Image:
 		return await _shoot_screen(viewport, case_name)
 	if case_name.begins_with("storia_"):
 		return await _shoot_story(viewport, case_name.split("_"))
+	if case_name.begins_with("mossa_"):
+		return await _shoot_move(viewport, case_name.split("_"))
+	if case_name.begins_with("relitto_"):
+		return await _shoot_wreck(viewport, case_name.split("_"))
 	if case_name.begins_with("titoli_"):
 		return await _shoot_credits(viewport, case_name.split("_"))
 	if case_name.begins_with("campagna_"):
@@ -262,7 +276,7 @@ func _begin_night(text: String) -> String:
 ## La partita di un caso, al round dato o all'ultimo che la notte permette.
 func _controller(round_number: int) -> RunController:
 	if _night == 0:
-		return Play.debug_controller(round_number)
+		return Play.debug_controller(round_number, _team) if not _team.is_empty() else Play.debug_controller(round_number)
 	var last := Nights.rounds(_night)
 	return Play.debug_controller(last if round_number == LAST_ROUND else mini(round_number, last),
 			Nights.teams(_night)[0], _night)
@@ -384,6 +398,8 @@ func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 				screen.night_run = {night = 4, round = 3}
 		"ordine", "squadra", "carte", "carte_cambiate", "fine", "fine_vinta", "fine_scorta":
 			screen.state = state
+			if screen is OrderScreen and not _team.is_empty():
+				screen.late.assign(Db.ids(&"personaggi").filter(Db.is_late))
 			if case_name == "fine_scorta":
 				screen.aid_available = true
 		"bestiario", "voce_studiata", "voce_avvistata", "voce_boss":
@@ -510,6 +526,52 @@ func _shoot_story(viewport: SubViewport, parts: PackedStringArray) -> Image:
 	viewport.add_child(screen)
 	for i in (parts[3].to_int() - 1 if parts.size() > 3 else 0):
 		screen.get_node("%Tap").pressed.emit()
+	return await _shoot_settled(viewport)
+
+
+func _shoot_move(viewport: SubViewport, parts: PackedStringArray) -> Image:
+	var screen: BestiaryScreen = SCREENS.bestiario.instantiate()
+	var id := StringName(parts[1])
+	screen.bestiary[id] = {seen = 9, kills = parts[2].to_int(), read = Bestiary.STUDIED}
+	viewport.add_child(screen)
+	screen.tiles[id].tapped.emit()
+	var scene: BossScene = screen.get_node("%Move")
+	scene.set_process(false)
+	for i in 2:
+		await get_tree().process_frame
+	for i in roundi(parts[3].to_float() / FRAME_S):
+		scene.advance(FRAME_S)
+	return await _shoot_settled(viewport)
+
+
+func _shoot_wreck(viewport: SubViewport, parts: PackedStringArray) -> Image:
+	var play: Play = PLAY.instantiate()
+	play.controller = _controller(10)
+	play.controller.state.boss_order[1] = Wreck.SHIP
+	play.controller.set_light(&"larga")
+	viewport.add_child(play)
+	play.set_process(false)
+	play.controller.ignite()
+	play.show_phase()
+	play.ticker.paused = false
+	var c := play.controller.combat
+	c.attackers_enabled = false
+	c.state.hp = 1e6
+	while c.wreck.ship == null:
+		play.advance(FRAME_S)
+	var ship := c.wreck.ship
+	if parts.size() > 2:
+		c.damage(ship, ship.max_hp, c.state.active())
+		var lit := parts[2].to_int() if parts[1] == "largo" else int(ship.data.affonda.oblo)
+		while ship.portholes < lit:
+			play.advance(FRAME_S)
+	while not ship.is_sunk and ship.r > parts[-1].to_float():
+		play.advance(FRAME_S)
+	# Il campo sa quanto posto ha solo quando la disposizione è a posto.
+	for i in 3:
+		await get_tree().process_frame
+	for i in roundi(TIME_S / FRAME_S):
+		play.advance(FRAME_S)
 	return await _shoot_settled(viewport)
 
 

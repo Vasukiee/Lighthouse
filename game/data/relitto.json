@@ -1,0 +1,27 @@
+{
+	"relitto": {
+		"salute": 1900, "velocita": 0.26, "danno": 24, "intervallo_s": 2, "olio": 30, "valore_occhi": 10,
+		"mai_prima_del_round": 10, "lato_gradi": -90, "si_ferma_m": 2, "ombra_mezza_m": 3.4, "ombra_da_m": 3.5,
+		"dietro_m": [7.8, 9.7], "sparsi_m": 2.2, "fianco_m": [5.5, 7], "escono_a_m": 6, "a_bordo_m": [0.5, 1.5],
+		"affonda": {"sotto_salute": [0.5], "oblo": 8, "oblo_s": 2.5, "largo_m": 11.5},
+		"ondate": [
+			{"fase": 1, "a_m": 14, "rematori": [5, 5], "calafati": [0, 0]},
+			{"fase": 1, "a_m": 10, "rematori": [3, 4], "calafati": [3, 3]},
+			{"fase": 1, "a_m": 7, "rematori": [0, 0], "calafati": [3, 3]},
+			{"fase": 2, "oblo": 0, "lati": 3, "rematori": [5, 5], "calafati": [0, 0]},
+			{"fase": 2, "oblo": 4, "lati": 3, "rematori": [5, 5], "calafati": [0, 0]},
+			{"fase": 3, "rematori": [7, 8], "calafati": [0, 0]}
+		],
+		"occhi": {"colore": "b9db3c", "forma": "tondo", "numero": 8, "dimensione": "media", "movimento": "si_accendono_uno_a_uno", "disposizione": "fila_lunga"}
+	},
+	"rematore": {
+		"salute": 18, "velocita": 1.4, "danno": 5, "intervallo_s": 2, "olio": 0, "valore_occhi": 0,
+		"strappo": {"ciclo_s": 2, "scatto_s": 0.5},
+		"occhi": {"colore": "e6ee86", "forma": "fessura", "numero": 2, "dimensione": "piccola", "movimento": "a_strappi", "disposizione": "coppia"}
+	},
+	"calafato": {
+		"salute": 60, "velocita": 0.8, "danno": 0, "intervallo_s": 1, "olio": 2, "valore_occhi": 2,
+		"ripara": {"al_secondo": 0.015, "tetto": 0.15, "prua_m": 0.5},
+		"occhi": {"colore": "f07fa8", "forma": "disuguali", "numero": 2, "dimensione": "disuguale", "movimento": "fisso", "disposizione": "sparsi"}
+	}
+}
