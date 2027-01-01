@@ -82,6 +82,13 @@ const float SHEEN_CRESTS = 1.6;
 const float SHEEN_STEPS = 10.0;
 
 #include "day.gdshaderinc"
+#include "mirror.gdshaderinc"
+
+// Quanto resta della luce dietro la palla a specchi: le fasce si devono ancora leggere.
+const float BEHIND = 0.86;
+const float BANDS_BEHIND = 0.45;
+// Quanto un riflesso scalda la terra, le onde e il fondo, e quanto scopre chi ci passa sotto.
+const vec4 MIRROR = vec4(0.60, 0.62, 0.20, 0.55);
 
 // Il Relitto. L'ombra dietro di lui è una striscia: da che parte va, a quanti pixel dal faro comincia e quanto è larga a
 // metà; 0 se non c'è. Lo scafo ne resta fuori, e oltre la luce si intravede: quanto, lo dice `faint`.
@@ -180,12 +187,18 @@ void fragment() {
 	float shadow = shade_power > 0.0 ? shade_power * shaded(way) * (1.0 - ship) * burning : 0.0;
 	float open_air = 1.0 - shadow;
 	float lit = open_air * burning * (1.0 - smoothstep(light_px - edge, light_px, dist));
+	vec2 mirror = vec2(0.0);
+	if (balls > 0) {
+		mirror = mirror_at(canvas_pos - center_px);
+	}
+	float blocked = BEHIND * mirror.x;
 	// Quanto l'acqua qui riflette: niente in gioco, e niente al largo.
 	float sheen = spread * lit * (1.0 - smoothstep(SHEEN_PX.x, SHEEN_PX.y, dist));
 	float warm = floor(sheen * SHEEN_STEPS + dither) / SHEEN_STEPS;
 	vec3 by_day;
+	bool wave = false;
 	if (land == SEA) {
-		bool wave = is_wave(cell, shore_px, sheen, dither) && shadow < 0.5;
+		wave = is_wave(cell, shore_px, sheen, dither) && shadow < 0.5;
 		COLOR = vec4(wave ? sea_wave : sea_deep * mix(1.0, SHADED_SEA, shadow), 1.0);
 		COLOR.rgb = mix(COLOR.rgb, lamp_colour, (wave ? SHEEN.y : SHEEN.z) * warm);
 		by_day = wave ? day_wave : day_colours[SEA];
@@ -214,7 +227,7 @@ void fragment() {
 		// Il chiarore si spegne nella nebbia appena oltre il bordo. Verso la riva si perde del tutto: un gradino
 		// sembrerebbe un'altra fascia.
 		float spill = exp(-max(dist - light_px, 0.0) / 20.0) * (0.30 + 0.70 * fog) * 0.13 * lamp * burning;
-		spill *= open_air * smoothstep(0.0, SHORE_FADE_PX, shore_px);
+		spill *= open_air * (1.0 - blocked) * smoothstep(0.0, SHORE_FADE_PX, shore_px);
 		if (dist < light_px || spill > FAINT) {
 			float falloff = max(1.0 - dist / max(light_px, 0.01), 0.0);
 			float glow = 0.10 + 0.18 * falloff + 0.42 * falloff * falloff + 0.30 * fog * fog;
@@ -229,11 +242,20 @@ void fragment() {
 				glow = mix(glow, open, spread);
 				cover = mix(cover, mix(SPREAD_COVER.x, SPREAD_COVER.y, near), spread);
 			}
-			color = mix(color + lamp_colour * spill, lamp_colour * glow, lit);
+			color = mix(color + lamp_colour * spill, lamp_colour * glow, lit * (1.0 - blocked));
+			if (blocked > 0.0) {
+				color += lamp_colour * BANDS_BEHIND * blocked * lit * max(bands(dist, line_more), 0.0);
+			}
 			color = floor(color * LEVELS + dither) / LEVELS;
 		}
 		COLOR = vec4(color, mix(1.0, cover, lit));
 		by_day = day_colours[land];
+	}
+	if (balls > 0) {
+		float back = floor(mirror.y * burning * 8.0 + dither) / 8.0;
+		float warmed = land != SEA ? MIRROR.x * (1.0 + RELIEF * (day_colours[land].g - day_colours[LAND].g)) : wave ? MIRROR.y : MIRROR.z;
+		COLOR.rgb = mix(COLOR.rgb, lamp_colour, back * warmed);
+		COLOR.a = min(COLOR.a, 1.0 - MIRROR.w * back);
 	}
 	if (day > 0.0) {
 		COLOR = mix(COLOR, vec4(by_day, 1.0), daylight(day, way, dither));

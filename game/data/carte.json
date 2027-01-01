@@ -26,7 +26,7 @@
 	"olio_nero": {"tipo": "patto", "di": [], "bonus_danno": 0.3},
 	"debito": {"tipo": "patto", "di": [], "olio": 200, "round_senza_olio": 2},
 	"notte_corta": {"tipo": "patto", "di": [], "meno_salute": 0.15, "piu_velocita": 0.25},
-	"voci_nella_nebbia": {"tipo": "patto", "di": [], "moltiplicatore_passive": 2, "meno_danno": 0.15},
+	"voci_nella_nebbia": {"tipo": "patto", "di": [], "moltiplicatore_passive": 2, "meno_danno": 0.05},
 	"vetro_incrinato": {"tipo": "patto", "di": [], "bonus_velocita": 0.15, "meno_salute_max": 0.3},
 	"occhi_chiusi": {"tipo": "patto", "di": [], "salute": 1, "ogni_uccisi": 3},
 	"falo": {"tipo": "patto", "di": [], "olio": 30, "piu_nemici": 0.08},
@@ -40,5 +40,6 @@
 	"strappo": {"tipo": "sincronia", "di": ["guardiano", "pescatore"], "spinta_m": 1.5, "spinta_boss_m": 0.75},
 	"acqua_nera": {"tipo": "sincronia", "di": ["guardiano", "pescatore"], "rallentamento": 0.3, "oltre_luce_m": 3},
 	"pescato_fresco": {"tipo": "sincronia", "di": ["cerusico", "pescatore"], "ripara": 2},
-	"cima_di_salvataggio": {"tipo": "sincronia", "di": ["cerusico", "pescatore"], "durata_s": 3, "durata_boss_s": 1}
+	"cima_di_salvataggio": {"tipo": "sincronia", "di": ["cerusico", "pescatore"], "durata_s": 3, "durata_boss_s": 1},
+	"roba_altrui": {"tipo": "patto", "di": [], "olio": 75, "valore_occhi": 42, "salute": 60, "cresce": 0.1, "fortuna": [0.6, 1.4], "agguato": 0.5, "piu_nemici": 0.12}
 }

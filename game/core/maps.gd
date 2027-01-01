@@ -108,6 +108,15 @@ static func progress(s: RunState, challenge: StringName) -> Dictionary:
 						or round == s.round and s.phase not in [&"won", &"lost"] and (s.map.heavy or s.phase != &"combat"))
 		&"senza_riserva":
 			possible = possible and s.upgrades[&"riserva"] == 0
+		&"nessuna_nave":
+			possible = possible and s.map.opened.is_empty()
+		&"navi_grandi":
+			# Ogni round tranne l'ultimo, che non ne ha. Accesa la luce non se ne aprono più.
+			of = s.total_rounds() - 1
+			count = Ships.brightest_opened(s)
+			if s.round in s.map.opened or s.phase == &"combat":
+				left -= 1
+			possible = possible and count + maxi(0, left - 1) >= of
 		&"larga_finale":
 			# Conta la luce accesa davvero, non quella che si voleva.
 			possible = possible and (s.phase == &"prep" or not s.is_last_round() or s.light_mode == &"larga")
@@ -164,15 +173,18 @@ static func read(data: Dictionary) -> Dictionary:
 
 ## Ciò che una partita tiene della sua mappa: se si attira l'ondata pesante, in quali round lo si è fatto, e quali
 ## creature si sono già viste alla luce. `wanted` è la luce che si voleva in questo round, se l'olio ne ha pagata un'altra.
+## `opened` dice quali navi si sono aperte, `swapped` e `swapped_gift` in quali round la salute di una nave è diventata altro,
+## vedi Ships.
 static func empty_run() -> Dictionary:
-	return {heavy = false, heavies = [] as Array[int], known = [] as Array[StringName], wanted = &""}
+	return {heavy = false, heavies = [] as Array[int], known = [] as Array[StringName], wanted = &"", opened = {},
+			swapped = [] as Array[int], swapped_gift = [] as Array[int]}
 
 
 ## Vero se una partita letta dal disco può avere questi valori.
 static func is_possible(data: Dictionary) -> bool:
 	var m: Dictionary = data.map
 	if not (m.heavies as Array).is_same_typed([] as Array[int]) or not (m.known as Array).is_same_typed([] as Array[StringName]) \
-			or not (data.unlocked as Array).all(func(id: StringName) -> bool: return id in prizes()):
+			or not (data.unlocked as Array).all(func(id: StringName) -> bool: return id in prizes()) or not Ships.is_possible(data):
 		return false
 	if Nights.rule(data.night, &"due_ondate") == null and (m.heavy or not m.heavies.is_empty()):
 		return false

@@ -3,7 +3,7 @@ extends TestCase
 
 const MakeSprites := preload("res://tools/make_sprites.gd")
 ## I pezzi del logo di avvio.
-const LOGO: Array[String] = ["mascella", "teschio", "nome", "occhi"]
+const LOGO: Array[String] = ["mascella", "teschio", "nome", "occhi", "cappello", "calvo", "occhi_su", "occhi_avanti", "occhi_fessura"]
 ## Ciò che le passive mettono in campo.
 const PASSIVES: Array[String] = ["mani", "segno"]
 ## Le icone di Olio e Occhi.
@@ -59,6 +59,17 @@ func test_drawings_are_well_formed() -> void:
 		ok("logo_" + layer in images, "manca il pezzo del logo " + layer)
 	for name in PASSIVES:
 		ok(name in images, "manca " + name)
+
+
+## Il berretto sopra la testa calva ridà il teschio del logo, quadretto per quadretto: quando salta via non si vede il cambio.
+func test_the_hat_fits_the_skull() -> void:
+	var under := _image("logo_calvo")
+	var hat := _image("logo_cappello")
+	var whole := _image("logo_teschio")
+	for image: Image in [under, hat, whole]:
+		image.convert(Image.FORMAT_RGBA8)
+	under.blend_rect(hat, Rect2i(Vector2i.ZERO, hat.get_size()), Vector2i.ZERO)
+	ok(under.get_data() == whole.get_data())
 
 
 ## Le immagini su disco sono quelle che lo script disegna adesso, pixel per pixel.

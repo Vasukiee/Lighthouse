@@ -336,7 +336,6 @@ func test_after_the_last_night() -> void:
 	eq([_main.screen.get_node("%Next").visible, _main.screen.get_node("%Retry").visible], [false, false])
 	await _tap_on(_main.screen.get_node("%Campaign"))
 	eq(_main.screen.night, last)
-	ok("Le altre notti arrivano con la prossima versione." in _texts(_main))
 	await _tap_on(_main.screen.get_node("%Start"))
 	ok(_main.screen is OrderScreen, "si può rigiocare")
 	await _back()
@@ -541,7 +540,7 @@ func test_story_follows_fewer_flashes() -> void:
 ## La pagina di chi ha vinto tutto, aperta su `night`.
 func _check_whole(night: int) -> void:
 	ok(_main.screen is CampaignScreen)
-	eq([_main.screen.night, _main.screen.get_node("%Stair").is_over, _main.screen.get_node("%News").visible], [night, true, false])
+	eq([_main.screen.night, _main.screen.get_node("%Stair").is_over], [night, true])
 
 
 ## Le notti copiate da _set_nights() non hanno una storia.

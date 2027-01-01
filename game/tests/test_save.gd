@@ -15,7 +15,7 @@ const EMPTY_PROFILE := {
 	bestiary = {}, counted = {}, counted_night = {}, counted_map = {}, achievements = NO_ACHIEVEMENTS,
 	nemesi = {met = [], beaten = [], rematch = [], bosses = 0, counted = {}, theme = {}, read = {}, looks = []},
 	veglia = {theme = 0, done = 0, best = 0, light = true, counted = -1},
-	campagna = {vinte = {normale = {}, esperto = {}}, sconfitte = {}, lette = {}, finita = -1}, settings = {}, tutorial_seen = false,
+	campagna = {vinte = {normale = {}, esperto = {}}, sconfitte = {}, lette = {}, finita = -1, ossa = false}, settings = {}, tutorial_seen = false,
 	mappe = {done = {}, last = {seed = -1, fresh = []}},
 }
 
@@ -351,7 +351,7 @@ func test_profile() -> void:
 		veglia = {theme = 2, done = 3, best = 41, light = false, counted = 9},
 		nemesi = {met = [&"lungo", &"scucito"], beaten = [&"scucito"], rematch = [&"lungo"], bosses = 12, counted = {seed = 7, round = 5},
 			theme = {seed = 7, number = 3}, read = {&"scucito": 2}, looks = [&"cerusico"]},
-		campagna = {vinte = {normale = {1: false, 2: true}, esperto = {4: false}}, sconfitte = {3: 2}, lette = {1: [&"prima", &"dopo"]}, finita = 8},
+		campagna = {vinte = {normale = {1: false, 2: true}, esperto = {4: false}}, sconfitte = {3: 2}, lette = {1: [&"prima", &"dopo"]}, finita = 8, ossa = false},
 		settings = {volume = 0.5},
 		tutorial_seen = true,
 	}

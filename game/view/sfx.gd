@@ -12,7 +12,8 @@ const AMBIENCE: Array[StringName] = [&"mare", &"vento"]
 const EFFECTS: Array[StringName] = [
 	&"campana", &"faro_colpito", &"fossa", &"amo", &"carta", &"acquisto", &"vittoria", &"sconfitta",
 	&"morte", &"esplosione", &"marea", &"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione",
-	&"affonda", &"riemerge", &"oblo", &"uovo_rintocco", &"uovo_motivetto",
+	&"affonda", &"riemerge", &"oblo", &"uovo_rintocco", &"uovo_motivetto", &"uovo_fusa", &"uovo_sonagli", &"nave_bottino",
+	&"nave_agguato",
 ]
 ## Gli artefatti si sentono con i suoni che ci sono già.
 const ARTIFACTS: Dictionary[StringName, StringName] = {
@@ -29,7 +30,7 @@ const SAME_HIT: Dictionary[StringName, StringName] = {&"cerusico": &"veggente"}
 const IMPORTANT: Array[StringName] = [
 	&"campana", &"faro_colpito", &"carta", &"acquisto", &"vittoria", &"sconfitta", &"marea",
 	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione",
-	&"affonda", &"riemerge", &"oblo", &"uovo_rintocco", &"uovo_motivetto",
+	&"affonda", &"riemerge", &"oblo", &"uovo_rintocco", &"uovo_motivetto", &"nave_bottino", &"nave_agguato",
 ]
 ## Dove si mescola tutto prima del bus 0: un limitatore evita che tanti suoni insieme distorcano o assordino.
 const BUS := &"Suoni"

@@ -51,7 +51,7 @@ theme_override_constants/separation = 8
 
 [node name="Back" type="Button" parent="Column/Top/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(92, 48)
+custom_minimum_size = Vector2(80, 48)
 layout_mode = 2
 
 [node name="Title" type="Label" parent="Column/Top/Row"]
@@ -64,7 +64,7 @@ horizontal_alignment = 1
 
 [node name="Diary" type="Button" parent="Column/Top/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(92, 48)
+custom_minimum_size = Vector2(80, 48)
 layout_mode = 2
 
 [node name="Modes" type="MarginContainer" parent="Column"]
@@ -98,6 +98,20 @@ size_flags_horizontal = 3
 toggle_mode = true
 button_group = SubResource("modes")
 
+[node name="TowerRow" type="MarginContainer" parent="Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="Tower" type="Button" parent="Column/TowerRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+
 [node name="Scroll" type="ScrollContainer" parent="Column"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -120,13 +134,6 @@ theme_override_styles/panel = SubResource("box")
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
-
-[node name="News" type="Label" parent="Column/Box/Rows"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"Warm"
-horizontal_alignment = 1
-autowrap_mode = 3
 
 [node name="Notice" type="Label" parent="Column/Box/Rows"]
 unique_name_in_owner = true

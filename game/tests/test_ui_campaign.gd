@@ -11,8 +11,8 @@ func test_first_time() -> void:
 	eq(_screen.night, 1)
 	eq(_screen.get_node("%Stair").steps.size(), Nights.total())
 	_check_closed_from(2)
-	eq([_screen.get_node("%News").visible, _screen.get_node("%Notice").visible, _screen.get_node("%AidRow").visible],
-			[false, false, false])
+	eq([_screen.get_node("%Notice").visible, _screen.get_node("%AidRow").visible],
+			[false, false])
 	eq(_text("%Start"), "Comincia")
 	await _press("%Start")
 	eq(_sent, [[1, false]])
@@ -70,7 +70,6 @@ func test_after_the_last_night() -> void:
 	_set_nights(6)
 	await _page(Nights.count())
 	eq(_screen.night, Nights.count())
-	eq([_screen.get_node("%News").is_visible_in_tree(), _text("%News")], [true, "Le altre notti arrivano con la prossima versione."])
 	_check_closed_from(Nights.count() + 1)
 	_check_lamps(StairStep.LIT, Nights.count())
 	_check_usual_look(Nights.count())
@@ -83,7 +82,7 @@ func test_after_the_last_night() -> void:
 func test_one_night_to_go() -> void:
 	_set_nights(Nights.total())
 	await _page(Nights.total() - 1)
-	eq([_screen.night, _text("%Start"), _screen.get_node("%News").visible], [Nights.total(), "Comincia", false])
+	eq([_screen.night, _text("%Start")], [Nights.total(), "Comincia"])
 	_check_lamps(StairStep.LIT, Nights.total() - 1)
 	eq(_screen.get_node("%Stair").is_over, false)
 	_check_usual_look(Nights.total() - 1)
@@ -98,7 +97,6 @@ func test_whole_campaign() -> void:
 		await _page(Nights.total(), [2], run, {7: _aid_after()})
 		var label := str(run)
 		eq(_screen.night, run.get("night", Nights.total()), label)
-		eq(_screen.get_node("%News").visible, false, label)
 		eq(_screen.get_node("%Stair").is_over, true, label)
 		_check_lamps(StairStep.OUT, Nights.total())
 		_check_final_look(label)

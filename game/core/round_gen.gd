@@ -44,6 +44,49 @@ static func generate(s: RunState, heavy: bool = s.map.heavy) -> Dictionary:
 	return {groups = groups, bosses = bosses}
 
 
+## Chi arriva in più se in preparazione si è trovato un agguato: {t, kind, angle}, in ordine di tempo. Partono appena si accende
+## la luce, come il primo gruppo, e ogni agguato ha il suo lato. Vuoto senza agguato. Sono le creature di questo round, quanto
+## una parte del peso dell'ondata. Con il Relitto i suoi, vedi Wreck.rowers().
+static func ambush(s: RunState) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var bands := Ships.ambushes(s)
+	if bands.is_empty():
+		return result
+	var both: Array[Array] = []
+	for heavy: bool in [true, false]:
+		var wave: Array[StringName] = []
+		for group: Dictionary in generate(s, heavy).groups:
+			wave.append_array(group.enemies)
+		both.append(wave)
+	var weight: float = both[0].reduce(func(sum: int, id: StringName) -> int: return sum + Db.enemy(id).peso, 0)
+	var rules: Dictionary = Db.rules().composizione
+	var spread := deg_to_rad(rules.ventaglio_gradi)
+	var rng := s.rng("ambush")
+	for band in bands:
+		var side: float = rng.randf_range(0.0, TAU) if is_nan(band.side) else band.side
+		var left: float = band.share * weight
+		var members: Array[StringName] = []
+		for id: StringName in both[0] + both[1] + both[0] + both[1]:
+			if left < 0.5:
+				break
+			if Db.enemy(id).peso <= left + 0.5:
+				members.append(id)
+				left -= Db.enemy(id).peso
+		for i in members.size():
+			put_in_time(result, {
+				t = rules.durata_gruppo_s * i / maxi(1, members.size() - 1),
+				kind = members[i],
+				angle = side + rng.randf_range(-spread, spread),
+			})
+	return result
+
+
+## Mette un arrivo in una coda al suo posto nel tempo, dopo chi arriva nello stesso istante.
+static func put_in_time(queue: Array[Dictionary], entry: Dictionary) -> void:
+	var at := queue.find_custom(func(other: Dictionary) -> bool: return other.t > entry.t)
+	queue.insert(at if at >= 0 else queue.size(), entry)
+
+
 ## Con il Relitto ci sono solo lui e i suoi: qui la prima ondata, che è quella che si vede in preparazione. Gli altri li manda lui.
 static func _with_wreck(s: RunState, bosses: Array[StringName]) -> Dictionary:
 	var groups: Array[Dictionary] = []

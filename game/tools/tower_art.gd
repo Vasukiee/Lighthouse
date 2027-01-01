@@ -64,6 +64,20 @@ const DOOR_AT := Vector2i(5, 14)
 const DAY_ROCK: Array[String] = ["...RQtrrrsRR...", "..QQPPRRQQRRR..", ".QQPPRRRRQQRR2.", "QQRRR22RRR22222"]
 const DAY_ROCK_AT := Vector2i(0, 19)
 
+## Il faro delle ossa, di chi ha vinto tutto l'Esperto: osso in ombra, a metà e chiaro.
+const BONE := {"e": Color("4c483d"), "n": Color("8f8773"), "b": Color("c4bca5")}
+## Quanto l'osso si scurisce mentre la lampada si spegne: nel buio di chiaro ci sono solo gli occhi.
+const BONE_DARK := {&"fioco": 0.15, &"brace": 0.35, &"spento": 0.5, &"buio": 0.5}
+## Il teschio sopra la porta, sulle righe 9-13 del faro.
+const SKULL: Array[String] = [".rrrrr.", "rbbbbbr", "rbrbrbr", "rnbbbnr", ".rbrbr."]
+const SKULL_AT := Vector2i(4, 9)
+## Le costole a sinistra della torre, a destra lo specchio: la prima riga, poi la colonna a ogni riga, dall'angolo in
+## alto a sinistra di TOWER_CELL. La prima è la più larga, e passa davanti al ponteggio.
+const RIBS: Array[Array] = [
+	[4, [7, 5, 4, 3, 2, 2, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5]],
+	[11, [6, 5, 4, 4, 4, 4, 4, 4, 5, 5, 6, 6]],
+]
+
 ## Il bastione delle Mura: quanto è largo per parte, e quanto è alto. Al massimo ha i merli.
 const WALL_HALF: Array[int] = [0, 8, 9, 11]
 const WALL_TALL: Array[int] = [0, 4, 6, 8]

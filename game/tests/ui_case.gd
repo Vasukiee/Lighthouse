@@ -58,6 +58,12 @@ func _check_controls(root: Control, canvas: Rect2, label: String) -> void:
 				ok(control.size.x >= needed - 0.5, "%s: %s tagliato, %.0f su %.0f" % [label, _describe(control), control.size.x, needed])
 			else:
 				ok(control.size.y >= needed - 0.5, "%s: %s tagliato" % [label, _describe(control)])
+	# Un riquadro più largo dello schermo si mangia i bordi, e ciò che contiene finisce contro il vetro.
+	var screen := root.get_viewport_rect()
+	for box: Container in root.find_children("*", "Container", true, false):
+		if box.is_visible_in_tree() and _scroll_of(box) == null:
+			var wide := box.get_global_rect()
+			ok(wide.position.x >= screen.position.x - 0.5 and wide.end.x <= screen.end.x + 0.5, "%s: %s più largo dello schermo %s" % [label, box.name, wide])
 	ok(not shown.is_empty(), label)
 
 

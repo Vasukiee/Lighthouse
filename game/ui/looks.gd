@@ -1,17 +1,20 @@
 class_name Looks
 extends RefCounted
-## Quali disegni usano le schermate per gli eroi e per le Nemesi. L'aspetto nuovo di un eroe è solo un disegno: in
-## partita non cambia niente.
+## Quali disegni usano le schermate per gli eroi, per le Nemesi e per il faro. L'aspetto nuovo di un eroe o del faro è
+## solo un disegno: in partita non cambia niente.
 
 ## Gli eroi che portano l'aspetto nuovo, vedi Nemeses. Lo imposta Main quando legge o cambia il profilo.
 static var worn: Array[StringName] = []
 ## Gli eroi che possono portarlo.
 static var owned: Array[StringName] = []
+## Vero se il faro porta l'aspetto delle ossa, vedi Campaign.has_bones().
+static var bones := false
 
 
 ## Legge gli aspetti da un profilo, vedi SaveStore.profile().
 static func follow(profile: Dictionary) -> void:
 	worn.assign(profile.nemesi.looks)
+	bones = profile.campagna.ossa
 	owned = Db.ids(&"personaggi").filter(func(hero: StringName) -> bool: return Nemeses.has_look(profile, hero))
 
 

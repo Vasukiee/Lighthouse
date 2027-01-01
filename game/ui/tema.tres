@@ -47,6 +47,24 @@ content_margin_top = 4.0
 content_margin_right = 4.0
 content_margin_bottom = 4.0
 
+[sub_resource type="StyleBoxFlat" id="frame"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.145, 0.196, 0.239, 1)
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="frame_chosen"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.949, 0.706, 0.361, 1)
+anti_aliasing = false
+
 [sub_resource type="StyleBoxFlat" id="lit_band"]
 bg_color = Color(0.098, 0.133, 0.169, 1)
 border_width_left = 5
@@ -224,6 +242,8 @@ Charge/styles/fill = SubResource("charge_fill")
 ChargeReady/base_type = &"ProgressBar"
 ChargeReady/styles/background = SubResource("empty")
 ChargeReady/styles/fill = SubResource("ready_fill")
+Chosen/base_type = &"Panel"
+Chosen/styles/panel = SubResource("frame_chosen")
 DarkBand/base_type = &"PanelContainer"
 DarkBand/styles/panel = SubResource("dark_band")
 Health/base_type = &"ProgressBar"
@@ -263,6 +283,7 @@ ProgressBar/styles/fill = SubResource("bar_fill")
 Small/base_type = &"Label"
 Small/fonts/font = ExtResource("font_piccolo")
 Small/font_sizes/font_size = 12
+Small/constants/line_spacing = -2
 Warm/base_type = &"Label"
 Warm/colors/font_color = Color(0.949, 0.706, 0.361, 1)
 Price/base_type = &"Label"
@@ -298,3 +319,5 @@ TapCell/base_type = &"Button"
 ActiveCell/base_type = &"Button"
 ActiveCell/styles/hover = SubResource("active_button")
 ActiveCell/styles/normal = SubResource("active_button")
+Unchosen/base_type = &"Panel"
+Unchosen/styles/panel = SubResource("frame")

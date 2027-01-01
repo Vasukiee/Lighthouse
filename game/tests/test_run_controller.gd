@@ -223,6 +223,8 @@ func test_debito_lasts_two_rounds() -> void:
 	c.state.offered[2] = &"debito"
 	c.choose_card(&"debito")
 	eq(c.state.oil, 220)
+	# Con un artefatto in mano il mare non dà altro a chi lascia i suoi.
+	c.state.artifact = &"campana"
 	c.state.upgrades[&"riserva"] = 1
 	for number: int in [1, 2]:
 		_win_round(c)

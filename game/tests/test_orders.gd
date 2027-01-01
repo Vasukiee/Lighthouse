@@ -345,6 +345,7 @@ func test_runs_of_the_0_5_1() -> void:
 	Db.override("regole.nemici.crescita_salute.libera", 0.105)
 	Db.override("regole.composizione.per_round.libera", 1.4)
 	Db.override("personaggi.veggente.danno", 19)
+	Db.override("carte.voci_nella_nebbia.meno_danno", 0.15)
 	# File → il round e il passo raggiunto.
 	var saves := {"fossa": [2, 640], "raggio": [8, 300]}
 	for name: String in saves:

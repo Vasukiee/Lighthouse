@@ -1,6 +1,6 @@
 class_name Moons
 extends Control
-## La difficoltà di una notte: cinque lune in fila, accese quante servono. Il numero lo legge anche chi non le vede.
+## La difficoltà di una notte, o il livello di una nave: cinque lune in fila, o quante dice `most`, accese quante servono. Il numero lo legge anche chi non le vede.
 
 const MOST := 5
 const LIT := Color(1.0, 0.941, 0.784)
@@ -21,22 +21,31 @@ const SHAPE: Array[String] = [
 	"..#####.",
 ]
 
+## Quante sono in tutto, e il testo che le dice: da decidere prima di `count`.
+var most := MOST:
+	set(value):
+		most = value
+		update_minimum_size()
+var label := "campagna.lune"
+## Quelle spente, da schiarire dove lo sfondo è chiaro.
+var dark := DARK
+
 var count := 0:
 	set(value):
 		count = value
-		accessibility_name = Db.text("campagna.lune") % [count, MOST]
+		accessibility_name = Db.text(label) % [count, most]
 		queue_redraw()
 
 
 func _get_minimum_size() -> Vector2:
 	var side := SHAPE.size() * PIXEL
-	return Vector2(MOST * side + (MOST - 1) * GAP_PX, side)
+	return Vector2(most * side + (most - 1) * GAP_PX, side)
 
 
 func _draw() -> void:
 	var side := SHAPE.size() * PIXEL
-	for i in MOST:
-		draw_one(self, Vector2(i * (side + GAP_PX), 0.0), LIT if i < count else DARK)
+	for i in most:
+		draw_one(self, Vector2(i * (side + GAP_PX), 0.0), LIT if i < count else dark)
 
 
 static func draw_one(item: CanvasItem, at: Vector2, colour: Color) -> void:

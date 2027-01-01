@@ -13,6 +13,9 @@ extends SceneTree
 ##   --waves=COME              dove si sceglie tra due ondate: light, heavy, early:N (pesante fino al round N), sizes (guarda
 ##                             quanti sono e basta), reads (guarda anche chi sono), six o bosses (le sfide), random.
 ##                             Se manca ognuno fa a modo suo
+##   --ships=COME              dove ci sono le navi: none, big (quella con più lune), small, early:N (big fino al round N), cap:N
+##                             (big finché i Rematori in attesa non passano N), plain (decide ogni volta, senza guardare chi
+##                             combatte per ultimo). Se manca guarda anche quello. Chi sceglie a caso ne apre una a caso
 ##   --lights=COME             dove la luce si paga: adaptive (decide round per round, è ciò che fa se manca), wide (lo
 ##                             stesso, ma con la Larga all'ultimo), o una lettera per round (s, m, l): l'ultima vale per
 ##                             tutti i dopo, e con un + alla fine mette da parte l'olio che servirà
@@ -28,7 +31,8 @@ extends SceneTree
 ##   --first-seed=K            il seme della prima partita. Le terne usano tutte gli stessi, casella per casella:
 ##                             così cambiando un eroe le partite restano appaiate
 ##   --runs=n,n,...            solo per defeats: i numeri delle partite perse dal ragionato
-##   --artifact=none|ID        nessun artefatto, o sempre quello dalla prima offerta: per confrontarli
+##   --artifact=none|ID        li lascia sempre tutti, con ciò che riceve chi non ne ha, o sempre quello dalla prima offerta:
+##                             per confrontarli
 ##   --set=PERCORSO=VALORE     cambia un valore dei dati, scritto in JSON
 
 const VARIANTS := 60
@@ -45,6 +49,8 @@ static var heroes: Array[StringName] = Db.ids(&"personaggi")
 static var night := 0
 ## Come si sceglie tra due ondate, "" se decide chi gioca. Vedi BotReasoned.wave_habit.
 static var waves := ""
+## Come si sceglie tra le navi, "" se decide chi gioca. Vedi BotReasoned.ship_habit.
+static var ships := ""
 ## Come si sceglie la luce dove si paga, "" se decide chi gioca. Vedi LampHabit.
 static var lights := ""
 static var reserve := 3
@@ -61,7 +67,7 @@ static var boss_orders := RunState.boss_orders(Db.first_bosses())
 
 
 func _initialize() -> void:
-	var options := {"lights": "", "reserve": "3", "lent": "", "waves": "", "unlocked": "", "refuse": "", "prefer": "", "mode": "reasoned", "from": "0", "to": "0", "first-seed": "1", "runs": "", "artifact": "", "heroes": "", "night": "", "teams": ""}
+	var options := {"lights": "", "reserve": "3", "lent": "", "waves": "", "ships": "", "unlocked": "", "refuse": "", "prefer": "", "mode": "reasoned", "from": "0", "to": "0", "first-seed": "1", "runs": "", "artifact": "", "heroes": "", "night": "", "teams": ""}
 	var given: Array[String] = []
 	var changes: Array[PackedStringArray] = []
 	for arg in OS.get_cmdline_user_args():
@@ -94,6 +100,10 @@ func _initialize() -> void:
 		push_error("scelta delle ondate sconosciuta: " + options.waves)
 		return
 	waves = options.waves
+	if options.ships != "" and not is_ship_habit(options.ships):
+		push_error("scelta delle navi sconosciuta: " + options.ships)
+		return
+	ships = options.ships
 	if options.lights not in ["", "adaptive", "wide"] and options.lights.trim_suffix("+").lstrip("sml") != "":
 		push_error("scelta della luce sconosciuta: " + options.lights)
 		return
@@ -205,6 +215,8 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 			if not lends:
 				c.state.offered_artifacts.erase(&"ampolla")
 			c.choose_artifact(_pick_artifact(c.state, bot))
+		if bot.has_method("wants_ship"):
+			c.open_ship(bot.wants_ship(c.state))
 		bot.shop(c)
 		if not c.set_light(bot.light(c.state)):
 			push_error("luce non permessa al round %d" % c.state.round)
@@ -256,6 +268,7 @@ static func play(c: RunController, seed: int, order: Array[StringName], bosses: 
 		hits = measures.hits,
 		last_level = measures.last_level,
 		heavies = c.state.map.heavies,
+		ships = c.state.map.opened.keys().map(func(number: int) -> Array: return [number, c.state.map.opened[number]]),
 		lamps = lamps,
 		oil = oil,
 		challenges = Maps.challenges(Maps.id_of(night)).filter(func(id: StringName) -> bool:
@@ -368,10 +381,10 @@ static func _choices(ids: Array[StringName], count: int) -> Array[Array]:
 	return result
 
 
-## Senza le carte di chi non è tra gli eroi dati: non capitano mai.
+## Senza le carte di chi non è tra gli eroi dati, e senza quelle arrivate dopo dove non possono uscire: non capitano mai.
 static func _useful_cards(ids: Array[StringName], among: Array[StringName]) -> Array[StringName]:
 	return ids.filter(func(id: StringName) -> bool:
-		return Db.card(id).di.all(func(hero: StringName) -> bool: return hero in among))
+		return (id not in BotReasoned.LATE_CARDS or Maps.may_offer(unlocked, night, id)) and Db.card(id).di.all(func(hero: StringName) -> bool: return hero in among))
 
 
 ## Tutti i modi di metterli in fila, sempre nella stessa sequenza.
@@ -463,6 +476,12 @@ static func is_wave_habit(habit: String) -> bool:
 			or habit.begins_with("early:") and habit.trim_prefix("early:").is_valid_int()
 
 
+## Vero se il simulatore sa scegliere così tra le navi.
+static func is_ship_habit(habit: String) -> bool:
+	return habit in ["none", "big", "small", "plain"] \
+			or habit.get_slice(":", 0) in ["early", "cap"] and habit.get_slice(":", 1).is_valid_int()
+
+
 ## La partita numero `number`: stesso seme, stesso ordine e stessi boss in ogni modo.
 static func run_record(mode: String, number: int, first_seed: int) -> Dictionary:
 	var cell := _cell(number)
@@ -479,6 +498,8 @@ static func _prepare(bot: RefCounted, seed: int) -> RefCounted:
 	if bot is BotReasoned:
 		if waves != "":
 			bot.wave_habit = waves
+		if ships != "":
+			bot.ship_habit = ships
 		bot.wave_rng.seed = hash([seed, "waves"])
 		if refused != &"":
 			bot.ranking.erase(refused)

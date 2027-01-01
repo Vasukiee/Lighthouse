@@ -60,5 +60,5 @@ theme_override_constants/separation = 6
 
 [node name="Close" type="Button" parent="Page/Column"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 60)
+custom_minimum_size = Vector2(0, 56)
 layout_mode = 2

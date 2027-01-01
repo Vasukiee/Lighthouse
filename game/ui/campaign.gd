@@ -9,6 +9,8 @@ signal night_requested(night: int, aid: bool)
 signal continue_requested
 signal diary_requested
 signal closed
+## Il faro mette, o toglie, l'aspetto delle ossa: chi tiene il profilo lo segna e poi chiama refresh_tower().
+signal bones_requested(on: bool)
 ## Il riquadro in basso è cambiato: sotto il dito c'è altro.
 signal page_changed
 
@@ -45,8 +47,6 @@ func _ready() -> void:
 	%No.text = Db.text("campagna.conferma.no")
 	%Notice.text = Db.text("campagna.versione" if outdated else "campagna.illeggibile")
 	%Notice.visible = unreadable or outdated
-	%News.text = Db.text("campagna.prossima")
-	%News.visible = Campaign.current(profile) > Nights.count() and Nights.count() < Nights.total()
 	%Back.pressed.connect(closed.emit)
 	%Diary.pressed.connect(diary_requested.emit)
 	%Continue.pressed.connect(continue_requested.emit)
@@ -60,10 +60,17 @@ func _ready() -> void:
 	%Modes.visible = Campaign.is_expert_open(profile)
 	%Normal.pressed.connect(_change_mode)
 	%Expert.pressed.connect(_change_mode)
+	%Tower.pressed.connect(func() -> void: bones_requested.emit(not Looks.bones))
+	refresh_tower()
 	%Stair.chosen.connect(_choose)
 	_show_night(_opening_night())
 	# Quando il riquadro cresce la scala si accorcia: il gradino scelto resta in vista.
 	_scroll.resized.connect(_keep_in_sight, CONNECT_DEFERRED)
+
+
+## Il pulsante dice com'è il faro che si avrebbe toccandolo.
+func refresh_tower() -> void:
+	%Tower.text = Db.text("campagna.faro.prima" if Looks.bones else "campagna.faro.ossa")
 
 
 ## Chiude la richiesta di conferma. Falso se non era aperta.
@@ -117,6 +124,7 @@ func _show_night(new_night: int) -> void:
 		%Stair.setup(profile, run, is_expert)
 	%Normal.set_pressed_no_signal(not is_expert)
 	%Expert.set_pressed_no_signal(is_expert)
+	%TowerRow.visible = is_expert and Campaign.has_bones(profile)
 	var is_this: bool = _is_running() and run.night == night
 	%Stair.choose(night)
 	%Night.text = Db.text("campagna.durata") % [Expert.base(night), Nights.rounds(night)]

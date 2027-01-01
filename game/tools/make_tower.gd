@@ -3,6 +3,8 @@ extends SceneTree
 ## res://art/faro_torri.png   la torre: una colonna per ogni lanterna, una riga per ogni aspetto di KINDS
 ## res://art/faro_parti.png   ponteggio, mura e barili: tre righe a testa, dal primo aspetto all'ultimo; ogni colonna è
 ##                            un momento del crollo, la prima sono interi
+## res://art/faro_ossa.png    la stessa torre con l'aspetto di chi ha vinto tutto l'Esperto
+## res://art/faro_costole.png  le sue costole più larghe, da mettere davanti al ponteggio, a ogni momento del crollo
 ## res://art/faro_sale.png    dove cade il sale: rosso, da quale aspetto c'è il granello; verde, quanto si vede
 ## Uso: godot --headless --path game -s tools/make_tower.gd, poi un import del progetto.
 
@@ -30,29 +32,61 @@ func _initialize() -> void:
 
 
 static func build() -> Dictionary[String, Image]:
-	return {"res://art/faro_torri.png": _towers(), "res://art/faro_parti.png": _parts(), "res://art/faro_sale.png": _salt()}
+	return {"res://art/faro_torri.png": _towers(), "res://art/faro_ossa.png": _towers(true),
+		"res://art/faro_parti.png": _parts(), "res://art/faro_costole.png": _front_ribs(), "res://art/faro_sale.png": _salt()}
 
 
-static func _towers() -> Image:
+static func _towers(bones := false) -> Image:
 	var sheet := _empty(TOWER_CELL * Vector2i(Art.LANTERNS.size(), TowerUpgrades.KINDS.size()))
 	for row in TowerUpgrades.KINDS.size():
 		for lens in Art.LANTERNS.size():
-			_draw_tower(sheet, Vector2i(lens, row) * TOWER_CELL, lens, TowerUpgrades.KINDS[row])
+			_draw_tower(sheet, Vector2i(lens, row) * TOWER_CELL, lens, TowerUpgrades.KINDS[row], bones)
 	return sheet
 
 
-static func _draw_tower(sheet: Image, corner: Vector2i, lens: int, kind: StringName) -> void:
+static func _draw_tower(sheet: Image, corner: Vector2i, lens: int, kind: StringName, bones: bool) -> void:
 	var at := corner + MARGIN
 	var palette := Sprites.PALETTE.merged(Art.MORE)
+	var dark: float = Art.BONE_DARK.get(kind, 0.0)
+	for shade: String in Art.BONE:
+		palette[shade] = Art.BONE[shade].darkened(dark)
+	if bones:
+		for rib: Array in Art.RIBS:
+			_draw_rib(sheet, corner, rib, palette)
 	var body: Array = Sprites.TOWER.slice(ROOF_ROWS)
 	_blit(sheet, body, at + Vector2i(0, ROOF_ROWS), palette)
 	var top: Array = Sprites.TOWER.slice(0, ROOF_ROWS) if lens == 0 else Art.LANTERNS[lens]
 	var top_at := at + Vector2i(0 if lens == 0 else 2, ROOF_ROWS - top.size())
 	_blit(sheet, top.map(func(line: String) -> String: return _glass(line, kind)), top_at, palette)
+	if bones:
+		_blit(sheet, Art.SKULL, at + Art.SKULL_AT, palette)
 	if kind in Art.DOORS:
 		_blit(sheet, Art.DOORS[kind], at + Art.DOOR_AT, palette)
 	if kind == &"giorno":
 		_blit(sheet, Art.DAY_ROCK, at + Art.DAY_ROCK_AT, palette)
+
+
+## Una costola e la sua gemella. La luce viene da sinistra: dentro stanno in ombra.
+static func _draw_rib(image: Image, corner: Vector2i, rib: Array, palette: Dictionary) -> void:
+	for i: int in rib[1].size():
+		var x: int = rib[1][i]
+		var y: int = rib[0] + i
+		var twin := TOWER_CELL.x - 1 - x
+		# La punta è un quadretto solo.
+		if i > 0:
+			image.set_pixelv(corner + Vector2i(x + 1, y), palette["e"])
+			image.set_pixelv(corner + Vector2i(twin - 1, y), palette["e"])
+		image.set_pixelv(corner + Vector2i(x, y), palette["b"])
+		image.set_pixelv(corner + Vector2i(twin, y), palette["n"])
+
+
+static func _front_ribs() -> Image:
+	var cell := TowerUpgrades.PART_CELL
+	var drawing := _empty(cell)
+	_draw_rib(drawing, (cell - TOWER_CELL) / 2, Art.RIBS[0], Art.BONE)
+	var sheet := _empty(cell * Vector2i(TowerUpgrades.FALL_FRAMES, 1))
+	_add_fall(sheet, drawing, 0)
+	return sheet
 
 
 ## Una riga della lanterna con la luce che c'è in quell'aspetto. Cambia solo il vetro.
@@ -96,11 +130,16 @@ static func _parts() -> Image:
 			_blit(barrels, Art.BARREL, cell / 2 + at, Art.WOOD)
 		var drawings: Array[Image] = [scaffold, walls, barrels]
 		for part in drawings.size():
-			for frame in TowerUpgrades.FALL_FRAMES:
-				var amount := float(frame) / (TowerUpgrades.FALL_FRAMES - 1)
-				sheet.blit_rect(_fallen(drawings[part], amount), Rect2i(Vector2i.ZERO, cell),
-						cell * Vector2i(frame, part * stages + stage - 1))
+			_add_fall(sheet, drawings[part], part * stages + stage - 1)
 	return sheet
+
+
+## Mette in una riga della striscia tutti i momenti del crollo di un disegno.
+static func _add_fall(sheet: Image, drawing: Image, row: int) -> void:
+	var cell := drawing.get_size()
+	for frame in TowerUpgrades.FALL_FRAMES:
+		var amount := float(frame) / (TowerUpgrades.FALL_FRAMES - 1)
+		sheet.blit_rect(_fallen(drawing, amount), Rect2i(Vector2i.ZERO, cell), cell * Vector2i(frame, row))
 
 
 ## Un bastione di pietra al piede della torre, aperto davanti alla porta.

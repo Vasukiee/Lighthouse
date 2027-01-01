@@ -267,6 +267,11 @@ func max_hp() -> float:
 	return total
 
 
+## Vero se sulla barra la salute è già la massima: lì si arrotonda per eccesso.
+func is_full() -> bool:
+	return ceilf(hp - Combat.EPSILON) >= ceilf(max_hp() - Combat.EPSILON)
+
+
 ## Quanti metri illumina una luce, con la Lente che si ha adesso: allarga solo la Larga.
 func light_radius(mode: StringName) -> float:
 	var radius: float = Db.rules().luce.modi[mode].raggio_m
@@ -334,7 +339,8 @@ func passive_power(id: StringName) -> float:
 
 
 ## Generatore casuale sempre uguale a parità di seme, notte, round e scopo.
-func rng(purpose: String) -> RandomNumberGenerator:
+@warning_ignore("shadowed_variable", "shadowed_global_identifier")
+func rng(purpose: String, round := self.round) -> RandomNumberGenerator:
 	var generator := RandomNumberGenerator.new()
 	generator.seed = hash([Expert.draw(night, seed), round, purpose])
 	return generator

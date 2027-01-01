@@ -94,6 +94,8 @@ const GENTLE_STARTLE_FADE_S := 0.18
 const STARTLE_JUMP_PX := 5.0
 const WIDE_EYES := "occhi_spalancati"
 
+static var _art: Dictionary[String, Texture2D] = {}
+
 var kind: StringName
 ## Quale dei disegni ha adesso: è l'id, o uno di LOOKS.
 var look: StringName
@@ -153,6 +155,8 @@ var _hands: Array[Sprite2D] = []
 var _hand_places := PackedVector2Array()
 ## Come muore un boss: c'è da quando comincia a morire.
 var _death: BossDeath
+## Il suo ballo: c'è solo finché balla.
+var _dance: BossDance
 ## Per quale posto e quale luce sono già sistemate.
 var _placed_for := Vector3.INF
 
@@ -206,17 +210,18 @@ func _frame_of_breath(e: Enemy) -> int:
 	return 1 + clampi(int(filled * (_eye_count - 1)), 0, _eye_count - 2)
 
 
-## Mette il disegno del suo aspetto.
+## Mette il disegno del suo aspetto. Chi ballava riprende con quello nuovo.
 func _dress() -> void:
+	stop_dancing()
 	var looks: Array = LOOKS.get(kind, [kind])
 	look = looks[mini(_act, looks.size() - 1)]
-	body.texture = load(ART_PATH % [look, "corpo"])
+	body.texture = art(look, "corpo")
 	_dress_eyes(look)
 	if kind == Wreck.SHIP:
 		body.material = SHIP_MATERIAL
 	if look in BLACK_LOOKS and _black == null:
 		_black = Sprite2D.new()
-		_black.texture = load(ART_PATH % [look, "nero"])
+		_black.texture = art(look, "nero")
 		_black.hframes = BODY_FRAMES
 		_black.material = BODY_MATERIAL
 		_black.z_index = BossDeath.BLACK_Z
@@ -233,10 +238,10 @@ func _dress() -> void:
 
 ## Gli occhi di un disegno: ogni fotogramma è largo come uno del corpo dello stesso disegno.
 func _dress_eyes(whose: StringName) -> void:
-	var its_body: Texture2D = load(ART_PATH % [whose, "corpo"])
+	var its_body: Texture2D = art(whose, "corpo")
 	_eyes_look = whose
 	eyes.frame = 0
-	eyes.texture = load(ART_PATH % [whose, WIDE_EYES if is_startled() else "occhi"])
+	eyes.texture = art(whose, WIDE_EYES if is_startled() else "occhi")
 	@warning_ignore("integer_division")
 	eyes.hframes = eyes.texture.get_width() / (its_body.get_width() / BODY_FRAMES)
 
@@ -309,14 +314,23 @@ func pull(delta: float) -> bool:
 	return share == 1.0
 
 
+## Il disegno di una parte di `of`. Resta caricato: altrimenti, morto l'ultimo del suo tipo, il prossimo che nasce lo rilegge dal
+## disco a metà di un combattimento.
+static func art(of: StringName, part: String) -> Texture2D:
+	var path := ART_PATH % [of, part]
+	if path not in _art:
+		_art[path] = load(path)
+	return _art[path]
+
+
 ## Gli occhi di una creatura, tutti aperti e fermi, da mostrare fuori dall'arena. Senza bordi vuoti,
 ## così stanno al centro del loro riquadro.
 static func eyes_texture(new_kind: StringName) -> AtlasTexture:
 	if NemesisView.has(new_kind):
 		return NemesisView.still_eyes(new_kind)
 	var result := AtlasTexture.new()
-	result.atlas = load(ART_PATH % [new_kind, "occhi"])
-	var body_texture: Texture2D = load(ART_PATH % [new_kind, "corpo"])
+	result.atlas = art(new_kind, "occhi")
+	var body_texture: Texture2D = art(new_kind, "corpo")
 	@warning_ignore("integer_division")
 	var frame := Rect2i(0, 0, body_texture.get_width() / BODY_FRAMES, body_texture.get_height())
 	result.region = result.atlas.get_image().get_region(frame).get_used_rect()
@@ -329,6 +343,8 @@ func silhouette() -> Array:
 		var dying := _death.silhouette()
 		dying[2] += position
 		return dying
+	if _dance != null and _dance.visible:
+		return _dance.silhouette(self)
 	var size := body.get_rect().size
 	return [body.texture, Rect2(Vector2(body.frame * size.x, 0), size), position + body.position - size / 2.0, body.flip_h]
 
@@ -468,7 +484,7 @@ func startle() -> void:
 	var was_startled := is_startled()
 	_startled_s = 0.0
 	if not was_startled:
-		eyes.texture = load(ART_PATH % [_eyes_look, WIDE_EYES])
+		eyes.texture = art(_eyes_look, WIDE_EYES)
 	_show_startle()
 
 
@@ -483,7 +499,7 @@ func startle_mark() -> Sprite2D:
 func _show_startle() -> void:
 	_startle_mark.visible = is_startled()
 	if not is_startled():
-		eyes.texture = load(ART_PATH % [_eyes_look, "occhi"])
+		eyes.texture = art(_eyes_look, "occhi")
 		return
 	var left := STARTLE_S - _startled_s
 	var top := -(body.texture.get_height() + STARTLE_TEXTURE.get_height()) / 2.0 - 1.0
@@ -519,6 +535,32 @@ func fade(delta: float) -> bool:
 	return modulate.a == 0.0
 
 
+## Balla: `turns` sono i giri di ballo già fatti. Va chiamato dopo animate().
+func dance(turns: float) -> void:
+	if _dance == null:
+		_dance = BossDance.new()
+		add_child(_dance)
+		_dance.setup(self)
+	_dance.show_at(turns, self)
+
+
+## Dove sta adesso il centro di chi balla.
+func dance_centre() -> Vector2:
+	return position + (_dance.offset(body.flip_h) if _dance != null else Vector2.ZERO)
+
+
+func is_dancing() -> bool:
+	return _dance != null
+
+
+## Torna il disegno di sempre.
+func stop_dancing() -> void:
+	if _dance != null:
+		_dance.leave(self)
+		_dance.queue_free()
+		_dance = null
+
+
 ## Per quanto ancora lo si guarda morire, in secondi: 0 per chi sfuma e basta.
 func death_left_s() -> float:
 	if not BossDeath.has(look):
@@ -529,6 +571,7 @@ func death_left_s() -> float:
 func _die(delta: float) -> bool:
 	if _death == null:
 		_death = BossDeath.new()
+		stop_dancing()
 		_death.setup(self)
 		add_child(_death)
 		for part: Sprite2D in [body, eyes, mark, _startle_mark]:

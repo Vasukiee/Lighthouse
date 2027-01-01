@@ -47,6 +47,31 @@ func test_choosing() -> void:
 			_free()
 
 
+## Che cosa si riceve lasciandoli tutti si legge prima, sul riquadro e sul pulsante: della salute quanta ne entra davvero.
+func test_leaving_says_what_you_get() -> void:
+	var amounts: Dictionary = Db.rules().artefatti.lascia
+	for canvas in CANVASES:
+		for case: Array in [[0.0, "olio", amounts.olio[1]], [0.4, "olio", amounts.olio[1]], [12.0, "salute", 12], [50.0, "salute", amounts.salute[1]]]:
+			var c := Play.debug_controller(8)
+			var s := c.state
+			s.artifact = &""
+			s.offered_artifacts.assign([&"campana", &"razzo"])
+			s.hp = s.max_hp() - case[0]
+			var play := await _play_with(c, canvas)
+			_run(play, Play.GUARD_S)
+			var gift: String = Db.text("gioco.guadagno.%s" % case[1]) % case[2]
+			ok(gift in _texts(_offer(play)), "%s in %s" % [gift, _texts(_offer(play))])
+			var confirm: Button = _offer(play).get_node("%Confirm")
+			_tap(_offer(play).entries[&""].get_node("%Tap").get_global_rect().get_center())
+			eq(confirm.text, Db.text("offerta.conferma.lascia") % gift)
+			await _settle()
+			_check_controls(play, Rect2(Vector2.ZERO, canvas), gift)
+			var before := [Hud.shown(s.hp), s.oil]
+			_tap(confirm.get_global_rect().get_center())
+			eq([Hud.shown(s.hp) - before[0], s.oil - before[1]], [case[2], 0] if case[1] == "salute" else [0, case[2]], gift)
+			_free()
+
+
 func test_back_from_the_offer_goes_to_the_menu() -> void:
 	var play := await _offering(&"", [&"campana", &"razzo"])
 	var asked := [0]

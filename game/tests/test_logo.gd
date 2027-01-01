@@ -163,6 +163,86 @@ func test_jaw_claps_twice() -> void:
 	_close()
 
 
+## Il primo tocco sul teschio fa volare il cappello, e il logo dura solo un poco di più.
+func test_the_hat_flies_off() -> void:
+	for at: float in [LogoScreen.JOKE_FROM_S + 0.01, 2.0, LogoScreen.JOKE_TO_S - 0.02]:
+		await _open()
+		_logo.volume = func() -> float: return 0.25
+		_run_to(at)
+		_touch(_on_skull(), true)
+		_touch(_on_skull(), false)
+		eq([_finishes, _logo.get_node("%Skull").texture, _logo.get_node("%Hat").visible], [0, LogoScreen.HEAD, true])
+		near(_logo.get_node("%Jingle").volume_linear, 0.25, 0.001)
+		var elapsed := at
+		var looked := {}
+		while _finishes == 0 and elapsed < 10.0:
+			_logo._process(FRAME_S)
+			elapsed += FRAME_S
+			var eyes: Vector2 = _logo.get_node("%Eyes").position
+			looked[eyes] = true
+			ok(eyes.length() <= LogoScreen.EYES_PX * 1.5, "gli occhi restano nelle orbite: %s" % eyes)
+		ok(elapsed <= LogoScreen.DURATION_S + LogoScreen.JOKE_S + 2.0 * FRAME_S, "toccato a %.2f finisce a %.2f" % [at, elapsed])
+		ok(looked.size() > 2)
+		eq([_logo.get_node("%Eyes").texture, _logo.get_node("%Eyes").position, _logo.get_node("%Jaw").position], [LogoScreen.EYES_FLAT, Vector2.ZERO, Vector2.ZERO], "alla fine fissa e basta")
+		eq(_logo.get_node("%Hat").visible, false)
+		_close()
+
+
+## Chi ha fretta salta come prima: al buio, fuori dal teschio, al secondo tocco e con il gesto "indietro".
+func test_the_joke_never_holds_anyone() -> void:
+	for case: Array in [[0.3, true], [2.0, false], [LogoScreen.JOKE_TO_S + 0.1, true]]:
+		await _open()
+		_run_to(case[0])
+		_touch(_on_skull() if case[1] else Vector2(180, 790), false)
+		eq([_finishes, _logo.get_node("%Hat").visible], [1, false], str(case))
+		_close()
+	for back: bool in [false, true]:
+		await _open()
+		_logo.volume = func() -> float: return 0.0
+		_run_to(2.0)
+		_touch(_on_skull(), false)
+		_logo._process(FRAME_S)
+		eq(_finishes, 0)
+		if back:
+			_viewport.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+			await _settle()
+		else:
+			_touch(_on_skull(), false)
+		eq(_finishes, 1)
+		_close()
+	# Il motore lascia le voci fermate solo ai giri audio dopo.
+	for i in 20:
+		await (Engine.get_main_loop() as SceneTree).process_frame
+		OS.delay_msec(10)
+
+
+## Testa e cappello insieme sono il teschio di sempre.
+func test_hat_and_head_make_the_skull() -> void:
+	var made := LogoScreen.HEAD.get_image()
+	made.convert(Image.FORMAT_RGBA8)
+	var hat := (load("res://art/logo_cappello.png") as Texture2D).get_image()
+	hat.convert(Image.FORMAT_RGBA8)
+	made.blend_rect(hat, Rect2i(Vector2i.ZERO, hat.get_size()), Vector2i.ZERO)
+	var whole := (load("res://art/logo_teschio.png") as Texture2D).get_image()
+	whole.convert(Image.FORMAT_RGBA8)
+	var different := 0
+	for y in whole.get_height():
+		for x in whole.get_width():
+			var a := made.get_pixel(x, y)
+			var b := whole.get_pixel(x, y)
+			different += int(a.a != b.a or b.a > 0.0 and not a.is_equal_approx(b))
+	eq(different, 0)
+
+
+func _run_to(time: float) -> void:
+	while _logo._time < time:
+		_logo._process(FRAME_S)
+
+
+func _on_skull() -> Vector2:
+	return _logo.get_node("%Picture").get_global_transform() * LogoScreen.EYES_AT
+
+
 func _strength(part: String) -> float:
 	return _logo.get_node(part).material.get_shader_parameter(&"strength")
 

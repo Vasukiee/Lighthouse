@@ -222,7 +222,10 @@ func _build_ruin() -> void:
 	_ruin = TowerFall.new()
 	_ruin.lit = _arena.upgrades.tower_image(&"acceso")
 	_ruin.unlit = _arena.upgrades.tower_image(&"buio")
+	_ruin.bones = _arena.upgrades.bones
 	_ruin.z_index = _arena.tower.z_index
+	# Senza, a tre pixel per quadretto la torre che si rovescia viene a righe.
+	_ruin.position = TowerUpgrades.NUDGE
 	_ruin.visible = false
 	add_child(_ruin)
 

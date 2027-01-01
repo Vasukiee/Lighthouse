@@ -63,9 +63,10 @@ static func vary(bot: BotReasoned, number: int, attempt: int) -> BotReasoned:
 	rng.seed = hash([number, attempt, "winnable"])
 	# Le carte migliori restano davanti, mescolate a gruppi.
 	var ranking: Array[StringName] = []
-	for i in range(0, bot.ranking.size(), 10):
-		ranking.append_array(RunState.shuffled(bot.ranking.slice(i, i + 10), rng))
-	bot.ranking = ranking
+	var usual: Array[StringName] = bot.ranking.filter(func(id: StringName) -> bool: return id not in BotReasoned.LATE_CARDS)
+	for i in range(0, usual.size(), 10):
+		ranking.append_array(RunState.shuffled(usual.slice(i, i + 10), rng))
+	bot.ranking = ranking + BotReasoned.LATE_CARDS
 	bot.rotation = RunState.shuffled(bot.rotation, rng)
 	bot.reads_preview = rng.randf() < 0.7
 	for id: StringName in bot.light_by_character:

@@ -141,6 +141,68 @@ func test_keeping_the_old_one() -> void:
 	eq(c.state.artifact, first)
 
 
+## Chi non ne ha nessuno e li lascia tutti riceve salute, mai oltre la massima, o olio se sulla barra il faro è pieno.
+func test_leaving_them_all() -> void:
+	var amounts: Dictionary = Db.rules().artefatti.lascia
+	for i in ROUNDS.size():
+		for missing: float in [60.0, 12.0, 1.0, 0.4, 0.0]:
+			var s := _at_offer(ROUNDS[i])
+			# Il suo prezzo è la salute di fine round, non questa.
+			s.cards.append(&"olio_nero")
+			s.hp = s.max_hp() - missing
+			var label := "round %d, mancano %s" % [ROUNDS[i], missing]
+			var heals := missing >= 1.0
+			eq(Artifacts.left_gift(s), {loot = &"salute" if heals else &"olio", amount = amounts.salute[i] if heals else amounts.olio[i]}, label)
+			eq(Artifacts.take(s, &""), true)
+			near(s.hp, s.max_hp() - (maxf(0.0, missing - amounts.salute[i]) if heals else missing), 0.001, label)
+			eq([s.oil, s.artifact], [20 if heals else 20 + amounts.olio[i], &""], label)
+			eq(Artifacts.left_gift(s), {}, "una volta sola")
+
+
+## Chi ne ha già uno e lo tiene, o ne prende uno, non riceve niente.
+func test_no_gift_with_an_artifact() -> void:
+	for owned: StringName in [&"", &"catrame"]:
+		for missing: float in [0.0, 50.0]:
+			for takes: bool in [false, true]:
+				if owned == &"" and not takes:
+					continue
+				var s := _at_offer(8, owned)
+				s.hp = s.max_hp() - missing
+				eq(Artifacts.left_gift(s).is_empty(), owned != &"")
+				eq(Artifacts.take(s, s.offered_artifacts[0] if takes else &""), true)
+				eq([s.hp, s.oil], [s.max_hp() - missing, 20])
+
+
+## Vale ovunque il mare porti qualcosa: partita libera, campagna, mappe ed Esperto.
+func test_the_gift_is_everywhere() -> void:
+	for night: int in [0, 4, 101, 102, 103, 204]:
+		var s := RunState.new_run(4, night)
+		s.char_order.assign(Nights.teams(night)[0])
+		s.artifact = &""
+		s.round = 3
+		Artifacts.offer(s)
+		eq(s.offered_artifacts.is_empty(), false, "notte %d" % night)
+		var oil := s.oil
+		s.hp = s.max_hp()
+		Artifacts.take(s, &"")
+		eq(s.oil - oil, Db.rules().artefatti.lascia.olio[0], "notte %d" % night)
+
+
+## Si salva con la scelta, e riprendendo non arriva di nuovo.
+func test_the_gift_arrives_once() -> void:
+	for missing: float in [0.0, 40.0]:
+		var c := _to_offer(4, SaveStore.new(temp_dir()))
+		c.state.hp = c.state.max_hp() - missing
+		var before := [c.state.hp, c.state.oil]
+		eq(c.choose_artifact(&""), true)
+		ok([c.state.hp, c.state.oil] != before)
+		for i in 2:
+			var again := RunController.new(SaveStore.new(temp_dir()))
+			eq(again.resume(), true)
+			eq(again.state.to_dict(), c.state.to_dict())
+			eq(again.choose_artifact(&""), false)
+
+
 func test_resume_on_the_offer() -> void:
 	var store := SaveStore.new(temp_dir())
 	var c := _to_offer(4, store)
@@ -372,6 +434,18 @@ func _start(number_seed: int, store: SaveStore = null) -> RunController:
 	c.start(number_seed)
 	c.choose_order(ORDER)
 	return c
+
+
+## Lo stato di una partita libera a un'offerta, con un po' di Mura.
+func _at_offer(number: int, owned := &"") -> RunState:
+	var s := RunState.new_run(4)
+	s.char_order = ORDER.duplicate()
+	s.round = number
+	s.phase = &"prep"
+	s.upgrades[&"mura"] = 3
+	s.artifact = owned
+	Artifacts.offer(s)
+	return s
 
 
 ## Una partita alla prima offerta.

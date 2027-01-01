@@ -164,7 +164,7 @@ func choose_order(ids: Array[StringName]) -> bool:
 func choose_card(id: StringName) -> bool:
 	if not _in_phase(&"card") or not Deck.take(state, id):
 		return false
-	state.phase = &"prep"
+	_begin_prep()
 	_commit()
 	return true
 
@@ -238,6 +238,14 @@ func choose_wave(heavy: bool) -> bool:
 	if not _is_preparing() or not Maps.has_two_waves(state):
 		return false
 	state.map.heavy = heavy
+	_commit()
+	return true
+
+
+## Apre una delle navi al largo, dove ci sono: una per preparazione, senza ripensamenti. `index` come in Ships.offered().
+func open_ship(index: int) -> bool:
+	if not _is_preparing() or not Ships.open(state, index):
+		return false
 	_commit()
 	return true
 
@@ -328,7 +336,7 @@ func finish_combat() -> bool:
 	if (state.round - 1) % Db.rules().partita.round_per_blocco == 0:
 		_enter_character()
 	else:
-		state.phase = &"prep"
+		_begin_prep()
 		Artifacts.offer(state)
 	_commit()
 	return true
@@ -443,6 +451,12 @@ func _in_phase(phase: StringName) -> bool:
 ## Falso anche in preparazione, finché c'è un artefatto da scegliere.
 func _is_preparing() -> bool:
 	return _in_phase(&"prep") and state.offered_artifacts.is_empty()
+
+
+## La nave del patto si apre qui, prima di ogni scelta: ciò che ha dato si salva insieme alla fase nuova, e non arriva due volte.
+func _begin_prep() -> void:
+	state.phase = &"prep"
+	Ships.receive_gift(state)
 
 
 func _begin_combat() -> void:

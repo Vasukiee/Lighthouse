@@ -218,7 +218,7 @@ func test_falo_brings_more_enemies() -> void:
 			s.cards.assign([&"falo"] if i % 2 == 1 else [])
 			totals[i] += _count(RoundGen.waves(s)[i / 2])
 	near(float(totals[1]) / totals[0], 1.08, 0.05)
-	near(float(totals[3]) / totals[2], 1.33 / 1.25, 0.05)
+	near(float(totals[3]) / totals[2], 1.38 / 1.3, 0.05)
 
 
 ## Anche con il boss, quando i nemici sono pochi e l'arrotondamento potrebbe mangiarsi il prezzo.
@@ -337,10 +337,10 @@ func test_save_roundtrip() -> void:
 func test_impossible_saves() -> void:
 	var good := _ready_to_fight(4).state.to_dict()
 	eq(SaveStore._run_problem(good), "")
-	for wrong: Variant in [{}, 3, {heavy = true}, {heavy = 1, heavies = [], known = []},
-			{heavy = false, heavies = [1], known = []}, {heavy = false, heavies = [] as Array[int], known = [&"mostro"] as Array[StringName]},
-			{heavy = false, heavies = [4] as Array[int], known = [] as Array[StringName]},
-			{heavy = false, heavies = [] as Array[int], known = [&"larva"] as Array[StringName]}]:
+	for wrong: Variant in [{}, 3, {heavy = true}, {heavy = 1, heavies = [], known = [], opened = {}},
+			{heavy = false, heavies = [1], known = [], opened = {}}, {heavy = false, heavies = [] as Array[int], known = [&"mostro"] as Array[StringName], opened = {}},
+			{heavy = false, heavies = [4] as Array[int], known = [] as Array[StringName], opened = {}},
+			{heavy = false, heavies = [] as Array[int], known = [&"larva"] as Array[StringName], opened = {}}]:
 		var data := good.duplicate(true)
 		data[&"map"] = wrong
 		ok(SaveStore._run_problem(data) != "", str(wrong))

@@ -18,6 +18,8 @@ const BUS := &"Musica"
 const THEME_PATH := DIR + "nemesi/tema_%d_%s.ogg"
 ## Quanto ci mette un tema a sfumare quando il duello finisce.
 const THEME_FADE_S := 1.2
+## Quanto ci mette la musica a lasciare il posto al brano di un boss che balla, e poi a riprenderselo.
+const GUEST_FADE_S := 0.8
 ## Come il limite dei suoni: insieme non superano il massimo, nemmeno mentre due brani si incrociano.
 const LIMIT_DB := -6.0
 ## Quanto ci mettono mare e musica, o due brani, a darsi il cambio.
@@ -65,6 +67,11 @@ var _in_background := false
 ## Il tema del duello: c'è da quando comincia. Suona solo nel silenzio, cioè dopo stop().
 var _theme: Track
 var _theme_on := false
+## Il brano di un boss che balla, e quale: finché c'è, quello della partita aspetta.
+var _guest: Track
+var _guest_id := &""
+## Quanto il suono arriva dopo. Chiederlo costa: si fa una volta per brano.
+var _guest_late_s := 0.0
 
 
 ## Il file di un tema.
@@ -177,6 +184,47 @@ func theme_player() -> AudioStreamPlayer:
 	return _theme.player if _theme != null else null
 
 
+## Il brano di un boss che balla, dall'inizio e subito a piena forza; con &"" torna quello di prima. Si può ripetere a ogni
+## fotogramma. Vale solo mentre si sente la musica della partita.
+func set_guest(id: StringName) -> void:
+	if mode != Mode.MUSIC or id == _guest_id:
+		return
+	_guest_id = id
+	_fade_s = GUEST_FADE_S
+	if id != &"":
+		if _guest == null:
+			_guest = Track.new()
+			_guest.player.bus = BUS
+			add_child(_guest.player)
+		_guest.player.stream = load(path_of(id))
+		_guest.level = 1.0
+		_guest_late_s = AudioServer.get_output_latency()
+		_guest.player.play()
+	_apply()
+
+
+## A che punto è il brano di chi balla, in secondi, per come si sente: dal telefono il suono esce un po' dopo.
+func guest_s() -> float:
+	if _guest == null or not _guest.player.playing:
+		return 0.0
+	var at := _guest.player.get_playback_position() + AudioServer.get_time_since_last_mix() - _guest_late_s
+	return fposmod(at, _guest.player.stream.get_length())
+
+
+## Dove è arrivato davvero il file, senza il ritardo con cui si sente: i suoni del gioco escono con lo stesso ritardo.
+func guest_file_s() -> float:
+	return _guest.player.get_playback_position() + AudioServer.get_time_since_last_mix() \
+			if _guest != null and _guest.player.playing else 0.0
+
+
+func seek_guest(to_s: float) -> void:
+	_guest.player.seek(fposmod(to_s, _guest.player.stream.get_length()))
+
+
+func guest_player() -> AudioStreamPlayer:
+	return _guest.player if _guest != null else null
+
+
 ## Fa scorrere le dissolvenze, a tempo vero: la velocità della partita non c'entra. Lo chiama _process().
 func advance(delta: float) -> void:
 	_move(delta / _fade_s if _fade_s > 0.0 else 1.0)
@@ -210,10 +258,14 @@ func _move(step: float) -> void:
 		_voices[i].level = move_toward(_voices[i].level, 1.0 if _is_wanted(i) else 0.0, step)
 	if _theme != null:
 		_theme.level = move_toward(_theme.level, 1.0 if is_theme_on() else 0.0, step)
+	if mode != Mode.MUSIC:
+		_guest_id = &""
+	if _guest != null:
+		_guest.level = move_toward(_guest.level, 0.0 if _guest_id == &"" else 1.0, step)
 
 
 func _is_wanted(index: int) -> bool:
-	return mode == Mode.MUSIC and index == current
+	return mode == Mode.MUSIC and index == current and _guest_id == &""
 
 
 func _apply() -> void:
@@ -233,6 +285,11 @@ func _apply() -> void:
 			_theme_on = false
 			_theme.player.stop()
 		_theme.player.stream_paused = _in_background
+	if _guest != null:
+		_guest.player.volume_linear = _loudness(_guest.level) * _pause_level
+		if _guest.level == 0.0:
+			_guest.player.stop()
+		_guest.player.stream_paused = _in_background
 
 
 ## A metà strada chi esce e chi entra valgono ognuno il 71%: insieme hanno sempre la stessa forza.

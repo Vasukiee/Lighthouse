@@ -12,7 +12,7 @@ var _rng := RandomNumberGenerator.new()
 var _hero_rng := RandomNumberGenerator.new()
 ## Lo stesso per gli artefatti.
 var _artifact_rng := RandomNumberGenerator.new()
-## E per le ondate.
+## E per le ondate e le navi.
 var _wave_rng := RandomNumberGenerator.new()
 
 
@@ -60,6 +60,12 @@ func light(s: RunState) -> StringName:
 ## Quale di due ondate attirare.
 func wants_heavy(_s: RunState) -> bool:
 	return _wave_rng.randf() < 0.5
+
+
+## Quale nave aprire, -1 per nessuna.
+func wants_ship(s: RunState) -> int:
+	var ships := Ships.offered(s)
+	return -1 if ships.is_empty() else _wave_rng.randi_range(0, ships.size()) - 1
 
 
 ## Una delle proposte, o &"" per lasciarle.

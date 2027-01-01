@@ -19,6 +19,7 @@ const CREDITS: PackedScene = preload("res://ui/credits.tscn")
 const DIARY: PackedScene = preload("res://ui/diary.tscn")
 const ORDER: PackedScene = preload("res://ui/order.tscn")
 const CARDS: PackedScene = preload("res://ui/cards.tscn")
+const SHIPS: PackedScene = preload("res://ui/ships.tscn")
 const PLAY: PackedScene = preload("res://ui/play.tscn")
 const RESULT: PackedScene = preload("res://ui/result.tscn")
 const BESTIARY: PackedScene = preload("res://ui/bestiary.tscn")
@@ -47,6 +48,8 @@ var luck := func() -> float: return randf()
 var _covered: Play
 ## La velocità scelta resta anche cambiando schermata.
 var _speed := 1
+## Il seme e il round in cui si sono già viste le navi. Chi chiude l'app senza averne aperta una le ritrova.
+var _past_ships: Array[int] = []
 ## Gli avvisi che la schermata di gioco non ha fatto in tempo a mostrare: li mostra la prossima.
 var _notices: Array[StringName] = []
 var _guard_left := 0.0
@@ -108,6 +111,8 @@ func _notification(what: int) -> void:
 
 
 func show_menu() -> void:
+	# Una notte vinta può aver cambiato il faro.
+	Looks.follow(store.profile())
 	var menu: MenuScreen = MENU.instantiate()
 	menu.run = store.load_run()
 	menu.unreadable = not store.last_error.is_empty()
@@ -182,6 +187,9 @@ func show_phase() -> void:
 			if _forced_boss != &"" and controller.state.phase == &"prep":
 				controller.skip_to_boss(_forced_boss)
 			Looks.follow(store.profile())
+			if _must_choose_ship():
+				_show_ships()
+				return
 			var play: Play = PLAY.instantiate()
 			play.controller = controller
 			play.sfx = sfx
@@ -218,6 +226,25 @@ func show_phase() -> void:
 			_show_result()
 
 
+## Le navi si scelgono prima di arrivare al faro, in ogni round in cui ce ne sono, e dopo l'artefatto se il mare ne porta: con
+## quello in sospeso non se ne può aprire nessuna. Dopo averne aperta una non si torna qui.
+func _must_choose_ship() -> bool:
+	var s := controller.state
+	return s.phase == &"prep" and s.offered_artifacts.is_empty() and s.round not in s.map.opened and not Ships.offered(s).is_empty() \
+			and _past_ships != [s.seed, s.round]
+
+
+func _show_ships() -> void:
+	var ships: ShipsScreen = SHIPS.instantiate()
+	ships.controller = controller
+	ships.sfx = sfx
+	ships.gentle = settings.fewer_flashes
+	ships.finished.connect(func() -> void:
+		_past_ships.assign([controller.state.seed, controller.state.round])
+		show_phase())
+	_show(ships)
+
+
 ## Per le copie di prova: la Nemesi chiesta arriva quando combatte il suo eroe, e nessun'altra. Senza il suo eroe
 ## arriva quella del primo.
 func _force_nemesis(team: Array[StringName]) -> void:
@@ -234,6 +261,14 @@ func _change_look(hero: StringName, on: bool) -> void:
 		Looks.follow(profile)
 		if screen is Play or screen is OrderScreen:
 			screen.refresh_looks()
+
+
+func _change_tower(on: bool) -> void:
+	var profile := store.profile()
+	if Campaign.wear_bones(profile, on) and store.save_profile(profile):
+		Looks.follow(profile)
+		if screen is CampaignScreen:
+			screen.refresh_tower()
 
 
 ## Toglie la schermata di gioco ma ne tiene il campo, così il resoconto comincia da ciò che si stava guardando.
@@ -315,6 +350,8 @@ func _show_credits(then: Callable) -> void:
 
 ## `first_night` come in CampaignScreen.
 func _show_campaign(first_night := 0) -> void:
+	# Una notte vinta può aver cambiato il faro.
+	Looks.follow(store.profile())
 	var page: CampaignScreen = CAMPAIGN.instantiate()
 	page.first_night = first_night
 	page.profile = store.profile()
@@ -324,6 +361,7 @@ func _show_campaign(first_night := 0) -> void:
 	page.night_requested.connect(_begin_night)
 	page.continue_requested.connect(_continue.bind(RunState.Kind.NIGHT))
 	page.diary_requested.connect(func() -> void: _show_diary(page.night))
+	page.bones_requested.connect(_change_tower)
 	page.page_changed.connect(_guard)
 	page.closed.connect(show_menu)
 	_show(page)
@@ -442,6 +480,7 @@ func _show_bestiary() -> void:
 	# Una copia: i segni "nuovo" restano per tutta la visita, nel profilo sono già letti.
 	page.bestiary = profile.bestiary.duplicate(true)
 	page.gentle = settings.fewer_flashes
+	page.luck = luck
 	page.nemeses = {}
 	for id: StringName in profile.nemesi.met:
 		page.nemeses[id] = {level = Nemeses.level(profile, id), is_new = Nemeses.is_new(profile, id)}
@@ -581,7 +620,7 @@ func _go_back() -> void:
 
 ## Vero nelle schermate di una partita in cui non si combatte.
 func _is_between_fights() -> bool:
-	return screen is OrderScreen or screen is CardsScreen or screen is ResultScreen
+	return screen is OrderScreen or screen is CardsScreen or screen is ShipsScreen or screen is ResultScreen
 
 
 func _show(new_screen: Control) -> void:
@@ -595,7 +634,7 @@ func _show(new_screen: Control) -> void:
 	if screen is CreditsScreen:
 		music.play_out()
 	elif not screen is SettingsScreen:
-		music.follow(controller.state if screen is Play or screen is CardsScreen else null)
+		music.follow(controller.state if screen is Play or screen is CardsScreen or screen is ShipsScreen else null)
 	# Partita e titoli di coda tengono conto da soli dell'area sicura: il buio arriva fino ai bordi.
 	var place: Control = %Stage if new_screen is Play or new_screen is CreditsScreen else %Safe
 	place.add_child(new_screen)

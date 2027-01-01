@@ -45,7 +45,8 @@ static func side() -> float:
 	return deg_to_rad(Db.boss(SHIP).lato_gradi)
 
 
-## Quanti Rematori ci sono in ogni ondata. Il Falò ne aggiunge in proporzione, almeno uno in tutto.
+## Quanti Rematori ci sono in ogni ondata. Il Falò ne aggiunge in proporzione, almeno uno in tutto. Chi viene dalle navi
+## spogliate, o da un agguato in questo round, parte dopo che lui è affondato: lì escono tutti, comunque vada.
 static func rowers(s: RunState) -> Array[int]:
 	var result: Array[int] = []
 	var more: float = Db.card(&"falo").piu_nemici if s.has_card(&"falo") else 0.0
@@ -58,6 +59,10 @@ static func rowers(s: RunState) -> Array[int]:
 		total += result[-1]
 	if more > 0.0 and total == usual and usual > 0:
 		result[0] += 1
+	var later := range(result.size() - 1, -1, -1).filter(func(i: int) -> bool: return Db.boss(SHIP).ondate[i].fase != COMING)
+	var extra := roundi(usual * Ships.ambush(s)) + (Ships.crew(s) if s.is_last_round() else 0)
+	for i in extra if not later.is_empty() else 0:
+		result[later[i % later.size()]] += 1
 	return result
 
 
@@ -225,6 +230,11 @@ func on_death(e: Enemy) -> void:
 		_uncover()
 
 
+## Da quanto è al largo, in secondi di gioco.
+func away_s() -> float:
+	return _away_t
+
+
 ## Riparte da dove aspettava.
 func _rise() -> void:
 	ship.is_sunk = false
@@ -274,7 +284,7 @@ func _send(index: int) -> void:
 		e.is_rounding = e.is_hiding
 
 
-## Quale dei due numeri di un'ondata vale: il primo, o il secondo se è l'ultimo round.
+## Quale dei due numeri di un'ondata vale: il primo, o il secondo se è l'ultimo round, anche dove i round sono dieci.
 static func _late(s: RunState) -> int:
 	return int(s.is_last_round())
 

@@ -11,8 +11,11 @@ var ranking: Array[StringName] = [
 	&"strappo", &"acqua_nera", &"fossa_comune", &"luce_pulita", &"emostasi", &"terra_di_sutura", &"diagnosi",
 	&"pescato_fresco", &"sangue_nell_acqua", &"sangue_amaro", &"acque_basse", &"ricucire", &"stoppino_corto",
 	&"occhio_nel_buio", &"terzo_occhio", &"voci_nella_nebbia", &"ultimo_metro", &"fame_di_terra", &"turno_di_notte",
-	&"debito", &"falo", &"occhi_chiusi", &"nome_sulla_lapide",
+	&"debito", &"roba_altrui", &"falo", &"occhi_chiusi", &"nome_sulla_lapide",
 ]
+## Le carte arrivate quando le misure c'erano già: dove non possono uscire restano fuori da ogni mescolio della graduatoria,
+## e le partite di prima restano uguali.
+const LATE_CARDS: Array[StringName] = [&"roba_altrui"]
 ## I primi acquisti, in ordine. Finiti questi si segue `rotation`, più volte.
 var plan: Array[StringName] = [
 	&"riserva", &"riserva", &"mura", &"mura", &"riparazione", &"riparazione",
@@ -58,6 +61,15 @@ var weights_of_guardian := {&"naufrago": 1.0, &"levriero": 1.0, &"grappolo": 1.0
 var heavy_until := 2
 ## Quanto in più può pesare la pesante per sceglierla.
 var heavy_slack := 1.0
+
+## Come sceglie tra le navi al largo, vedi simulate.gd.
+var ship_habit := "reads"
+## Quanti Rematori in più regge ognuno, se combatte per ultimo, prima che diventino un guaio. Senza guardare chi è, `bears_any`.
+var bears := {&"becchino": 22.0, &"veggente": 28.0, &"guardiano": 42.0, &"cerusico": 22.0, &"pescatore": 26.0}
+var bears_any := 26.0
+## Quanto pesa in olio l'ultimo Rematore che regge, e quanto un agguato che raddoppia l'ondata.
+var rower_price := 30.0
+var ambush_price := 100.0
 
 
 func pick_card(_s: RunState, offered: Array[StringName]) -> StringName:
@@ -220,6 +232,65 @@ func _weigh(s: RunState, wave: Array) -> float:
 		mean += worth[kind] / unknown.size()
 	return wave.reduce(func(sum: float, entry: Dictionary) -> float:
 		return sum + entry.count * (mean if entry.kind == &"" or wave_habit == "sizes" else worth[entry.kind]), 0.0)
+
+
+## Quale nave apre, -1 se nessuna. Delle navi sa solo le lune, e che cosa c'è di solito dentro.
+func wants_ship(s: RunState) -> int:
+	var ships := Ships.offered(s)
+	if ships.is_empty():
+		return -1
+	var big := Ships.brightest(ships)
+	var number := ship_habit.get_slice(":", 1).to_int()
+	match ship_habit.get_slice(":", 0):
+		"none":
+			return -1
+		"big":
+			return big
+		"small":
+			return 1 - big
+		"early":
+			return big if s.round <= number else -1
+		"cap":
+			# La più luminosa finché i Rematori in attesa non passano quel numero.
+			for index: int in [big, 1 - big]:
+				if Ships.crew(s) + _rowers_of(s, ships[index].moons) <= number:
+					return index
+			return -1
+	var result := -1
+	var best := 0.0
+	for index in ships.size():
+		var worth := _ship_worth(s, ships[index].moons)
+		if worth > best:
+			best = worth
+			result = index
+	return result
+
+
+static func _rowers_of(s: RunState, moons: int) -> int:
+	return Nights.rule(s.night, &"navi").rematori[moons - 1]
+
+
+## Quanto conviene, in olio, una nave con quelle lune: la media di ciò che può esserci dentro, contando quanto serve adesso,
+## meno i Rematori che si aggiungono e il rischio di un agguato.
+func _ship_worth(s: RunState, moons: int) -> float:
+	var rules: Dictionary = Nights.rule(s.night, &"navi")
+	var usual: float = rules.bottino[moons - 1] * (rules.fortuna[0] + rules.fortuna[1]) / 2.0
+	var growth: float = 1.0 + rules.cresce * (s.round - 1)
+	var health := s.hp / s.max_hp()
+	var left := float(s.total_rounds() - s.round + 1) / s.total_rounds()
+	var loot: float = rules.olio * usual * growth * (0.6 + 0.8 * left) + rules.valore_occhi * usual * growth * 1.3 \
+			+ minf(rules.salute * usual, s.max_hp() - s.hp) * (3.5 if health < 0.35 else 2.0 if health < 0.6 else 0.8)
+	var most: float = bears_any if ship_habit == "plain" else bears[s.char_order[-1]]
+	var price := 0.0
+	var crew := Ships.crew(s)
+	for i in _rowers_of(s, moons):
+		var share := (crew + i + 1) / most
+		price += rower_price * share * share * share
+	var danger: float = rules.piu_nemici[moons - 1] * ambush_price \
+			* (4.0 if health < 0.35 else 2.0 if health < 0.6 else 1.0 if health < 0.85 else 0.6) \
+			* (1.5 if RoundGen.is_boss_round(s.round) else 1.0) * (0.5 + 0.1 * s.round)
+	var risk: float = rules.agguato[moons - 1]
+	return (1.0 - risk) * (loot / 3.0 - price) - risk * danger
 
 
 ## La migliore delle proposte se vale più dell'artefatto che ha, altrimenti &"". Poi lascia che scatti da solo.

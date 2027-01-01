@@ -15,6 +15,8 @@ const ENTRY_PX := 58.0
 var entries: Dictionary[StringName, Entry] = {}
 
 var _selected := &""
+## Ciò che si riceve lasciandoli tutti, vuoto per chi ne ha già uno.
+var _gift := ""
 
 
 func _ready() -> void:
@@ -27,10 +29,12 @@ func show_state(s: RunState) -> void:
 	for entry: Entry in entries.values():
 		entry.free()
 	entries.clear()
+	_gift = ""
 	for id in s.offered_artifacts:
 		_add_entry(id, id, _name(id), Db.text("artefatti.%s.effetto" % id))
 	if s.artifact == &"":
-		_add_entry(&"", &"", Db.text("offerta.lascia"), Db.text("offerta.lascia.nota"))
+		_gift = _gift_text(s)
+		_add_entry(&"", &"", Db.text("offerta.lascia"), _gift)
 	else:
 		_add_entry(&"", s.artifact, Db.text("offerta.tieni") % _name(s.artifact), Db.text("artefatti.%s.effetto" % s.artifact))
 	%Confirm.text = Db.text("offerta.scegli")
@@ -57,7 +61,16 @@ func _select(id: StringName, title: String) -> void:
 	if id != &"":
 		%Confirm.text = Db.text("offerta.prendi") % title
 	else:
-		%Confirm.text = Db.text("offerta.conferma.tieni") if entries[&""].get_node("%Icon").visible else title
+		%Confirm.text = Db.text("offerta.conferma.lascia") % _gift if _gift != "" else Db.text("offerta.conferma.tieni")
+
+
+## Della salute si dice quanta ne entra davvero, come si vedrà sulla barra.
+static func _gift_text(s: RunState) -> String:
+	var gift := Artifacts.left_gift(s)
+	var amount: int = gift.amount
+	if gift.loot == &"salute":
+		amount = Hud.shown(minf(s.max_hp(), s.hp + amount)) - Hud.shown(s.hp)
+	return Db.text("gioco.guadagno.%s" % gift.loot) % amount
 
 
 static func _name(id: StringName) -> String:

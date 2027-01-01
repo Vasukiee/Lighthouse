@@ -300,6 +300,12 @@ func _fill_queue(round_def: Dictionary) -> void:
 				kind = members[j],
 				angle = groups[i].side + _rng.randf_range(-spread, spread),
 			})
+	if groups.is_empty():
+		# Un duello: chi doveva arrivare in questo round è già arrivato.
+		return
+	# Chi viene da una nave arriva insieme al primo gruppo. La coda resta in ordine di tempo: _spawn_due() guarda solo il primo.
+	for entry in RoundGen.ambush(state):
+		RoundGen.put_in_time(_queue, entry)
 
 
 func _spawn_due() -> void:
@@ -671,6 +677,8 @@ func _health_multiplier(is_boss: bool) -> float:
 	var multiplier := 1.0
 	if state.has_card(&"notte_corta"):
 		multiplier -= Db.card(&"notte_corta").meno_salute
+	if is_boss and state.is_last_round() and Ships.are_on(state):
+		return multiplier * _boss_share * Nights.rule(state.night, &"navi").ultimo
 	if is_boss:
 		@warning_ignore("integer_division")
 		return multiplier * _boss_share * Db.rules().boss.moltiplicatori_salute[(state.round - 1) / Db.rules().partita.round_per_blocco]

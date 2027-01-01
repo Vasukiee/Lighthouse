@@ -231,7 +231,9 @@ func _touch_note(event: InputEvent) -> void:
 func _place_arena() -> void:
 	_arena.global_position = %Space.get_global_rect().get_center().floor()
 	%Lamp.global_position = _arena.global_position - %Lamp.size / 2.0
-	%Bottle.lane = Vector2(size.x, _lane_y() - global_position.y)
+	# Attraversa tutto il mare che si vede, anche oltre la colonna dei pulsanti.
+	%Bottle.from_x = -global_position.x
+	%Bottle.lane = Vector2(get_viewport_rect().size.x, _lane_y() - global_position.y)
 
 
 ## Dove passa la bottiglia: nel mare tra la frase e l'isola. Con un avviso sotto, il campo sale e il posto non c'è più.

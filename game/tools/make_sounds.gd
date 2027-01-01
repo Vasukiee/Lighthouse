@@ -64,6 +64,9 @@ const MIX := {
 	&"oblo": {db = -20.5, rise = 0.05, fall = 0.7},
 	&"uovo_rintocco": {db = -20.0, rise = 0.005, fall = 0.2},
 	&"uovo_motivetto": {db = -20.0, rise = 0.005, fall = 0.8},
+	&"uovo_fusa": {db = -23.5, rise = 0.3, fall = 0.6},
+	&"uovo_sonagli": {db = -22.0, rise = 0.006, fall = 0.5},
+	&"nave_bottino": {db = -18.0, rise = 0.03, fall = 0.5}, &"nave_agguato": {db = -17.6, rise = 0.03, fall = 0.5},
 }
 
 static var _rng := RandomNumberGenerator.new()
@@ -626,6 +629,37 @@ static func _tune(step: float, seconds: float, notes: Array) -> PackedFloat32Arr
 	return out
 
 
+## Le fusa del gatto: un respiro che entra e uno che esce, tremanti venticinque volte al secondo. Le note tra 150 e 500 Hz
+## si sentono anche da un telefono.
+static func _uovo_fusa() -> PackedFloat32Array:
+	const SECONDS := 2.3
+	var out := _silence(SECONDS)
+	var air := _noise(SECONDS)
+	_add(out, _to_peak(_filter(air, &"band", _curve([[0.0, 165.0], [1.1, 185.0], [1.25, 150.0], [SECONDS, 140.0]]), 2.2)))
+	_add(out, _to_peak(_filter(air, &"band", _curve([[0.0, 330.0], [1.1, 370.0], [1.25, 300.0], [SECONDS, 280.0]]), 2.6)), 0.8)
+	_add(out, _to_peak(_filter(air, &"band", _curve([[0.0, 640.0]]), 1.6)), 0.34)
+	# Ogni colpetto parte pieno e si spegne; tra un respiro e l'altro c'è un attimo di quiete.
+	var breath := _curve([[0.0, 0.5], [0.35, 1.0], [0.95, 0.85], [1.13, 0.3], [1.3, 0.9], [1.9, 0.75], [SECONDS, 0.4]])
+	var beat := [0.0]
+	var last := [0.0]
+	return _shape(out, func(t: float) -> float:
+		beat[0] += (t - last[0]) * (26.0 if t < 1.13 else 23.0)
+		last[0] = t
+		return breath.call(t) * (0.45 + 0.55 * exp(-2.2 * fposmod(beat[0], 1.0)) * minf(1.0, fposmod(beat[0], 1.0) / 0.12)))
+
+
+## I sonagli del berretto: saltano via insieme, tintinnano in aria e ricadono, sempre più piano.
+static func _uovo_sonagli() -> PackedFloat32Array:
+	var out := _silence(1.5)
+	# Quando, quanti colpi vicini, forza.
+	for shake: Array in [[0.0, 5, 1.0], [0.24, 4, 0.55], [0.5, 3, 0.38], [0.86, 3, 0.62], [1.02, 2, 0.26]]:
+		for i: int in shake[1]:
+			var hz: float = [1046.5, 1244.5, 1396.9][i % 3] * _rng.randf_range(0.985, 1.015)
+			var bell := _modes(0.5, 0.005, [[hz, 0.10, 1.0], [hz * 1.34, 0.07, 0.5], [hz * 1.98, 0.04, 0.22], [hz * 0.5, 0.05, 0.3]])
+			_add(out, bell, shake[2] * _rng.randf_range(0.55, 0.9), shake[0] + 0.032 * i + _rng.randf_range(0.0, 0.012))
+	return out
+
+
 ## Una campanella un poco incrinata, e il tocco della chela. `ring` allunga o smorza la coda.
 static func _chime(hz: float, seconds: float, ring: float) -> PackedFloat32Array:
 	var out := _modes(seconds, 0.008, [
@@ -634,6 +668,60 @@ static func _chime(hz: float, seconds: float, ring: float) -> PackedFloat32Array
 	])
 	_add(out, _modes(0.06, 0.006, [[700.0, 0.015, 0.5], [1300.0, 0.01, 0.35]]), 0.5)
 	return out
+
+
+# --- Le navi del cimitero ---
+
+
+## Una nave aperta con qualcosa dentro: il legno cede, entra un po' d'acqua, e tre note calde.
+static func _nave_bottino() -> PackedFloat32Array:
+	var out := _silence(2.6)
+	_break_open(out)
+	var water := _filter(_noise(1.7), &"band", _curve([[0.0, 480.0]]), 0.8)
+	_add(out, _to_peak(_shape(water, func(t: float) -> float: return sin(PI * minf(t / 1.7, 1.0)) ** 2)), 0.22, 0.7)
+	var notes: Array[float] = [293.7, 440.0, CHIME_HZ]
+	for i in notes.size():
+		_add(out, _modes(1.5, 0.03, [[notes[i], 0.45, 1.0], [notes[i] * 2.01, 0.45, 0.3]]), 0.2, 0.95 + i * 0.11)
+	return out
+
+
+## Una nave aperta con qualcuno dentro: il legno cede, tre colpi da dentro, e un coro di voci che si sveglia.
+static func _nave_agguato() -> PackedFloat32Array:
+	var out := _silence(3.0)
+	_break_open(out)
+	for knock: Array in [[1.0, 0.56], [1.28, 0.63], [1.5, 0.7]]:
+		_add(out, _modes(0.3, 0.012, [[122.0, 0.07, 1.0], [233.0, 0.045, 0.45]]), knock[1], knock[0])
+		_add(out, _crack(330.0), knock[1] * 0.35, knock[0])
+	var breath := _noise(2.0)
+	var choir := _silence(2.0)
+	var voices: Array[float] = [311.0, 330.0, 466.0, 495.0, 740.0]
+	for i in voices.size():
+		var voice := _filter(breath, &"band", _curve([[0.0, voices[i]]]), 14.0)
+		_add(choir, _shape(voice, func(t: float) -> float: return 1.0 + 0.5 * sin(TAU * (4.0 + i) * t + i)))
+	_add(out, _to_peak(_shape(choir, func(t: float) -> float: return sin(PI * minf(t / 2.0, 1.0)) ** 1.5)), 0.55, 0.95)
+	return out
+
+
+## Il fianco di una nave si squarcia: il fasciame geme, poi si spezza in cinque schianti.
+static func _break_open(out: PackedFloat32Array) -> void:
+	var creak := _silence(0.5)
+	var phase := 0.0
+	for i in creak.size():
+		var t := float(i) / RATE
+		phase += (38.0 + 57.0 * (t / 0.5) ** 1.6 + 6.0 * sin(t * 23.0)) / RATE
+		if phase >= 1.0:
+			phase -= 1.0
+			creak[i] = _rng.randf_range(0.5, 1.0)
+	creak = _formants(creak, [[[[0.0, 520.0]], 9.0, 1.0], [[[0.0, 930.0]], 11.0, 0.8], [[[0.0, 1650.0]], 12.0, 0.5]])
+	_add(out, _to_peak(_shape(creak, _curve([[0.0, 0.0], [0.06, 1.0], [0.42, 1.0], [0.5, 0.0]]))), 0.5)
+	for hit: Array in [[0.3, 420.0, 0.72], [0.39, 610.0, 0.56], [0.47, 340.0, 0.8], [0.58, 760.0, 0.4], [0.69, 500.0, 0.28]]:
+		_add(out, _crack(hit[1]), hit[2], hit[0])
+
+
+## Un'asse che si spezza.
+static func _crack(hz: float) -> PackedFloat32Array:
+	var snap := _shape(_noise(0.35), func(t: float) -> float: return minf(t / 0.006, 1.0) * exp(-t / 0.07))
+	return _to_peak(_formants(snap, [[[[0.0, hz]], 2.2, 1.0], [[[0.0, hz * 2.7]], 3.0, 0.6]]))
 
 
 # --- Attrezzi ---
@@ -703,6 +791,17 @@ static func _even(samples: PackedFloat32Array, seconds: float) -> PackedFloat32A
 			total -= samples[i - half - 1] ** 2
 		if i >= 0:
 			out[i] /= sqrt(maxf(total, 0.0) / (2 * half + 1)) + 0.001
+	return out
+
+
+## Porta a 1 il picco più alto.
+static func _to_peak(samples: PackedFloat32Array) -> PackedFloat32Array:
+	var highest := 0.0
+	for sample in samples:
+		highest = maxf(highest, absf(sample))
+	var out := samples.duplicate()
+	for i in out.size():
+		out[i] /= highest
 	return out
 
 

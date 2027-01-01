@@ -25,17 +25,33 @@ static func offer(s: RunState) -> void:
 	s.offered_artifacts = (RunState.shuffled(fresh, rng) + RunState.shuffled(seen, rng)).slice(0, rules.proposte)
 
 
-## Prende una delle proposte al posto di quello che si ha, o con &"" le lascia tutte. Falso, senza effetti, se
-## non c'è niente da scegliere o `id` non è tra quelle.
+## Che cosa riceve chi non ha nessun artefatto se li lascia tutti: {loot, amount}, salute o, a faro pieno, olio. Vuoto per chi
+## ne ha uno, e senza proposte. Lo stesso fa `leave_arts()` in `veloce/lampo.cpp`.
+static func left_gift(s: RunState) -> Dictionary:
+	if s.artifact != &"" or s.offered_artifacts.is_empty():
+		return {}
+	var rules: Dictionary = Db.rules().artefatti
+	var number: int = rules.ai_round.find(s.round)
+	return {loot = &"olio", amount = rules.lascia.olio[number]} if s.is_full() else {loot = &"salute", amount = rules.lascia.salute[number]}
+
+
+## Prende una delle proposte al posto di quello che si ha, o con &"" le lascia tutte: chi non ne ha riceve left_gift(). Falso,
+## senza effetti, se non c'è niente da scegliere o `id` non è tra quelle.
 static func take(s: RunState, id: StringName) -> bool:
 	if s.offered_artifacts.is_empty() or (id != &"" and id not in s.offered_artifacts):
 		return false
+	var gift := left_gift(s) if id == &"" else {}
 	for offered in s.offered_artifacts:
 		if offered not in s.seen_artifacts:
 			s.seen_artifacts.append(offered)
 	s.offered_artifacts.clear()
 	if id != &"":
 		s.artifact = id
+	match gift.get("loot", &""):
+		&"salute":
+			s.hp = minf(s.max_hp(), s.hp + gift.amount)
+		&"olio":
+			s.oil += gift.amount
 	return true
 
 

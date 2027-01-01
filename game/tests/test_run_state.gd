@@ -237,7 +237,7 @@ func _full_state() -> RunState:
 	s.artifact = &"campana"
 	s.offered_artifacts.assign([&"razzo", &"catrame"])
 	s.seen_artifacts.assign([&"campana", &"conchiglia"])
-	s.map = {heavy = true, heavies = [1, 4] as Array[int], known = [&"falena"] as Array[StringName]}
+	s.map = {heavy = true, heavies = [1, 4] as Array[int], known = [&"falena"] as Array[StringName], opened = {3: 1}}
 	s.unlocked.assign([&"falo"])
 	s.redrawn = true
 	s.duel = &"risepolto"

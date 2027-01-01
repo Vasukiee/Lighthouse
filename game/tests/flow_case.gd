@@ -6,6 +6,8 @@ const ORDER: Array[StringName] = [&"guardiano", &"becchino", &"veggente"]
 const PHONE := Vector2i(360, 808)
 
 var _main: Main
+## La tela su cui si apre il gioco.
+var _canvas := PHONE
 ## Che giorno e che ora sono per l'app, e il numero che le esce a caso: a 1 nel menu non succede niente.
 var now := {month = 6, day = 15, hour = 20}
 var luck := 1.0
@@ -16,6 +18,9 @@ var _browsed: Array[String] = []
 var _tutorial_seen := true
 ## I nomi delle creature che non si devono ancora leggere si cercano a ogni schermata.
 var _seen_screens: Dictionary[String, bool] = {}
+## Vero per aprire sempre la prima nave, falso per non aprirne mai. E i round in cui si è passati di lì.
+var _opens_ships := false
+var _ships_seen: Array[int] = []
 
 
 func _set_enemy_health(amount: int) -> void:
@@ -29,7 +34,7 @@ func _set_enemy_health(amount: int) -> void:
 func _open() -> void:
 	# Main prende il seme della partita da randi().
 	seed(7)
-	_open_viewport(PHONE)
+	_open_viewport(_canvas)
 	_main = load("res://ui/main.tscn").instantiate()
 	_main.store = SaveStore.new(temp_dir())
 	if _tutorial_seen:
@@ -180,6 +185,18 @@ func _choose_card() -> void:
 	await _tap_on(_main.screen.get_node("%Confirm"))
 
 
+## Dalle navi al faro.
+func _choose_ship() -> void:
+	if not _opens_ships:
+		await _tap_on(_main.screen.get_node("%None"))
+		return
+	_tap(_main.screen.pictures[0].get_global_rect().get_center())
+	await _settle()
+	await _tap_on(_main.screen.get_node("%Open"))
+	_main.screen.advance(ShipsScreen.TOLD_AT_S + ShipsScreen.TOLD_S)
+	await _tap_on(_main.screen.get_node("%Open"))
+
+
 ## Prende il primo degli artefatti offerti.
 func _choose_artifact() -> void:
 	var offer: ArtifactOffer = _main.screen.get_node("%Offer")
@@ -216,6 +233,11 @@ func _play_until_end(shopping := false) -> void:
 		if _main.screen is CardsScreen:
 			await _ready_to_tap()
 			await _choose_card()
+		if _main.screen is ShipsScreen:
+			await _ready_to_tap()
+			_check_texts()
+			_ships_seen.append(_main.controller.state.round)
+			await _choose_ship()
 		if not _main.screen is Play:
 			ok(false, "la partita si ferma su %s" % _main.screen.name)
 			return
@@ -223,6 +245,8 @@ func _play_until_end(shopping := false) -> void:
 		if _main.screen.get_node("%Offer").visible:
 			await _ready_to_tap()
 			await _choose_artifact()
+			# Dopo l'artefatto possono esserci le navi.
+			continue
 		if shopping:
 			_buy_everything()
 		_ignite()

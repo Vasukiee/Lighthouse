@@ -10,7 +10,7 @@ func test_values() -> void:
 	eq(Db.enemy(&"granchio").salute, 85)
 	eq(Db.enemy(&"larva").danno, 3)
 	eq(Db.upgrade(&"riserva").costi, [15, 25, 35, 45, 55])
-	eq(Db.ids(&"carte").size(), 42)
+	eq(Db.ids(&"carte").size(), 43)
 	eq(typeof(Db.upgrade(&"mura").costi[0]), TYPE_INT)
 	eq(Db.achievement(&"mietitura"), {nascosto = false, uccisioni = 14, secondi = 10.0})
 	eq(typeof(Db.ids(&"nemici")[0]), TYPE_STRING_NAME)
@@ -32,7 +32,7 @@ func test_ids() -> void:
 		&"terra_di_sutura", &"ossa_e_filo", &"diagnosi", &"sangue_amaro", &"marea_calma", &"luce_pulita",
 		&"olio_nero", &"debito", &"notte_corta", &"voci_nella_nebbia", &"vetro_incrinato", &"occhi_chiusi",
 		&"falo", &"fiocina_passante", &"due_ami", &"acque_basse", &"fondale_molle", &"cimitero_di_mare", &"acque_ferme",
-		&"sangue_nell_acqua", &"strappo", &"acqua_nera", &"pescato_fresco", &"cima_di_salvataggio"])
+		&"sangue_nell_acqua", &"strappo", &"acqua_nera", &"pescato_fresco", &"cima_di_salvataggio", &"roba_altrui"])
 
 
 func test_rules() -> void:
@@ -55,7 +55,7 @@ func test_rules() -> void:
 				durata_gruppo_s = 2.0, ventaglio_gradi = 12.0, tipi_max = 3, nuovi_max = 3, quota_limitati = 0.25},
 		marea = {inizio_s = 90.0, danno_s = 2.0, aumento = 1.0, aumento_ogni_s = 5.0},
 		bestiario = {uccisioni = 15, uccisioni_boss = 2},
-		artefatti = {ai_round = [3, 8, 13], proposte = 2, sotto_salute = 0.3},
+		artefatti = {ai_round = [3, 8, 13], proposte = 2, sotto_salute = 0.3, lascia = {salute = [30, 30, 40], olio = [15, 20, 30]}},
 		campagna = {notti = 30, scorta = {salute = 30, olio = 20, dopo_sconfitte = 3}, boss_insieme = {"2": 0.42, "3": 0.3}, esperto = {colpo = 2.0}},
 	})
 
@@ -202,7 +202,7 @@ func test_cards() -> void:
 		olio_nero = {bonus_danno = 0.3},
 		debito = {olio = 200, round_senza_olio = 2},
 		notte_corta = {meno_salute = 0.15, piu_velocita = 0.25},
-		voci_nella_nebbia = {moltiplicatore_passive = 2.0, meno_danno = 0.15},
+		voci_nella_nebbia = {moltiplicatore_passive = 2.0, meno_danno = 0.05},
 		vetro_incrinato = {bonus_velocita = 0.15, meno_salute_max = 0.3},
 		occhi_chiusi = {salute = 1, ogni_uccisi = 3},
 		falo = {olio = 30, piu_nemici = 0.08},
@@ -217,6 +217,7 @@ func test_cards() -> void:
 		acqua_nera = {oltre_luce_m = 3.0, rallentamento = 0.3},
 		pescato_fresco = {ripara = 2.0},
 		cima_di_salvataggio = {durata_s = 3.0, durata_boss_s = 1.0},
+		roba_altrui = {olio = 75, valore_occhi = 42, salute = 60, cresce = 0.1, fortuna = [0.6, 1.4], agguato = 0.5, piu_nemici = 0.12},
 	}
 	for id: StringName in Db.ids(&"carte"):
 		var numbers := Db.card(id).duplicate()
@@ -255,7 +256,7 @@ func test_each_pair_has_two_synergies_and_each_character_three_cards() -> void:
 		"sincronia guardiano+pescatore": 2, "sincronia cerusico+pescatore": 2,
 		"sincronia becchino+veggente": 2, "sincronia becchino+guardiano": 2, "sincronia guardiano+veggente": 2,
 		"sincronia becchino+cerusico": 2, "sincronia cerusico+veggente": 2, "sincronia cerusico+guardiano": 2,
-		"patto ": 7,
+		"patto ": 8,
 	})
 
 
@@ -377,6 +378,9 @@ func test_texts_mention_every_number() -> void:
 			for field: String in Db.character(id)[part]:
 				if field != "id" and field not in UNTOLD:
 					expected["%s.%s.%s" % [id, part, field]] = "personaggi.%s.%s" % [id, part]
+	# Una nave non si sa mai che cosa porta: del patto si dice solo quanto pesa un agguato.
+	for field: String in Ships.AMOUNT_FIELDS + ["cresce", "fortuna", "agguato"]:
+		expected.erase("roba_altrui." + field)
 	for path: String in expected:
 		var text: String = raw[expected[path]]
 		# Il prezzo di un patto è scritto a parte.
@@ -430,7 +434,7 @@ func test_override_rejects_mistakes() -> void:
 	Db.override("carte", {})
 	Db.override("personaggi.becchino.danno", "30")
 	ok(not Db.character(&"becchino").has("dano"))
-	eq(Db.ids(&"carte").size(), 42)
+	eq(Db.ids(&"carte").size(), 43)
 	eq(Db.character(&"becchino").danno, 30)
 	Db.reset()
 
@@ -493,6 +497,8 @@ func test_validate_finds_mistakes() -> void:
 		"artefatti.catrame.salute": [2.5, "artefatti.catrame.salute: deve essere intero"],
 		"regole.artefatti": [{ai_round = [3], proposte = 2}, "regole.artefatti: manca sotto_salute"],
 		"regole.artefatti.ai_round": [[3, 6], "regole.artefatti.ai_round: round impossibili"],
+		"regole.artefatti.lascia": [{salute = [30, 30, 40], olio = [15, 20]}, "regole.artefatti.lascia: quantità impossibili"],
+		"regole.artefatti.lascia.olio": [[15, 0, 30], "regole.artefatti.lascia: quantità impossibili"],
 		"nemici.falena.occhi": [{colore = "ffffff"}, "nemici.falena.occhi: manca disposizione"],
 	}
 	for path: String in mistakes:

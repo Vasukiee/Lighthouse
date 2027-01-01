@@ -27,6 +27,8 @@ static var _left: Array[int] = []
 var is_free := true
 ## A che altezza passa, e quanto è lungo il viaggio, in pixel del menu.
 var lane := Vector2.ZERO
+## Da che parte del menu comincia il mare.
+var from_x := 0.0
 
 var _luck := Callable()
 var _is_coming := false
@@ -72,7 +74,7 @@ func advance(delta: float) -> void:
 		_leave()
 		return
 	visible = true
-	position = Vector2(way * done - TOUCH.x, lane.y - TOUCH.y / 2.0).floor()
+	position = Vector2(from_x + way * done - TOUCH.x, lane.y - TOUCH.y / 2.0).floor()
 	queue_redraw()
 
 

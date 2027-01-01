@@ -21,7 +21,7 @@ const INT_FIELDS: Array[String] = [
 	"nemici", "nemici_extra", "figli", "gruppi", "tipi_max", "nuovi_max", "colpi_di_seguito",
 	"colpi_fissare", "ogni_uccisi", "ai_round", "proposte", "valore_occhi", "uccisioni", "uccisioni_boss",
 	"round", "patti", "notti", "dopo_sconfitte", "lune", "dispensa", "niente_mura", "volte",
-	"vinci", "pesanti", "boss_pesanti", "senza_riserva", "larga_finale", "ami",
+	"vinci", "pesanti", "boss_pesanti", "senza_riserva", "larga_finale", "nessuna_nave", "navi_grandi", "ami",
 	"mai_prima_del_round", "fase", "oblo", "lati", "rematori", "calafati",
 ]
 ## Campi che contengono id o nomi fissi: diventano StringName.
@@ -84,7 +84,7 @@ const RULE_FIELDS := {
 	],
 	"marea": ["inizio_s", "danno_s", "aumento", "aumento_ogni_s"],
 	"bestiario": ["uccisioni", "uccisioni_boss"],
-	"artefatti": ["ai_round", "proposte", "sotto_salute"],
+	"artefatti": ["ai_round", "proposte", "sotto_salute", "lascia"],
 	"campagna": ["notti", "scorta", "boss_insieme", "esperto"],
 }
 ## Le luci tra cui si sceglie, dalla più stretta alla più larga, e cosa dice ognuna.
@@ -148,6 +148,7 @@ const CARD_FIELDS := {
 	&"vetro_incrinato": ["bonus_velocita", "meno_salute_max"],
 	&"occhi_chiusi": ["salute", "ogni_uccisi"],
 	&"falo": ["olio", "piu_nemici"],
+	&"roba_altrui": ["olio", "valore_occhi", "salute", "cresce", "fortuna", "agguato", "piu_nemici"],
 	&"fiocina_passante": ["quota"],
 	&"due_ami": ["ami"],
 	&"acque_basse": ["anche"],
@@ -196,10 +197,13 @@ const ACHIEVEMENT_FIELDS := {
 }
 const AID_FIELDS: Array[String] = ["salute", "olio", "dopo_sconfitte"]
 const MAP_FIELDS: Array[String] = ["eroi", "boss", "da", "a", "regole", "sfide", "premio"]
-const MAP_CHALLENGES: Array[String] = ["vinci", "pesanti", "boss_pesanti", "senza_riserva", "larga_finale"]
-## Le regole delle mappe: quelle che ci sono o non ci sono, e quelle con una quantità. In più vale `branco`.
+const MAP_CHALLENGES: Array[String] = ["vinci", "pesanti", "boss_pesanti", "senza_riserva", "larga_finale", "nessuna_nave", "navi_grandi"]
+## Le regole delle mappe: quelle che ci sono o non ci sono, e quelle con una quantità. In più valgono `branco` e `navi`.
 const MAP_FLAGS: Array[String] = ["occhi_falsi", "centro_vicino"]
 const MAP_AMOUNTS: Array[String] = ["due_ondate", "luce_a_pagamento"]
+## Ciò che serve alle navi al largo, vedi Ships: quantità, e per ogni livello un valore.
+const SHIP_AMOUNTS: Array[String] = ["olio", "valore_occhi", "salute", "cresce", "ultimo"]
+const SHIP_LEVELS: Array[String] = ["bottino", "rematori", "agguato", "piu_nemici"]
 const NIGHT_FIELDS: Array[String] = ["eroi", "boss", "da", "a", "esperto", "lune", "regole"]
 ## Le regole speciali di una notte che ci sono o non ci sono: valgono solo true. Quelle con un valore le conosce
 ## _is_rule_possible().
@@ -757,6 +761,12 @@ static func _check_artifacts(problems: PackedStringArray) -> void:
 	if rounds is Array and "round_per_blocco" in rules and not rounds.all(func(number: Variant) -> bool:
 			return number is int and number > 1 and (number - 1) % rules.round_per_blocco != 0):
 		problems.append("regole.artefatti.ai_round: round impossibili")
+	# Ciò che riceve chi li lascia tutti: una quantità per ogni offerta.
+	var left: Variant = Db.rules().get("artefatti", {}).get("lascia")
+	if rounds is Array and left != null and not (left is Dictionary and left.size() == 2 and ["salute", "olio"].all(func(loot: String) -> bool:
+			return left.get(loot) is Array and left[loot].size() == rounds.size() and left[loot].all(func(amount: Variant) -> bool:
+				return amount is int and amount > 0))):
+		problems.append("regole.artefatti.lascia: quantità impossibili")
 
 
 ## Ogni eroe ha una Nemesi e una sola, tranne chi arriva a campagna finita. Ciò che serve a ognuna lo sanno i suoi test.
@@ -887,8 +897,21 @@ static func _check_maps(problems: PackedStringArray) -> void:
 		if not entry.get("regole") is Dictionary or not entry.regole.keys().all(func(key: String) -> bool:
 				return key in MAP_FLAGS and is_same(entry.regole[key], true) \
 						or key in MAP_AMOUNTS and entry.regole[key] is float and entry.regole[key] > 0.0 \
-						or key == "branco" and _is_pack(entry.regole[key])):
+						or key == "branco" and _is_pack(entry.regole[key]) or key == "navi" and _are_ships(entry.regole[key])):
 			problems.append(path + ".regole: valori impossibili")
+
+
+static func _are_ships(value: Variant) -> bool:
+	if not value is Dictionary or value.size() != SHIP_AMOUNTS.size() + SHIP_LEVELS.size() + 1:
+		return false
+	var are_positive := func(list: Variant, size: int) -> bool:
+		return list is Array and list.size() == size and list.all(func(each: Variant) -> bool:
+			return (each is int or each is float) and each > 0)
+	return SHIP_AMOUNTS.all(func(field: String) -> bool: return are_positive.call([value.get(field)], 1)) \
+			and SHIP_LEVELS.all(func(field: String) -> bool: return are_positive.call(value.get(field), Ships.LEVELS)) \
+			and are_positive.call(value.get("fortuna"), 2) and value.fortuna[0] <= value.fortuna[1] \
+			and value.rematori.all(func(each: Variant) -> bool: return each is int) \
+			and value.agguato.all(func(share: float) -> bool: return share < 1.0)
 
 
 static func _is_level(value: Variant) -> bool:

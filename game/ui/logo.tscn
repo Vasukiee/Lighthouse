@@ -6,6 +6,7 @@
 [ext_resource type="Texture2D" path="res://art/logo_teschio.png" id="4"]
 [ext_resource type="Texture2D" path="res://art/logo_nome.png" id="5"]
 [ext_resource type="Texture2D" path="res://art/logo_occhi.png" id="6"]
+[ext_resource type="Texture2D" path="res://art/logo_cappello.png" id="7"]
 
 [sub_resource type="ShaderMaterial" id="jaw"]
 shader = ExtResource("2")
@@ -14,6 +15,9 @@ shader = ExtResource("2")
 shader = ExtResource("2")
 
 [sub_resource type="ShaderMaterial" id="title"]
+shader = ExtResource("2")
+
+[sub_resource type="ShaderMaterial" id="hat"]
 shader = ExtResource("2")
 
 [node name="Logo" type="Control"]
@@ -73,3 +77,16 @@ offset_right = 120.0
 offset_bottom = 138.0
 mouse_filter = 2
 texture = ExtResource("6")
+
+[node name="Hat" type="TextureRect" parent="Picture"]
+unique_name_in_owner = true
+visible = false
+material = SubResource("hat")
+layout_mode = 0
+offset_right = 120.0
+offset_bottom = 138.0
+mouse_filter = 2
+texture = ExtResource("7")
+
+[node name="Jingle" type="AudioStreamPlayer" parent="."]
+unique_name_in_owner = true

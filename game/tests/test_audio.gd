@@ -12,12 +12,13 @@ const OTHERS: Array[StringName] = [
 	&"campana", &"colpo_becchino", &"colpo_veggente", &"colpo_guardiano", &"colpo_pescatore", &"amo", &"faro_colpito", &"fossa",
 	&"carta", &"acquisto", &"vittoria", &"sconfitta", &"morte", &"esplosione", &"marea",
 	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione", &"affonda", &"riemerge", &"oblo",
-	&"uovo_rintocco", &"uovo_motivetto",
+	&"uovo_rintocco", &"uovo_motivetto", &"uovo_fusa", &"uovo_sonagli", &"nave_bottino", &"nave_agguato",
 ]
 ## Suoni che possono far sobbalzare: devono crescere, non scattare.
 const SCARY_OTHERS: Array[StringName] = [&"campana", &"faro_colpito", &"fossa", &"sconfitta",
 	&"morte", &"esplosione", &"marea",
-	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione", &"affonda", &"riemerge", &"oblo"]
+	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione", &"affonda", &"riemerge", &"oblo",
+	&"nave_bottino", &"nave_agguato"]
 const MAX_PEAK := 0.5012
 ## Limiti per non far male a chi ascolta in cuffia, uguali per ogni suono, anche futuro.
 ## Volume pesato A dei 50 ms più forti, in dB: appena sopra il più forte approvato, verso_soffio.
@@ -49,6 +50,12 @@ func test_every_sound_exists_with_the_right_format() -> void:
 		eq([stream.format, stream.mix_rate, stream.stereo], [AudioStreamWAV.FORMAT_16_BITS, RATE, false], id)
 		var peak := _peak(_samples(id))
 		ok(peak <= MAX_PEAK and peak > 0.02, "%s: picco %.3f" % [id, peak])
+
+
+func test_no_sound_is_listed_twice() -> void:
+	for list: Array[StringName] in [Sfx.EFFECTS, Sfx.IMPORTANT]:
+		for id in list:
+			eq(list.count(id), 1, id)
 
 
 func test_effects_start_and_end_in_silence() -> void:

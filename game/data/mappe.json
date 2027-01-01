@@ -1,11 +1,20 @@
 {
 	"luce_falsa": {
 		"eroi": ["becchino", "veggente", "guardiano", "cerusico"], "boss": ["banco", "palombaro"], "da": 4, "a": 17,
-		"regole": {"occhi_falsi": true, "due_ondate": 0.25}, "sfide": {"vinci": 0, "pesanti": 6, "boss_pesanti": 0}, "premio": "falo"
+		"regole": {"occhi_falsi": true, "due_ondate": 0.3}, "sfide": {"vinci": 0, "pesanti": 6, "boss_pesanti": 0}, "premio": "falo"
 	},
 	"lampada_assetata": {
 		"eroi": ["becchino", "veggente", "guardiano", "cerusico"], "boss": ["banco", "soffio"], "da": 1, "a": 21,
 		"regole": {"luce_a_pagamento": 0.4, "centro_vicino": true, "branco": ["naufrago", "levriero", "grappolo", "polena", "falena"]},
 		"sfide": {"vinci": 0, "senza_riserva": 0, "larga_finale": 0}, "premio": "ampolla"
+	},
+	"cimitero": {
+		"eroi": ["becchino", "veggente", "guardiano", "cerusico"], "boss": ["palombaro", "relitto"], "da": 5, "a": 16,
+		"regole": {"navi": {
+			"olio": 75, "valore_occhi": 42, "salute": 60, "cresce": 0.2, "fortuna": [0.6, 1.4],
+			"bottino": [0.6, 1.2, 2.6], "rematori": [2, 6, 10], "agguato": [0.1, 0.25, 0.4], "piu_nemici": [0.15, 0.25, 0.4],
+			"ultimo": 1.95
+		}},
+		"sfide": {"vinci": 0, "nessuna_nave": 0, "navi_grandi": 0}, "premio": "roba_altrui"
 	}
 }

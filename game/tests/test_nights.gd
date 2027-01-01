@@ -76,7 +76,7 @@ func test_no_useless_card_alone() -> void:
 		for id in Db.ids(&"carte"):
 			var card := Db.card(id)
 			if card.tipo != &"sincronia" and (card.di.is_empty() or hero in card.di):
-				eq(id in seen, id != &"falo" and (id != &"voci_nella_nebbia" or night == 2), "notte %d: %s" % [night, id])
+				eq(id in seen, id not in Maps.prizes() and (id != &"voci_nella_nebbia" or night == 2), "notte %d: %s" % [night, id])
 
 
 ## Con una squadra sola si comincia già dalla carta, e chi ascolta lo sa una volta sola.

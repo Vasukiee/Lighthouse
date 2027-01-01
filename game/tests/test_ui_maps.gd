@@ -23,11 +23,11 @@ func test_menu_says_when_they_open() -> void:
 	await _close()
 	await _open_with(Maps.OPENS_AFTER)
 	button = _main.screen.get_node("%Maps")
-	eq([button.text, button.disabled], ["Mappe · sfide 0 di 6", false])
+	eq([button.text, button.disabled], ["Mappe · sfide 0 di 9", false])
 	_win_challenges([&"vinci", &"pesanti"])
 	_main.show_menu()
 	await _ready_to_tap()
-	eq(_main.screen.get_node("%Maps").text, "Mappe · sfide 2 di 6")
+	eq(_main.screen.get_node("%Maps").text, "Mappe · sfide 2 di 9")
 	_main.controller.start(1, NIGHT)
 	_main.show_menu()
 	await _ready_to_tap()
@@ -44,12 +44,12 @@ func test_menu_has_six_buttons() -> void:
 func test_list() -> void:
 	_two_maps()
 	await _page({MAP: [&"vinci", &"boss_pesanti"]}, {night = Maps.number(OTHER), round = 7})
-	eq(_screen.entries.keys(), [MAP, &"lampada_assetata", OTHER])
+	eq(_screen.entries.keys(), [MAP, &"lampada_assetata", &"cimitero", OTHER])
 	eq([_tag(MAP), _tag(OTHER)], ["Falò sugli scogli · vinto", "Premio: Catrame"])
 	eq([_marks(_screen.entries[MAP].find_child("Marks", true, false)), _marks(_screen.entries[OTHER].find_child("Marks", true, false))],
 			[[true, false, true], [false, false]])
 	eq([_screen.entries[MAP].get_node("%Badge").text, _screen.entries[OTHER].get_node("%Badge").text], ["", "Round 7"])
-	eq(MapsScreen.challenge_count(), 8)
+	eq(MapsScreen.challenge_count(), 11)
 	eq(MapsScreen.done_count(_screen.profile), 2)
 	_viewport.free()
 	Db.reset()
@@ -303,7 +303,87 @@ func test_won_run() -> void:
 	await _back()
 	eq([_main.screen is MapsScreen, _main.screen.shown], [true, &""])
 	await _back()
-	eq(_main.screen.get_node("%Maps").text, "Mappe · sfide 1 di 6")
+	eq(_main.screen.get_node("%Maps").text, "Mappe · sfide 1 di 9")
+	await _close()
+
+
+## Il cimitero delle navi dall'inizio alla fine: una schermata prima di ogni round, una nave aperta, l'app chiusa prima e dopo
+## la scelta, e si vince.
+func test_whole_run_with_a_ship() -> void:
+	_set_enemy_health(1)
+	Db.override("regole.faro.salute", 300)
+	await _open_with(Maps.OPENS_AFTER)
+	await _to_map_preparation(&"cimitero")
+	ok(_main.screen is ShipsScreen, _main.screen.name)
+	# Chi chiude l'app senza aver scelto ritrova le navi.
+	await _reopen()
+	await _resume_map(&"cimitero")
+	ok(_main.screen is ShipsScreen, _main.screen.name)
+	_touch_ship(0)
+	await _settle()
+	await _tap_on(_main.screen.get_node("%Open"))
+	eq(_main.controller.state.map.opened, {1: 0})
+	var state := _main.controller.state.to_dict()
+	# Chi la chiude dopo averla aperta va al faro, e dal faro la si vede ancora com'era.
+	await _reopen()
+	await _resume_map(&"cimitero")
+	ok(_main.screen is Play, _main.screen.name)
+	eq(_main.controller.state.to_dict(), state)
+	_set_enemy_health(1)
+	Db.override("regole.faro.salute", 300)
+	_opens_ships = true
+	await _play_until_end(true)
+	_opens_ships = false
+	eq([_main.controller.state.phase, _main.controller.state.round], [&"won", 10])
+	eq(_main.controller.state.map.opened, {1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0})
+	eq(_ships_seen, [2, 3, 4, 5, 6, 7, 8, 9] as Array[int], "una scelta prima di ogni round, tranne l'ultimo")
+	eq(_main.screen.fresh_challenges, [&"vinci"] as Array[StringName])
+	eq(Maps.unlocked(_main.store.profile()), [&"roba_altrui"] as Array[StringName])
+	await _close()
+
+
+## Nei round in cui il mare porta un artefatto, prima si sceglie quello e poi la nave. Chi chiude l'app riprende da lì.
+func test_the_artifact_comes_before_the_ships() -> void:
+	await _open_with(Maps.OPENS_AFTER)
+	await _to_map_preparation(&"cimitero")
+	var s := _main.controller.state
+	s.round = Db.rules().artefatti.ai_round[0]
+	Artifacts.offer(s)
+	ok(not s.offered_artifacts.is_empty(), "offerti al round %d" % s.round)
+	_main.controller._commit()
+	await _reopen()
+	await _resume_map(&"cimitero")
+	ok(_main.screen is Play and _main.screen.get_node("%Offer").visible, _main.screen.name)
+	await _choose_artifact()
+	ok(_main.screen is ShipsScreen, _main.screen.name)
+	await _reopen()
+	await _resume_map(&"cimitero")
+	ok(_main.screen is ShipsScreen, _main.screen.name)
+	_opens_ships = true
+	await _choose_ship()
+	_opens_ships = false
+	s = _main.controller.state
+	eq([_main.screen is Play, s.map.opened, s.artifact != &""], [true, {s.round: 0}, true])
+	ok(not _main.screen.get_node("%Offer").visible and _main.screen.get_node("%Ships").visible)
+	await _close()
+
+
+## Dalle navi il gesto indietro porta alla pagina della mappa, e da lì si riprende. Dopo «Nessuna» o «Al faro» non si torna
+## a scegliere, nemmeno passando dal menu.
+func test_leaving_the_ships() -> void:
+	await _open_with(Maps.OPENS_AFTER)
+	await _to_map_preparation(&"cimitero")
+	await _back()
+	eq([_main.screen is MapsScreen, _main.screen.shown], [true, &"cimitero"])
+	await _tap_on(_main.screen.get_node("%Continue"))
+	ok(_main.screen is ShipsScreen, _main.screen.name)
+	await _tap_on(_main.screen.get_node("%None"))
+	ok(_main.screen is Play, _main.screen.name)
+	eq(_main.controller.state.map.opened, {})
+	_main.screen.menu_requested.emit()
+	await _ready_to_tap()
+	await _resume_map(&"cimitero")
+	ok(_main.screen is Play, _main.screen.name)
 	await _close()
 
 
@@ -370,8 +450,8 @@ func _press_entry(id: StringName) -> void:
 
 
 ## Dall'elenco, nell'app intera.
-func _open_map() -> void:
-	await _tap_on(_main.screen.entries[MAP].get_node("%Tap"))
+func _open_map(id := MAP) -> void:
+	await _tap_on(_main.screen.entries[id].get_node("%Tap"))
 
 
 func _choose_team() -> void:
@@ -380,9 +460,20 @@ func _choose_team() -> void:
 	await _tap_on(_main.screen.get_node("%Confirm"))
 
 
-func _to_map_preparation() -> void:
+## Dal menu alla prova in corso di quella mappa.
+func _resume_map(id: StringName) -> void:
 	await _tap_on(_main.screen.get_node("%Maps"))
-	await _open_map()
+	await _open_map(id)
+	await _tap_on(_main.screen.get_node("%Continue"))
+
+
+func _touch_ship(index: int) -> void:
+	_tap(_main.screen.pictures[index].get_global_rect().get_center())
+
+
+func _to_map_preparation(id := MAP) -> void:
+	await _tap_on(_main.screen.get_node("%Maps"))
+	await _open_map(id)
 	await _tap_on(_main.screen.get_node("%Start"))
 	await _choose_team()
 	await _choose_card()

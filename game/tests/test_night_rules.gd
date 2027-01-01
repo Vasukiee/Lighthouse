@@ -175,6 +175,8 @@ func test_dispensa() -> void:
 	var c := _in_prep(11, 1)
 	eq([c.buy(&"riserva", 0), c.buy(&"mura", 0)], [false, true])
 	var oil := c.state.oil
+	# Con un artefatto in mano il mare non dà altro a chi lascia i suoi.
+	c.state.artifact = &"campana"
 	_win(c)
 	eq(c.state.oil, oil, "a fine round niente")
 	# Il Debito dura quanto deve, e intanto toglie l'olio dei nemici.

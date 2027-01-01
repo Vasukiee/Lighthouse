@@ -11,6 +11,8 @@ const PARTS: Array[StringName] = [&"riparazione", &"mura", &"riserva"]
 ## chiaro, `buio` quando intorno non c'è più luce.
 const KINDS: Array[StringName] = [&"acceso", &"socchiuso", &"aperto", &"fioco", &"brace", &"spento", &"buio", &"giorno"]
 const TOWERS: Texture2D = preload("res://art/faro_torri.png")
+## La stessa, con le ossa.
+const BONES: Texture2D = preload("res://art/faro_ossa.png")
 ## La torre senza potenziamenti.
 const PLAIN: Texture2D = preload("res://art/faro.png")
 ## Il riquadro di ponteggio, mura e barili, con il centro del faro al centro.
@@ -24,6 +26,12 @@ const NUDGE := Vector2.ONE * Coast.NUDGE_PX
 ## Tra quali raggi di luce, in pixel, passano dal buio al chiaro.
 const DIM_PX := Vector2(12.0, 36.0)
 
+## Vero se il faro porta l'aspetto delle ossa, vedi Looks. In partita non cambia niente.
+var bones := Looks.bones:
+	set(value):
+		bones = value
+		_towers.clear()
+		_show()
 ## Quanto la lampada illumina le parti, da 0 a 1. Il raggio della luce conta già da solo.
 var lamp := 1.0:
 	set(value):
@@ -46,6 +54,8 @@ var _hit := Color.WHITE
 var _towers: Dictionary[StringName, AtlasTexture] = {}
 
 @onready var salt: Sprite2D = $Salt
+## Le costole che passano davanti al ponteggio. Le altre sono nel disegno della torre.
+@onready var _ribs: Sprite2D = $Ribs
 @onready var _parts: Dictionary[StringName, Sprite2D] = {
 	&"riparazione": $Scaffold, &"mura": $Walls, &"riserva": $Barrels,
 }
@@ -56,6 +66,8 @@ func _ready() -> void:
 		_parts[id].hframes = FALL_FRAMES
 		_parts[id].vframes = PARTS.size() * STAGES
 		_parts[id].offset = NUDGE
+	_ribs.hframes = FALL_FRAMES
+	_ribs.offset = NUDGE
 	salt.material.set_shader_parameter("band_px", Db.upgrade(&"sale").fascia_m * Arena.PX_PER_M)
 	_show()
 
@@ -88,10 +100,11 @@ func set_light(light_px: float) -> void:
 	_shade()
 
 
-## Mura e ponteggio tremano con la torre e hanno il suo lampo. I barili sono a terra, un po' più in là: fermi.
+## Mura, ponteggio e costole tremano con la torre e hanno il suo lampo. I barili sono a terra, un po' più in là: fermi.
 func follow() -> void:
 	for id: StringName in [&"riparazione", &"mura"]:
 		_parts[id].position.x = _tower.position.x
+	_ribs.position.x = _tower.position.x
 	if _tower.modulate != _hit:
 		_hit = _tower.modulate
 		_shade()
@@ -108,17 +121,19 @@ func show_tower(kind: StringName) -> void:
 func tower_image(kind: StringName) -> Texture2D:
 	if kind not in _towers:
 		var picture := AtlasTexture.new()
-		picture.atlas = TOWERS
+		picture.atlas = BONES if bones else TOWERS
 		var cell := TOWERS.get_size() / Vector2(STAGES + 1, KINDS.size())
 		picture.region = Rect2(Vector2(_stage(&"lente"), KINDS.find(kind)) * cell, cell)
 		_towers[kind] = picture
 	return _towers[kind]
 
 
-## Fa crollare mura, ponteggio e barili: da 0, interi, a 1, un mucchietto ai piedi di ognuno.
+## Fa crollare mura, ponteggio, barili e costole: da 0, interi, a 1, un mucchietto ai piedi di ognuno.
 func collapse(amount: float) -> void:
+	var frame := roundi(clampf(amount, 0.0, 1.0) * (FALL_FRAMES - 1))
 	for id in _parts:
-		_parts[id].frame_coords.x = roundi(clampf(amount, 0.0, 1.0) * (FALL_FRAMES - 1))
+		_parts[id].frame_coords.x = frame
+	_ribs.frame = frame
 
 
 ## Dove passa chi esce dalla porta prima di girare a destra, dal centro del faro: con le mura o il ponteggio va dritto
@@ -138,11 +153,17 @@ func _show() -> void:
 		var part := _parts[id]
 		part.visible = _stage(id) > 0
 		part.frame_coords = Vector2i(0, PARTS.find(id) * STAGES + maxi(_stage(id), 1) - 1)
+	_ribs.visible = bones and _stage(&"riparazione") > 0
+	_ribs.frame = 0
 	salt.visible = _stage(&"sale") > 0
 	salt.material.set_shader_parameter("stage", float(_stage(&"sale")))
-	if _tower == null:
-		return
-	if _stage(&"lente") == 0:
+	if _tower != null:
+		show_lit()
+
+
+## Rimette alla torre il disegno di sempre: con la lampada accesa e la porta chiusa.
+func show_lit() -> void:
+	if _stage(&"lente") == 0 and not bones:
 		_tower.texture = PLAIN
 		_tower.offset = Vector2.ZERO
 	else:
@@ -156,3 +177,4 @@ func _shade() -> void:
 	var shade := DARK.lerp(Color.WHITE, lit) * tint
 	for id in _parts:
 		_parts[id].modulate = shade if id == &"riserva" else shade * _hit
+	_ribs.modulate = shade * _hit

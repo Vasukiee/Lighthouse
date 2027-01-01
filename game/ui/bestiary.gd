@@ -34,12 +34,17 @@ var vigil := {}
 var tiles: Dictionary[StringName, BestiaryTile] = {}
 ## Meno lampi.
 var gentle := false
+## Un numero a caso da 0 a 1. Senza, non succede niente.
+var luck := Callable()
 
 ## La Nemesi della scheda aperta.
 var _shown := &""
 ## Le Nemesi scelte finora per la Veglia, e i loro pulsanti.
 var _order: Array[StringName] = []
 var _picks: Dictionary[StringName, Button] = {}
+## Chi non è a casa sua, null se ci sono tutti. E il cartello che ha lasciato.
+var _visit: Visit
+var _sign: Control
 
 
 func _ready() -> void:
@@ -58,6 +63,12 @@ func _ready() -> void:
 			tile.setup(&"", Db.text("bestiario.ignoto"), false)
 		else:
 			tile.setup(id, Db.text(Db.creature_path(id) + ".nome"), Bestiary.is_new(bestiary, id))
+	_visit = Visit.roll(bestiary, luck)
+	if _visit != null:
+		_sign = Visit.make_sign()
+		_sign.visible = false
+		%Lit.add_child(_sign)
+		_show_visit(true)
 	%BellCrab.picture = %Lit
 	%BellCrab.sounded.connect(sounded.emit)
 	%BellCrab.hushed.connect(hushed.emit)
@@ -98,6 +109,24 @@ func _add_vigil() -> void:
 		button.pressed.connect(_pick.bind(id))
 		%VigilOrder.add_child(button)
 		_picks[id] = button
+
+
+## I riquadri della griglia, mentre una è da un'altra o di nuovo tutti a posto.
+func _show_visit(on: bool) -> void:
+	tiles[_visit.away].get_node("%Picture").kind = &"" if on else _visit.away
+	tiles[_visit.host].get_node("%Picture").guest = _visit.away if on else &""
+
+
+## Nella scheda di chi è via c'è il cartello, in quella di chi ospita si è in due.
+func _place_visitor(id: StringName) -> void:
+	var is_away := _visit != null and id == _visit.away
+	for picture: CreaturePicture in [%Dark, %Lit]:
+		picture.guest = _visit.away if _visit != null and id == _visit.host else &""
+		if is_away:
+			picture.kind = &""
+	%Lit.is_empty_lit = is_away
+	if _sign != null:
+		_sign.visible = is_away
 
 
 func _show_light() -> void:
@@ -193,6 +222,10 @@ func close_sheet() -> bool:
 
 func _show_page(sheet: bool) -> void:
 	if not sheet:
+		if _visit != null and %Lit.guest != &"":
+			# Trovata: torna a casa.
+			_show_visit(false)
+			_visit = null
 		%Move.close()
 		%BellCrab.stop()
 	%Sheet.visible = sheet
@@ -211,6 +244,7 @@ func _open_sheet(id: StringName) -> void:
 	%Pictures.visible = known
 	%Dark.kind = id if known else &""
 	%Lit.kind = %Dark.kind
+	_place_visitor(id)
 	%BellCrab.start(known and id == BellCrab.KIND)
 	_write(%Name, Db.text(path + ".nome") if known else Db.text("bestiario.ignoto"))
 	_write(%Look, Db.text(path + ".aspetto") if known else Db.text("bestiario.ignoto.nota"))
@@ -238,6 +272,7 @@ func _open_nemesis(id: StringName) -> void:
 	%Pictures.custom_minimum_size.y = PICTURES_PX
 	%Dark.kind = Looks.creature(id)
 	%Lit.kind = %Dark.kind
+	_place_visitor(id)
 	_write(%Name, Db.text(path + ".nome"))
 	_write(%Look, Db.text(path + ".aspetto"))
 	_write(%Behaviour, "")

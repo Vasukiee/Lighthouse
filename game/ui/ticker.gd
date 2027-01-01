@@ -15,6 +15,11 @@ var paused := false
 var _pending := 0.0
 
 
+## Il tempo di gioco già passato dopo l'ultimo passo.
+func ahead_s() -> float:
+	return _pending
+
+
 ## Esegue i passi dovuti e restituisce la frazione, da 0 a 1, già trascorsa del prossimo:
 ## è l'`alpha` di Arena.sync().
 func advance(c: Combat, delta: float) -> float:

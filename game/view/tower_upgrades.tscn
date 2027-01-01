@@ -4,6 +4,7 @@
 [ext_resource type="Texture2D" path="res://art/faro_parti.png" id="2"]
 [ext_resource type="Texture2D" path="res://art/faro_sale.png" id="3"]
 [ext_resource type="Shader" path="res://view/salt.gdshader" id="4"]
+[ext_resource type="Texture2D" path="res://art/faro_costole.png" id="5"]
 
 [sub_resource type="ShaderMaterial" id="salt"]
 shader = ExtResource("4")
@@ -27,6 +28,10 @@ texture = ExtResource("2")
 [node name="Scaffold" type="Sprite2D" parent="."]
 visible = false
 texture = ExtResource("2")
+
+[node name="Ribs" type="Sprite2D" parent="."]
+visible = false
+texture = ExtResource("5")
 
 [node name="Walls" type="Sprite2D" parent="."]
 visible = false

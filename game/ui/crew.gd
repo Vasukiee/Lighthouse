@@ -12,6 +12,10 @@ const WIDE := 3
 
 ## Id → la sua casella.
 var cells: Dictionary[StringName, Button] = {}
+## Id → la crescita che si legge adesso.
+var _shown: Dictionary[StringName, float] = {}
+## Ciò da cui dipende tutto il resto delle caselle, vedi _key().
+var _shown_key := []
 
 
 func _ready() -> void:
@@ -22,6 +26,8 @@ func _ready() -> void:
 
 func show_state(s: RunState) -> void:
 	cells.clear()
+	_shown.clear()
+	_shown_key = _key(s)
 	for i in get_child_count():
 		var cell: Button = get_child(i)
 		cell.visible = i < s.char_order.size()
@@ -29,6 +35,7 @@ func show_state(s: RunState) -> void:
 			continue
 		var id := s.char_order[i]
 		cells[id] = cell
+		_shown[id] = s.growth[id]
 		var is_active := id == s.active()
 		cell.theme_type_variation = &"ActiveCell" if is_active else &"TapCell"
 		var rows := cell.get_node(ROWS)
@@ -42,6 +49,23 @@ func show_state(s: RunState) -> void:
 		# La casella resta piena anche per chi aiuta: attenuata sembrerebbe un pulsante spento.
 		for path: String in ["Top/Portrait", "Top/Texts/Name", "Growth"]:
 			rows.get_node(path).modulate.a = 1.0 if is_active else SUPPORT_ALPHA
+
+
+func _key(s: RunState) -> Array:
+	return [s.char_order.duplicate(), s.active(), s.is_vigil()]
+
+
+## Da chiamare a ogni fotogramma di un combattimento: lì di solito cambiano solo le barre, e si riscrive solo ciò che cambia.
+func show_growth(s: RunState) -> void:
+	if _key(s) != _shown_key:
+		show_state(s)
+		return
+	for id in cells:
+		if s.growth[id] != _shown[id]:
+			_shown[id] = s.growth[id]
+			var growth := cells[id].get_node(ROWS + "/Growth")
+			growth.value = s.growth[id]
+			growth.get_node("Amount").text = growth_text(s, id)
 
 
 ## Il nome che sta in una casella quando la squadra è di `count`.

@@ -97,8 +97,7 @@ func _show() -> void:
 	arena.set_light(light_m * left)
 	arena.show_look("burning", left)
 	if left == 1.0:
-		arena.tower.texture = TowerUpgrades.PLAIN
-		arena.tower.offset = Vector2.ZERO
+		arena.upgrades.show_lit()
 	else:
 		arena.upgrades.show_tower(&"fioco" if left > 0.5 else &"brace" if left > 0.0 else &"buio")
 	for i in _eyes.size():

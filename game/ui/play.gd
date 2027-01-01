@@ -10,7 +10,8 @@ signal menu_requested
 signal settings_requested
 ## Un eroe mette, o toglie, il suo aspetto nuovo: chi tiene il profilo lo segna e poi chiama refresh_looks().
 signal look_requested(hero: StringName, on: bool)
-## Il momento di fine round è passato e la partita aspetta un'altra schermata: card, won o lost.
+## Il momento di fine round è passato e la partita aspetta un'altra schermata: card, won o lost, o prep se prima ci sono le
+## navi da scegliere.
 signal left(phase: StringName)
 ## Finita una rivincita o una Veglia, se ne vuole subito un'altra.
 signal again_requested
@@ -19,10 +20,14 @@ signal again_requested
 const FORCED := "--nemesi="
 const FORCED_BOSS := "--boss="
 
+## Sul computer la colonna di testi e pulsanti non è più larga di così.
+const WIDEST_PX := 480.0
 enum Moment { PREP, START, FIGHT, END }
 
 ## Quanto dura la lettura di "Round 7" prima che il tempo parta, e quella dell'esito.
 const START_S := 1.3
+## Quanto resta scritto che arriva chi era sulla nave, da quando parte.
+const AMBUSH_S := 1.6
 const END_S := 2.2
 const TIDE_S := 2.0
 ## Quanto si legge che l'artefatto è scattato da solo.
@@ -58,6 +63,8 @@ const PANEL_S := 0.3
 const SCENE_AT_S := 0.85
 ## Un tocco salta la scena solo dopo un attimo: chi stava dando ordini tocca ancora.
 const SKIP_AFTER_S := 0.35
+## Le fusa del gatto, vedi TowerCat.
+const PURRING := &"uovo_fusa"
 ## Finita la scena sparisce anche la barra in alto, e poi si lascia la schermata.
 const HUD_S := 0.25
 
@@ -91,14 +98,22 @@ var _fossa_asked := false
 var _double_tap_left := 0.0
 ## La velocità di prima del duello, 0 se non c'è un duello.
 var _speed_before := 0
+## Il tempo di chi balla quando non c'è musica.
+var _dance_s := 0.0
+## La luce sul Banco che balla.
+var _mirror: MirrorLight
 ## Il suggerimento che il duello dà in questo passo, e per quanti secondi veri si legge ancora l'ultimo comparso.
 var _hint := &""
 var _hint_left := 0.0
-## Quanto manca perché il faro sia al suo posto, e da dove è partito: vedi _show_waves().
+## Quanto manca perché il faro sia al suo posto, e da dove è partito: vedi _show_choices().
 var _slide_left := 0.0
 var _slide_from := Vector2.ZERO
+## Quanto è più alta la parte in basso per le scelte della mappa.
+var _choices_height := 0.0
 ## Vero da quando il faro ha un posto: prima non c'è da dove scivolare.
 var _is_placed := false
+var _sea_ships := SeaShips.new()
+var _cat := TowerCat.new()
 ## La carta o l'artefatto di cui si legge l'effetto, &"" se nessuno.
 var _info := &""
 
@@ -162,8 +177,15 @@ func _ready() -> void:
 	_panel.auto_requested.connect(_give_order.bind({kind = &"auto"}))
 	_panel.artifact_pressed.connect(_tap_artifact)
 	%Waves.chosen.connect(_choose_wave)
+	arena.add_child(_sea_ships)
+	arena.upgrades.get_node("Barrels").add_child(_cat)
+	_cat.purred.connect(_play_sound.bind(PURRING))
+	_cat.hushed.connect(func() -> void:
+		if sfx != null:
+			sfx.stop(PURRING))
 	_offer.chosen.connect(_choose_artifact)
 	%Space.gui_input.connect(_on_field_input)
+	%Sides.gui_input.connect(_on_side_input)
 	%Skip.gui_input.connect(_on_skip_input)
 	_crew.opened.connect(_open_sheet)
 	_sheet.closed.connect(_guard)
@@ -205,7 +227,7 @@ func show_phase() -> void:
 	_panel.show_fight(fighting)
 	_panel.show_artifact(controller.combat, not fighting)
 	_offer.visible = _is_choosing()
-	_show_waves()
+	_show_choices()
 	%Rows.visible = not _offer.visible
 	if _offer.visible:
 		_offer.show_state(controller.state)
@@ -228,7 +250,11 @@ func show_phase() -> void:
 			_enter_duel(0.0)
 			return
 		_play_sound(&"campana")
-		_say(Db.text("gioco.inizio") % controller.state.round, "", START_S)
+		var title := Db.text("gioco.inizio") % controller.state.round
+		if _is_ambush():
+			_say(title, Db.text("mappe.navi.agguato.arrivo"), START_S + AMBUSH_S)
+		else:
+			_say(title, "", START_S)
 	else:
 		var s := controller.state
 		_show_preview()
@@ -239,20 +265,32 @@ func _show_preview() -> void:
 	arena.show_preview(RoundGen.preview(controller.state), Maps.has_two_waves(controller.state))
 
 
-## La scelta tra due ondate c'è solo in preparazione, dopo quella dell'artefatto. Toglie spazio al campo: quando compare
-## o sparisce il faro scivola al suo posto nuovo, invece di saltarci.
-func _show_waves() -> void:
-	var on := _moment == Moment.PREP and not _offer.visible and Maps.has_two_waves(controller.state)
-	if on:
-		%Waves.show_state(controller.state)
-	if on != %Waves.visible:
-		%Waves.visible = on
-		# Un'altezza decisa qui: se dipendesse dalla pagina aperta, il faro si sposterebbe a ogni linguetta.
-		_bottom.custom_minimum_size.y += (1.0 if on else -1.0) * \
-				(%Waves.get_combined_minimum_size().y + %Rows.get_theme_constant("separation"))
+## La scelta tra due ondate e la riga delle navi ci sono solo in preparazione, dopo la scelta dell'artefatto. Tolgono spazio al
+## campo: quando compaiono o spariscono il faro scivola al suo posto nuovo, invece di saltarci.
+func _show_choices() -> void:
+	var s := controller.state
+	var is_open := _moment == Moment.PREP and not _offer.visible
+	%Waves.visible = is_open and Maps.has_two_waves(s)
+	%Ships.visible = is_open and ShipRow.is_needed(s)
+	_sea_ships.visible = _moment == Moment.PREP
+	_sea_ships.show_state(s)
+	# Un'altezza decisa qui: se dipendesse dalla pagina aperta, il faro si sposterebbe a ogni linguetta.
+	var height := 0.0
+	for row: Container in [%Waves, %Ships]:
+		if row.visible:
+			row.show_state(s)
+			height += row.get_combined_minimum_size().y + %Rows.get_theme_constant("separation")
+	if height != _choices_height:
+		_bottom.custom_minimum_size.y += height - _choices_height
+		_choices_height = height
 		if _is_placed:
 			_slide_left = SLIDE_S
 			_slide_from = arena.global_position
+
+
+## Vero se chi era su una nave arriva appena si accende. Nel round del Relitto no: lì li manda lui.
+func _is_ambush() -> bool:
+	return _combat.wreck == null and not _combat is Duel and Ships.ambush(controller.state) > 0.0
 
 
 func _choose_wave(heavy: bool) -> void:
@@ -278,6 +316,8 @@ func advance(delta: float) -> void:
 			arena.set_light(_combat.light * ease(minf(1.0, _moment_t / LAMP_S), 0.4))
 			if _moment_t >= START_S:
 				_moment = Moment.FIGHT
+				if _is_ambush():
+					_play_sound(&"nave_agguato")
 		Moment.FIGHT:
 			_fight(delta)
 		Moment.END when _ending == null and controller.state.is_vigil():
@@ -295,6 +335,10 @@ func advance(delta: float) -> void:
 				else:
 					_leave_round()
 	arena.advance(delta)
+	_follow_dance(delta)
+	if _moment != Moment.END:
+		_cat.follow(controller.state, controller.combat)
+	_cat.advance(delta)
 	if _ending != null and _moment == Moment.END and not %After.visible:
 		_advance_ending(delta)
 	_hud.advance(delta)
@@ -309,6 +353,35 @@ func advance(delta: float) -> void:
 		_say("", "", 0.0)
 	_guard_left -= delta
 	%Guard.visible = _guard_left > 0.0
+
+
+func _exit_tree() -> void:
+	if _mirror != null:
+		_mirror.clear()
+
+
+## Il boss che balla, e il suo brano.
+func _follow_dance(delta: float) -> void:
+	_dance_s += delta
+	if _combat == null:
+		if _mirror != null:
+			_mirror.clear()
+		return
+	var song_s := music.guest_s() if music != null else _dance_s
+	var song := BossDance.follow(_combat, arena.views, song_s)
+	if _mirror == null:
+		_mirror = MirrorLight.new(arena)
+	_mirror.advance(delta, _combat, arena.views, BossDance.turns(song, song_s), arena.gentle)
+	if music == null:
+		return
+	music.set_guest(song)
+	if song == BossDance.AT_SEA:
+		var away_s := _combat.wreck.away_s() + ticker.ahead_s()
+		var file_s := music.guest_file_s()
+		var bar_s: float = _combat.wreck.ship.data.affonda.oblo_s
+		var wanted_s := BossDance.in_step(file_s, away_s, bar_s, ticker.speed)
+		if wanted_s != file_s:
+			music.seek_guest(wanted_s)
 
 
 ## Ferma tutto, salva e apre il menu di pausa. Chiamarla più volte è come chiamarla una.
@@ -347,10 +420,12 @@ static func safe_margins(safe: Rect2i, screen: Vector2i, canvas: Vector2) -> Vec
 	return Vector4(start.x, start.y, end.x, end.y).max(Vector4.ZERO)
 
 
-## I margini di questo telefono. Sul computer l'area sicura riguarda lo schermo, non la finestra: non serve.
+## I margini di questo telefono. Sul computer l'area sicura riguarda lo schermo, non la finestra: lì, se è larga, testi e
+## pulsanti stanno in una colonna al centro.
 static func device_margins(item: CanvasItem) -> Vector4:
 	if not OS.has_feature("mobile"):
-		return Vector4.ZERO
+		var side := maxf(0.0, floorf((item.get_viewport_rect().size.x - WIDEST_PX) / 2.0))
+		return Vector4(side, 0.0, side, 0.0)
 	return safe_margins(DisplayServer.get_display_safe_area(), item.get_window().size, item.get_viewport_rect().size)
 
 
@@ -492,7 +567,7 @@ func _fight(delta: float) -> void:
 				_panel.refuse_fossa(event.why)
 	arena.sync(alpha)
 	_hud.show_state(_combat.state)
-	_crew.show_state(_combat.state)
+	_crew.show_growth(_combat.state)
 	_panel.show_upgrades(_combat.state)
 	_panel.show_orders(_combat, true)
 	_panel.show_artifact(_combat, true)
@@ -508,9 +583,24 @@ func _on_field_input(event: InputEvent) -> void:
 		_tap_field(%Space.global_position + event.position - arena.global_position)
 
 
+## Il campo continua ai lati della colonna, all'altezza dello spazio libero.
+func _on_side_input(event: InputEvent) -> void:
+	if not event is InputEventMouseButton:
+		return
+	var at: Vector2 = event.position + %Sides.global_position
+	var field: Rect2 = %Space.get_global_rect()
+	if at.y < field.position.y or at.y >= field.end.y or at.x >= field.position.x and at.x < field.end.x:
+		return
+	event = event.duplicate()
+	event.position = at - field.position
+	_on_field_input(event)
+
+
 ## Un tocco sul campo, in unità dal centro del faro, dà un ordine a chi combatte.
 func _tap_field(at: Vector2) -> void:
 	if not _can_order():
+		if _moment == Moment.PREP and not ticker.paused and not _sheet.visible:
+			_cat.tap(at)
 		return
 	var near := _enemy_near(at)
 	var order := {}
@@ -613,7 +703,10 @@ func _is_choosing() -> bool:
 func _choose_artifact(id: StringName) -> void:
 	if _moment == Moment.PREP and controller.choose_artifact(id):
 		_play_sound(&"carta")
-		show_phase()
+		if Ships.offered(controller.state).is_empty():
+			show_phase()
+		else:
+			left.emit(&"prep")
 
 
 ## Dà un ordine e ne mostra subito i segni. Falso se non si può.
@@ -891,6 +984,7 @@ func _show_after() -> void:
 
 ## Tutto resta com'è, e nessuna scritta copre il campo: com'è andata lo si vede, poi lo dice il resoconto.
 func _begin_ending() -> void:
+	_cat.leave()
 	_verdict.clear()
 	_say("", "", 0.0)
 	_show_card(&"")
@@ -949,7 +1043,7 @@ func _leave_round() -> void:
 	if _ending != null and controller.state.is_vigil() and not %After.visible:
 		_show_after()
 		return
-	if controller.state.phase == &"prep":
+	if controller.state.phase == &"prep" and Ships.offered(controller.state).is_empty():
 		show_phase()
 	else:
 		_moment = Moment.PREP
@@ -1067,6 +1161,7 @@ func _place_arena() -> void:
 	arena.global_position = to + ((_slide_from - to) * left / SLIDE_STEP_PX).round() * SLIDE_STEP_PX
 	_is_placed = true
 	arena.room_px = %Space.size.y / 2.0
+	_sea_ships.fit(arena.room_px)
 
 
 func _update_safe_margins() -> void:

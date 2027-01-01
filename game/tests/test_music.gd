@@ -15,19 +15,21 @@ func _open() -> void:
 
 func test_every_track_loops() -> void:
 	ok(Music.TRACKS.size() >= 2)
-	for id: StringName in Music.TRACKS + Music.OWN.values():
+	for id: StringName in Music.TRACKS + Music.OWN.values() + BossDance.BEATS_S.keys():
 		var stream: AudioStreamOggVorbis = load(Music.path_of(id))
 		eq([stream.loop, stream.loop_offset], [true, 0.0], id)
-		eq(stream.packet_sequence.sampling_rate, 22050.0, id)
+		# I brani delle partite sono tanti e lunghi: bastano 22050. Quelli disco hanno piatti e battiti di mani.
+		eq(stream.packet_sequence.sampling_rate, 44100.0 if id in BossDance.BEATS_S else 22050.0, id)
 
 
 ## Il secondo giro è uguale al primo, campione per campione, e dove si toccano non c'è uno scatto.
 func test_the_seam_is_exact() -> void:
 	var rate := AudioServer.get_mix_rate()
-	for id: StringName in Music.TRACKS + Music.OWN.values():
-		var stream: AudioStream = load(Music.path_of(id))
+	for id: StringName in Music.TRACKS + Music.OWN.values() + BossDance.BEATS_S.keys():
+		var stream: AudioStreamOggVorbis = load(Music.path_of(id))
+		var file_rate := stream.packet_sequence.sampling_rate
 		# La durata arriva arrotondata: prima si ricava quanti campioni ha il file.
-		var period := roundi(roundi(stream.get_length() * 22050.0) * rate / 22050.0)
+		var period := roundi(roundi(stream.get_length() * file_rate) * rate / file_rate)
 		var playback := stream.instantiate_playback()
 		playback.start()
 		var samples := PackedFloat32Array()
@@ -320,6 +322,70 @@ func test_stop_and_start() -> void:
 	_music.start()
 	_wait_fade()
 	_hears_sea("fuori dalla partita non parte niente")
+	await _close()
+
+
+## Un boss che balla porta il suo brano: quello della partita aspetta, e poi riprende da dov'era.
+func test_a_boss_who_dances() -> void:
+	await _open()
+	var song: StringName = BossDance.SONGS.values()[0]
+	_music.set_guest(song)
+	eq(_music.guest_player(), null, "fuori dalla partita no")
+	await _to_first_preparation()
+	_wait_fade()
+	var track := _music.current
+	var starts := _music.starts
+	_music.set_guest(song)
+	near(_music.guest_player().volume_linear, 1.0, 0.001, "subito forte")
+	var length := _music.guest_player().stream.get_length()
+	ok(_music.guest_s() >= 0.0 and _music.guest_s() < length, "il tempo per i passi sta dentro il brano")
+	_wait_fade()
+	eq([_music.track_level(track), _music.sea_level, _playing()], [0.0, 0.0, 1], "si sente solo lui")
+	var playback := _music.guest_player().get_stream_playback().get_instance_id()
+	_music.set_guest(song)
+	eq([_music.guest_player().get_stream_playback().get_instance_id(), _playing()], [playback, 1], "ripeterlo non lo fa ricominciare")
+	_music.sfx.paused = true
+	_music.advance(1.0)
+	near(_music.guest_player().volume_linear, Music.PAUSED_LEVEL, 0.001, "in pausa si abbassa")
+	_music.sfx.paused = false
+	_viewport.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	eq(_playing(), 0, "in secondo piano tace")
+	_viewport.propagate_notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	_music.set_guest(&"")
+	_wait_fade()
+	_hears_music("finito il ballo")
+	eq([_music.current, _music.starts], [track, starts], "lo stesso brano, senza ricominciare")
+	_music.set_guest(song)
+	# In secondo piano la partita si è già messa in pausa.
+	await _tap_on(_main.screen.get_node("%Menu"))
+	_wait_fade()
+	_hears_sea("lasciata la partita")
+	await _continue_free()
+	_wait_fade()
+	_hears_music("e tornando non è rimasto lì")
+	await _close()
+
+
+## Nella partita vera: arriva il boss, parte il brano; finito il round, torna quello di prima.
+func test_the_match_calls_the_song() -> void:
+	await _open()
+	await _to_first_preparation()
+	BossDance.always = true
+	_wait_fade()
+	_ignite()
+	_run_play(Play.START_S + 0.3)
+	eq(_music.guest_player(), null, "senza boss niente")
+	_main.controller.combat.spawn(&"palombaro", 0.7, 9.0)
+	_run_play(0.2)
+	eq(_music.guest_player().playing, true)
+	_wait_fade()
+	eq(_playing(), 1)
+	_main.controller.combat.finished = true
+	_main.controller.combat.won = true
+	_main.screen.advance(FRAME_S)
+	_wait_fade()
+	_hears_music("finito il round")
+	BossDance.always = false
 	await _close()
 
 

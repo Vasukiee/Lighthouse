@@ -81,7 +81,7 @@ func test_order_shows_boss_eyes() -> void:
 func test_dragging_scrolls_without_choosing() -> void:
 	var screen: OrderScreen = load("res://ui/order.tscn").instantiate()
 	screen.state = RunState.new_run(1)
-	await _open_alone(screen, Vector2i(360, 560))
+	await _open_alone(screen, Vector2i(360, 540))
 	screen.tiles[&"becchino"].pressed.emit()
 	await _settle()
 	var scroll := _scroll_of(screen.get_node("%List"))

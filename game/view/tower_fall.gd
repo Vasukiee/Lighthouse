@@ -23,12 +23,16 @@ const SIDE_ANGLE := deg_to_rad(86.0)
 ## Attorno a che cosa si rovescia, il suo piede destro, e di quanto intanto affonda.
 const PIVOT := Vector2(3.5, 8.0)
 const SIDE_SINK := 6.0
+## Cadendo di lato le costole di sotto, da questa colonna in poi, si piantano a terra: più giù di così non si vedono.
+const LOW_RIB := 15
+const GROUND_PX := 12.0
 ## Toccata terra rimbalza una volta.
 const BOUNCE := deg_to_rad(7.0)
 const BOUNCE_S := 0.16
 const NIGHT := Color(0.8, 0.84, 0.9)
 const DUST: Array[Color] = [Color("a59a86"), Color("6d6557"), Color(0.07, 0.09, 0.115)]
-const TINTS := {"1": Color("0d1115"), "2": Color("2a333b"), "3": Color("46525b"), "4": Color("65737d"), "5": Color("84939d"), "6": Color("a5b1b9")}
+const TINTS := {"1": Color("0d1115"), "2": Color("2a333b"), "3": Color("46525b"), "4": Color("65737d"), "5": Color("84939d"), "6": Color("a5b1b9"),
+		"n": Color("625c4e"), "b": Color("958d78")}
 ## Quello che resta: conci, un pezzo di muro ancora a strisce, il cappello della lanterna di traverso.
 const RUBBLE: Array[String] = [
 	"............11.........",
@@ -41,6 +45,18 @@ const RUBBLE: Array[String] = [
 	"114311221133112211331111",
 	".1111111111111111111111.",
 ]
+## Il teschio e qualche costola in cima alle macerie del faro delle ossa.
+const BONES: Array[String] = [
+	"",
+	".................b",
+	"...............nb.",
+	"...............b..",
+	"......bbbbb....n..",
+	"......b1b1b.......",
+	"......nbbbn..bbn..",
+	".......b1b........",
+	"",
+]
 
 ## La torre con la lampada accesa e senza: si passa dall'una all'altra con `lamp`, da 1 a 0.
 var lit: Texture2D
@@ -51,6 +67,8 @@ var lamp := 1.0
 var gentle := false
 ## Vero se cade di lato, falso se sprofonda dritto.
 var sideways := false
+## Vero se è il faro delle ossa.
+var bones := false
 
 
 ## Quanto è già scesa, da 0 a 1.
@@ -100,6 +118,8 @@ func _topple(down: float, shake: float, dark: Color) -> void:
 			var pixel := Vector2i(((at - aside - PIVOT - sunk).rotated(-angle) + PIVOT - TOP).floor())
 			if not Rect2i(0, 0, SIZE.x, TOWER_ROWS).has_point(pixel):
 				continue
+			if bones and pixel.x >= LOW_RIB and at.y > GROUND_PX:
+				continue
 			var place := Rect2(at - Vector2(0.5, 0.5), Vector2.ONE)
 			draw_texture_rect_region(unlit, place, Rect2(pixel, Vector2.ONE), dark)
 			if lamp > 0.0:
@@ -116,6 +136,8 @@ func _rubble(down: float) -> void:
 		# Le righe più alte appena spuntate sono più strette: la punta del mucchio.
 		for x in RUBBLE[i].length():
 			var c := RUBBLE[i][x]
+			if bones and x < BONES[i].length() and BONES[i][x] != ".":
+				c = BONES[i][x]
 			if c != "." and not (sideways and x > 15):
 				draw_rect(Rect2(-12.5 + x, 12.5 - RUBBLE.size() + y, 1, 1), _tint(TINTS[c]))
 
