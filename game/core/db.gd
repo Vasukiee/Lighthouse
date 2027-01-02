@@ -22,11 +22,12 @@ const INT_FIELDS: Array[String] = [
 	"colpi_fissare", "ogni_uccisi", "ai_round", "proposte", "valore_occhi", "uccisioni", "uccisioni_boss",
 	"round", "patti", "notti", "dopo_sconfitte", "lune", "dispensa", "niente_mura", "volte",
 	"vinci", "pesanti", "boss_pesanti", "senza_riserva", "larga_finale", "nessuna_nave", "navi_grandi", "ami",
-	"mai_prima_del_round", "fase", "oblo", "lati", "rematori", "calafati",
+	"mai_prima_del_round", "fase", "oblo", "lati", "rematori", "calafati", "mappe_vinte",
+	"punti", "vittorie", "occhi_max",
 ]
 ## Campi che contengono id o nomi fissi: diventano StringName.
 const NAME_FIELDS: Array[String] = [
-	"id", "tipo", "di", "eroe", "figlio", "bersaglio", "fascia", "anche", "forma", "dimensione", "movimento",
+	"id", "tipo", "di", "eroe", "figlio", "bersaglio", "fascia", "anche", "solo_con", "forma", "dimensione", "movimento",
 	"disposizione", "eroi", "premio", "obbligati", "turni_decisi", "boss", "insieme", "branco", "luce_fissa",
 ]
 
@@ -53,6 +54,7 @@ const BOSS_MOVES := {
 	"fiato": ["dura_s", "quota", "danno_subito"],
 	"divide": ["volte", "apertura_gradi", "forza"],
 	"affonda": ["sotto_salute", "oblo", "oblo_s", "largo_m"],
+	"canta": ["ogni_s", "dura_s", "quota_salute", "si_alza_s", "dietro_m", "largo_m"],
 }
 ## Ciò che serve al Relitto e ai suoi, vedi Wreck. Di ogni ondata, il numero dei suoi ha due valori: al secondo blocco e al terzo.
 const WRECK_FIELDS := {
@@ -74,9 +76,10 @@ const RULE_FIELDS := {
 	"crescita": ["bonus_per_round", "passiva_piena"],
 	"limiti": [
 		"moltiplicatore_colpo", "danno_subito", "rallentamento", "mani_s", "risacca_m", "risacca_fino_a_m",
-		"riparazione", "rete_s", "rete_boss_s", "rete_salute", "rete_salute_boss",
+		"riparazione", "rete_s", "rete_boss_s", "rete_salute", "rete_salute_boss", "dito_m",
 	],
 	"nemici": ["crescita_salute", "contatto_m"],
+	"mare": ["per_punto", "pesi", "coppie", "vittorie", "altro_ordine", "occhi_max", "per_occhio"],
 	"boss": ["moltiplicatori_salute"],
 	"composizione": [
 		"base", "per_round", "quota_con_boss", "gruppi", "pausa_gruppi_s", "durata_gruppo_s",
@@ -99,14 +102,17 @@ const TRAIT_FIELDS := {
 		&"sutura": ["ripara", "tetto"],
 		&"amo": [
 			"attesa_s", "attesa_min_s", "durata_s", "durata_boss_s", "a_vuoto_s", "a_vuoto_boss_s", "fiato_s", "appeso", "scatto_s",
+			"tira_s", "fino_a_m", "dentro_m",
 		],
+		&"spegni": ["attesa_s", "durata_s"],
 	},
 	"crescita": {
 		&"anime": ["per_morte", "bonus_danno", "attesa_s"],
 		&"visioni": ["per_colpo", "dal_colpo", "per_morte", "bonus_danno"],
 		&"veglia": ["per_morte", "bonus_danno", "nemici_extra"],
 		&"quiete": ["al_secondo", "bonus_danno", "bonus_sutura"],
-		&"pescata": ["per_scatto", "per_colpo", "bonus_danno", "attesa_s"],
+		&"pescata": ["per_scatto", "per_pescato", "per_colpo", "bonus_danno", "attesa_s"],
+		&"silenzio": ["per_morte", "bonus_danno", "attesa_s", "stretta", "media", "larga"],
 	},
 	"passiva": {
 		&"mani": ["durata_s", "durata_boss_s"],
@@ -114,6 +120,7 @@ const TRAIT_FIELDS := {
 		&"risacca": ["spinta_m", "spinta_boss_m", "vicino_m"],
 		&"rattoppo": ["al_secondo", "tetto"],
 		&"rete": ["durata_s", "durata_boss_s", "quota_salute", "quota_salute_boss"],
+		&"dito": ["oltre_luce_m"],
 	},
 }
 const CARD_FIELDS := {
@@ -160,6 +167,19 @@ const CARD_FIELDS := {
 	&"acqua_nera": ["rallentamento", "oltre_luce_m"],
 	&"pescato_fresco": ["ripara"],
 	&"cima_di_salvataggio": ["durata_s", "durata_boss_s"],
+	&"udito_fine": ["sente_m"],
+	&"penombra": ["anche"],
+	&"notte_lunga": ["durata_s"],
+	&"sepolti_al_buio": ["barra"],
+	&"passi_nel_fango": ["durata_s", "durata_boss_s"],
+	&"sguardo_cieco": ["danno_subito"],
+	&"voci_lontane": ["quota_salute", "quota_salute_boss"],
+	&"lume_basso": ["stretta", "media"],
+	&"prima_del_raggio": ["fino_a_m", "solo_con"],
+	&"bende_nere": ["ripara"],
+	&"notte_quieta": ["al_secondo", "tetto"],
+	&"pesca_notturna": ["olio", "ogni_uccisi"],
+	&"passi_in_corsa": ["danno_subito"],
 }
 const HERO_UPGRADE_FIELDS := {
 	&"pala_affilata": ["bonus_danno"],
@@ -177,6 +197,9 @@ const HERO_UPGRADE_FIELDS := {
 	&"punta_dentata": ["bonus_danno"],
 	&"lenza_corta": ["attesa_s"],
 	&"mani_callose": ["per_scatto"],
+	&"orecchio_teso": ["bonus_danno"],
+	&"stoppino_bagnato": ["attesa_s"],
+	&"abitudine": ["per_morte"],
 }
 const ARTIFACT_FIELDS := {
 	&"campana": ["spinta_m", "spinta_boss_m"],
@@ -277,6 +300,11 @@ static func is_late(character_id: StringName) -> bool:
 	return character(character_id).get("dopo_campagna", false)
 
 
+## Quante mappe diverse bisogna aver vinto perché arrivi, oltre alla campagna: 0 se basta quella.
+static func maps_for(character_id: StringName) -> int:
+	return character(character_id).get("mappe_vinte", 0)
+
+
 ## I personaggi che ci sono dall'inizio.
 static func first_heroes() -> Array[StringName]:
 	return ids(&"personaggi").filter(func(id: StringName) -> bool: return not is_late(id))
@@ -284,7 +312,8 @@ static func first_heroes() -> Array[StringName]:
 
 ## I boss della campagna. Gli altri arrivano solo nella partita libera.
 static func first_bosses() -> Array[StringName]:
-	return ids(&"boss").filter(func(id: StringName) -> bool: return "mai_prima_del_round" not in boss(id))
+	return ids(&"boss").filter(func(id: StringName) -> bool:
+		return "mai_prima_del_round" not in boss(id) and not boss(id).get("solo_partita_libera", false))
 
 
 ## I potenziamenti di un personaggio, nell'ordine del file.
@@ -404,6 +433,11 @@ static func ids(kind: StringName) -> Array[StringName]:
 	return _ids[kind]
 
 
+## Vero se questo testo c'è: per quelli che ha solo qualcuno.
+static func has_text(key: String) -> bool:
+	return key in _data[&"testi"]
+
+
 ## Un testo di testi.json. I segnaposto prendono il valore dai dati: {epitaffio.danno} diventa 10,
 ## {becchino.crescita.bonus_danno%} diventa 40%. Con # al posto di % il segno non si scrive: serve per i
 ## punti percentuali.
@@ -469,6 +503,9 @@ static func validate() -> PackedStringArray:
 	_check_nemeses(problems)
 	for id in ids(&"obiettivi"):
 		_check_fields(achievement(id), ACHIEVEMENT_FIELDS.get(id, []), "obiettivi.%s" % id, problems)
+	# Prova le squadre, quindi vuole che il resto sia a posto.
+	if problems.is_empty():
+		_check_sea(problems)
 	return problems
 
 
@@ -626,13 +663,15 @@ static func _check_light_modes(problems: PackedStringArray) -> void:
 
 ## `entry` ha la fascia nel campo `field`, se c'è.
 static func _check_band(entry: Dictionary, field: String, path: String, problems: PackedStringArray) -> void:
-	if field in entry and entry[field] not in Bands.ALL:
+	if field in entry and entry[field] not in Bands.ALL and (field != "fascia" or entry[field] != Bands.DARK):
 		problems.append("%s: fascia sconosciuta: %s" % [path, entry[field]])
 
 
 static func _check_traits(problems: PackedStringArray) -> void:
 	for id in ids(&"personaggi"):
 		_check_band(character(id), "fascia", "personaggi.%s" % id, problems)
+		if character(id).get("fascia") == Bands.DARK:
+			_check_fields(character(id), ["sente_m", "oltre_luce_m"], "personaggi.%s" % id, problems)
 		for part: String in TRAIT_FIELDS:
 			var entry: Dictionary = character(id).get(part, {})
 			var path := "personaggi.%s.%s" % [id, part]
@@ -666,6 +705,8 @@ static func _check_boss_move(data: Dictionary, path: String, problems: PackedStr
 		_check_fields(data, ["accorcia_m", "accorcia_ogni_s", "accorcia_durata_s"], path, problems)
 	elif moves[0] == "torna" and entry.get("lato_gradi", []).size() != 2:
 		problems.append("%s.torna.lato_gradi: servono due angoli" % path)
+	elif moves[0] == "canta" and entry.get("dietro_m", []).size() != 2:
+		problems.append("%s.canta.dietro_m: servono due distanze" % path)
 	elif moves[0] == "divide":
 		_check_fields(data, ["figlio", "figli"], path, problems)
 		if entry.get("apertura_gradi", []).size() != entry.get("volte", 0):
@@ -747,6 +788,8 @@ static func _check_cards(problems: PackedStringArray) -> void:
 			continue
 		if "solo_chi_combatte" in entry and (entry.solo_chi_combatte is not bool or entry.tipo != &"sincronia"):
 			problems.append("%s.solo_chi_combatte: vero o falso, e solo nelle sincronie" % path)
+		if "solo_con" in entry and (entry.tipo != &"sincronia" or entry.solo_con not in members):
+			problems.append("%s.solo_con: uno dei suoi due, e solo nelle sincronie" % path)
 		if entry.tipo == &"patto" and path + ".prezzo" not in _data[&"testi"]:
 			problems.append("testi: manca %s.prezzo" % path)
 		if entry.tipo not in CARD_MEMBERS:
@@ -787,6 +830,29 @@ static func _check_nemeses(problems: PackedStringArray) -> void:
 		var count := nemesis_ids().filter(func(id: StringName) -> bool: return nemesis(id).get("eroe") == hero).size()
 		if count > 1 or (count == 0 and not is_late(hero)):
 			problems.append("nemesi: %s %s" % [hero, "deve averne una" if count == 0 else "ne ha più di una"])
+
+
+## Ogni eroe ha un peso intero per ogni posto, le coppie sono di due eroi diversi, e nessuna squadra azzera i nemici.
+static func _check_sea(problems: PackedStringArray) -> void:
+	var sea: Dictionary = rules().get("mare", {})
+	var places: int = Nights.places(0)
+	var is_whole := func(value: Variant) -> bool: return (value is int or value is float) and value == floorf(value)
+	var weights: Variant = sea.get("pesi")
+	var pairs: Variant = sea.get("coppie")
+	var are_right: bool = weights is Dictionary and weights.size() == ids(&"personaggi").size() \
+			and ids(&"personaggi").all(func(id: StringName) -> bool:
+				return weights.get(id) is Array and weights[id].size() == places and weights[id].all(is_whole)) \
+			and pairs is Array and pairs.all(func(pair: Variant) -> bool:
+				return pair is Dictionary and is_whole.call(pair.get("punti")) and pair.get("di") is Array and pair.di.size() == 2 \
+						and pair.di[0] != pair.di[1] and pair.di.all(func(id: Variant) -> bool: return id in ids(&"personaggi")))
+	if not are_right:
+		problems.append("regole.mare: pesi o coppie impossibili")
+	elif not Nights.teams(0).all(func(team: Array) -> bool:
+			return rules().nemici.crescita_salute.libera + sea.per_punto * SeaMood.points(team) > 0.0):
+		problems.append("regole.mare: una squadra azzera i nemici")
+	for field: String in ["vittorie", "altro_ordine", "occhi_max", "per_occhio", "per_punto"]:
+		if not (sea.get(field) is int or sea.get(field) is float) or sea[field] <= 0:
+			problems.append("regole.mare.%s: valore impossibile" % field)
 
 
 static func _check_nights(problems: PackedStringArray) -> void:

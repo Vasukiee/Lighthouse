@@ -51,7 +51,7 @@ func test_parts() -> void:
 	profile.bestiary = {&"banco": {seen = 1, kills = 2, read = 0}, &"larva": {seen = 1, kills = 1, read = 0}}
 	var expected := {
 		&"cambio_della_guardia": "1 di 4", &"barra_colma": "0 di 4", &"tre_nomi": "1 di 3",
-		&"conoscenza": "2 di 13", &"non_avere_paura": "1 di 13", &"alba": "",
+		&"conoscenza": "2 di 14", &"non_avere_paura": "1 di 14", &"alba": "",
 	}
 	var screen := await _page_of(profile)
 	for id: StringName in expected:

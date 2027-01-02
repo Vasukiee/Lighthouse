@@ -93,9 +93,9 @@ func clear_run(kind: int = RunState.Kind.FREE) -> void:
 		DirAccess.remove_absolute(path)
 
 
-## {bestiary, counted, counted_night, counted_map, achievements, nemesi, veglia, campagna, mappe, settings, tutorial_seen}: le voci del bestiario,
+## {bestiary, counted, counted_night, counted_map, achievements, nemesi, veglia, campagna, mappe, mare, settings, tutorial_seen}: le voci del bestiario,
 ## l'ultimo combattimento contato di ogni tipo di partita (vedi Bestiary), gli obiettivi (vedi Achievements), le
-## Nemesi incontrate (vedi Nemeses) e riaffrontate (vedi Vigil), i progressi della campagna (vedi Campaign), le sfide delle mappe (vedi Maps), le impostazioni e se il tutorial è già stato visto. Ciò che manca o non
+## Nemesi incontrate (vedi Nemeses) e riaffrontate (vedi Vigil), i progressi della campagna (vedi Campaign), le sfide delle mappe (vedi Maps), le squadre che il mare ricorda (vedi SeaMood), le impostazioni e se il tutorial è già stato visto. Ciò che manca o non
 ## si legge è vuoto o falso.
 func profile() -> Dictionary:
 	var data: Variant = _read(PROFILE_FILE)
@@ -112,6 +112,7 @@ func profile() -> Dictionary:
 		veglia = Vigil.read(data),
 		campagna = Campaign.read(data),
 		mappe = Maps.read(data),
+		mare = SeaMood.read(data),
 		settings = saved_settings if saved_settings is Dictionary else {},
 		tutorial_seen = is_same(data.get("tutorial_seen"), true),
 	}
@@ -231,6 +232,7 @@ static func _value_problem(data: Dictionary) -> String:
 	var valid := {
 		aid = data.night in range(1, Nights.count() + 1) or not data.aid,
 		map = Maps.is_possible(data),
+		sea = SeaMood.is_possible(data),
 		round = data.round >= 1 and data.round <= Nights.rounds(data.night),
 		phase = data.phase in PHASES,
 		char_order = data.phase == &"order" or (Nights.is_team(data.char_order, data.night) if data.vigil.nemesis == &"" else Vigil.is_team(data)),
@@ -254,6 +256,7 @@ static func _value_problem(data: Dictionary) -> String:
 		eyes_back = data.eyes_back >= 0,
 		hero_upgrades = _are_hero_upgrades_possible(data),
 		standing_order = Orders.is_standing_possible(data.standing_order, _active_in(data)),
+		hook_by_hand = not data.hook_by_hand or &"pescatore" in data.char_order,
 		nemeses = Nemeses.is_possible(data),
 		duel = Nemeses.is_duel_possible(data, _active_in(data)),
 		vigil = Vigil.is_possible(data),

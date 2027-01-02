@@ -176,6 +176,11 @@ func test_the_mirror_needs_light_and_a_dance() -> void:
 				c.enemies[0].r = c.light + 2.0
 				mirror.advance(STEP, c, _arena.views, 0.25, false)
 				eq(sums.get_shader_parameter("ball")[0].w, 0.0)
+				# Con la lampada spenta dal Cieco nemmeno chi è addosso al faro.
+				c.enemies[0].r = Combat.contact_distance(c.enemies[0])
+				c.light = 0.0
+				mirror.advance(STEP, c, _arena.views, 0.25, false)
+				eq(sums.get_shader_parameter("ball")[0].w, 0.0, "lampada spenta")
 				mirror.clear()
 				eq([mirror.count(), fog.get_shader_parameter("balls")], [0, 0])
 			_end()

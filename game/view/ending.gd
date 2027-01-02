@@ -94,6 +94,8 @@ var _until := INF
 var _slow := false
 ## La luce e le fasce quando la partita è finita: stringendosi non cambiano di posto.
 var _light_m := 0.0
+## Vero se si è perso a lampada già spenta.
+var _was_out := false
 var _ends := Vector3.ZERO
 var _lines_px := Vector3.ZERO
 var _lines := Vector3.ZERO
@@ -120,6 +122,7 @@ static func open(arena: Arena, state: RunState, light_m: float) -> Ending:
 	ending._arena = arena
 	ending._state = state
 	ending._light_m = light_m
+	ending._was_out = arena.is_lamp_out()
 	ending.kind = kind_of(state)
 	ending.sideways = RandomNumberGenerator.new().randf() < 0.5
 	if ending._is_last_night():
@@ -150,6 +153,10 @@ func advance(delta: float) -> void:
 	if done or is_waiting():
 		return
 	_show(_t + delta * (SLOW if _slow else 1.0))
+
+
+func has_begun() -> bool:
+	return _t > 0.0
 
 
 ## Salta alla fine, o a dove ci si ferma ad aspettare.
@@ -242,7 +249,7 @@ func _fall() -> void:
 	_ruin.gentle = _arena.gentle
 	# Con meno lampi si spegne piano da subito, senza stringersi di colpo.
 	var gentle := _arena.gentle
-	var burning := 1.0 - (smoothstep(0.0, 1.2, _t) if gentle else smoothstep(0.92, 1.3, _t))
+	var burning := 0.0 if _was_out else 1.0 - (smoothstep(0.0, 1.2, _t) if gentle else smoothstep(0.92, 1.3, _t))
 	var left := 1.0 - (0.22 * smoothstep(0.0, 1.2, _t) if gentle else 0.62 * smoothstep(0.35, 1.2, _t))
 	_shrink_light(left if burning > 0.0 else 0.0)
 	# Le fosse e gli altri segni a terra se ne vanno con la luce.

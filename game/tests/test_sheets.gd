@@ -538,23 +538,43 @@ func test_layout_guardiano_stretta() -> void:
 ## che si leggono sulla sua scheda, in ogni squadra e con chiunque combatta.
 func test_layout_of_the_supports() -> void:
 	for canvas: Vector2i in [CANVASES[0], CANVASES[2]]:
-		await _check_every_team(canvas, false)
+		await _check_every_team(canvas, &"")
 
 
-func test_layout_of_the_supports_with_the_last_hero() -> void:
-	await _check_every_team(CANVASES[0], true)
+func test_layout_of_the_supports_with_the_fisherman() -> void:
+	await _check_every_team(CANVASES[0], &"pescatore")
 
 
-func test_layout_of_the_supports_with_the_last_hero_on_a_big_screen() -> void:
-	await _check_every_team(CANVASES[2], true)
+func test_layout_of_the_supports_with_the_fisherman_on_a_big_screen() -> void:
+	await _check_every_team(CANVASES[2], &"pescatore")
 
 
-## Le terne con chi arriva a campagna finita, o quelle senza.
-func _check_every_team(canvas: Vector2i, late: bool) -> void:
+func test_layout_of_the_supports_with_the_blind_man() -> void:
+	await _check_every_team(CANVASES[0], &"cieco", 0)
+
+
+func test_layout_of_the_supports_with_the_blind_man_again() -> void:
+	await _check_every_team(CANVASES[0], &"cieco", 1)
+
+
+func test_layout_of_the_supports_with_the_blind_man_on_a_big_screen() -> void:
+	await _check_every_team(CANVASES[2], &"cieco", 0)
+
+
+func test_layout_of_the_supports_with_the_blind_man_on_a_big_screen_again() -> void:
+	await _check_every_team(CANVASES[2], &"cieco", 1)
+
+
+## Le terne in cui `last` è l'ultimo arrivato, &"" per quelle con i soli primi. Con `half` una sì e una no, da 0 o da 1.
+func _check_every_team(canvas: Vector2i, last: StringName, half := -1) -> void:
+	var count := 0
 	for team: Array[StringName] in Nights.teams(0):
 		# Una volta per terna, nell'ordine dei dati: a chi tocca lo decide il round.
 		var ids := Db.ids(&"personaggi")
-		if team.any(Db.is_late) == late and ids.find(team[0]) < ids.find(team[1]) and ids.find(team[1]) < ids.find(team[2]):
+		if (team[2] if Db.is_late(team[2]) else &"") == last and ids.find(team[0]) < ids.find(team[1]) and ids.find(team[1]) < ids.find(team[2]):
+			count += 1
+			if half >= 0 and count % 2 != half:
+				continue
 			for number: int in [1, 6, 11]:
 				await _check_supports(team, number, canvas)
 
@@ -640,7 +660,7 @@ func _check_every_hand(number: int, mode: StringName) -> void:
 			s.hero_upgrades[id] = 3
 		var own := Db.ids(&"carte").filter(func(c: StringName) -> bool: return Db.card(c).di == [s.active()])
 		var shared := Db.ids(&"carte").filter(func(c: StringName) -> bool:
-			return Db.card(c).tipo == &"sincronia" and &"cerusico" not in Db.card(c).di or c in [&"voci_nella_nebbia", &"vetro_incrinato"])
+			return Db.card(c).tipo == &"sincronia" and Db.card(c).di.all(func(hero: StringName) -> bool: return hero in TEAM) or c in [&"voci_nella_nebbia", &"vetro_incrinato"])
 		var safe := Rect2(Vector2.ZERO, canvas).grow_individual(0, -PHONE_MARGINS.y, 0, -PHONE_MARGINS.w)
 		for i in shared.size():
 			for j in range(i + 1, shared.size()):

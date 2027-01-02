@@ -1,16 +1,17 @@
 class_name CommandRow
 extends HBoxContainer
 ## La riga degli ordini, in combattimento: cosa fa un tocco con l'eroe attivo, e "Auto" per restituirgli il
-## comando. Per il Becchino e il Pescatore è il pulsante della Fossa o dell'amo, che si riempie mentre si ricarica.
+## comando. Per il Becchino, il Pescatore e il Cieco è il pulsante della Fossa, dell'amo o della lampada, che si riempie
+## mentre si ricarica. Quello dell'amo è anche un interruttore: automatico o manuale.
 
 signal fossa_requested
 signal auto_requested
 
 ## Per quanto si legge perché la Fossa non si è aperta.
 const REFUSAL_S := 1.5
-const REASONS := {&"recharge": "presto", &"nobody": "nessuno", &"empty": "vuota"}
+const REASONS := {&"recharge": "presto", &"nobody": "nessuno", &"empty": "vuota", &"far": "lontano", &"heavy": "pesante"}
 ## Gli ordini che hanno un pulsante.
-const WITH_BUTTON: Array[StringName] = [&"fossa", &"amo"]
+const WITH_BUTTON: Array[StringName] = [&"fossa", &"amo", &"spegni"]
 
 ## Per quanto si legge un avviso.
 const NOTICE_S := 1.8
@@ -36,8 +37,11 @@ func show_state(c: Combat, on: bool) -> void:
 	var has_button := kind in WITH_BUTTON
 	%Fossa.visible = has_button
 	%Hint.visible = not has_button
-	%Auto.visible = ordered
-	if has_button and kind == &"amo" and c is Duel and (c as Duel).is_open():
+	# L'amo non ne ha bisogno: il suo pulsante fa da interruttore.
+	%Auto.visible = ordered and not c.attacks.is_hook_by_hand()
+	if kind == &"spegni":
+		_show_lamp(c.attacks)
+	elif has_button and kind == &"amo" and c is Duel and (c as Duel).is_open():
 		_show_line(c as Duel)
 	elif has_button:
 		_show_button(c.attacks, kind, ordered)
@@ -90,16 +94,32 @@ func _show_button(attacks: Attacks, kind: StringName, by_hand: bool) -> void:
 	var is_hook := kind == &"amo"
 	var ready := attacks.hook_ready() if is_hook else attacks.fossa_ready()
 	var waiting := by_hand and ready
+	# Il riquadro acceso dice che tocca a chi gioca. L'amo manuale lo resta anche mentre si ricarica.
+	var lit := by_hand and (ready or is_hook)
 	# Il motivo si legge solo finché è vero.
-	if not by_hand or (ready and _refusal == &"recharge"):
+	if not by_hand and not is_hook or (ready and _refusal == &"recharge"):
 		_refusal = &""
 	%Charge.value = 1.0 if ready else attacks.hook_charge() if is_hook else attacks.fossa_charge()
 	%Charge.theme_type_variation = &"ChargeReady" if waiting else &"Charge"
-	%Fossa.theme_type_variation = &"ActiveCell" if waiting else &""
-	%FossaTitle.theme_type_variation = &"Warm" if waiting else &""
+	%Fossa.theme_type_variation = &"ActiveCell" if lit else &""
+	%FossaTitle.theme_type_variation = &"Warm" if lit else &""
 	var state := "automatica" if not by_hand else ("pronta" if ready else "ricarica")
 	%FossaTitle.text = Db.text("ordini.%s.%s" % [kind, state])
 	%FossaNote.text = Db.text("ordini.%s.%s" % [kind, REASONS[_refusal] if _refusal != &"" else state + ".nota"])
+
+
+## La lampada non resta in mano a chi gioca: se è pronta un tocco la spegne.
+func _show_lamp(attacks: Attacks) -> void:
+	var ready := attacks.lamp_ready()
+	var state := "spenta" if attacks.is_lamp_off() else "pronta" if ready else "ricarica"
+	if state != "ricarica":
+		_refusal = &""
+	%Charge.value = 0.0 if attacks.is_lamp_off() else attacks.lamp_charge()
+	%Charge.theme_type_variation = &"ChargeReady" if ready else &"Charge"
+	%Fossa.theme_type_variation = &"ActiveCell" if ready else &""
+	%FossaTitle.theme_type_variation = &"Warm" if ready else &""
+	%FossaTitle.text = Db.text("ordini.spegni." + state)
+	%FossaNote.text = Db.text("ordini.spegni." + (state + ".nota" if _refusal == &"" else "presto"))
 
 
 ## Nel duello il pulsante molla la lenza, e si riempie mentre torna tesa.

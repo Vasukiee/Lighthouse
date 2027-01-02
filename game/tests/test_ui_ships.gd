@@ -264,13 +264,16 @@ func test_dark_is_seen() -> void:
 		var shown: Array[float] = []
 		for i in 90:
 			_play.advance(1.0 / 60.0)
-			shown.append(_play.arena._shown_m)
+			# Con meno lampi la luce si stringe poco, e cala tutta insieme: conta il chiarore.
+			shown.append(_play.arena._shown_m * _play.arena._light_left())
 			if i == 2:
 				eq(_play.get_node("%Banner").text, "Il mare si riprende la luce")
+				ok(_play.get_node("%Banner").get_combined_minimum_size().x <= PHONE.x, "non esce dallo schermo")
+				ok(_play.get_node("%BannerBox").size.x <= PHONE.x, "né la sua riga")
 				ok(_play.sfx._voices.any(func(voice: Sfx.Voice) -> bool: return voice.id == &"soffio"))
 		for i in range(1, shown.size()):
 			ok(shown[i] <= shown[i - 1] and shown[i - 1] - shown[i] < full / (20.0 if gentle else 10.0), "scende piano")
-		ok(shown[0] > full * 0.9 and shown[-1] == 0.0 and (shown[30] > 0.0) == gentle, "%s: %s" % [gentle, shown[30]])
+		ok(shown[0] > full * 0.9 and shown[-1] == 0.0 and (shown[35] > 0.0) == gentle, "%s: %s" % [gentle, shown[35]])
 		_free()
 
 

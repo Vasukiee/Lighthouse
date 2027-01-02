@@ -22,6 +22,15 @@ const HEART_NEAR_M := 1.0
 const SNAP_NEAR := 0.15
 ## Con il Relitto si bada solo al Rematore che sta per arrivare, a meno di tanti metri.
 const ROWER_NEAR_M := 2.5
+## Con la Nenia si toglie di mezzo solo chi è a meno di tanti metri, e il resto va su di lei.
+const RISEN_NEAR_M := 1.5
+
+## Con la Nenia: vero se invece si pulisce il campo, e lei per ultima. Serve a misurare quanto conta la scelta.
+static var clears_first := false
+
+## La lampada si spegne con tanti nemici, o un boss, a meno di tanti metri dal faro.
+const LAMP_ENEMIES := 3
+const LAMP_NEAR_M := 2.5
 
 ## Ciò che si è visto negli ultimi passi, dal più vecchio.
 var _views: Array[Dictionary] = []
@@ -34,7 +43,7 @@ func looks(tick: int) -> bool:
 	return _is_another_round(tick) or tick + REACTION_TICKS - _last_order >= ORDER_TICKS
 
 
-## Va chiamato a ogni passo. `view` è ciò che si vede: {tick, hero, enemies, order, fossa_ready, hook_ready,
+## Va chiamato a ogni passo. `view` è ciò che si vede: {tick, hero, enemies, order, fossa_ready, hook_ready, to_fish,
 ## half_width, artifact, touched, health}, con i soli nemici che si possono colpire. Restituisce l'ordine da dare, {} se nessuno.
 func order(view: Dictionary) -> Dictionary:
 	if _is_another_round(view.tick):
@@ -55,6 +64,8 @@ func order(view: Dictionary) -> Dictionary:
 				result = _fossa(past)
 			&"amo":
 				result = _hook(past)
+			&"spegni":
+				result = _lamp(past)
 			&"target":
 				result = _target(past)
 			&"direction":
@@ -98,7 +109,13 @@ func _fossa(view: Dictionary) -> Dictionary:
 	return {kind = &"fossa", x = at.x, y = at.y}
 
 
-## L'amo si tiene in mano finché un boss deve ancora scattare, così nessun altro lo consuma. A chi trattiene il fiato si
+func _lamp(view: Dictionary) -> Dictionary:
+	var near: Array = view.enemies.filter(func(e: Dictionary) -> bool: return e.r <= LAMP_NEAR_M)
+	var is_full: bool = near.size() >= LAMP_ENEMIES or near.any(func(e: Dictionary) -> bool: return e.kind in Db.ids(&"boss"))
+	return {kind = &"spegni"} if view.lamp_ready and is_full else {}
+
+
+## L'amo resta manuale finché un boss deve ancora scattare, così nessun altro lo consuma. A chi trattiene il fiato si
 ## lancia; per gli altri, quando sono vicini alla soglia, lo si lascia fare da solo.
 func _hook(view: Dictionary) -> Dictionary:
 	var inhaling := _inhaling(view)
@@ -109,7 +126,10 @@ func _hook(view: Dictionary) -> Dictionary:
 	var is_near: bool = view.enemies.any(func(e: Dictionary) -> bool: return e.snaps == &"soon")
 	if waits and not is_near:
 		return {} if in_hand else {kind = &"amo", uid = 0}
-	return {kind = &"auto"} if in_hand else {}
+	if in_hand:
+		return {kind = &"auto"}
+	# Dal buio tira solo la Nenia: prima arriva, meno canta. Gli altri boss conviene aspettarli, e alle creature pensa da solo.
+	return {kind = &"amo", uid = view.to_fish} if view.hook_ready and view.to_fish > 0 else {}
 
 
 ## Quando un boss scatterà: later, soon se è vicino alla soglia, &"" se non lo farà più.
@@ -130,6 +150,8 @@ static func when_snaps(e: Enemy) -> StringName:
 func _target(view: Dictionary) -> Dictionary:
 	if view.enemies.any(func(e: Dictionary) -> bool: return e.kind in [Wreck.SHIP, Wreck.ROWER, Wreck.CAULKER]):
 		return _target_with_wreck(view)
+	if view.enemies.any(func(e: Dictionary) -> bool: return e.kind == Veil.SINGER):
+		return _target_with_singer(view)
 	var inhaling := _inhaling(view)
 	if not inhaling.is_empty():
 		return {} if view.order.get("uid") == inhaling.uid else {kind = &"target", uid = inhaling.uid}
@@ -159,6 +181,19 @@ func _target_with_wreck(view: Dictionary) -> Dictionary:
 			caulker = e
 	var chosen := rower if not rower.is_empty() else caulker
 	return {} if chosen.is_empty() else {kind = &"target", uid = chosen.uid}
+
+
+func _target_with_singer(view: Dictionary) -> Dictionary:
+	var chosen := {}
+	var near := {}
+	for e: Dictionary in view.enemies:
+		if e.kind == Veil.SINGER:
+			chosen = e
+		elif near.is_empty() or e.r < near.r:
+			near = e
+	if not near.is_empty() and (clears_first or near.r < RISEN_NEAR_M):
+		chosen = near
+	return {} if view.order.get("uid") == chosen.uid else {kind = &"target", uid = chosen.uid}
 
 
 ## Dove ci sono più nemici in fila.

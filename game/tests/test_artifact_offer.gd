@@ -243,6 +243,8 @@ func test_resume_after_using_it() -> void:
 
 ## Quello automatico non si salva: si rifà da solo, nello stesso passo.
 func test_resume_after_the_automatic_use() -> void:
+	# Serve un round in cui il faro arriva in pericolo ma resta in piedi.
+	Db.override("regole.mare.per_punto", 0.0)
 	var store := SaveStore.new(temp_dir())
 	var c := _fighting(&"catrame", store)
 	while not c.combat.finished and not c.combat.artifact_used:
@@ -258,6 +260,7 @@ func test_resume_after_the_automatic_use() -> void:
 	_play(again)
 	_play(c)
 	eq(_picture(again), _picture(c))
+	Db.reset()
 
 
 ## Lo stesso esito a ogni velocità e con fotogrammi di ogni durata.
@@ -311,6 +314,7 @@ func test_use_is_an_action_of_the_fight() -> void:
 func test_runs_of_the_0_4_go_on() -> void:
 	# Le ondate con cui la partita è stata salvata: con quelle di adesso ripartirebbe da "Accendi".
 	Db.override("regole.nemici.crescita_salute.libera", 0.105)
+	Db.override("regole.mare.per_punto", 0.0)
 	Db.override("regole.composizione.per_round.libera", 1.4)
 	Db.override("personaggi.veggente.danno", 19)
 	var c := _resume_file(SAVES_0_4 % "preparazione")

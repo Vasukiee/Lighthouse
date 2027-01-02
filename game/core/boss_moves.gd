@@ -1,8 +1,9 @@
 class_name BossMoves
 extends RefCounted
 ## Ciò che fa solo un boss, uno diverso per ognuno: il Palombaro sparisce e torna, il Soffio trattiene il fiato,
-## il Banco si divide, il Relitto affonda. Quale sia lo dice la voce che ha nei dati: `torna`, `fiato`, `divide` o `affonda`.
-## Lo chiama Combat. Del Relitto qui c'è solo quando affonda: il resto lo fa Wreck.
+## il Banco si divide, il Relitto affonda, la Nenia canta. Quale sia lo dice la voce che ha nei dati: `torna`, `fiato`,
+## `divide`, `affonda` o `canta`. Lo chiama Combat. Del Relitto qui c'è solo quando affonda: il resto lo fa Wreck. La Nenia è
+## tutta in Veil.
 
 
 ## Dopo quanti metri di strada si sente che chi è sparito nel buio sta tornando.
@@ -26,6 +27,11 @@ static func _leaves_at(e: Enemy) -> float:
 	var away: Dictionary = e.data.torna if "torna" in e.data else e.data.affonda if "affonda" in e.data else {}
 	var at: Array = away.get("sotto_salute", [])
 	return at[e.act] if e.act < at.size() else -1.0
+
+
+## Vero se deve ancora sparire nel buio, e l'amo può tenerlo appeso. Il Relitto no: l'amo non lo muove.
+static func will_dive(e: Enemy) -> bool:
+	return "torna" in e.data and e.act < e.data.torna.sotto_salute.size()
 
 
 ## Da chiamare dopo ogni colpo che non l'ha ucciso.
@@ -115,6 +121,7 @@ static func _clean(e: Enemy) -> void:
 	e.stun_t = 0.0
 	e.hook_t = 0.0
 	e.net_t = 0.0
+	e.haul_t = 0.0
 	e.snap_t = 0.0
 	e.is_hung = false
 	e.push_left_m = 0.0

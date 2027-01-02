@@ -2,7 +2,7 @@ extends RematchCase
 ## Il colore della luce: ambra, o contro un boss il complementare dei suoi occhi.
 
 const EYES := {
-	&"palombaro": "ffe14a", &"soffio": "c4f1ff", &"banco": "ff7a2e", &"relitto": "b9db3c",
+	&"palombaro": "ffe14a", &"soffio": "c4f1ff", &"banco": "ff7a2e", &"nenia": "b848f6", &"relitto": "b9db3c",
 	&"risepolto": "a9ab5a", &"riflessa": "e58ac0", &"lungo": "5b7cff", &"scucito": "c6f04a", &"sfuggita": "3fd0c8",
 }
 

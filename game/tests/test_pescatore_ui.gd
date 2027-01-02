@@ -28,15 +28,15 @@ func test_sheet_values() -> void:
 	var play := await _with_him(1)
 	var s := play.controller.state
 	s.light_mode = &"larga"
-	eq(_values(play), ["Lo ferma per 2 s, i boss per 1,5 s. Torna pronto in 10 s.",
-			"+15% per ogni scatto, +0,5% per ogni colpo sul Bordo. Adesso dà +0% danno.",
+	eq(_values(play), ["Li tira a 4 m dal faro. Chi scatta resta fermo 2 s, i boss 1,5 s. Torna pronto in 8 s.",
+			"+5% per ogni pescato, +15% per ogni scatto, +0,5% per ogni colpo sul Bordo. Adesso dà +0% danno.",
 			"Lo tiene per 0,7 s, i boss per 0,25 s. Toglie il 2% della salute, ai boss 1%. Rafforzata da barra, carte e luce: ×1."])
 	s.hero_upgrades[&"mani_callose"] = 2
 	s.hero_upgrades[&"lenza_corta"] = 1
 	s.growth[&"pescatore"] = 1.0
 	s.light_mode = &"media"
-	eq(_values(play).slice(0, 2), ["Lo ferma per 2 s, i boss per 1,5 s. Torna pronto in 5 s.",
-			"+37,5% per ogni scatto, +0,75% per ogni colpo sul Bordo. Adesso dà +50% danno."])
+	eq(_values(play).slice(0, 2), ["Li tira a 4 m dal faro. Chi scatta resta fermo 2 s, i boss 1,5 s. Torna pronto in 4 s.",
+			"+7,5% per ogni pescato, +37,5% per ogni scatto, +0,75% per ogni colpo sul Bordo. Adesso dà +50% danno."])
 	_free()
 
 
@@ -92,7 +92,7 @@ func test_upgrades_page() -> void:
 	_free()
 
 
-## Il pulsante prende l'amo in mano, un tocco su una creatura lo lancia, Auto lo lascia.
+## Il pulsante passa da automatico a manuale e torna indietro. Un tocco sul campo, riuscito o no, non cambia modo.
 func test_hook_button() -> void:
 	var play := await _with_him(1)
 	_ignite(play)
@@ -100,40 +100,95 @@ func test_hook_button() -> void:
 	var c := play.controller.combat
 	c._queue.clear()
 	c.enemies.clear()
+	c.attacks._hook_t.fill(0.0)
 	var e := c.spawn(&"naufrago", 0.0, 5.0)
 	e.hp = 1e6
-	e.stun_t = 100.0
+	e.stun_t = 1000.0
 	e.bands_entered.assign(Bands.ALL)
 	_run(play, 0.3)
 	var button := _button(play, "Fossa")
 	eq(button.is_visible_in_tree(), true)
-	eq(_title(play), "Amo automatico")
-	button.pressed.emit()
+	for by_hand: bool in [false, true]:
+		var title := "Amo manuale" if by_hand else "Amo automatico"
+		_run(play, 10.0)
+		eq(_title(play), title)
+		eq(button.theme_type_variation, &"ActiveCell" if by_hand else &"", "il riquadro acceso è quello manuale")
+		eq(_note(play), "Tocca chi vuoi, anche nel buio" if by_hand else "Fa da solo. Premi per lanciarlo tu")
+		eq(_button(play, "Auto").visible, false)
+		_wait_double_tap(play)
+		play._tap_field(Vector2.from_angle(PI) * 5.0 * Arena.PX_PER_M)
+		_run(play, 0.2)
+		eq(_note(play), "Lì non c'è nessuno")
+		eq(c.attacks.is_hook_by_hand(), by_hand)
+		_wait_double_tap(play)
+		e.hook_t = 0.0
+		play._tap_field(Vector2(5.0 * Arena.PX_PER_M, 0.0))
+		_run(play, 0.2)
+		ok(e.hook_t > 0.0, "lanciato")
+		_wait_double_tap(play)
+		play._tap_field(Vector2(5.0 * Arena.PX_PER_M, 0.0))
+		_run(play, 0.2)
+		eq(_note(play), "Non è ancora pronto")
+		_run(play, CommandRow.REFUSAL_S)
+		eq(_title(play), title, "anche mentre si ricarica")
+		eq(_note(play), "Si ricarica. Premi per l'automatico" if by_hand else "Fa da solo. Premi per lanciarlo tu")
+		eq(button.theme_type_variation, &"ActiveCell" if by_hand else &"")
+		button.pressed.emit()
+		_run(play, 0.1)
+		eq(c.attacks.is_hook_by_hand(), not by_hand)
+	_free()
+
+
+## Un dito vicino agli occhi nel buio basta a pescarli, anche un boss. Toccarli ancora mentre arrivano non cambia niente. Il
+## Relitto è troppo grosso, e si legge.
+func test_touch_eyes_in_the_dark() -> void:
+	var play := await _with_him(1)
+	_ignite(play)
+	_run(play, Play.START_S + 0.1)
+	var c := play.controller.combat
+	c._queue.clear()
+	c.enemies.clear()
+	c.attacks._hook_t.fill(0.0)
+	var held := c.spawn(&"naufrago", PI, 3.0)
+	held.stun_t = 100.0
+	held.hp = 1e6
+	var e := c.spawn(&"naufrago", 0.0, 13.0)
+	e.stun_t = 100.0
+	e.hp = 1e6
 	_run(play, 0.3)
-	eq(_title(play), "Amo pronto")
-	eq(c.attacks.has_order(), true)
-	# Nel vuoto resta in mano, e lo dice.
+	eq(c.attacks.hook_ready(), true, "alla luce c'è già qualcuno")
+	play._tap_field(Vector2(13.0 * Arena.PX_PER_M, Play.FINGER_PX - 4.0))
+	_run(play, 0.3)
+	ok(e.haul_t > 0.0, "lo tira")
+	eq(play.arena.effects.lines.size(), 1)
+	eq(play.arena.effects.wakes.size(), 1)
 	_wait_double_tap(play)
-	play._tap_field(Vector2.from_angle(PI) * 5.0 * Arena.PX_PER_M)
-	_run(play, 0.2)
-	eq(_note(play), "Lì non c'è nessuno")
-	eq(c.attacks.hook_ready(), true)
-	_wait_double_tap(play)
-	play._tap_field(Vector2(5.0 * Arena.PX_PER_M, 0.0))
-	_run(play, 0.2)
-	ok(e.hook_t > 0.0, "lanciato")
+	e.haul_t = maxf(e.haul_t, 0.2)
+	play._tap_field(play.arena.views[e.uid].position)
 	eq(c.attacks.has_order(), false)
-	eq(_title(play), "Amo automatico")
-	button.pressed.emit()
+	_run(play, 1.0)
+	ok(e.r < c.light, "è alla luce")
+	eq(play.arena.effects.wakes.size(), 0)
+	var boss := c.spawn(&"palombaro", 0.5, 13.0)
+	boss.stun_t = 100.0
+	c.attacks._hook_t.fill(0.0)
 	_run(play, 0.2)
-	eq(_title(play), "L'amo si ricarica")
-	_wait_double_tap(play)
-	play._tap_field(Vector2(5.0 * Arena.PX_PER_M, 0.0))
+	play._tap_field(play.arena.views[boss.uid].position)
+	_run(play, 0.3)
+	ok(boss.haul_t > 0.0, "tira anche il boss")
+	ok(play.arena.effects.lines.any(func(line: Array) -> bool: return line[2] >= 0.0), "la lenza trema")
+	ok(play.arena.views[boss.uid].is_startled())
+	_run(play, 1.0)
+	c.enemies.erase(boss)
+	var ship := c.spawn(&"naufrago", 0.5, 13.0)
+	ship.stun_t = 100.0
 	_run(play, 0.2)
-	eq(_note(play), "Non è ancora pronto")
-	_button(play, "Auto").pressed.emit()
-	_run(play, 0.2)
-	eq(c.attacks.has_order(), false)
+	ship.kind = Wreck.SHIP
+	play._tap_field(play.arena.views[ship.uid].position)
+	eq(ship.haul_t, 0.0)
+	ship.kind = &"naufrago"
+	_run(play, 0.1)
+	eq(_note(play), "È troppo grosso per l'amo")
 	_free()
 
 

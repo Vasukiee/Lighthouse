@@ -10,6 +10,7 @@
 [ext_resource type="Material" path="res://view/body_material.tres" id="8"]
 [ext_resource type="PackedScene" path="res://view/tower_upgrades.tscn" id="9"]
 [ext_resource type="Shader" path="res://view/tower.gdshader" id="10"]
+[ext_resource type="Script" path="res://view/echo_wave.gd" id="11"]
 
 [sub_resource type="ShaderMaterial" id="tower"]
 resource_local_to_scene = true
@@ -37,6 +38,13 @@ y_sort_enabled = true
 z_index = -2
 material = SubResource("fog")
 mouse_filter = 2
+
+[node name="Echo" type="Node2D" parent="."]
+z_index = -1
+script = ExtResource("11")
+
+[node name="EchoFront" type="Node2D" parent="."]
+z_index = -1
 
 [node name="Tower" type="Sprite2D" parent="."]
 z_index = -1

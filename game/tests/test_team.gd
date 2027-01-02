@@ -20,7 +20,7 @@ func test_any_three_in_any_order() -> void:
 				if allowed:
 					teams[ids] = true
 					eq(c.state.char_order, ids)
-	eq(teams.size(), 60)
+	eq(teams.size(), 120)
 	for wrong: Array in [[], [&"cerusico"], [&"cerusico", &"becchino"], Db.ids(&"personaggi"), [&"cerusico", &"becchino", &"mura"]]:
 		var c := RunController.new()
 		c.start(4)
@@ -48,7 +48,7 @@ func test_only_cards_of_the_team() -> void:
 			Deck.take(s, s.offered[0])
 	for id in Db.ids(&"carte"):
 		# I premi delle mappe escono solo a chi li ha vinti.
-		eq(id in seen, &"becchino" not in Db.card(id).di and &"pescatore" not in Db.card(id).di and id not in Maps.prizes(), id)
+		eq(id in seen, &"becchino" not in Db.card(id).di and &"pescatore" not in Db.card(id).di and &"cieco" not in Db.card(id).di and id not in Maps.prizes(), id)
 
 
 ## Tutte le partite salvate prima di lui: si caricano, tengono i loro tre e si finiscono.
@@ -128,6 +128,80 @@ func test_impossible_teams() -> void:
 	eq(SaveStore.new(temp_dir()).load_run(), good)
 
 
+## Il Cieco vuole la campagna finita e tre mappe diverse vinte, quali lo sceglie chi gioca. Rivincere la stessa non conta,
+## e non conta una mappa giocata senza vincerla.
+func test_three_maps_of_your_choice() -> void:
+	_add_fourth_map()
+	var all := Maps.ids()
+	eq(all.size() >= 4, true)
+	var cases: Array[Array] = [[all.slice(0, 2), false], [all.slice(0, 3), true], [all.slice(1, 4), true], [[all[0], all[2], all[3]], true],
+			[all, true], [[all[0], all[0], all[0]], false], [[], false]]
+	for finished: bool in [false, true]:
+		for case: Array in cases:
+			var store := SaveStore.new(temp_dir())
+			var profile := store.profile()
+			# La cartella è la stessa per tutti i casi: si ricomincia da capo.
+			profile.campagna.vinte[Campaign.NORMAL].clear()
+			profile.mappe.done.clear()
+			for night in range(1, Nights.total() + (1 if finished else 0)):
+				profile.campagna.vinte[Campaign.NORMAL][night] = false
+			for i in case[0].size():
+				_win_map(profile, case[0][i], i)
+			store.save_profile(profile)
+			# Riletto dal disco: le mappe vinte prima che lui ci fosse contano lo stesso.
+			var again := SaveStore.new(temp_dir())
+			var here: bool = finished and case[1]
+			eq(&"cieco" in Campaign.late_heroes(again.profile()), here, "%s %s" % [finished, case[0]])
+			eq(&"cieco" in Campaign.waiting_heroes(again.profile()), finished and not case[1])
+			eq(&"pescatore" in Campaign.late_heroes(again.profile()), finished, "a lui le mappe non servono")
+			var c := RunController.new(again)
+			c.start(4)
+			eq(c.choose_order([&"cieco", &"guardiano", &"becchino"]), here)
+	Db.reset()
+
+
+func test_a_lost_map_does_not_count() -> void:
+	var profile := SaveStore.new(temp_dir()).profile()
+	var s := RunState.new_run(3, Maps.FIRST)
+	s.phase = &"lost"
+	Maps.record_end(profile, s)
+	eq(Maps.won_count(profile), 0)
+
+
+## Scelto lui, la partita si salva e si riprende come le altre, anche a lampada spenta.
+func test_the_blind_man_is_saved() -> void:
+	var store := SaveStore.new(temp_dir())
+	var profile := store.profile()
+	for night in range(1, Nights.total() + 1):
+		profile.campagna.vinte[Campaign.NORMAL][night] = false
+	for i in 3:
+		_win_map(profile, Maps.ids()[i], i)
+	store.save_profile(profile)
+	var c := RunController.new(store)
+	c.start(4)
+	eq(c.choose_order([&"cieco", &"guardiano", &"becchino"]), true)
+	c.choose_card(c.state.offered[0])
+	c.state.eyes = 200
+	for id in Db.hero_upgrades_of(&"cieco"):
+		eq(c.buy(id, 0), true, id)
+	c.ignite()
+	for i in 150:
+		c.combat.step()
+	eq(c.give_order({kind = &"spegni"}), true)
+	for i in 20:
+		c.combat.step()
+	eq(c.combat.attacks.is_lamp_off(), true)
+	c.save_fight()
+	var again := RunController.new(SaveStore.new(temp_dir()))
+	eq(again.resume(), true)
+	eq(again.state.to_dict(), c.state.to_dict())
+	eq(again.combat.attacks.is_lamp_off(), true)
+	for night in range(1, Nights.count() + 1):
+		eq(&"cieco" in Nights.heroes(night), false, "notte %d" % night)
+	for id in Maps.ids():
+		eq(&"cieco" in Nights.heroes(Maps.number(id)), false, id)
+
+
 ## Il Pescatore c'è solo a campagna finita, e solo nella partita libera. Scelto lui, la partita si salva come le altre.
 func test_last_hero_waits_for_the_end() -> void:
 	var team: Array[StringName] = [&"pescatore", &"guardiano", &"becchino"]
@@ -159,3 +233,17 @@ func test_last_hero_waits_for_the_end() -> void:
 		eq(again.combat.attacks.has_order(), true)
 	for night in range(1, Nights.count() + 1):
 		eq(&"pescatore" in Nights.heroes(night), false, "notte %d" % night)
+
+
+## Una mappa che ancora non c'è, uguale alla prima: chi apre il Cieco deve contarla senza sapere il suo nome.
+func _add_fourth_map() -> void:
+	var changed := Db._data.duplicate(true)
+	changed[&"mappe"]["mappa_di_prova"] = changed[&"mappe"].values()[0]
+	Db._data = changed
+
+
+@warning_ignore("shadowed_global_identifier")
+func _win_map(profile: Dictionary, id: StringName, seed: int) -> void:
+	var s := RunState.new_run(seed, Maps.number(id))
+	s.phase = &"won"
+	Maps.record_end(profile, s)

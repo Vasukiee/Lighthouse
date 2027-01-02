@@ -15,9 +15,19 @@
 	"limiti": {
 		"moltiplicatore_colpo": 3, "danno_subito": 0.5, "rallentamento": 0.6,
 		"mani_s": 3, "risacca_m": 3, "risacca_fino_a_m": 12, "riparazione": 60,
-		"rete_s": 1, "rete_boss_s": 0.5, "rete_salute": 0.08, "rete_salute_boss": 0.02
+		"rete_s": 1, "rete_boss_s": 0.5, "rete_salute": 0.08, "rete_salute_boss": 0.02,
+		"dito_m": 0.8
 	},
 	"nemici": {"crescita_salute": {"libera": 0.235, "campagna": 0.09}, "contatto_m": 0.5},
+	"mare": {
+		"per_punto": 0.005,
+		"pesi": {
+			"becchino": [1, 2, 7], "veggente": [6, 6, 2], "guardiano": [2, -2, -4],
+			"cerusico": [0, 0, -4], "pescatore": [-3, 0, 4], "cieco": [-3, -2, -2]
+		},
+		"coppie": [{"di": ["veggente", "guardiano"], "punti": -6}, {"di": ["guardiano", "cieco"], "punti": 3}],
+		"vittorie": 5, "altro_ordine": 0.25, "occhi_max": 2, "per_occhio": 0.01
+	},
 	"boss": {"moltiplicatori_salute": [1, 1.3, 1.8, 1.8]},
 	"composizione": {
 		"base": 9, "per_round": {"libera": 0.7, "campagna": 1.4}, "quota_con_boss": 0.5,

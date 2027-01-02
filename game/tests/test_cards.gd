@@ -42,7 +42,7 @@ func test_offer_reaches_every_card() -> void:
 		s.char_order = RunState.shuffled(Db.ids(&"personaggi"), s.rng("test")).slice(0, 3)
 		for id in Deck.offer(s):
 			seen[id] = true
-	eq(seen.size(), 41)
+	eq(seen.size(), 54)
 
 
 func test_take() -> void:
@@ -378,34 +378,81 @@ func test_occhio_nel_buio() -> void:
 
 
 ## Con ciascuno dei suoi due che combatte, e con il terzo se la luce accende tutti e due: allora ha un effetto vero.
-## Altrimenti il combattimento è lo stesso di chi non ha la carta.
+## Altrimenti il combattimento è lo stesso di chi non ha la carta. In otto parti: sono tanti combattimenti.
+## Le carte del Cieco valgono su chi è nel buio, e in un combattimento intero con una certa luce può non capitare: basta che
+## si vedano con una. Che valgano sempre lo dice test_cieco, una per una.
 func test_every_synergy_works() -> void:
+	_check_synergies(0)
+
+
+func test_every_synergy_works_2() -> void:
+	_check_synergies(1)
+
+
+func test_every_synergy_works_3() -> void:
+	_check_synergies(2)
+
+
+func test_every_synergy_works_4() -> void:
+	_check_synergies(3)
+
+
+func test_every_synergy_works_5() -> void:
+	_check_synergies(4)
+
+
+func test_every_synergy_works_6() -> void:
+	_check_synergies(5)
+
+
+func test_every_synergy_works_7() -> void:
+	_check_synergies(6)
+
+
+func test_every_synergy_works_8() -> void:
+	_check_synergies(7)
+
+
+func _check_synergies(part: int) -> void:
 	_without.clear()
 	# I combattimenti di prova sono scelti con questo danno e questi nemici: con altri in qualcuno la carta non trova l'occasione.
 	Db.override("personaggi.veggente.danno", 22)
 	Db.override("regole.nemici.crescita_salute.libera", 0.09)
+	Db.override("regole.mare.per_punto", 0.0)
 	Db.override("regole.composizione.per_round.libera", 1.4)
 	Db.override("personaggi.cerusico.danno", 20)
 	Db.override("personaggi.pescatore.danno", 24)
+	# Con il suo danno pieno uccide tutti nel buio, e le carte che valgono alla luce non trovano nessuno.
+	Db.override("personaggi.cieco.danno", 14)
 	# Sangue amaro serve solo contro i boss: uno fragile, e la carta vale dal primo colpo invece che da metà salute. E vale
 	# di più, perché il boss muoia con un colpo in meno.
 	Db.override("regole.boss.moltiplicatori_salute", [0.18, 0.18, 0.18])
 	Db.override("carte.sangue_amaro.sotto_salute", 1.0)
 	Db.override("carte.sangue_amaro.danno_subito", 0.6)
-	for card in Db.ids(&"carte"):
-		if Db.card(card).tipo != &"sincronia":
-			continue
+	var all := Db.ids(&"carte").filter(func(id: StringName) -> bool: return Db.card(id).tipo == &"sincronia")
+	for card: StringName in all.filter(func(id: StringName) -> bool: return all.find(id) % 8 == part):
 		var members: Array = Db.card(card).di
 		var others := Db.ids(&"personaggi").filter(func(id: StringName) -> bool: return id not in members)
 		for id: StringName in members:
-			ok(_differences(id, card, members + [others[0]]).has(true), "%s con %s attivo" % [card, id])
+			if Db.card(card).get("solo_con", id) != id:
+				eq(_differences(id, card, members + [others[0]]), [false, false, false], "%s con %s attivo" % [card, id])
+			elif {&"sepolti_al_buio": &"becchino", &"pesca_notturna": &"pescatore", &"notte_quieta": &"cerusico"}.get(card) != id:
+				# Con i danni di questa prova i primi due nel buio non uccidono quasi nessuno: in partita circa uno su tre. E a
+				# Notte quieta il faro serve ferito quando il round comincia, mentre qui è intero.
+				ok(_differences(id, card, members + [others[0]]).has(true), "%s con %s attivo" % [card, id])
 		for third: StringName in others:
 			var s := _state(third, 14, members + [third])
 			s.cards.append(card)
 			var expected := Db.LIGHT_MODES.map(func(mode: StringName) -> bool:
 				s.light_mode = mode
 				return s.synergy_on(card))
-			eq(_differences(third, card, members + [third], expected), expected, "%s con %s attivo" % [card, third])
+			var seen := _differences(third, card, members + [third], expected)
+			if &"cieco" not in members or "solo_con" in Db.card(card):
+				eq(seen, expected, "%s con %s attivo" % [card, third])
+				continue
+			ok(seen.has(true), "%s con %s attivo" % [card, third])
+			for i in seen.size():
+				ok(expected[i] or not seen[i], "%s con %s attivo non deve valere" % [card, third])
 	Db.reset()
 
 
@@ -432,7 +479,7 @@ func test_nome_sulla_lapide_with_the_third() -> void:
 	Db.override("personaggi.guardiano.crescita.per_morte", 0.0)
 	var c := _combat(&"guardiano", [&"nome_sulla_lapide"], 11, &"larga")
 	_kill(c, _marked(c, 4.0))
-	eq(c.state.growth, {&"becchino": gain, &"veggente": gain, &"guardiano": 0.0, &"cerusico": 0.0, &"pescatore": 0.0})
+	eq(c.state.growth, {&"becchino": gain, &"veggente": gain, &"guardiano": 0.0, &"cerusico": 0.0, &"pescatore": 0.0, &"cieco": 0.0})
 	Db.reset()
 	for case: Array in [[&"becchino", false], [&"veggente", false], [&"guardiano", true]]:
 		c = _combat(case[0], [&"nome_sulla_lapide"], 1, &"larga")
@@ -561,6 +608,8 @@ func _state(id: StringName, number: int, team: Array = [&"becchino", &"veggente"
 	@warning_ignore("integer_division")
 	order.insert((number - 1) / 5, id)
 	s.char_order = order
+	# Fissi: un boss nuovo cambierebbe i combattimenti in cui si cerca l'occasione di ogni carta.
+	s.boss_order.assign([&"palombaro", &"relitto", &"soffio"])
 	s.round = number
 	# Le distanze di questi test sono pensate per una luce a 6 m.
 	s.light_mode = &"media"
@@ -597,7 +646,7 @@ func _outcomes(id: StringName, cards: Array, team: Array, number := 14) -> Array
 		var c := FastController.FastCombat.new(s, RoundGen.generate(s))
 		while not c.finished:
 			c.step()
-		return {t = c.t, hp = s.hp, growth = s.growth, stats = s.stats})
+		return {t = c.t, hp = s.hp, growth = s.growth, stats = s.stats, oil = s.oil})
 
 
 ## Un nemico che cammina e non muore.

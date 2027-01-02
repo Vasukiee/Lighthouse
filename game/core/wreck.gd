@@ -237,14 +237,6 @@ func sink() -> void:
 			e.is_drowned = true
 
 
-## Toglie dal campo chi è andato giù con lui: non l'ha ucciso nessuno. Affonda mentre si scorrono i nemici, quindi lo si fa dopo.
-func bury() -> void:
-	var enemies := _c().enemies
-	for i in range(enemies.size() - 1, -1, -1):
-		if enemies[i].is_drowned:
-			enemies.remove_at(i)
-
-
 ## Da chiamare quando muore qualcuno: senza di lui non c'è più ombra.
 func on_death(e: Enemy) -> void:
 	if e == ship:

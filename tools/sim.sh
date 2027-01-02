@@ -7,8 +7,8 @@
 #                 è un confronto con reasoned. Modi: reasoned attentive random saving cards defeats
 #                 first:POTENZIAMENTO random:tower|hero|light|cards never:POTENZIAMENTO hero_first:POTENZIAMENTO
 #                 (first per quelli del faro, never e hero_first per quelli dell'eroe; vedi simulate.gd)
-#   --seeds       semi per casella: ogni modo di giocare fa 360×N partite, 60 squadre per 6 ordini dei boss
-#   --heroes      solo le squadre di questi eroi, separati da virgole: tre fanno 36×N partite, quattro 144×N
+#   --seeds       semi per casella: ogni modo di giocare fa 720×N partite, 120 squadre per 6 ordini dei boss
+#   --heroes      solo le squadre di questi eroi, separati da virgole: tre fanno 36×N partite, quattro 144×N, cinque 360×N
 #   --night       una o più notti della campagna, separate da virgole, con le loro squadre: una riga per notte, dentro o
 #                 fuori dai traguardi, poi i dettagli. Solo reasoned, attentive e random se manca --modes. Non va con
 #                 --heroes, --full o defeats
@@ -21,9 +21,9 @@
 #   --set         valori da provare al posto di quelli dei dati, scritti in JSON
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# Le partite di una terna: i suoi 6 ordini per i 6 dei boss. Con cinque eroi le terne sono 10.
+# Le partite di una terna: i suoi 6 ordini per i 6 dei boss. Con sei eroi le terne sono 20.
 TRIO_CELLS=36
-TRIOS=10
+TRIOS=20
 # I round di un lavoro di --night, pochi secondi: così anche una notte sola occupa tutti i processi.
 NIGHT_JOB_ROUNDS=120
 NIGHT_GAMES=480
@@ -41,7 +41,7 @@ for id in mura riparazione lente sale riserva; do all_modes+=("first:$id"); done
 for part in tower hero light cards; do all_modes+=("random:$part"); done
 for id in pala_affilata fossa_profonda anime_inquiete sguardo_ardente pupilla_fissa memoria \
 		lampada_rovente raggio_lungo fuoco_vivo bisturi_affilato filo_doppio sangue_freddo \
-		punta_dentata lenza_corta mani_callose; do
+		punta_dentata lenza_corta mani_callose orecchio_teso stoppino_bagnato abitudine; do
 	all_modes+=("never:$id" "hero_first:$id")
 done
 # Non è un modo come gli altri: rigioca le sconfitte di reasoned.
@@ -85,9 +85,10 @@ while [[ $# -gt 0 ]]; do
 		--artifact) artifact=${2:-}; [[ $artifact =~ ^[a-z_]+$ ]] || usage; shift 2 ;;
 		--heroes)
 			heroes=${2:-}
-			[[ $heroes =~ ^[a-z_]+(,[a-z_]+){2,4}$ ]] || usage
+			[[ $heroes =~ ^[a-z_]+(,[a-z_]+){2,5}$ ]] || usage
 			case $heroes in
-				*,*,*,*,*) ;;
+				*,*,*,*,*,*) ;;
+				*,*,*,*,*) TRIOS=10 ;;
 				*,*,*,*) TRIOS=4 ;;
 				*) TRIOS=1 ;;
 			esac

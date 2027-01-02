@@ -3,6 +3,8 @@ extends PlayCase
 
 const ROUNDS: Array[int] = [3, 5, 8, 10, 12, 14, 15]
 const TEAM: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
+## I boss di questi round: fissi, così un boss nuovo non cambia ciò che si confronta.
+const BOSSES: Array[StringName] = [&"soffio", &"relitto", &"banco"]
 ## Il Cerusico combatte nei primi cinque round e poi aiuta.
 const HIS_TEAM: Array[StringName] = [&"cerusico", &"veggente", &"becchino"]
 ## I segni luminosi. Terra e polvere non sono lampi.
@@ -58,11 +60,24 @@ func test_no_denser_than_at_double_speed() -> void:
 	Db.reset()
 
 
+## Nemmeno con la Nenia, che fa rialzare tanti insieme: il canto è uno, e chi si rialza non fa rumore.
+func test_the_song_is_no_denser() -> void:
+	seed(1)
+	for gentle: bool in [false, true]:
+		# In ogni blocco c'è lei: in un round solo le onde a ×2 capitano tutte lontane per caso.
+		var usual := await _peaks(2, gentle, TEAM, [5, 10, 15], [Veil.SINGER, Veil.SINGER, Veil.SINGER])
+		var fast := await _peaks(4, gentle, TEAM, [5, 10, 15], [Veil.SINGER, Veil.SINGER, Veil.SINGER])
+		eq(fast.get("suono canto_1"), 1)
+		_compare(gentle, usual, fast)
+
+
 ## Anche i tagli e i fili del Cerusico. Le toppe del Rattoppo non sono lampi: appaiono e spariscono sfumando.
 func test_his_marks_are_no_denser() -> void:
 	seed(1)
 	# Il faro non cade e non è mai intero: c'è sempre da ricucire.
 	Db.override("regole.faro.salute", 2e6)
+	# I round contati sono questi, con i nemici robusti come sempre.
+	Db.override("regole.mare.per_punto", 0.0)
 	for gentle: bool in [false, true]:
 		var usual := await _peaks(2, gentle, HIS_TEAM, [3, 5, 8])
 		var fast := await _peaks(4, gentle, HIS_TEAM, [3, 5, 8])
@@ -151,11 +166,13 @@ func _compare(gentle: bool, usual: Dictionary, fast: Dictionary) -> int:
 
 ## Cosa succede → quante volte, al massimo, in un secondo vero. TOGETHER invece è quanti segni di attacco partono al
 ## massimo nello stesso istante.
-func _peaks(speed: int, gentle: bool, team := TEAM, rounds := ROUNDS) -> Dictionary:
+func _peaks(speed: int, gentle: bool, team := TEAM, rounds := ROUNDS, bosses := BOSSES) -> Dictionary:
 	var result := {TOGETHER: 0}
 	for number in rounds:
 		var times := {}
-		var play := await _play_with(Play.debug_controller(number, team))
+		var controller := Play.debug_controller(number, team)
+		controller.state.boss_order = bosses.duplicate()
+		var play := await _play_with(controller)
 		var sfx := ClockSfx.new()
 		_viewport.add_child(sfx)
 		play.sfx = sfx

@@ -88,6 +88,13 @@ func advance(delta: float, tint := Color.WHITE) -> bool:
 	return _time >= DURATIONS[kind]
 
 
+## Nei round del Cieco si vedono solo gli occhi: la sagoma la disegna EchoWave.
+func hide_body() -> void:
+	for layer: DeathFrames.Layer in DeathFrames.Layer.values():
+		if layer != DeathFrames.Layer.EYES:
+			_sprites[layer].self_modulate.a = 0.0
+
+
 ## Il ritaglio del corpo che si vede adesso: disegno, pezzo del disegno e angolo in alto, dal boss.
 func silhouette() -> Array:
 	var sprite := _sprites[DeathFrames.Layer.BODY]

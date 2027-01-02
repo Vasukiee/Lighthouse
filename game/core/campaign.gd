@@ -106,11 +106,18 @@ static func wear_bones(profile: Dictionary, on: bool) -> bool:
 	return true
 
 
-## Gli eroi arrivati a campagna finita: prima non si vedono, e niente ne parla.
+## Gli eroi arrivati a campagna finita: prima non si vedono, e niente ne parla. Qualcuno vuole anche delle mappe vinte,
+## quali lo sceglie chi gioca.
 static func late_heroes(profile: Dictionary) -> Array[StringName]:
-	if not is_expert_open(profile):
-		return []
-	return Db.ids(&"personaggi").filter(Db.is_late)
+	return Db.ids(&"personaggi").filter(func(id: StringName) -> bool:
+		return Db.is_late(id) and is_expert_open(profile) and Maps.won_count(profile) >= Db.maps_for(id))
+
+
+## Quelli a cui, finita la campagna, mancano ancora delle mappe.
+static func waiting_heroes(profile: Dictionary) -> Array[StringName]:
+	var here := late_heroes(profile)
+	return Db.ids(&"personaggi").filter(func(id: StringName) -> bool:
+		return Db.is_late(id) and is_expert_open(profile) and id not in here)
 
 
 ## Ciò che si apre a campagna finita e va annunciato: l'Esperto e gli eroi.

@@ -32,7 +32,7 @@ func test_start() -> void:
 	eq(s.light_mode, &"larga")
 	near(s.light, 8.0)
 	eq(s.upgrades, {&"mura": 0, &"riparazione": 0, &"lente": 0, &"sale": 0, &"riserva": 0})
-	eq(s.growth, {&"becchino": 0.0, &"veggente": 0.0, &"guardiano": 0.0, &"cerusico": 0.0, &"pescatore": 0.0})
+	eq(s.growth, {&"becchino": 0.0, &"veggente": 0.0, &"guardiano": 0.0, &"cerusico": 0.0, &"pescatore": 0.0, &"cieco": 0.0})
 	eq(s.boss_order.size(), 3)
 	ok(s.boss_order in RunState.boss_orders(), str(s.boss_order))
 
@@ -123,7 +123,7 @@ func test_synergy_needs_active_member() -> void:
 ## Con il terzo che combatte serve che aiutino tutti e due. Tre carte potenziano i colpi di chi dei due combatte: lì
 ## restano spente.
 func test_synergy_with_the_third_fighting() -> void:
-	const FIGHTERS_ONLY: Array[StringName] = [&"faro_puntato", &"occhio_nel_buio", &"marea_calma"]
+	const FIGHTERS_ONLY: Array[StringName] = [&"faro_puntato", &"occhio_nel_buio", &"marea_calma", &"prima_del_raggio"]
 	for card in _synergies():
 		var members: Array = Db.card(card).di
 		for third in Db.ids(&"personaggi"):
@@ -139,7 +139,7 @@ func test_synergy_with_the_third_fighting() -> void:
 					s.cards.clear()
 					eq(s.synergy_on(card), false, "%s non posseduta" % card)
 					s.cards.append(card)
-					var both := members.all(func(id: StringName) -> bool: return Db.character(id).fascia in Bands.lit_in(mode))
+					var both := members.all(func(id: StringName) -> bool: return Db.character(id).fascia in Bands.lit_in(mode) + [Bands.DARK])
 					eq(s.synergy_on(card), both and card not in FIGHTERS_ONLY, "%s, %s, %s" % [card, third, mode])
 
 
@@ -153,7 +153,8 @@ func test_synergy_in_a_pair_ignores_the_light() -> void:
 			s.round = number
 			for mode in Db.LIGHT_MODES:
 				s.light_mode = mode
-				eq(s.synergy_on(card), true, "%s, round %d, %s" % [card, number, mode])
+				var works: bool = Db.card(card).get("solo_con", s.active()) == s.active()
+				eq(s.synergy_on(card), works, "%s, round %d, %s" % [card, number, mode])
 
 
 func _synergies() -> Array[StringName]:
@@ -176,7 +177,7 @@ func test_roundtrip() -> void:
 	var saved: Dictionary = bytes_to_var(var_to_bytes(s.to_dict()))
 	var copy := RunState.from_dict(saved)
 	var fields := _fields(s)
-	eq(fields.size(), 33)
+	eq(fields.size(), 35)
 	for field in fields:
 		eq(copy.get(field), s.get(field), field)
 		ok(s.get(field) != RunState.new().get(field), "%s ha ancora il valore iniziale" % field)
@@ -198,9 +199,9 @@ func test_dict_is_independent() -> void:
 
 func test_boss_order_varies() -> void:
 	var seen := {}
-	for number in 400:
+	for number in 800:
 		seen[RunState.new_run(number).boss_order] = true
-	eq(seen.size(), 18)
+	eq(seen.size(), 48)
 	eq(RunState.new_run(9).boss_order, RunState.new_run(9).boss_order)
 
 
@@ -215,6 +216,7 @@ func _state(number: int) -> RunState:
 func _full_state() -> RunState:
 	var s := RunState.new_run(BIG_SEED)
 	s.night = 6
+	s.sea = {seen = 2, counts = false}
 	s.vigil = {nemesis = &"lungo", theme = 2, order = [&"scucito", &"lungo"] as Array[StringName], place = 1}
 	s.aid = true
 	s.phase = &"combat"
@@ -230,6 +232,7 @@ func _full_state() -> RunState:
 	s.eyes_back = 20
 	s.hero_upgrades[&"memoria"] = 2
 	s.standing_order = {kind = &"direction", angle = 1.5}
+	s.hook_by_hand = true
 	s.cards.assign([&"epitaffio", &"debito"])
 	s.char_card = &"presagio"
 	s.seen_cards.assign([&"epitaffio", &"debito", &"presagio"])

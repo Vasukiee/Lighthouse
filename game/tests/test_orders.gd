@@ -338,11 +338,49 @@ func test_resume_in_every_state() -> void:
 		eq(other.state.to_dict(), c.state.to_dict(), "%s: fine del round" % str(case))
 
 
+## L'amo manuale resta manuale: nella partita ripresa a metà combattimento, al round dopo e in preparazione. Rimesso
+## automatico, lo resta anche lui.
+func test_manual_hook_survives() -> void:
+	var store := SaveStore.new(temp_dir())
+	# Il Pescatore c'è solo a campagna finita.
+	var profile := store.profile()
+	for night in range(1, Nights.total() + 1):
+		profile.campagna.vinte[Campaign.NORMAL][night] = false
+	store.save_profile(profile)
+	var c := _fighting(&"pescatore", store)
+	eq(c.state.hook_by_hand, false, "si comincia in automatico")
+	_step(c, 20)
+	eq(c.give_order({kind = &"amo", uid = 0}), true)
+	_step(c, 100)
+	c.save_fight()
+	var other := _resumed(store)
+	eq([other.has_order(), other.state.hook_by_hand, other._at_ignite.hook_by_hand], [true, true, false], "ripresa a metà")
+	eq(_differences(_picture(other), _picture(c)), [])
+	_win(other)
+	eq([other.state.phase, other.state.round, other.state.hook_by_hand], [&"prep", 2, true])
+	other = _resumed(store)
+	eq(other.state.hook_by_hand, true, "ripresa in preparazione")
+	eq(other.ignite(), true)
+	eq(other.has_order(), true, "al round dopo")
+	eq(other.combat.attacks.is_hook_by_hand(), true)
+	eq(other.give_order({kind = &"auto"}), true)
+	_win(other)
+	other = _resumed(store)
+	other.ignite()
+	eq(other.has_order(), false)
+	# Le partite salvate prima non sanno dell'interruttore.
+	var old := other.state.to_dict()
+	old.erase(&"hook_by_hand")
+	RunState.fill_later(old)
+	eq(RunState.from_dict(old).hook_by_hand, false)
+
+
 ## Salvate davvero dalla 0.5.1, dove Fossa in mano e direzione passavano al round dopo. In preparazione il round comincia
 ## in automatico; a metà si rifà con l'ordine che c'era ad "Accendi", e i valori possono cambiare un poco.
 func test_runs_of_the_0_5_1() -> void:
 	# Le ondate con cui la partita è stata salvata: con quelle di adesso ripartirebbe da "Accendi".
 	Db.override("regole.nemici.crescita_salute.libera", 0.105)
+	Db.override("regole.mare.per_punto", 0.0)
 	Db.override("regole.composizione.per_round.libera", 1.4)
 	Db.override("personaggi.veggente.danno", 19)
 	Db.override("carte.voci_nella_nebbia.meno_danno", 0.15)
@@ -546,7 +584,7 @@ func _in_prep(hero: StringName, store: SaveStore = null, number := 1) -> RunCont
 	var c := RunController.new(store)
 	c.start(4)
 	var order: Array[StringName] = [hero]
-	order.append_array(HEROES.filter(func(id: StringName) -> bool: return id != hero))
+	order.append_array(HEROES.filter(func(id: StringName) -> bool: return id != hero).slice(0, 2))
 	c.choose_order(order)
 	c.choose_card(c.state.offered[0])
 	c.state.char_card = &""

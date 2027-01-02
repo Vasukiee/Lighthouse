@@ -15,12 +15,12 @@ const HULL := Vector2(7.3, 4.5)
 
 func test_orders_of_the_free_game() -> void:
 	var orders := RunState.boss_orders()
-	eq(orders.size(), 18)
-	eq(RunState.boss_orders(Db.first_bosses()).size(), 6, "senza di lui sono quelli di sempre")
+	eq(orders.size(), 48)
+	eq(RunState.boss_orders(Db.first_bosses()).size(), 6, "senza di lui e della Nenia sono quelli di sempre")
 	var drawn := {}
-	for number in 400:
+	for number in 800:
 		drawn[RunState.new_run(number).boss_order] = true
-	eq(drawn.size(), 18, "capitano tutti")
+	eq(drawn.size(), 48, "capitano tutti")
 	for order: Array in orders:
 		ok(order in drawn, str(order))
 		ok(order[0] != SHIP and order.size() == 3, str(order))
@@ -431,6 +431,8 @@ func test_the_hook_catches_the_stroke() -> void:
 	var stroke := roundi(data.scatto_s / TICK)
 	# Il primo giro lo passa tra le mani che lo fermano appena entra.
 	_advance(c, data.ciclo_s)
+	# La Risacca l'ha ricacciato nel buio, e l'amo è già andato a riprenderlo.
+	c.attacks._hook_t.fill(0.0)
 	c.events.clear()
 	while c.tick % cycle != cycle - stroke:
 		c.step()

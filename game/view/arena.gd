@@ -65,12 +65,23 @@ const WIDEN_S := 1.4
 const WIDEN_AFTER_S := 0.4
 ## In quanto si allarga, e poi torna, con l'Ampolla.
 const POUR_S := 0.35
-## Quanto ci mette la lampada a spegnersi e a riaccendersi, e con meno lampi.
-const DARK_FADE_S := 0.45
+## Quanto ci mette la lampada a spegnersi e a riaccendersi, e con meno lampi. A ×4 la metà: deve starci tutto.
+const DARK_FADE_S := 0.55
 const GENTLE_DARK_FADE_S := 1.0
+## Con meno lampi la luce cala tutta insieme, e intanto si stringe appena: fin qui.
+const GENTLE_DARK_WIDE := 0.78
 ## In quanto si ferma il mare, e in quanto torna.
 const HUSH_S := 0.5
 const SEA_BACK_S := 2.0
+## Chi lei rialza esce a ventaglio, di tanti pixel l'uno dall'altro: ammucchiati non si conterebbero.
+const FAN_PX := 26.0
+## In quanto il campo perde colore e lo ritrova mentre canta, con meno lampi. Senza, è subito.
+const GENTLE_GREY_S := 0.5
+## Chi sta sopra il grigio.
+const ABOVE_GREY_Z := 3
+## Lo stesso mentre la Nenia canta: a ×4 dura poco più di mezzo secondo.
+const SONG_HUSH_S := 0.12
+const SONG_BACK_S := 0.4
 ## Se vince lei, da quando ha colpito: fin quando la luce si abbassa, guarda, torna in mare, e la luce si riaccende. E
 ## quanta luce resta, e fin dove se ne va, in metri.
 const DIM_S := 0.9
@@ -107,6 +118,9 @@ var gentle := false:
 		effects.gentle = value
 		for view: EnemyView in views.values() + preview_views + _dying + _pulled + _watching + _leaving:
 			view.gentle = value
+		_echo.gentle = value
+		if _veil != null:
+			_veil.gentle = value
 
 ## Vero con la luce della Veglia: contro un boss cambia colore, vedi Lamp.
 var follows_bosses := false:
@@ -137,10 +151,13 @@ var _lamp_s := INF
 ## L'Ampolla allarga la luce in un attimo, non di colpo: se sta agendo, da quanto è cambiata, e da dove è partita.
 var _is_poured := false
 var _pour_s := INF
-var _pour_for_s := POUR_S
-## Vero mentre il mare si è ripreso la luce.
-var _is_out := false
 var _pour_from_m := 0.0
+## Quanto è spenta la lampada, da 0 a 1, e la luce prima e dopo, in metri: da spenta resta solo quella dell'Ampolla.
+var _dark := 0.0
+var _is_dimming := false
+var _lit_m := 0.0
+var _dark_m := 0.0
+var _smoke: LampSmoke
 ## Il raggio disegnato l'ultima volta in combattimento.
 var _shown_m := 0.0
 ## Il colore della luce, quello a cui sta andando, e per quale boss: &"" se per nessuno.
@@ -165,6 +182,9 @@ var _bands_light := -1.0
 ## Le passive di chi aiuta in questo round. Con le Mani la Fossa non c'è: è solo di chi combatte.
 var _hands_on := false
 var _marks_on := false
+var _points := false
+## Vero con Passi nel fango.
+var _is_muddy := false
 ## Chi è appena morto e si sta spegnendo.
 var _dying: Array[EnemyView] = []
 ## Chi la corda sta tirando via nel buio. Il nemico c'è ancora, ma torna da un'altra parte con una vista nuova.
@@ -191,6 +211,8 @@ var _alone_left := 0.0
 var _shake := 0.0
 ## Quanto trema il faro perché il Relitto affonda: qui non l'ha colpito nessuno, e non lampeggia.
 var _tremor := 0.0
+## In quanti secondi di gioco è in piedi chi si rialza.
+var _rise_s: float = Db.boss(Veil.SINGER).canta.si_alza_s
 ## Il Relitto che si vede, anche mentre affonda o muore; quanto si intravede al buio e quanto resta della sua ombra, da 0 a 1.
 var _hull: EnemyView
 var _hull_seen := 0.0
@@ -199,7 +221,17 @@ var _shade_power := 0.0
 var _places: Dictionary[int, int] = {}
 var _clung_t := 0.0
 var _ship_at := Vector2.ZERO
+## Il velo della Nenia: c'è finché c'è lei, e mentre si stende.
+var _veil: VeilView
+## Il velo di grigio sul campo mentre la Nenia canta: c'è solo allora, perché legge lo schermo.
+var _grey: ColorRect
+var _greyed := 0.0
+var _song := SongWaves.new()
+## Quanti si sono già alzati dall'ultimo canto.
+var _fanned := 0
 var _time := 0.0
+## Il tempo delle creature, che mentre la Nenia canta non passa.
+var _life := 0.0
 ## Il mare e la nebbia hanno un tempo loro: con meno lampi va più piano, e cambiando l'impostazione non salta.
 var _weather_time := 0.0
 ## Dove starebbe ogni vista in anteprima se il campo fosse alto abbastanza.
@@ -210,6 +242,9 @@ var _lit: Array[bool] = []
 var _blink_left := PackedFloat32Array()
 var _rng := RandomNumberGenerator.new()
 
+## Come si vedono le creature quando combatte il Cieco.
+@onready var _echo: EchoWave = $Echo
+@onready var _front: Node2D = $EchoFront
 @onready var fog: ColorRect = $Fog
 @onready var tower: Sprite2D = $Tower
 @onready var upgrades: TowerUpgrades = $Upgrades
@@ -224,6 +259,8 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	_lit_materials.append_array(_echo.materials())
+	_front.draw.connect(func() -> void: _echo.draw_front(_front))
 	for shader_material: ShaderMaterial in _lit_materials:
 		shader_material.set_shader_parameter("edge_px", _edge_px)
 	upgrades.setup(tower)
@@ -238,6 +275,10 @@ func _ready() -> void:
 	_show_hull()
 	_show_lamp(Lamp.AMBER)
 	set_light(Db.rules().luce.modi.larga.raggio_m)
+	_smoke = LampSmoke.new()
+	_smoke.position = tower.position
+	_smoke.z_index = tower.z_index
+	add_child(_smoke)
 	set_notify_transform(true)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -259,16 +300,24 @@ func bind(c: Combat) -> void:
 	_clear(duel != null and not duel.is_open())
 	_combat = c
 	_duel = duel
+	# Con lei ci sono figure grandi: chi sta più in basso passa davanti.
+	_enemies.y_sort_enabled = Veil.SINGER in c.state.boss_order
 	_swaps = FalseEyes.swaps(c.state)
 	_is_silent = duel != null and not duel.is_open()
 	if duel != null and duel.is_open():
 		_sea = 0.0
 	_is_poured = c.is_artifact_on(&"ampolla")
 	_pour_s = INF
-	_is_out = c.wreck != null and c.wreck.is_dark()
 	_shown_m = c.light
+	_lit_m = c.light if not c.is_lamp_out() else c.state.light
+	_dark_m = 0.0
+	if _dark != float(c.is_lamp_out()):
+		_dark = float(c.is_lamp_out())
+		_show_dark()
 	_hands_on = Abilities.is_passive_on(c.state, &"becchino")
 	_marks_on = Abilities.is_passive_on(c.state, &"veggente")
+	_points = Abilities.is_passive_on(c.state, &"cieco")
+	_is_muddy = c.state.synergy_on(&"passi_nel_fango")
 	var active := c.state.active()
 	var home: Array[StringName] = []
 	# Le prove dell'arena possono fare a meno degli eroi.
@@ -277,6 +326,7 @@ func bind(c: Combat) -> void:
 	set_bands(c.light, home)
 	# Ripreso a metà, il colore è già quello giusto.
 	_set_lamp_now()
+	_turn_echo(active == &"cieco" and duel == null)
 
 
 ## Mostra gli occhi del primo gruppo: `p` viene da RoundGen.preview(). Le paia sono sempre quattro,
@@ -289,6 +339,11 @@ func show_preview(p: Dictionary, low := false) -> void:
 	_duel = null
 	if p.is_empty():
 		return
+	# Le sue figure pesano: si caricano adesso, mentre si sceglie, e quando se n'è andata si lasciano.
+	if Veil.SINGER in p.bosses:
+		WaxView.ask()
+	else:
+		WaxView.drop_sheets()
 	# Stessa anteprima, stesso ritmo.
 	_rng.seed = hash(p)
 	var places := LOW_PREVIEW_PLACES if low else PREVIEW_PLACES
@@ -318,7 +373,7 @@ func show_look(look: String, value: float) -> void:
 	if look == "lines_seen":
 		upgrades.salt.material.set_shader_parameter(look, value)
 	elif look == "burning":
-		for shader_material: ShaderMaterial in [EnemyView.BODY_MATERIAL, EnemyView.HANDS_MATERIAL, NemesisView.MATERIAL]:
+		for shader_material: ShaderMaterial in [EnemyView.BODY_MATERIAL, EnemyView.HANDS_MATERIAL, NemesisView.MATERIAL] + _echo.materials():
 			shader_material.set_shader_parameter(look, value)
 
 
@@ -344,6 +399,8 @@ func react(events: Array[Dictionary]) -> void:
 	var pierced: Array[EnemyView] = []
 	var idle_beams: Array[float] = []
 	var is_sewn := false
+	# Chi è appena entrato nella luce: il primo colpo del Cieco è di Voci lontane.
+	var arrived: Array[int] = []
 	# Ciò che si può mostrare in questo fotogramma: tutto, se il gioco non corre.
 	var shown := {}
 	# Con meno lampi no: i segni si accenderebbero in metà tempo, più bruschi.
@@ -354,6 +411,8 @@ func react(events: Array[Dictionary]) -> void:
 			&"enter" when view != null:
 				# Anche se muore prima del prossimo sync(): alla luce si vede chi è.
 				view.reveal()
+				if _combat.state.synergy_on(&"voci_lontane"):
+					arrived.append(event.uid)
 			&"hit" when view != null:
 				if not exploding.is_empty():
 					# Si vede con l'attacco che ha provocato l'esplosione: nello stesso istante, senza un lampo in più.
@@ -362,13 +421,19 @@ func react(events: Array[Dictionary]) -> void:
 					elif view not in _withheld:
 						_withheld[view] = {source = &""}
 					continue
-				if event.source == &"pescatore" and _combat.state.active() != &"pescatore":
-					# La rete di chi aiuta: non è un attacco, e non ne prende il posto.
+				# La rete di chi aiuta, o Voci lontane: non è un attacco, e non ne prende il posto.
+				var is_voice: bool = event.source == &"cieco" and event.uid in arrived
+				if is_voice or event.source in [&"pescatore", &"cieco"] and _combat.state.active() != event.source:
 					if _is_shown(&"net", Pace.CROWD_GAP_S, shown):
 						view.hit()
+						if is_voice:
+							effects.add(&"voices", view.middle())
+					arrived.erase(event.uid)
 					continue
 				if event.source == &"guardiano":
 					pierced.append(view)
+				if event.source == &"cieco":
+					_echo.knock(pace.speed)
 				if not _is_shown(&"attack", Pace.attack_gap_s(_combat), shown):
 					_withheld[view] = {source = event.source, power = _focus_power(event.source)}
 					continue
@@ -416,6 +481,13 @@ func react(events: Array[Dictionary]) -> void:
 				view.hold(0.0)
 				_dying.append(view)
 				_tremor = 1.0
+			&"veiled" when view != null and _veil != null:
+				_veil.receive(event.place, view.position)
+			&"raised" when _veil != null:
+				_fanned = 0
+				_veil.empty()
+			&"farewell":
+				_say_farewell(event.uids)
 			&"blow" when view != null:
 				effects.add(&"gust", view.position)
 			&"breath_broken" when view != null:
@@ -434,6 +506,17 @@ func react(events: Array[Dictionary]) -> void:
 					view.startle()
 				_hooked[event.uid] = 0.0
 				_hooked_at[event.uid] = view.position
+			&"fished" when _has_view(event.uid):
+				view = views[event.uid]
+				# Un boss si vede sempre: pesa, e il faro trema.
+				if view.kind in Db.ids(&"boss") or _is_shown(&"startle", Pace.CROWD_GAP_S, shown):
+					view.startle()
+				if view.kind in Db.ids(&"boss"):
+					_tremor = 1.0
+				_hooked[event.uid] = 0.0
+				_hooked_at[event.uid] = view.position
+			&"landed" when _has_view(event.uid) and views[event.uid].kind in Db.ids(&"boss"):
+				_tremor = 1.0
 			&"net" when _has_view(event.uid) and _is_shown(&"net_falls", Pace.CROWD_GAP_S, shown):
 				# A tempo vero: a ×4 una rete che dura quanto il gioco la tiene sarebbe solo un lampo.
 				_netted[event.uid] = Vector2(0.0, maxf(NET_LEAST_S, event.duration_s / pace.speed))
@@ -487,14 +570,11 @@ func sync(alpha: float) -> void:
 		_is_poured = not _is_poured
 		_pour_from_m = _shown_m
 		_pour_s = 0.0
-		_pour_for_s = POUR_S
-	var is_out := _combat.wreck != null and _combat.wreck.is_dark()
-	if is_out != _is_out:
-		_is_out = is_out
-		_pour_from_m = _shown_m
-		_pour_s = 0.0
-		_pour_for_s = GENTLE_DARK_FADE_S if gentle else DARK_FADE_S
-	_shown_m = _lamp_m()
+	if _combat.is_lamp_out():
+		_dark_m = _lamp_m()
+	else:
+		_lit_m = _lamp_m()
+	_shown_m = lerpf(_dark_m, _lit_m, _wide_left())
 	set_light(_shown_m)
 	effects.lasting = _combat.state.artifact if _combat.artifact_ticks > 0 else &""
 	effects.patching = _combat.patching
@@ -502,8 +582,10 @@ func sync(alpha: float) -> void:
 	effects.beyond_px = _combat.attacks.beyond_light_m() * PX_PER_M if _combat.is_artifact_on(&"razzo") else 0.0
 	var gone := views.duplicate()
 	effects.pits.clear()
+	effects.muds.clear()
 	effects.breaths.clear()
 	effects.lines.clear()
+	effects.wakes.clear()
 	effects.nets.clear()
 	effects.moorings.clear()
 	var lit_px := _lit_px()
@@ -516,6 +598,8 @@ func sync(alpha: float) -> void:
 		var view := views[e.uid]
 		if e.entered:
 			view.reveal()
+		if e.kind == Veil.SINGER and _combat.veil != null:
+			view.song_share = _combat.veil.song_share()
 		if e.is_boss:
 			view.follow(e)
 		if _combat.wreck != null:
@@ -535,31 +619,47 @@ func sync(alpha: float) -> void:
 			if e.act > 0:
 				# Sugli schermi bassi il largo sarebbe sotto la barra in alto: aspetta lì, e da lì torna.
 				away = minf(away, room_px - SUNK_EDGE_PX)
-		view.position = Vector2.from_angle(lerp_angle(e.prev_angle, e.angle, alpha) + view.swing) * away
+		view.position = Vector2.from_angle(lerp_angle(e.prev_angle, e.angle, alpha) + view.swing + view.fanned(r)) * away
 		if e.kind == Wreck.CAULKER:
 			caulkers.append(e)
 		if e.is_inhaling:
 			effects.breaths.append(view.position + BREATH_AT)
+		# Chi è bloccato non si gira: resta voltato com'era.
+		# La Nenia canta rivolta al faro.
+		view.turn_away(_combat.attacks.is_lamp_off() and not e.is_singing and (view.is_turned_away() if _is_stopped(e) else _walks_back(e)), e.uid)
 		view.face_tower()
 		# Nell'ombra del Relitto si vedono solo gli occhi, anche dove la luce arriva. Di lui, al largo, solo gli oblò.
-		view.body.visible = not _combat.is_shaded(e) and not e.is_sunk
-		# I passi seguono la strada fatta: chi è fermo non cammina sul posto.
-		view.walk(e.uid - floori(r * STEPS_PER_M))
+		view.body.visible = not _combat.is_shaded(e) and not e.is_sunk and not _echo.is_on
+		# I passi seguono la strada fatta: chi è fermo non cammina sul posto, e chi è trascinato nemmeno.
+		if e.haul_t <= Combat.EPSILON:
+			view.walk(e.uid - floori(r * STEPS_PER_M))
+		if e.kind == Veil.SINGER:
+			view.move_wax(e, _combat.t, r, _combat.veil.is_hushed())
+		if e.has_risen:
+			view.wear_veil()
+			view.rise(1.0 - clampf(e.rise_t / _rise_s, 0.0, 1.0))
+			view.move_veiled(-r * PX_PER_M)
 		# Come Combat.is_marked(), ma la passiva è già controllata in bind(): rifarlo qui, per ognuno e a ogni
 		# fotogramma, costa. A luce spenta il segno resta, anche se non conta più.
 		view.marked = e.marked and _marks_on
-		if e.hook_t > Combat.EPSILON:
+		if e.hook_t > Combat.EPSILON or e.haul_t > Combat.EPSILON:
 			held.append(e.uid)
 		# Chi è tenuto solo dal Pescatore mostra lenza, rete o cima: lì sotto non c'è nessuna fossa.
 		var is_caught := _show_catch(e, view)
 		var stuck := e.stun_t > Combat.EPSILON and not is_caught
+		if stuck and _is_muddy and e.r > _combat.light and not view.is_grabbed():
+			effects.muds.append(view.position + view.feet())
+			stuck = false
 		# Le mani si vedono finché tengono, anche se intanto la luce si è accorciata: si deve capire perché è
 		# fermo. La fossa invece al buio non c'è.
 		if _hands_on:
 			view.hold(e.stun_t + (1.0 - alpha) * Combat.TICK if stuck else 0.0, lit_px)
 		elif stuck and e.r <= _combat.light:
 			effects.pits.append(_ground(view, Effects.PIT_BOX))
+		view.hide_body(_echo.is_on)
+	_echo.reach_px = Abilities.hearing_m(_combat.state, _combat.light) * PX_PER_M if _echo.is_on else 0.0
 	_show_caulkers(caulkers)
+	_show_veil()
 	_loosen_lines(held)
 	show_orders()
 	for uid: int in gone:
@@ -598,6 +698,90 @@ func _show_caulkers(caulkers: Array[Enemy]) -> void:
 			view.knock(_combat.t if _combat.wreck.is_at_prow(e) and e.stun_t <= Combat.EPSILON else INF, e.uid)
 
 
+## Chi sta nel velo della Nenia.
+func _show_veil() -> void:
+	var veil := _combat.veil
+	if veil == null or veil.singer == null or veil.singer.uid not in views:
+		return
+	if _veil == null:
+		_veil = VeilView.new()
+		_veil.gentle = gentle
+		add_child(_veil)
+		# Dopo la nebbia e le creature: gli occhi stanno sopra di lei.
+		move_child(_veil, _enemies.get_index() + 1)
+	_veil.follow(veil, views[veil.singer.uid])
+
+
+## È caduta: il velo si stende, e chi aveva rialzato si ricorica, uno dopo l'altro.
+func _say_farewell(uids: Array[int]) -> void:
+	if _veil != null:
+		_veil.part()
+	for i in uids.size():
+		if uids[i] in views:
+			views[uids[i]].lie_down(VeilView.LAST_LIES_AT * VeilView.PART_S * i / uids.size())
+
+
+## Mentre canta tutto il resto del campo perde colore. Intanto il campo intero scende di qualche piano: lei e il grigio stanno
+## sopra le altre creature, ma sempre sotto l'interfaccia.
+func _turn_grey(is_on: bool, delta: float) -> void:
+	_greyed = move_toward(_greyed, float(is_on), delta / GENTLE_GREY_S if gentle else 1.0)
+	if _greyed == 0.0:
+		if _grey != null:
+			_grey.queue_free()
+			_grey = null
+			_raise_singer(0)
+			z_index = 0
+		return
+	if _grey == null:
+		_grey = ColorRect.new()
+		_grey.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_grey.material = ShaderMaterial.new()
+		(_grey.material as ShaderMaterial).shader = preload("res://view/hush.gdshader")
+		_grey.z_index = ABOVE_GREY_Z - 2
+		_grey.size = get_viewport_rect().size * 2.0
+		_grey.position = -_grey.size / 2.0
+		add_child(_grey)
+		_raise_singer(ABOVE_GREY_Z)
+		z_index = -ABOVE_GREY_Z - 1
+	(_grey.material as ShaderMaterial).set_shader_parameter("amount", smoothstep(0.0, 1.0, _greyed))
+
+
+## Le onde della sua voce, sopra il grigio e dietro di lei. Dal buio non dicono da dove partono.
+func _sing(is_heard: bool, delta: float) -> void:
+	_song.gentle = gentle
+	_song.advance(delta, _combat.veil.song_share() if _combat != null and _combat.veil != null else 0.0, is_heard, pace.speed)
+	if _grey == null:
+		_song.rings.clear()
+		return
+	var drawn: ShaderMaterial = _grey.material
+	drawn.set_shader_parameter("waves", _song.shown())
+	if not is_heard:
+		return
+	var feet := views[_combat.veil.singer.uid].position
+	var light_px: float = EnemyView.BODY_MATERIAL.get_shader_parameter("light_px")
+	drawn.set_shader_parameter("mouth_px", global_position + feet + SongWaves.MOUTH)
+	drawn.set_shader_parameter("tower_px", global_position)
+	drawn.set_shader_parameter("light_px", light_px)
+	drawn.set_shader_parameter("is_hidden", feet.length() > light_px)
+	drawn.set_shader_parameter("bend_px", 0.0 if gentle else SongWaves.BEND_PX)
+	drawn.set_shader_parameter("canvas_px", get_viewport_rect().size)
+
+
+func _raise_singer(z: int) -> void:
+	_echo.z_index = z if z > 0 else -1
+	if _veil != null:
+		_veil.z_index = z
+	for uid in views:
+		if views[uid].kind == Veil.SINGER:
+			views[uid].z_index = z
+
+
+func _drop_veil() -> void:
+	if _veil != null:
+		_veil.queue_free()
+		_veil = null
+
+
 ## Il Relitto: l'ombra che si tira dietro, e quanto si intravede oltre la luce. Comincia quando la prua entra nella luce.
 func _show_shade(alpha: float) -> void:
 	var ship: Enemy = null if _combat.wreck == null else _combat.wreck.ship
@@ -627,7 +811,7 @@ func _show_hull() -> void:
 		_fog_material.set_shader_parameter("hull_px", shape[2])
 		_fog_material.set_shader_parameter("hull_turned", shape[3])
 	_fog_material.set_shader_parameter("shade_power", _shade_power * smoothstep(0.0, SHADE_IN, _hull_seen))
-	_fog_material.set_shader_parameter("faint", HULL_IN_DARK * _hull_seen)
+	_fog_material.set_shader_parameter("faint", HULL_IN_DARK * _hull_seen if not _echo.is_on else 0.0)
 
 
 ## Vero se dietro il Relitto adesso c'è la sua ombra.
@@ -639,12 +823,16 @@ func has_shade() -> bool:
 func _show_catch(e: Enemy, view: EnemyView) -> bool:
 	var half := Vector2(view.body.get_rect().size) / 2.0
 	var is_lit := e.r <= _combat.light
-	if e.hook_t > Combat.EPSILON:
+	if e.hook_t > Combat.EPSILON or e.haul_t > Combat.EPSILON:
 		if e.uid not in _hooked:
 			# Un combattimento ripreso: la lenza è già tesa.
 			_hooked[e.uid] = INF
 		_hooked_at[e.uid] = view.position
-		effects.lines.append([view.position, _hooked[e.uid]])
+		var is_heavy := e.is_boss and e.haul_t > Combat.EPSILON
+		effects.lines.append([view.position, _hooked[e.uid], _time if is_heavy else -1.0])
+		if e.haul_t > Combat.EPSILON:
+			effects.wakes.append([view.position, half.x if is_heavy else 6.0])
+			return true
 	if e.uid in _netted and is_lit:
 		effects.nets.append([view.position, half, _netted[e.uid].x / _netted[e.uid].y])
 	if e.uid in _moored:
@@ -696,6 +884,7 @@ func show_orders() -> void:
 func advance(delta: float) -> void:
 	_time += delta
 	pace.advance(delta)
+	_dim(delta)
 	_alone_left -= delta
 	if _alone_left <= 0.0 and not _withheld.is_empty():
 		# Un'attesa intera prima del prossimo: così nemmeno questo lampo è più fitto che a ×2.
@@ -707,8 +896,15 @@ func advance(delta: float) -> void:
 		var left := maxf(0.0, _turning_s - delta)
 		_show_lamp(_lamp_to.lerp(_lamp, left / _turning_s) if left > 0.0 else _lamp_to)
 		_turning_s = left
-	var is_hushed := _duel != null and not _duel.finished
-	_sea = move_toward(_sea, 0.0 if is_hushed else 1.0, delta / (HUSH_S if is_hushed else SEA_BACK_S))
+	var is_song := _combat != null and _combat.veil != null
+	var is_hushed := _duel != null and not _duel.finished or is_song and _combat.veil.is_hushed()
+	_sea = move_toward(_sea, 0.0 if is_hushed else 1.0, delta / ((SONG_HUSH_S if is_hushed else SONG_BACK_S) if is_song
+			else HUSH_S if is_hushed else SEA_BACK_S))
+	var is_still := is_hushed and _duel == null
+	_turn_grey(is_still, delta)
+	_sing(is_still, delta)
+	if not is_still:
+		_life += delta
 	if _parting_s < RELIT_S:
 		_part(delta)
 	_line_s += delta
@@ -727,7 +923,9 @@ func advance(delta: float) -> void:
 		views[uid].recover(delta)
 		# A ×4 i pezzi si separano più in fretta: intanto camminano.
 		views[uid].settle(delta * pace.haste())
-		views[uid].animate(_time + uid * PHASE_S)
+		views[uid].animate(_life + uid * PHASE_S)
+		if not is_still or uid == _combat.veil.singer.uid:
+			views[uid].turn(delta * pace.haste())
 	for i in _watching.size():
 		_watching[i].animate(_time + i * PHASE_S)
 	for view in _dying:
@@ -745,11 +943,14 @@ func advance(delta: float) -> void:
 	for view in _pulled:
 		effects.ropes.append([view.position + ROPE_AT, view.position.normalized(), view.rope_tension(), view.modulate.a])
 	_dying = _dying.filter(func(view: EnemyView) -> bool: return not view.is_queued_for_deletion())
+	if _veil != null and _veil.advance(delta, pace.haste()):
+		_drop_veil()
 	if _hull in _dying:
 		_shade_power = maxf(0.0, _shade_power - delta / SHADE_OUT_S)
 	elif _hull != null and _hull.is_queued_for_deletion():
 		_hull = null
 	_show_hull()
+	_hear(delta, is_still)
 	effects.advance(delta)
 	_shake = maxf(0.0, _shake - delta / SHAKE_S)
 	_tremor = maxf(0.0, _tremor - delta / TREMOR_S)
@@ -765,6 +966,34 @@ func advance(delta: float) -> void:
 		_show_blink(i, delta)
 
 
+## Accende o spegne il campo come lo sente il Cieco: dell'onda di prima non resta niente.
+func _turn_echo(is_on: bool) -> void:
+	_echo.is_on = is_on
+	_front.visible = is_on
+	_front.queue_redraw()
+
+
+## Le sagome come stanno adesso. Chi canta, e un boss che crolla, si sentono di continuo.
+func _hear(delta: float, is_still: bool) -> void:
+	if not _echo.is_on:
+		return
+	var shapes: Array[Array] = []
+	for view in _dying:
+		if not view.is_lying():
+			shapes.append(view.outline(float(view.is_dying_loudly() or view.kind == Veil.SINGER)))
+	for view in _pulled:
+		shapes.append(view.outline(1.0))
+	var is_near := false
+	if _combat != null:
+		for e in _combat.enemies:
+			is_near = is_near or e.r * PX_PER_M <= _echo.reach_px and not e.is_sunk
+			if e.uid in views and not e.is_sunk and not _combat.is_shaded(e):
+				shapes.append(views[e.uid].outline(_greyed if e.kind == Veil.SINGER else 0.0))
+	shapes.sort_custom(func(a: Array, b: Array) -> bool: return a[2].origin.y < b[2].origin.y)
+	_echo.advance(delta, pace.speed, is_near and ending == null and not is_still, shapes)
+	_front.queue_redraw()
+
+
 func _layout() -> void:
 	var area := get_viewport_rect()
 	fog.size = area.size
@@ -778,6 +1007,7 @@ func _clear(keep_dying := false) -> void:
 	for view in views.values() + preview_views + _watching + _leaving:
 		view.queue_free()
 	views.clear()
+	_turn_echo(false)
 	_watching.clear()
 	_leaving.clear()
 	_left_from.clear()
@@ -785,6 +1015,7 @@ func _clear(keep_dying := false) -> void:
 	_lamp_s = INF
 	_hull = null
 	_show_hull()
+	_drop_veil()
 	_places.clear()
 	_clung_t = 0.0
 	if not keep_dying:
@@ -907,8 +1138,18 @@ func _show_attack(source: StringName, at: Vector2, power: float) -> void:
 		effects.add(&"gaze", at, power)
 	elif source == &"cerusico":
 		effects.add(&"cut", at)
+	elif source == &"cieco":
+		effects.add(&"echo", at)
 	elif source == &"pescatore":
 		effects.add(&"harpoon", at)
+	if source != &"":
+		_point_at(at)
+
+
+## Dito nel buio: la punta su chi è stato colpito oltre la luce.
+func _point_at(at: Vector2) -> void:
+	if _points and at.length() > _combat.light * PX_PER_M:
+		effects.add(&"finger", at)
 
 
 ## Mostra i colpi taciuti, ognuno dove il nemico si trova adesso, insieme ai raggi di questo attacco: `beams`,
@@ -920,6 +1161,7 @@ func _show_withheld(beams: Dictionary[float, float], shown: Dictionary) -> void:
 		view.hit()
 		if hit.source == &"guardiano":
 			_lengthen(beams, hit.angle, view)
+			_point_at(view.middle())
 		else:
 			_show_attack(hit.source, view.middle(), hit.get("power", 1.0))
 		if hit.get("explodes", false) and _is_shown(&"explosion", Pace.CROWD_GAP_S, shown):
@@ -941,7 +1183,7 @@ func _lengthen(beams: Dictionary[float, float], angle: float, view: EnemyView) -
 
 ## La polvere di chi muore. Nel buio si spengono solo gli occhi. I boss non ne fanno: hanno una morte loro.
 func _raise_dust(view: EnemyView) -> void:
-	if not BossDeath.has(view.look) and not NemesisView.has(view.kind) and view.position.length() <= _combat.light * PX_PER_M:
+	if not view.is_lying() and view.kind != Veil.SINGER and not BossDeath.has(view.look) and not NemesisView.has(view.kind) and view.position.length() <= _combat.light * PX_PER_M:
 		effects.add(&"dust", _ground(view, Effects.CLODS_BOX))
 
 
@@ -956,11 +1198,80 @@ func _lit_px() -> float:
 	return _combat.light * PX_PER_M - _edge_px
 
 
+## Quanto era larga la luce prima che la lampada si spegnesse, in metri; se è accesa, quanto è larga.
+func lamp_m() -> float:
+	return _lit_m
+
+
+func is_lamp_out() -> bool:
+	return _dark > 0.0
+
+
+func _is_stopped(e: Enemy) -> bool:
+	return e.stun_t > Combat.EPSILON or e.push_left_m > 0.0
+
+
+## Chi a lampada spenta dal Cieco torna sui suoi passi: il Relitto e chi gli sta dietro si fermano e basta.
+func _walks_back(e: Enemy) -> bool:
+	return not e.is_hiding and e.kind != Wreck.SHIP
+
+
+## La lampada si spegne e si riaccende, chiunque sia stato. A partita finita, o finito il round, torna da sola.
+func _dim(delta: float) -> void:
+	var is_out := _combat != null and ending == null and _combat.is_lamp_out()
+	_smoke.gentle = gentle
+	_smoke.advance(delta, is_out and _dark > 0.5, pace.haste())
+	if _dark == float(is_out) and not _smoke.is_on():
+		return
+	_is_dimming = is_out
+	_dark = move_toward(_dark, float(is_out), delta * pace.haste() / (GENTLE_DARK_FADE_S if gentle else DARK_FADE_S))
+	_show_dark()
+
+
+## Quanta luce resta, da 0 a 1. Spegnendosi all'inizio cala piano: si fa in tempo a vedere chi si volta.
+func _light_left() -> float:
+	return 1.0 - (_dark * _dark if _is_dimming and not gentle else smoothstep(0.0, 1.0, _dark))
+
+
+## Quanto è ancora larga.
+func _wide_left() -> float:
+	return lerpf(GENTLE_DARK_WIDE, 1.0, _light_left()) if gentle and _dark < 1.0 and _dark_m == 0.0 else _light_left()
+
+
+## Il faro mentre si spegne: il chiarore, e il vetro della lanterna.
+func _show_dark() -> void:
+	# La fine persa si spegne per conto suo.
+	if ending != null and ending.kind == Ending.Kind.FALL:
+		return
+	var left := _light_left()
+	# Vinta al buio il campo torna largo subito: a riaccendersi piano è il chiarore.
+	var burning := left if gentle or ending != null else smoothstep(0.0, 0.25, left)
+	# Con l'Ampolla attorno al faro c'è ancora luce, e non è la sua.
+	show_look("burning", 1.0 if _dark_m > 0.0 else burning)
+	upgrades.lamp = burning
+	# Da quando la scena comincia, il vetro e la porta sono suoi.
+	if ending != null and ending.has_begun():
+		return
+	if _dark == 0.0:
+		upgrades.show_lit()
+	elif left > 0.45:
+		upgrades.show_tower(&"fioco")
+	elif left > 0.0 or _smoke.is_ember():
+		upgrades.show_tower(&"brace")
+	else:
+		upgrades.show_tower(&"spento" if _dark_m > 0.0 else &"buio")
+
+
 ## Un nemico del combattimento. Se non è ancora arrivato alla luce porta gli occhi che gli toccano.
 func _add_enemy(e: Enemy) -> EnemyView:
 	var view := _add_view(e.kind)
 	if not e.entered and e.kind in _swaps:
 		view.disguise(_swaps[e.kind])
+	if e.has_risen:
+		# Una volta da una parte e una dall'altra: in mezzo c'è lei, e lo coprirebbe.
+		@warning_ignore("integer_division")
+		view.fan_px = FAN_PX * (_fanned / 2 + 1) * (1 if _fanned % 2 == 0 else -1)
+		_fanned += 1
 	return view
 
 
@@ -976,8 +1287,8 @@ func _add_view(kind: StringName) -> EnemyView:
 
 ## La luce che si vede: nel duello, quando si aprono gli occhi, si allarga da sola.
 func _lamp_m() -> float:
-	if _pour_s < _pour_for_s:
-		return lerpf(_pour_from_m, _combat.light, smoothstep(0.0, _pour_for_s, _pour_s))
+	if _pour_s < POUR_S:
+		return lerpf(_pour_from_m, _combat.light, smoothstep(0.0, POUR_S, _pour_s))
 	var done := clampf((_lamp_s - WIDEN_AFTER_S) / WIDEN_S, 0.0, 1.0)
 	return lerpf(_lamp_from_m, _combat.light, smoothstep(0.0, 1.0, done)) if _duel != null and _lamp_s < INF and done < 1.0 \
 			else _combat.light
@@ -1117,6 +1428,15 @@ func _keep_preview_inside() -> void:
 		var half := EnemyView.eyes_texture(view.kind).region.size.y / 2.0 + PREVIEW_EDGE_PX
 		var off := EnemyView.eyes_texture(view.kind).region.get_center().y - view.eyes.get_rect().size.y / 2.0
 		view.position = Vector2(at.x, clampf(at.y, minf(0.0, half - off - room_px), maxf(0.0, room_px - half - off)))
+
+
+## Dove si vedono gli occhi di show_preview(), nella tela.
+func preview_rects() -> Array[Rect2]:
+	var result: Array[Rect2] = []
+	for view in preview_views:
+		var drawn := EnemyView.eyes_texture(view.kind).region
+		result.append(Rect2(view.global_position + drawn.position - view.eyes.get_rect().size / 2.0, drawn.size))
+	return result
 
 
 ## Accende o spegne gli occhi di una vista in anteprima: di colpo, o piano se servono meno lampi.

@@ -302,7 +302,8 @@ func test_spawn_schedule() -> void:
 func test_health() -> void:
 	for number: int in [1, 5, 10, 15]:
 		var c := _combat(number)
-		var growth := 1.0 + 0.235 * (number - 1)
+		# Questa squadra pesa -3 punti, vedi test_sea_mood.
+		var growth := 1.0 + (0.235 - 3 * 0.005) * (number - 1)
 		near(c.spawn(&"naufrago", 0.0, 14.0).hp, 26.0 * growth, 0.001, "naufrago, round %d" % number)
 		near(c.spawn(&"larva", 0.0, 14.0).hp, 10.0 * growth, 0.001, "larva, round %d" % number)
 	near(_combat(5).spawn(&"palombaro", 0.0, 14.0).hp, 957.0)

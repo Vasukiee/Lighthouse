@@ -52,6 +52,18 @@ func test_reasoned_picks_best_card() -> void:
 	eq(bot.pick_card(RunState.new_run(1), offered), &"debito")
 
 
+## La luce del Cieco dipende da chi ha accanto. Chi prova luci a caso tiene quella che ha provato.
+func test_light_of_the_blind_man() -> void:
+	for case: Array in [[[&"cieco", &"becchino", &"cerusico"], &"stretta"], [[&"cieco", &"veggente", &"becchino"], &"larga"],
+			[[&"cieco", &"veggente", &"guardiano"], &"media"]]:
+		var s := RunState.new_run(1)
+		s.char_order.assign(case[0])
+		var bot := BotReasoned.new()
+		eq(bot.light(s), case[1], str(case))
+		bot.light_by_card.clear()
+		eq(bot.light(s), &"stretta", str(case))
+
+
 func test_reasoned_light() -> void:
 	var s := RunState.new_run(1)
 	s.char_order = ORDER
@@ -257,6 +269,7 @@ func test_attentive_takes_every_fossa() -> void:
 	c.state.growth[&"becchino"] = 1.0
 	c.state.hp = 1e5
 	Db.override("regole.composizione.per_round.libera", 1.4)
+	Db.override("regole.mare.per_punto", 0.0)
 	var bot := BotAttentive.new()
 	var most := 0
 	for number in range(2, 6):
@@ -492,21 +505,21 @@ func test_teams() -> void:
 	var teams := {}
 	for team: Array[StringName] in Simulate.teams():
 		teams[team] = true
-	eq(teams.size(), 60)
+	eq(teams.size(), 120)
 	# Una terna dopo l'altra, con gli stessi semi e gli stessi boss casella per casella. Poi semi nuovi.
 	for number in 36:
 		var first: Dictionary = Simulate._cell(number)
-		for trio in range(1, 10):
+		for trio in range(1, 20):
 			var other: Dictionary = Simulate._cell(number + 36 * trio)
 			eq(other.bosses, first.bosses)
 			ok(other.order.any(func(id: StringName) -> bool: return id not in ORDER), "la prima terna è quella di sempre")
 			eq(Simulate._seed(number + 36 * trio, 7), 7 + number)
 		eq(Simulate._seed(number, 7), 7 + number)
-		eq(Simulate._seed(number + 360, 7), 7 + 36 + number)
-		eq(Simulate._cell(number + 360), first)
+		eq(Simulate._seed(number + 720, 7), 7 + 36 + number)
+		eq(Simulate._cell(number + 720), first)
 	for wrong: Array in [["becchino", "veggente"], ["becchino", "veggente", "nessuno"], ["becchino", "veggente", "veggente"]]:
 		eq(Simulate.choose_heroes(wrong), false, str(wrong))
-	eq(Simulate.teams().size(), 60, "una scelta sbagliata non cambia nulla")
+	eq(Simulate.teams().size(), 120, "una scelta sbagliata non cambia nulla")
 	eq(Simulate.choose_heroes(["cerusico", "veggente", "guardiano"]), true)
 	eq(Simulate.teams().size(), 6)
 	eq(Simulate.teams()[0], [&"cerusico", &"veggente", &"guardiano"])

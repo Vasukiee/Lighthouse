@@ -12,8 +12,8 @@ const AMBIENCE: Array[StringName] = [&"mare", &"vento"]
 const EFFECTS: Array[StringName] = [
 	&"campana", &"faro_colpito", &"fossa", &"amo", &"carta", &"acquisto", &"vittoria", &"sconfitta",
 	&"morte", &"esplosione", &"marea", &"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione",
-	&"affonda", &"riemerge", &"oblo", &"uovo_rintocco", &"uovo_motivetto", &"uovo_fusa", &"uovo_sonagli", &"nave_bottino",
-	&"nave_agguato",
+	&"affonda", &"riemerge", &"oblo", &"canto_1", &"canto_2", &"canto_3", &"uovo_rintocco", &"uovo_motivetto", &"uovo_fusa", &"uovo_sonagli", &"nave_bottino",
+	&"nave_agguato", &"lampada_spenta", &"lampada_accesa",
 ]
 ## Gli artefatti si sentono con i suoni che ci sono già.
 const ARTIFACTS: Dictionary[StringName, StringName] = {
@@ -33,8 +33,14 @@ const SAME_HIT: Dictionary[StringName, StringName] = {&"cerusico": &"veggente"}
 const IMPORTANT: Array[StringName] = [
 	&"campana", &"faro_colpito", &"carta", &"acquisto", &"vittoria", &"sconfitta", &"marea",
 	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione",
-	&"affonda", &"riemerge", &"oblo", &"uovo_rintocco", &"uovo_motivetto", &"nave_bottino", &"nave_agguato",
+	&"affonda", &"riemerge", &"oblo", &"canto_1", &"canto_2", &"canto_3", &"uovo_rintocco", &"uovo_motivetto", &"nave_bottino", &"nave_agguato",
+	&"lampada_spenta", &"lampada_accesa",
 ]
+## Il suono del canto dura quanto il suo file, il canto quanto dicono i dati: a ×2 e a ×4 chi era nel velo si rialza prima che il
+## suono sia finito. Oltre questa velocità allora si interrompe, fino a questa va fino in fondo: 0 sempre interrotto, 4 mai.
+const SONG_WHOLE_UP_TO := 1
+## Quante versioni ha il canto: ognuna mezzo tono più su, e con più voci dal velo. Oltre, si alza l'ultima.
+const SONGS := 3
 ## Dove si mescola tutto prima del bus 0: un limitatore evita che tanti suoni insieme distorcano o assordino.
 const BUS := &"Suoni"
 const LIMIT_DB := -6.0
@@ -230,6 +236,9 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 			&"spawn" when enemy.act > 0:
 				# È un pezzo di un boss che c'era già: si sente la divisione.
 				pass
+			&"spawn" when enemy.has_risen:
+				# Si era già annunciato: adesso si sente il canto.
+				pass
 			&"spawn":
 				# Dove gli occhi mentono mente anche il verso: se no si saprebbe subito chi arriva.
 				_play_at("verso_" + _swaps.get(enemy.kind, enemy.kind), enemy, started, Pace.CROWD_GAP_S)
@@ -241,13 +250,16 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 			&"die":
 				if enemy != null and enemy.kind == Wreck.SHIP:
 					_play_at(&"affonda", enemy, started)
+				elif enemy != null and enemy.kind == Veil.SINGER:
+					# Quando cade lei resta il carillon, vedi Carousel.
+					_stop_song()
 				else:
 					_play_at(&"morte", enemy, started, Pace.CROWD_GAP_S)
 				exploding.erase(event.uid)
 				_known.erase(event.uid)
 			&"fossa":
 				_play_at(&"fossa", _known.get(event.uids[0]), started)
-			&"hook":
+			&"hook", &"fished":
 				_play_at(&"amo", enemy, started, Pace.CROWD_GAP_S)
 			&"line_taken":
 				_play_at(&"amo", enemy, started)
@@ -279,6 +291,12 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 			&"breath_broken":
 				stop(&"fiato")
 				_play_at(&"fiato_spezzato", enemy, started)
+			&"song":
+				var number := enemy.songs + 1
+				_play_at("canto_%d" % mini(number, SONGS), null, started, 0.0,
+						pow(Carousel.SEMITONE, clampi(number, SONGS, Carousel.HIGHEST) - SONGS))
+			&"raised" when pace.speed > SONG_WHOLE_UP_TO:
+				_stop_song()
 			&"blow":
 				stop(&"fiato")
 				_play_at(&"soffio", enemy, started)
@@ -286,6 +304,10 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 				_play_at(&"divisione", enemy, started)
 			&"tide":
 				_play_at(&"marea", null, started)
+			&"lamp_off":
+				_play_at(&"lampada_spenta", null, started)
+			&"lamp_on":
+				_play_at(&"lampada_accesa", null, started)
 			&"artifact":
 				_play_at(ARTIFACTS[event.id], null, started, Pace.CROWD_GAP_S)
 
@@ -293,6 +315,11 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 ## Le voci che stanno suonando `id`.
 func voices_of(id: StringName) -> Array[Voice]:
 	return _voices.filter(func(voice: Voice) -> bool: return voice.id == id and voice.player.playing)
+
+
+func _stop_song() -> void:
+	for i in SONGS:
+		stop("canto_%d" % (i + 1))
 
 
 func stop(id: StringName) -> void:

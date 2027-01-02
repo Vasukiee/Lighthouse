@@ -94,7 +94,23 @@ const GENTLE_STARTLE_FADE_S := 0.18
 const STARTLE_JUMP_PX := 5.0
 const WIDE_EYES := "occhi_spalancati"
 
+## Di quanto i piedi di chi sembra vero stanno sopra il fondo del suo posto.
+const WAX_FEET := Vector2(0, -3)
+## Dove sta il Marchio, in pixel dal centro: su di lei in cima al velo, non sul viso; su chi è sotto il velo, sopra la schiena.
+const WAX_MARK_PX := Vector2(-58, -30)
+## La Nenia: quanti graffi ha al massimo sul viso, uno per canto.
+const SCRATCHES := 6
+## Chi lei rialza viene su da terra di tanti pixel. Quando cade lei si ricorica, in tanti secondi veri.
+const RISE_PX := 9.0
+const LIE_S := 0.55
+## In quanto si volta, di quanto al massimo aspetta ognuno, e con meno lampi.
+const TURN_S := 0.28
+const TURN_SPREAD_S := 0.16
+const GENTLE_TURN_S := 0.5
+
 static var _art: Dictionary[String, Texture2D] = {}
+## Disegno → la colonna in mezzo ai suoi occhi.
+static var _eyes_middle: Dictionary[StringName, int] = {}
 
 var kind: StringName
 ## Quale dei disegni ha adesso: è l'id, o uno di LOOKS.
@@ -167,6 +183,38 @@ var _cling := 0.0
 ## Il nero del corpo, per chi lo ha a parte.
 var _black: Sprite2D
 
+## A che punto è il canto della Nenia, da 0 a 1.
+var song_share := 0.0
+## I graffi della Nenia: ci sono dal primo canto.
+var _scratches: Sprite2D
+## La Nenia, e chi lei rialza: figure che sembrano vere, al posto dei quadretti. Gli occhi di chi è sotto il velo sono i suoi.
+var _wax: WaxView
+## Di lei, in tempo di gioco: adesso, da quando ha finito di cantare e da quando il canto si è interrotto. E quanta strada ha fatto.
+var _wax_t := 0.0
+var _sang_t := -INF
+var _broke_t := -INF
+var _was_singing := false
+var _songs := 0
+var _walked_px := 0.0
+## Chi si rialza esce a ventaglio attorno a lei, di tanti pixel di lato, e si riavvicina alla sua strada camminando.
+var fan_px := 0.0
+var _eyes_off := Vector2.ZERO
+var _fan_r := 0.0
+## Da quanto se ne va, in secondi veri.
+var _parted_s := 0.0
+## Quanto è in piedi chi lei sta rialzando, da 0 a 1.
+var _risen := 1.0
+## Da quanto si sta ricoricando: negativo finché aspetta il suo turno, INF se muore come gli altri.
+var _lying_s := INF
+## A lampada spenta torna sui suoi passi: da 0, rivolto al faro, a 1, di spalle.
+var _turned := 0.0
+var _turns_away := false
+var _turn_wait_s := 0.0
+## Di chi è voltato resta la metà degli occhi dalla parte dove va. C'è dalla prima volta che serve.
+var _aside: Sprite2D
+## Vero nei round del Cieco, vedi hide_body().
+var _is_unseen := false
+
 @onready var body: Sprite2D = $Body
 @onready var eyes: Sprite2D = $Eyes
 @onready var mark: Sprite2D = $Mark
@@ -197,6 +245,110 @@ func follow(e: Enemy) -> void:
 	elif "torna" in e.data:
 		presence = 1.0 if e.act == 0 or not e.bands_entered.is_empty() \
 				else smoothstep(RETURN_M.x, RETURN_M.y, e.data.torna.da_m - e.r)
+	elif e.kind == Veil.SINGER:
+		_show_song(e)
+
+
+## Mentre canta ha un altro disegno e gli occhi aperti. A ogni canto un graffio in più sul viso, che resta.
+func _show_song(e: Enemy) -> void:
+	_told_frame = int(e.is_singing)
+	body.texture = art(look, "canto" if e.is_singing else "corpo")
+	var count := mini(e.songs + int(e.is_singing), SCRATCHES)
+	if _wax != null:
+		_wax.crack(count - (1.0 - smoothstep(0.1, 0.4, song_share) if e.is_singing else 0.0))
+		return
+	if count == 0:
+		return
+	if _scratches == null:
+		_scratches = Sprite2D.new()
+		_scratches.texture = art(look, "graffi")
+		_scratches.hframes = SCRATCHES
+		_scratches.vframes = 2
+		add_child(_scratches)
+	_scratches.frame_coords = Vector2i(count - 1, int(e.is_singing))
+
+
+func _wear_wax() -> void:
+	_wax = WaxView.new()
+	add_child(_wax)
+	move_child(_wax, 0)
+	body.self_modulate.a = 0.0
+	if kind == Veil.SINGER:
+		eyes.self_modulate.a = 0.0
+		mark.position.y = WAX_MARK_PX.x
+
+
+## Di lei: quale figura si vede adesso, al secondo `t` di gioco. `r` è quanto dista dal faro, in metri. `sings` è falso anche se
+## sta cantando ma è bloccata: il canto si spezza, e poi riprende da dov'era.
+func move_wax(e: Enemy, t: float, r: float, sings: bool) -> void:
+	_wax_t = t
+	_walked_px = -r * Arena.PX_PER_M
+	if _was_singing and not sings:
+		if e.songs > _songs:
+			_sang_t = t
+		else:
+			_broke_t = t
+	_was_singing = sings
+	_songs = e.songs
+	var after := int((t - _sang_t) * WaxView.FPS) if _sang_t > -INF else WaxView.AFTER.y
+	var broken := int((t - _broke_t) * WaxView.FPS) if _broke_t > -INF else WaxView.BROKEN.y
+	if sings:
+		_wax.pose("lei", WaxView.SONG.x + mini(int(song_share * WaxView.SONG.y), WaxView.SONG.y - 1))
+	elif broken < WaxView.BROKEN.y:
+		_wax.pose("lei", WaxView.BROKEN.x + broken)
+	elif after < WaxView.AFTER.y:
+		_wax.pose("lei", WaxView.AFTER.x + after)
+	elif r <= Db.rules().nemici.contatto_m + 0.01:
+		_wax.pose("lei", WaxView.IDLE.x + int(t * WaxView.FPS) % WaxView.IDLE.y)
+	else:
+		_wax.step(_walked_px)
+
+
+## L'ha rialzato la Nenia: da qui è una sagoma sotto il velo, con gli occhi di prima.
+func wear_veil() -> void:
+	if _wax != null or kind not in WaxView.SHAPES:
+		return
+	_wear_wax()
+	_wax.size = WaxView.SIZES.get(kind, 1.0)
+	_eyes_off = Rect2(eyes_texture(kind).region).get_center() - Vector2(eyes.texture.get_width() / float(eyes.hframes), eyes.texture.get_height()) / 2.0
+	_wax.pose("%s_cade" % WaxView.SHAPES[kind], WaxView.EMPTIES - 1)
+	mark.position.y = WAX_MARK_PX.y
+
+
+## Di quanto è di lato adesso, in radianti, a `r` metri dal faro. Arrivato al faro, per niente.
+func fanned(r: float) -> float:
+	_fan_r = maxf(_fan_r, r)
+	return fan_px / Arena.PX_PER_M / maxf(r, 1.0) * smoothstep(0.0, 1.0, r / _fan_r) if fan_px != 0.0 else 0.0
+
+
+## Sotto il velo: a che punto è del passo, dopo tanti pixel di strada.
+func move_veiled(px: float) -> void:
+	_walked_px = px
+	var shape := WaxView.SHAPES[kind]
+	if _risen < 1.0:
+		_wax.pose("%s_cade" % shape, WaxView.RISES[mini(int(_risen * WaxView.RISES.size()), WaxView.RISES.size() - 1)])
+	else:
+		_wax.pose("%s_cammina" % shape, WaxView.STEPS.x + int(fposmod(px / WaxView.STEPS_PX, 1.0) * WaxView.STEPS.y))
+
+
+func is_veiled() -> bool:
+	return _wax != null and kind != Veil.SINGER
+
+
+## Quanto è già in piedi chi la Nenia sta rialzando, da 0 a 1: viene su da terra, e gli occhi si aprono.
+func rise(share: float) -> void:
+	_risen = share
+	presence = smoothstep(0.0, 0.6, share)
+	eyes.scale.y = share
+
+
+## È caduta la Nenia che l'aveva rialzato: tra `after_s` secondi si ricorica e chiude gli occhi.
+func lie_down(after_s: float) -> void:
+	_lying_s = -after_s
+
+
+func is_lying() -> bool:
+	return _lying_s < INF
 
 
 ## Prima che entri nella luce gli occhi si aprono a turno, uno ogni tanta strada. Poi seguono il respiro. Tutti insieme mai,
@@ -236,6 +388,8 @@ func _dress() -> void:
 	_hands.clear()
 	_hand_places.clear()
 	_placed_for = Vector3.INF
+	if kind == Veil.SINGER and _wax == null:
+		_wear_wax()
 
 
 ## Gli occhi di un disegno: ogni fotogramma è largo come uno del corpo dello stesso disegno.
@@ -351,6 +505,30 @@ func silhouette() -> Array:
 	return [body.texture, Rect2(Vector2(body.frame * size.x, 0), size), position + body.position - size / 2.0, body.flip_h]
 
 
+## Per EchoWave: la sagoma com'è adesso, con disegno, pezzo, dove va e come è girata, se è una figura che sembra vera, che cosa dire
+## allo shader, e dove comincia il pezzo.
+func outline(hold := 0.0, has_shadow := true) -> Array:
+	var told := Color(hold, modulate.a, float(has_shadow))
+	if _wax != null:
+		return _wax.outline(transform, told)
+	var shape := silhouette()
+	var size: Vector2 = shape[1].size
+	var wide := body.scale.x if _death == null else 1.0
+	var at := Transform2D(0.0, Vector2(-wide if shape[3] else wide, 1.0), 0.0, shape[2] + size / 2.0)
+	return [shape[0], shape[1], at, false, told, -size / 2.0]
+
+
+## Nei round del Cieco i corpi non si vedono: li disegna EchoWave.
+func hide_body(hidden: bool) -> void:
+	_is_unseen = hidden
+	if _wax != null:
+		_wax.hide_body(hidden)
+
+
+func is_dying_loudly() -> bool:
+	return _death != null
+
+
 ## Dove il suo colpo arriva al faro: del Relitto, la prua.
 func front() -> Vector2:
 	return position - position.normalized() * SHIP_OUT_PX if kind == Wreck.SHIP else position
@@ -382,8 +560,67 @@ func middle() -> Vector2:
 
 ## I disegni guardano a destra: chi sta a destra del faro si gira verso sinistra.
 func face_tower() -> void:
-	body.flip_h = position.x > 0.0
+	body.flip_h = (position.x > 0.0) != (_turned >= 0.5)
 	eyes.flip_h = body.flip_h
+
+
+## Da qui si volta, o torna a guardare il faro. Ognuno un po' dopo l'altro: `number` dice quanto.
+func turn_away(away: bool, number: int) -> void:
+	if away != _turns_away:
+		_turns_away = away
+		_turn_wait_s = TURN_SPREAD_S * fposmod(number * 0.618, 1.0)
+
+
+func is_turned_away() -> bool:
+	return _turns_away
+
+
+## Si volta: il corpo si stringe, e si riapre dall'altra parte. Va chiamato dopo animate().
+func turn(delta: float) -> void:
+	if _turned == 0.0 and not _turns_away:
+		return
+	_turn_wait_s -= delta
+	if _turn_wait_s <= 0.0:
+		_turned = move_toward(_turned, float(_turns_away), delta / (GENTLE_TURN_S if gentle else TURN_S))
+	# A quadretti interi: quattro larghezze.
+	var wide := maxf(0.25, ceilf(absf(cos(_turned * PI)) * 4.0) / 4.0)
+	for part: Sprite2D in [body, eyes, _black, _scratches]:
+		if part != null:
+			part.scale.x = wide
+	_look_aside(wide)
+
+
+## Il Palombaro intero ha un oblò solo, e se ne vede metà. Gli altri boss hanno occhi da tutte le parti: voltandosi non ne
+## nascondono, e nemmeno chi balla.
+func _look_aside(wide: float) -> void:
+	# La Nenia ha gli occhi nella sua figura, che si gira tutta intera.
+	if _wax != null and not is_veiled():
+		return
+	var is_aside := _turned >= 0.5 and not BossDeath.has(look) and not is_dancing()
+	if is_aside and _aside == null:
+		_aside = Sprite2D.new()
+		_aside.region_enabled = true
+		add_child(_aside)
+		move_child(_aside, eyes.get_index() + 1)
+	if _aside == null:
+		return
+	_aside.visible = is_aside
+	# Chi è sotto il velo li ha solo da quando è in piedi.
+	var seen := smoothstep(WaxView.EYES_FROM, 1.0, _risen) if is_veiled() else 1.0
+	_aside.self_modulate.a = seen
+	if not is_dancing():
+		eyes.self_modulate.a = seen * float(not is_aside)
+	if not is_aside:
+		return
+	if _eyes_look not in _eyes_middle:
+		_eyes_middle[_eyes_look] = roundi(eyes_texture(_eyes_look).region.get_center().x)
+	var middle := _eyes_middle[_eyes_look]
+	var frame := eyes.get_rect().size
+	_aside.texture = eyes.texture
+	_aside.region_rect = Rect2(eyes.frame * frame.x + middle, 0.0, frame.x - middle, frame.y)
+	_aside.flip_h = eyes.flip_h
+	_aside.scale.x = wide
+	_aside.position = eyes.position + Vector2(-middle if eyes.flip_h else middle, 0.0) / 2.0
 
 
 ## Fotogramma della camminata.
@@ -413,6 +650,8 @@ func animate(time: float, keep_open := false) -> void:
 			var stroke: Dictionary = Db.enemy(eyes_kind).strappo
 			var t := fposmod(time if beat_s < 0.0 else beat_s, stroke.ciclo_s)
 			offset.y = STROKE_PX * float(t >= stroke.ciclo_s - stroke.scatto_s)
+		&"chiusi":
+			frame = maxi(0, _told_frame)
 		&"tremolio":
 			frame = int(time * 10.0)
 		&"nuoto_in_cerchio":
@@ -428,11 +667,39 @@ func animate(time: float, keep_open := false) -> void:
 	var recoil := position.normalized() * RECOIL_PX * _flash
 	eyes.position = offset + recoil
 	body.position = recoil if still else offset + recoil
+	if _risen < 1.0 and not is_veiled():
+		body.position.y += roundf(RISE_PX * (1.0 - _risen))
+		eyes.position.y = body.position.y
+	_place_wax()
+	if _scratches != null:
+		_scratches.position = eyes.position
+		_scratches.flip_h = eyes.flip_h
 	if _black != null:
 		_black.position = body.position
 		_black.frame = body.frame
 		_black.flip_h = body.flip_h
 		_black.visible = body.visible
+
+
+func _place_wax() -> void:
+	if _wax == null:
+		return
+	_wax.flipped = body.flip_h
+	_wax.visible = body.visible or kind == Veil.SINGER
+	_wax.tint(body.modulate)
+	var at := body.position + feet() + WAX_FEET
+	if not is_veiled():
+		# A strattoni: sta ferma, e poi è già più avanti.
+		_wax.position = at - position.normalized() * (WaxView.ahead(_walked_px) if not _was_singing else 0.0)
+		return
+	_wax.position = at
+	# Nel suo disegno gli occhi non stanno al centro: qui conta dove sono loro.
+	var off := _eyes_off
+	if eyes.flip_h:
+		off.x = -off.x
+	eyes.position = (at + _wax.eyes_at() - off).round()
+	eyes.scale.y = 1.0
+	eyes.self_modulate.a = smoothstep(WaxView.EYES_FROM, 1.0, _risen)
 
 
 ## Un lampo sul corpo, che nel buio resta coperto. Gli occhi rinculano, ma non cambiano colore.
@@ -462,6 +729,11 @@ func hold(left_s: float, lit_px := INF) -> void:
 	for hand in _hands:
 		hand.visible = true
 		hand.frame = roundi(out * (HAND_FRAMES - 1))
+
+
+## Vero da quando le mani l'hanno afferrato a quando lo lasciano.
+func is_grabbed() -> bool:
+	return _hold_s < INF
 
 
 func is_held() -> bool:
@@ -530,11 +802,38 @@ func recover(delta: float) -> void:
 
 ## Si spegne poco a poco dopo la morte, o se è un boss muore a modo suo. Vero quando non si vede più.
 func fade(delta: float) -> bool:
+	if is_lying():
+		return _lie(delta)
+	if kind == Veil.SINGER:
+		_parted_s += delta
+		recover(delta)
+		mark.visible = false
+		_wax.part(_parted_s)
+		return _parted_s >= VeilView.PART_S
 	if BossDeath.has(look):
 		return _die(delta)
 	modulate.a = maxf(0.0, modulate.a - delta / DEATH_S)
 	recover(delta)
 	return modulate.a == 0.0
+
+
+func _lie(delta: float) -> bool:
+	_lying_s += delta
+	recover(delta)
+	if is_veiled():
+		# Sotto non c'è più nessuno, e il velo cade da solo.
+		if _lying_s >= 0.0:
+			_wax.pose("%s_cade" % WaxView.SHAPES[kind], mini(int(_lying_s * WaxView.FPS), WaxView.EMPTIES - 1))
+			eyes.visible = false
+			mark.visible = false
+		modulate.a = 1.0 - smoothstep(0.7, 1.0, _lying_s / WaxView.LIES_S)
+		return _lying_s >= WaxView.LIES_S
+	var share := clampf(_lying_s / LIE_S, 0.0, 1.0)
+	eyes.scale.y = 1.0 - share
+	body.position.y = roundf(RISE_PX * share)
+	eyes.position.y = body.position.y
+	modulate.a = 1.0 - smoothstep(0.5, 1.0, share)
+	return share == 1.0
 
 
 ## Balla: `turns` sono i giri di ballo già fatti. Va chiamato dopo animate().
@@ -587,6 +886,8 @@ func _hold_mug(pose: Singer.Pose) -> void:
 
 ## Per quanto ancora lo si guarda morire, in secondi: 0 per chi sfuma e basta.
 func death_left_s() -> float:
+	if kind == Veil.SINGER:
+		return maxf(0.0, VeilView.FALLEN_S - _parted_s)
 	if not BossDeath.has(look):
 		return 0.0
 	return BossDeath.DURATIONS[look] if _death == null else _death.left_s()
@@ -598,7 +899,9 @@ func _die(delta: float) -> bool:
 		stop_dancing()
 		_death.setup(self)
 		add_child(_death)
-		for part: Sprite2D in [body, eyes, mark, _startle_mark]:
+		if _is_unseen:
+			_death.hide_body()
+		for part: Sprite2D in [body, eyes, mark, _startle_mark, _scratches]:
 			if part != null:
 				part.visible = false
 		_startled_s = INF

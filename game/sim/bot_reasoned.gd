@@ -5,17 +5,22 @@ extends RefCounted
 
 ## Le carte dalla preferita alla meno gradita.
 var ranking: Array[StringName] = [
-	&"vetro_incrinato", &"olio_nero", &"fiocina_passante", &"doppia_pala", &"mano_ferma", &"cristallo",
+	&"vetro_incrinato", &"olio_nero", &"fiocina_passante", &"udito_fine", &"doppia_pala", &"mano_ferma", &"cristallo",
 	&"cimitero_di_mare", &"marea_calma", &"faro_puntato", &"epitaffio", &"fossa_luminosa", &"ossa_e_filo",
 	&"notte_corta", &"due_ami", &"sguardo_lungo", &"presagio", &"fondale_molle", &"acque_ferme", &"cima_di_salvataggio",
 	&"strappo", &"acqua_nera", &"fossa_comune", &"luce_pulita", &"emostasi", &"terra_di_sutura", &"diagnosi",
-	&"pescato_fresco", &"sangue_nell_acqua", &"sangue_amaro", &"acque_basse", &"ricucire", &"stoppino_corto",
+	&"pescato_fresco", &"sangue_nell_acqua", &"sangue_amaro", &"notte_lunga", &"sguardo_cieco", &"lume_basso", &"prima_del_raggio",
+	&"passi_nel_fango", &"voci_lontane", &"sepolti_al_buio", &"bende_nere", &"passi_in_corsa", &"notte_quieta", &"penombra",
+	&"pesca_notturna", &"acque_basse", &"ricucire", &"stoppino_corto",
 	&"occhio_nel_buio", &"terzo_occhio", &"voci_nella_nebbia", &"ultimo_metro", &"fame_di_terra", &"turno_di_notte",
 	&"debito", &"roba_altrui", &"falo", &"occhi_chiusi", &"nome_sulla_lapide",
 ]
 ## Le carte arrivate quando le misure c'erano già: dove non possono uscire restano fuori da ogni mescolio della graduatoria,
 ## e le partite di prima restano uguali.
-const LATE_CARDS: Array[StringName] = [&"roba_altrui"]
+const LATE_CARDS: Array[StringName] = [
+	&"roba_altrui", &"udito_fine", &"penombra", &"notte_lunga", &"sepolti_al_buio", &"passi_nel_fango", &"sguardo_cieco",
+	&"voci_lontane", &"lume_basso", &"prima_del_raggio", &"bende_nere", &"notte_quieta", &"pesca_notturna", &"passi_in_corsa",
+]
 ## I primi acquisti, in ordine. Finiti questi si segue `rotation`, più volte.
 var plan: Array[StringName] = [
 	&"riserva", &"riserva", &"mura", &"mura", &"riparazione", &"riparazione",
@@ -28,6 +33,7 @@ var hero_order := {
 	&"guardiano": [&"lampada_rovente", &"fuoco_vivo", &"raggio_lungo"],
 	&"cerusico": [&"bisturi_affilato", &"filo_doppio", &"sangue_freddo"],
 	&"pescatore": [&"punta_dentata", &"lenza_corta", &"mani_callose"],
+	&"cieco": [&"orecchio_teso", &"stoppino_bagnato", &"abitudine"],
 }
 ## Il potenziamento dell'eroe da portare al massimo prima degli altri, &"" se nessuno.
 var hero_first := &""
@@ -39,9 +45,12 @@ var reserve_rounds := 6
 var reads_preview := true
 ## Luce voluta quando un personaggio è attivo.
 var light_by_character := {&"becchino": &"media", &"veggente": &"larga", &"guardiano": &"media", &"cerusico": &"larga",
-	&"pescatore": &"larga"}
+	&"pescatore": &"larga", &"cieco": &"stretta"}
 ## Carta → la luce che la sfrutta, al posto di quella di sopra. Vedi light() per quando vale.
 var light_by_card := {&"presagio": &"media", &"stoppino_corto": &"stretta"}
+
+## La luce del Cieco dipende da chi ha accanto, il primo di questi che trova: nessuna è la migliore con tutti.
+const BLIND_LIGHTS: Dictionary[StringName, StringName] = {&"guardiano": &"media", &"veggente": &"larga"}
 
 ## Gli artefatti dal preferito, vedi _artifact_rank() per quando uno scende in fondo.
 var artifact_ranking: Array[StringName] = [
@@ -65,7 +74,7 @@ var heavy_slack := 1.0
 ## Come sceglie tra le navi al largo, vedi simulate.gd.
 var ship_habit := "reads"
 ## Quanti Rematori in più regge ognuno, se combatte per ultimo, prima che diventino un guaio. Senza guardare chi è, `bears_any`.
-var bears := {&"becchino": 22.0, &"veggente": 28.0, &"guardiano": 42.0, &"cerusico": 22.0, &"pescatore": 26.0}
+var bears := {&"becchino": 22.0, &"veggente": 28.0, &"guardiano": 42.0, &"cerusico": 22.0, &"pescatore": 26.0, &"cieco": 24.0}
 var bears_any := 26.0
 ## Quanto pesa in olio l'ultimo Rematore che regge, e quanto un agguato che raddoppia l'ondata.
 var rower_price := 30.0
@@ -189,6 +198,11 @@ func _in_turn(s: RunState, wanted: StringName) -> StringName:
 ## La luce voluta per un personaggio, o la più larga permessa se la notte la vieta.
 func _hero_light(s: RunState, hero: StringName) -> StringName:
 	var allowed := Nights.light_modes(s.night)
+	# Chi prova luci a caso ha svuotato light_by_card, e dove la luce si paga conta solo l'olio.
+	if hero == &"cieco" and lamp == null and not light_by_card.is_empty():
+		for other in BLIND_LIGHTS:
+			if other in s.char_order and BLIND_LIGHTS[other] in allowed:
+				return BLIND_LIGHTS[other]
 	if light_by_character[hero] in allowed:
 		return light_by_character[hero]
 	return Db.LIGHT_MODES.filter(func(mode: StringName) -> bool: return mode in allowed)[-1]

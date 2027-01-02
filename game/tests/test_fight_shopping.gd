@@ -515,6 +515,7 @@ func test_runs_of_the_0_8_1_go_on() -> void:
 ## Le ondate della partita libera com'erano: con quelle di adesso un combattimento di allora ripartirebbe da "Accendi".
 func _with_waves_of_the_0_8() -> void:
 	Db.override("regole.nemici.crescita_salute.libera", 0.105)
+	Db.override("regole.mare.per_punto", 0.0)
 	Db.override("regole.composizione.per_round.libera", 1.4)
 
 
@@ -524,6 +525,7 @@ func _as_before_0_6_1() -> void:
 	Db.override("nemici.polena.attesa_s", 0)
 	Db.override("personaggi.veggente.danno", 22)
 	Db.override("regole.nemici.crescita_salute.libera", 0.09)
+	Db.override("regole.mare.per_punto", 0.0)
 	Db.override("regole.composizione.per_round.libera", 1.4)
 
 

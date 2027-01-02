@@ -22,6 +22,8 @@ var won := false
 ## `spawn` porta anche il nemico: quando si legge può essere già morto.
 ## Tipi: spawn, enter, leave, hit, die, split, tower_hit, fossa, explosion, tide,
 ## dive, back, inhale, breath_broken, blow e divide {other}, le mosse dei boss: vedi BossMoves,
+## song {duration_s}, raised {uids}, veiled {place} e farewell {uids}, quando la Nenia comincia a cantare, chi era nel velo si
+## rialza, qualcuno ci finisce, e lei cade portando con sé chi aveva rialzato,
 ## sink, porthole {count} e rise, quando il Relitto affonda, accende un oblò e torna,
 ## dark {duration_s} e relit, quando il mare si riprende la luce e quando la lampada si riaccende,
 ## hands {duration_s}, mark e wave {push_m}, quando una passiva agisce su un nemico, e
@@ -29,8 +31,9 @@ var won := false
 ## artifact {id, alone: vero se è scattato da solo}, e
 ## suture {amount}, quando la morte di un nemico ripara il faro, e
 ## hook {duration_s, caught, slot}, quando l'amo prende un nemico: `caught` se l'ha colto mentre scattava, e chi trattiene il
-## fiato non si ferma; net {duration_s}, quando lo prende la rete; freed, quando amo o rete lo lasciano; hook_refused {why:
-## recharge o nobody}, quando il giocatore lo lancia e non si può; line {duration_s}, quando lo ferma Cima di salvataggio.
+## fiato non si ferma; fished {duration_s, slot} e landed, quando comincia a tirarlo fuori dal buio e quando arriva; net {duration_s}, quando lo prende la rete; freed, quando amo o rete lo lasciano; hook_refused {why:
+## recharge o nobody}, quando il giocatore lo lancia e non si può; line {duration_s}, quando lo ferma Cima di salvataggio, e
+## lamp_off {duration_s, alone: vero se da solo} e lamp_on, quando il Cieco spegne la lampada e quando si riaccende.
 var events: Array[Dictionary] = []
 ## Da spento: niente attacchi, abilità e passive dei personaggi.
 var attackers_enabled := true
@@ -47,6 +50,8 @@ var killed_in_dark := false
 var attacks: Attacks
 ## Il Relitto e i suoi, null dove non c'è. Resta anche quando lui è morto.
 var wreck: Wreck
+## La Nenia e il suo velo, null dove non c'è. Resta anche quando lei è morta.
+var veil: Veil
 ## Vero se nel Cuore non c'è nessuno. Si guarda una volta per passo, dopo che ognuno ha preso posto.
 var heart_empty := true
 ## Lo stesso per Quiete e Rattoppo: con Ossa e filo chi è bloccato non conta.
@@ -63,6 +68,8 @@ var artifact_ticks := 0
 var _rng: RandomNumberGenerator
 ## Chi la rete ha preso in questo passo.
 var _netted: Array[Enemy] = []
+## Chi è appena entrato nella luce per la prima volta, per Voci lontane.
+var _heard: Array[Enemy] = []
 ## Vero se Cima di salvataggio ha già fermato qualcuno: uno per round.
 var _line_used := false
 ## Fin dove arriverebbe la luce senza l'Ampolla: chi aiuta agisce solo lì.
@@ -98,11 +105,18 @@ func step() -> void:
 	if finished:
 		return
 	tick += 1
+	if veil != null and veil.is_hushed():
+		_hush()
+		return
 	if wreck != null:
 		wreck.step()
+	if veil != null:
+		veil.step()
 	_spawn_due()
 	_update_light()
 	_enter_bands()
+	_hear_voices()
+	_rest_in_silence()
 	_bury()
 	_look_at_heart()
 	_apply_tide()
@@ -126,6 +140,14 @@ func step() -> void:
 		_use_artifact(true)
 
 
+## La Nenia canta: in questo passo si muove solo lei, e `t` non va avanti.
+func _hush() -> void:
+	for e in enemies:
+		e.prev_r = e.r
+		e.prev_angle = e.angle
+	_step_enemy(veil.singer)
+
+
 ## Usa l'artefatto: agisce dal prossimo passo. Falso, e resta pronto, se è già stato usato, se non c'è o se
 ## adesso non cambierebbe nulla.
 func use_artifact() -> bool:
@@ -147,7 +169,8 @@ func can_slow(e: Enemy) -> bool:
 ## Spinge un nemico verso il buio, mai oltre il limite dal faro. Due spinte insieme non si sommano: vale la
 ## più lunga. Chi non si può toccare resta dov'è.
 func push(e: Enemy, metres: float) -> void:
-	if is_untouchable(e):
+	# Chi l'amo sta tirando non si spinge: la lenza è più forte.
+	if is_untouchable(e) or e.haul_t > EPSILON:
 		return
 	e.push_left_m = maxf(e.push_left_m, clampf(Db.rules().limiti.risacca_fino_a_m - e.r, 0.0, metres))
 
@@ -165,6 +188,11 @@ func is_untouchable(e: Enemy) -> bool:
 ## Vero se per lui è buio anche dove la luce arriva: è nell'ombra del Relitto.
 func is_shaded(e: Enemy) -> bool:
 	return wreck != null and wreck.covers(e)
+
+
+## Vero se un nemico è fuori dalla luce di adesso. Chi sta nell'ombra del Relitto non conta: lì non lo tocca niente.
+func is_in_dark(e: Enemy) -> bool:
+	return e.r > light and not is_shaded(e)
 
 
 ## Quanto camminano tutti più in fretta del solito: 1 se niente li affretta.
@@ -219,6 +247,8 @@ func spawn(kind: StringName, angle: float, r: float) -> Enemy:
 	e.hp = e.max_hp
 	e.attack_t = e.data.get("attesa_s", 0.0)
 	enemies.append(e)
+	if kind == Veil.SINGER:
+		veil = Veil.new(self, e)
 	emit_event({type = &"spawn", uid = e.uid, enemy = e})
 	return e
 
@@ -259,6 +289,12 @@ func band_of(e: Enemy) -> StringName:
 ## Vero se un nemico è a distanza di Cuore: alla luce, o a lampada spenta anche se non si vede.
 func is_near(e: Enemy) -> bool:
 	return band_of(e) == &"cuore" or (light <= 0.0 and e.r <= Db.rules().fasce.cuore_m and not is_shaded(e))
+
+
+## Vero se la lampada è spenta, chiunque l'abbia spenta: lei non fa luce, e il Cuore non c'è. Che cosa fanno intanto le creature
+## dipende da chi è stato, e non si decide qui.
+func is_lamp_out() -> bool:
+	return attacks.is_lamp_off() or (wreck != null and wreck.is_dark())
 
 
 ## Vero se una fascia c'è, con la luce di adesso: chi accorcia la luce può coprire anche quelle scelte.
@@ -329,6 +365,7 @@ func _update_light() -> void:
 			var is_new := not e.entered
 			if is_new:
 				_count(e.kind, &"seen")
+				_heard.append(e)
 			e.entered = true
 			emit_event({type = &"enter", uid = e.uid})
 			if is_new and e.data.get("scatta_entrando", false):
@@ -351,6 +388,27 @@ func _enter_bands() -> void:
 			if Abilities.helping_band(state, id) == band and _has_passive(id):
 				_apply_passive(Db.character(id).passiva.id, e)
 	_pull_nets()
+
+
+## Voci lontane: entrare nella luce costa una parte della salute, una volta sola. Può uccidere.
+func _hear_voices() -> void:
+	if _heard.is_empty():
+		return
+	var heard := _heard
+	_heard = []
+	if not attackers_enabled or not state.synergy_on(&"voci_lontane"):
+		return
+	var card := Db.card(&"voci_lontane")
+	for e in heard:
+		damage(e, (card.quota_salute_boss if e.is_boss else card.quota_salute) * e.max_hp, &"cieco")
+
+
+## Notte quieta: finché nella luce non c'è nessuno, e qualcuno deve ancora morire, il faro si ripara.
+func _rest_in_silence() -> void:
+	if not attackers_enabled or enemies.is_empty() or not state.synergy_on(&"notte_quieta") \
+			or enemies.any(func(e: Enemy) -> bool: return e.r <= light):
+		return
+	repair(Db.card(&"notte_quieta").al_secondo * TICK, &"notte_quieta", Db.card(&"notte_quieta").tetto)
 
 
 func _apply_passive(id: StringName, e: Enemy) -> void:
@@ -464,7 +522,7 @@ func _patch() -> void:
 ## La luce di adesso: quella scelta, meno ciò che tolgono le Falene già entrate e il Soffio, o fin dove la porta l'Ampolla, che fa
 ## luce da sé anche a lampada spenta.
 func _effective_light() -> float:
-	_own_light = 0.0 if wreck != null and wreck.is_dark() else _shortened_light()
+	_own_light = 0.0 if is_lamp_out() else _shortened_light()
 	return maxf(_own_light, Db.artifact(&"ampolla").raggio_m) if is_artifact_on(&"ampolla") else _own_light
 
 
@@ -472,7 +530,7 @@ func _shortened_light() -> float:
 	var by_moths := 0.0
 	var by_boss := 0.0
 	for e in enemies:
-		if e.entered and "accorcia_max_m" in e.data and e.hook_t <= EPSILON:
+		if e.entered and "accorcia_max_m" in e.data and e.hook_t <= EPSILON and e.haul_t <= EPSILON:
 			by_moths = minf(by_moths + e.data.accorcia_m, e.data.accorcia_max_m)
 		elif e.is_blowing:
 			by_boss = e.data.accorcia_m
@@ -505,6 +563,12 @@ func _apply_tide() -> void:
 
 
 func _step_enemy(e: Enemy) -> void:
+	var is_off := attacks.is_lamp_off()
+	if is_off and (e.is_hiding or e.kind == Wreck.SHIP):
+		# A lampada spenta il Relitto si ferma, e chi gli sta dietro con lui.
+		e.prev_r = e.r
+		e.prev_angle = e.angle
+		return
 	if wreck != null and wreck.holds(e):
 		return
 	# Chi lancia da lontano aspetta da quando si ferma: ogni volta che si è mosso ricomincia. Mai però meno di quanto
@@ -516,17 +580,25 @@ func _step_enemy(e: Enemy) -> void:
 	e.slow = _slow(e)
 	if e.is_boss:
 		BossMoves.step(self, e)
-	if _loosen(e):
+	if _loosen(e) or attacks.pull(e):
 		return
 	if wreck != null:
 		wreck.look_at_stroke(e)
 	var is_stunned := e.stun_t > EPSILON
 	if is_stunned:
 		e.stun_t -= TICK
+	var is_rising := e.rise_t > EPSILON
+	if is_rising:
+		e.rise_t -= TICK
 	if e.push_left_m > 0.0:
 		_push(e)
 		return
-	if is_stunned:
+	if is_stunned or is_rising:
+		return
+	if veil != null and veil.holds(e):
+		return
+	if is_off:
+		e.r = minf(Db.rules().luce.comparsa_m, e.r + e.data.velocita * _speed_multiplier() * TICK)
 		return
 	if wreck != null and e.kind == Wreck.CAULKER:
 		wreck.mend(e)
@@ -554,10 +626,14 @@ func _pace(e: Enemy) -> float:
 	return e.data.velocita if wreck == null else wreck.pace(e)
 
 
-## Toglie dal campo chi è andato giù con il Relitto.
+## Toglie dal campo chi se n'è andato con il Relitto o con la Nenia: non l'ha ucciso nessuno. Succede mentre si scorrono i
+## nemici, quindi lo si fa dopo.
 func _bury() -> void:
-	if wreck != null:
-		wreck.bury()
+	if wreck == null and veil == null:
+		return
+	for i in range(enemies.size() - 1, -1, -1):
+		if enemies[i].is_drowned:
+			enemies.remove_at(i)
 
 
 ## La Risacca o la Campana lo porta verso il buio: intanto non avanza e non attacca.
@@ -627,9 +703,12 @@ func _die(e: Enemy, source: StringName) -> void:
 	enemies.erase(e)
 	if wreck != null:
 		wreck.on_death(e)
+	if veil != null:
+		veil.on_death(e)
 	# Più boss insieme danno la ricompensa di uno, quando muore l'ultimo. Si guarda subito: la morte di questo può
 	# uccidere gli altri qui sotto, e allora l'ultimo è uno di loro.
-	var pays := not e.is_boss or not enemies.any(func(other: Enemy) -> bool: return other.is_boss)
+	# Chi si era già rialzato ha già pagato.
+	var pays := not e.has_risen and (not e.is_boss or not enemies.any(func(other: Enemy) -> bool: return other.is_boss))
 	# I pezzi di un boss che si è diviso contano come uno, quando cade l'ultimo.
 	if e.is_boss and enemies.any(func(other: Enemy) -> bool: return other.family == e.family):
 		emit_event({type = &"die", uid = e.uid})
@@ -690,7 +769,7 @@ func _health_multiplier(is_boss: bool) -> float:
 	if is_boss:
 		@warning_ignore("integer_division")
 		return multiplier * _boss_share * Db.rules().boss.moltiplicatori_salute[(state.round - 1) / Db.rules().partita.round_per_blocco]
-	return multiplier * (1.0 + Db.rules().nemici.crescita_salute[Nights.growth_key(state.night)] * (state.enemy_level() - 1.0))
+	return multiplier * (1.0 + Nights.health_growth(state) * (state.enemy_level() - 1.0))
 
 
 func _speed_multiplier() -> float:

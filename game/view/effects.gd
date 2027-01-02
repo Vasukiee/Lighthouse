@@ -12,13 +12,13 @@ const MAX_MARKS := 48
 const DURATIONS := {
 	&"shovel": 0.28, &"gaze": 0.4, &"beam": 0.4, &"burst": 0.4, &"splinter": 0.18, &"impact": 0.2,
 	&"wave": 0.6, &"clods": 0.45, &"dust": 0.45, &"order": 0.5, &"refused": 0.5,
-	&"cut": 0.3, &"thread": 0.6, &"harpoon": 0.45, &"cast": 0.4, &"slack": 0.3,
+	&"cut": 0.3, &"thread": 0.6, &"harpoon": 0.45, &"cast": 0.4, &"slack": 0.3, &"echo": 0.42, &"finger": 0.42, &"voices": 0.5,
 	&"campana": 1.0, &"razzo": 0.5, &"catrame": 1.4, &"conchiglia": 1.0,
 	&"moment": 1.1,
 	&"gust": 0.8, &"gasp": 0.6,
 }
 ## I segni degli attacchi, che `haste` accorcia.
-const ATTACKS: Array[StringName] = [&"shovel", &"gaze", &"beam", &"cut", &"harpoon"]
+const ATTACKS: Array[StringName] = [&"shovel", &"gaze", &"beam", &"cut", &"harpoon", &"echo", &"finger"]
 ## Gli artefatti che agiscono subito, o il loro inizio. Quelli che durano si vedono finché agiscono: `lasting`.
 const ARTIFACTS: Array[StringName] = [&"campana", &"razzo", &"catrame", &"conchiglia"]
 const RED := Color("cf4a3c")
@@ -104,6 +104,17 @@ const GENTLE_QUIVER := 4.0
 const MESH_PX := 6.0
 const NET_FALLS := 0.2
 const NET_FROM := 1.7
+## Il colpo del Cieco: quanto è lungo, in che parte del suo tempo arriva, e da dove a dove va l'eco che torna al faro.
+const KNOCK_PX := 13.0
+const KNOCK_LANDS := 0.2
+const ECHO_PX := Vector2(7.0, 19.0)
+const ECHO_HALF := 0.62
+## Le voci che si stringono attorno a chi entra nella luce: da quanto lontano a quanto vicino.
+const VOICES_PX := Vector2(21.0, 11.0)
+## Il dito che indica chi è oltre la luce: a quanto sta da lui.
+const FINGER_PX := 15.0
+## Il fango attorno ai piedi di chi ci è rimasto: metà della pozza.
+const MUD_HALF := Vector2(11.0, 3.5)
 ## Direzioni delle zolle che saltano, sempre le stesse.
 const CLODS: Array[Vector2] = [
 	Vector2(-7, -9), Vector2(-3, -14), Vector2(2, -12), Vector2(6, -15), Vector2(9, -8),
@@ -120,13 +131,18 @@ var _light_px := INF
 
 ## Dove sono i nemici bloccati dalla Fossa: i loro piedi.
 var pits := PackedVector2Array()
+## Chi è rimasto nel fango, al buio: i suoi piedi.
+var muds := PackedVector2Array()
 ## Dov'è la bocca di chi sta trattenendo il fiato.
 var breaths := PackedVector2Array()
 ## La corda di chi viene tirato via nel buio: dove è legata, da che parte tira, quanto è tesa e quanto si vede, da 0 a 1.
 var ropes: Array[Array] = []
 
-## Le lenze tese: dov'è chi è agganciato, e da quanti secondi.
+## Le lenze tese: dov'è chi è agganciato, da quanti secondi, e per un boss trascinato il tempo di chi la mostra, se no -1: pesa,
+## e la lenza trema.
 var lines: Array[Array] = []
+## Chi la lenza sta tirando fuori dal buio e metà della sua larghezza: la scia gli resta dietro.
+var wakes: Array[Array] = []
 ## La lenza che tiene la Sfuggita: [la sua bocca, tesa, trema o molle, da quanto l'ha presa, il tempo di chi la mostra].
 ## Vuoto se non ce n'è.
 var fish_line := []
@@ -270,6 +286,7 @@ func clear() -> void:
 	_patch_alpha = 0.0
 	_marks.clear()
 	pits.clear()
+	muds.clear()
 	breaths.clear()
 	ropes.clear()
 	lines.clear()
@@ -313,6 +330,8 @@ func _draw() -> void:
 		_draw_patches()
 	for at in pits:
 		_draw_pit(at)
+	for at in muds:
+		_draw_mud(at)
 	for at in breaths:
 		_draw_air(at)
 	for rope in ropes:
@@ -321,7 +340,12 @@ func _draw() -> void:
 		_draw_net(net[0], net[1], net[2])
 	for mooring in moorings:
 		_draw_mooring(mooring[0], mooring[1], mooring[2])
+	for wake in wakes:
+		_draw_wake(wake[0], wake[1])
 	for line in lines:
+		if line[2] >= 0.0:
+			_draw_fish_line(line[0], &"trema", line[1], line[2])
+			continue
 		_draw_line_to(line[0], 1.0 if gentle else minf(1.0, line[1] / CAST_S), minf(1.0, line[1] / CAST_S) if gentle else 1.0)
 	if not fish_line.is_empty():
 		_draw_fish_line(fish_line[0], fish_line[1], fish_line[2], fish_line[3])
@@ -343,6 +367,12 @@ func _draw() -> void:
 				_draw_cut(mark.at, progress)
 			&"harpoon":
 				_draw_harpoon(mark.at, progress)
+			&"echo":
+				_draw_echo(mark.at, progress)
+			&"voices":
+				_draw_voices(mark.at, progress)
+			&"finger":
+				_draw_finger(mark.at, progress)
 			&"cast":
 				_draw_line_to(mark.at, 1.0 if gentle else minf(1.0, mark.age / CAST_S), (1.0 - progress * progress) * _glow)
 			&"slack":
@@ -558,6 +588,44 @@ func _draw_harpoon(at: Vector2, progress: float) -> void:
 		draw_line(at + out * lerpf(4.0, 9.0, burst), at + out * lerpf(7.0, 11.0, burst), _tint(PALE, 1.0 - burst), 2.0)
 
 
+## Cieco: un colpo secco che arriva dal buio, alle spalle, e l'eco che torna al faro. Dalla lanterna non parte niente: lui
+## non guarda. Con meno lampi è già arrivato, e sfuma.
+func _draw_echo(at: Vector2, progress: float) -> void:
+	var way := at.normalized()
+	var fade := 1.0 - progress * progress
+	var landed := 1.0 if gentle else minf(1.0, progress / KNOCK_LANDS)
+	var tip := at + way * lerpf(KNOCK_PX, -1.0, landed)
+	var butt := tip + way * KNOCK_PX
+	draw_line(butt + way, tip - way, _tint(TAR, 0.9 * fade), 5.0)
+	draw_line(butt, tip, _tint(BONE, fade), 3.0)
+	if landed < 1.0:
+		return
+	var gone := 0.5 if gentle else (progress - KNOCK_LANDS) / (1.0 - KNOCK_LANDS)
+	for i in 2:
+		var radius := lerpf(ECHO_PX.x, ECHO_PX.y, gone) - i * 5.0
+		if radius > 4.0:
+			draw_arc(at, radius, way.angle() + PI - ECHO_HALF, way.angle() + PI + ECHO_HALF, 8, _tint(BONE, fade * (1.0 - 0.4 * i)), 2.0)
+
+
+## Dito nel buio: una punta che indica chi il Cieco ha sentito oltre la luce.
+func _draw_finger(at: Vector2, progress: float) -> void:
+	var way := at.normalized()
+	var side := way.orthogonal()
+	var tip := at + way * FINGER_PX
+	for half: float in [-1.0, 1.0]:
+		draw_line(tip, tip + way * 5.0 + side * 5.0 * half, _tint(BONE, 0.9 * (1.0 - progress * progress)), 2.0)
+
+
+## Voci lontane: da una parte e dall'altra si stringono attorno a chi entra nella luce.
+func _draw_voices(at: Vector2, progress: float) -> void:
+	var alpha := 1.0 if gentle else sin(PI * minf(1.0, 0.25 + progress * 0.75))
+	for i in 2:
+		var radius := (VOICES_PX.x + VOICES_PX.y) / 2.0 if gentle else lerpf(VOICES_PX.x, VOICES_PX.y, progress)
+		radius += i * 5.0
+		for middle: float in [0.0, PI]:
+			draw_arc(at, radius, middle - 0.5, middle + 0.5, 8, _tint(SEA, alpha * (0.9 - 0.35 * i)), 2.0)
+
+
 ## La lenza tesa dal faro a chi è agganciato, con l'amo in fondo. `flown` è quanta strada ha già fatto l'amo.
 func _draw_line_to(at: Vector2, flown: float, alpha: float) -> void:
 	var way := (at - LANTERN).normalized()
@@ -565,6 +633,17 @@ func _draw_line_to(at: Vector2, flown: float, alpha: float) -> void:
 	draw_line(LANTERN, tip, Color(TAR, 0.55 * alpha), 3.0)
 	draw_line(LANTERN, tip, Color(SALT, 0.95 * alpha), 1.0)
 	_draw_hook(tip, way, alpha)
+
+
+## La scia di chi è trascinato verso il faro: due solchi nell'acqua che si aprono alle sue spalle, e sfumano.
+func _draw_wake(at: Vector2, half: float) -> void:
+	var out := at.normalized()
+	var parts := 3 if half <= 6.0 else 5
+	for turn: float in [-1.0, 1.0]:
+		var side := out.orthogonal() * turn
+		for i in parts:
+			var from := at + out * (half + 3.0 + 8.0 * i) + side * (half + 3.0 * i)
+			draw_line(from, from + out * 6.0 + side * 2.0, Color(SALT, 0.6 * (1.0 - float(i) / parts)), 2.0 if i < parts - 2 else 1.0)
 
 
 ## Le tre forme si distinguono anche ferme, da qualunque parte stia lei: dritta, a onde, curva da un lato solo.
@@ -856,6 +935,17 @@ func _draw_pit(at: Vector2) -> void:
 	draw_rect(Rect2(at.round() + Vector2(-PIT_HALF_PX, -2), Vector2(2.0 * PIT_HALF_PX, 4)), EARTH.darkened(0.55))
 	for i in 5:
 		_dot(at + Vector2(-8 + i * 4, -3 if i % 2 == 0 else -1), 3.0, EARTH)
+
+
+## Una pozza attorno ai piedi, appena più chiara del buio: di chiaro lì ci sono solo gli occhi.
+func _draw_mud(at: Vector2) -> void:
+	var rim := PackedVector2Array()
+	for i in 16:
+		rim.append(at.round() + Vector2.from_angle(TAU * i / 16.0) * MUD_HALF)
+	draw_colored_polygon(rim, EARTH.darkened(0.72))
+	for i in 7:
+		var way := Vector2.from_angle(PI * i / 6.0)
+		_dot(at + way * MUD_HALF + Vector2(0, -2.0 * float(i % 3 == 0)), 2.0 + float(i % 2), EARTH.darkened(0.4))
 
 
 func _draw_names() -> void:

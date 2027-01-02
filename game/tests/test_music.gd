@@ -168,21 +168,23 @@ func test_all_tracks_before_repeating() -> void:
 ## Chi ha un brano suo sente sempre quello, e non lo sentono gli altri né i titoli di coda.
 func test_a_track_of_his_own() -> void:
 	await _open()
-	var music := _alone(5)
-	var his := music.player_of(5)
-	eq(his.stream.resource_path, Music.path_of(&"lenza"))
-	for i in 24:
-		var state := _state(i)
-		state.char_order.assign([&"pescatore", &"veggente", &"becchino"] if i % 3 == 0 else [&"veggente", &"pescatore", &"becchino"])
-		music.follow(state)
-		eq(music.current == 5, i % 3 == 0, str(i))
-		for step in ceili(Music.FADE_S / STEP_S) + 1:
-			music.advance(STEP_S)
-		eq(his.playing and not his.stream_paused, i % 3 == 0, str(i))
-	for i in 10:
-		music.play_out()
-		ok(music.current < 5, "titoli di coda")
-	music.free()
+	for hero: StringName in Music.OWN:
+		var music := _alone(5)
+		var place := 5 + Music.OWN.keys().find(hero)
+		var his := music.player_of(place)
+		eq(his.stream.resource_path, Music.path_of(Music.OWN[hero]))
+		for i in 24:
+			var state := _state(i)
+			state.char_order.assign([hero, &"veggente", &"becchino"] if i % 3 == 0 else [&"veggente", hero, &"becchino"])
+			music.follow(state)
+			eq(music.current == place, i % 3 == 0, "%s %d" % [hero, i])
+			for step in ceili(Music.FADE_S / STEP_S) + 1:
+				music.advance(STEP_S)
+			eq(his.playing and not his.stream_paused, i % 3 == 0, "%s %d" % [hero, i])
+		for i in 10:
+			music.play_out()
+			ok(music.current < 5, "titoli di coda")
+		music.free()
 	await _close()
 
 
@@ -415,7 +417,51 @@ func test_a_song_in_parts() -> void:
 	await _close()
 
 
+## La giostra della Nenia: due tracce insieme, più alta a ogni canto, e poi il carillon da solo. Passando dall'una all'altro non si rompe.
+func test_the_carousel_and_its_end() -> void:
+	await _open()
+	_main.sfx.set_process(false)
+	var music := _alone(5)
+	music.follow(_state(0))
+	music.set_guest(Carousel.SONG, Carousel.CALM)
+	eq(music.guest_parts(), Carousel.CALM)
+	music.set_guest(Carousel.SONG, Carousel.FULL)
+	music.pitch_guest(Carousel.SEMITONE)
+	for i in 20:
+		music.advance(STEP_S)
+	eq(music.guest_parts(), Carousel.FULL)
+	music.set_guest(Carousel.END)
+	for i in 10:
+		music.advance(STEP_S)
+	eq([music.guest_parts(), music.guest_player().pitch_scale], [[] as Array[float], 1.0])
+	eq((music.guest_player().stream as AudioStreamOggVorbis).loop, false)
+	music.free()
+	await _close()
+	var lengths := {}
+	for part: StringName in Music.PARTS[Carousel.SONG]:
+		var stream: AudioStreamOggVorbis = load(Music.path_of(part))
+		eq(stream.loop, true, part)
+		lengths[roundi(stream.get_length() * 22050.0)] = true
+	eq(lengths.size(), 1, "lunghe uguali")
+
+
 ## Nella partita vera, con tutti e due accesi: dove c'è un boss che balla si sente solo lui.
+## Mentre la Nenia canta la musica tace in un attimo, e poi torna da dov'era.
+func test_it_hushes_for_the_song() -> void:
+	_music = Music.new()
+	eq(_music.hushed, false)
+	_music._pause_level = 1.0
+	_music.mode = Music.Mode.MUSIC
+	_music.hushed = true
+	_music.advance(Music.HUSH_FADE_S)
+	eq(_music._pause_level, 0.0)
+	_music.hushed = false
+	_music.advance(Music.PAUSED_FADE_S)
+	eq(_music._pause_level, 1.0)
+	_music.free()
+	_music = null
+
+
 func test_one_song_at_a_time() -> void:
 	await _open()
 	await _to_first_preparation()

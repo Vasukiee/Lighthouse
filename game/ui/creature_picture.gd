@@ -7,6 +7,10 @@ const DARK := Color(0.02, 0.027, 0.04)
 ## Il chiarore dietro chi è alla luce, dal bordo al centro.
 const GLOW: Array[Color] = [Color(0.17, 0.132, 0.075), Color(0.29, 0.218, 0.115), Color(0.42, 0.315, 0.165)]
 
+## La Nenia non è a quadretti: il suo ritratto è una figura a più punti per quadretto, e non ha una camminata.
+const WAX_PATH := "res://art/nenia/ritratto_%s.webp"
+const WAX_POINTS := 3.0
+
 @export var lit := true
 ## Quante volte si può ingrandire, se c'è posto.
 @export var max_times := 2
@@ -14,8 +18,10 @@ const GLOW: Array[Color] = [Color(0.17, 0.132, 0.075), Color(0.29, 0.218, 0.115)
 var kind := &"":
 	set(value):
 		kind = value
-		_body = load(EnemyView.ART_PATH % [kind, "corpo"]) if kind != &"" else null
-		_eyes = load(EnemyView.ART_PATH % [kind, "occhi"]) if kind != &"" else null
+		_is_wax = kind == Veil.SINGER
+		_body = load((WAX_PATH % "corpo") if _is_wax else EnemyView.ART_PATH % [kind, "corpo"]) if kind != &"" else null
+		_eyes = load((WAX_PATH % "occhi") if _is_wax else EnemyView.ART_PATH % [kind, "occhi"]) if kind != &"" else null
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if _is_wax else CanvasItem.TEXTURE_FILTER_PARENT_NODE
 		queue_redraw()
 
 ## Chi sbuca da dietro, vedi Visit.
@@ -44,6 +50,7 @@ var body_frame := 0:
 			queue_redraw()
 
 ## Si conservano: chi disegna non lo fa, e senza immagini resterebbe un rettangolo bianco.
+var _is_wax := false
 var _body: Texture2D
 var _eyes: Texture2D
 var _guest_body: Texture2D
@@ -52,6 +59,8 @@ var _guest_eyes: Texture2D
 
 ## La misura di un fotogramma, uguale per corpo e occhi: disegnati insieme restano allineati.
 func frame_size() -> Vector2:
+	if _is_wax:
+		return _body.get_size() / WAX_POINTS
 	@warning_ignore("integer_division")
 	return Vector2(_body.get_width() / EnemyView.BODY_FRAMES, _body.get_height())
 
@@ -84,6 +93,11 @@ func _draw() -> void:
 		_draw_glow()
 	if guest != &"":
 		_draw_guest()
+	if _is_wax:
+		if lit:
+			draw_texture_rect(_body, picture_rect(), false)
+		draw_texture_rect(_eyes, picture_rect(), false)
+		return
 	if lit:
 		draw_texture_rect_region(_body, picture_rect(), Rect2(Vector2(frame.size.x * body_frame, 0.0), frame.size))
 	draw_texture_rect_region(_eyes, picture_rect(), frame)

@@ -10,18 +10,18 @@ func test_values() -> void:
 	eq(Db.enemy(&"granchio").salute, 85)
 	eq(Db.enemy(&"larva").danno, 3)
 	eq(Db.upgrade(&"riserva").costi, [15, 25, 35, 45, 55])
-	eq(Db.ids(&"carte").size(), 43)
+	eq(Db.ids(&"carte").size(), 56)
 	eq(typeof(Db.upgrade(&"mura").costi[0]), TYPE_INT)
 	eq(Db.achievement(&"mietitura"), {nascosto = false, uccisioni = 14, secondi = 10.0})
 	eq(typeof(Db.ids(&"nemici")[0]), TYPE_STRING_NAME)
 
 
 func test_ids() -> void:
-	eq(Db.ids(&"personaggi"), [&"becchino", &"veggente", &"guardiano", &"cerusico", &"pescatore"])
+	eq(Db.ids(&"personaggi"), [&"becchino", &"veggente", &"guardiano", &"cerusico", &"pescatore", &"cieco"])
 	eq(Db.first_heroes(), [&"becchino", &"veggente", &"guardiano", &"cerusico"])
 	eq(Db.ids(&"nemici"), [&"naufrago", &"levriero", &"grappolo", &"larva", &"polena", &"granchio", &"falena",
 			&"rematore", &"calafato"])
-	eq(Db.ids(&"boss"), [&"palombaro", &"soffio", &"banco", &"relitto"])
+	eq(Db.ids(&"boss"), [&"palombaro", &"soffio", &"banco", &"nenia", &"relitto"])
 	eq(Db.first_bosses(), [&"palombaro", &"soffio", &"banco"])
 	eq(Db.ids(&"potenziamenti"), [&"mura", &"riparazione", &"lente", &"sale", &"riserva"])
 	eq(Db.ids(&"carte"), [
@@ -32,7 +32,9 @@ func test_ids() -> void:
 		&"terra_di_sutura", &"ossa_e_filo", &"diagnosi", &"sangue_amaro", &"marea_calma", &"luce_pulita",
 		&"olio_nero", &"debito", &"notte_corta", &"voci_nella_nebbia", &"vetro_incrinato", &"occhi_chiusi",
 		&"falo", &"fiocina_passante", &"due_ami", &"acque_basse", &"fondale_molle", &"cimitero_di_mare", &"acque_ferme",
-		&"sangue_nell_acqua", &"strappo", &"acqua_nera", &"pescato_fresco", &"cima_di_salvataggio", &"roba_altrui"])
+		&"sangue_nell_acqua", &"strappo", &"acqua_nera", &"pescato_fresco", &"cima_di_salvataggio", &"roba_altrui",
+		&"udito_fine", &"penombra", &"notte_lunga", &"sepolti_al_buio", &"passi_nel_fango", &"sguardo_cieco", &"voci_lontane",
+		&"lume_basso", &"prima_del_raggio", &"bende_nere", &"notte_quieta", &"pesca_notturna", &"passi_in_corsa"])
 
 
 func test_rules() -> void:
@@ -48,8 +50,12 @@ func test_rules() -> void:
 		fasce = {cuore_m = 4.0, bordo_m = 2.0, bonus_danno = 0.3, spinta_m_s = 6.0},
 		crescita = {bonus_per_round = 0.02, passiva_piena = 1.5},
 		limiti = {moltiplicatore_colpo = 3.0, danno_subito = 0.5, rallentamento = 0.6, mani_s = 3.0,
-				risacca_m = 3.0, risacca_fino_a_m = 12.0, riparazione = 60.0, rete_s = 1.0, rete_boss_s = 0.5, rete_salute = 0.08, rete_salute_boss = 0.02},
+				risacca_m = 3.0, risacca_fino_a_m = 12.0, riparazione = 60.0, rete_s = 1.0, rete_boss_s = 0.5, rete_salute = 0.08, rete_salute_boss = 0.02, dito_m = 0.8},
 		nemici = {crescita_salute = {libera = 0.235, campagna = 0.09}, contatto_m = 0.5},
+		mare = {per_punto = 0.005, pesi = {becchino = [1.0, 2.0, 7.0], veggente = [6.0, 6.0, 2.0], guardiano = [2.0, -2.0, -4.0],
+				cerusico = [0.0, 0.0, -4.0], pescatore = [-3.0, 0.0, 4.0], cieco = [-3.0, -2.0, -2.0]},
+				coppie = [{di = [&"veggente", &"guardiano"], punti = -6}, {di = [&"guardiano", &"cieco"], punti = 3}],
+				vittorie = 5, altro_ordine = 0.25, occhi_max = 2, per_occhio = 0.01},
 		boss = {moltiplicatori_salute = [1.0, 1.3, 1.8, 1.8]},
 		composizione = {base = 9.0, per_round = {libera = 0.7, campagna = 1.4}, quota_con_boss = 0.5, gruppi = 3, pausa_gruppi_s = 12.0,
 				durata_gruppo_s = 2.0, ventaglio_gradi = 12.0, tipi_max = 3, nuovi_max = 3, quota_limitati = 0.25},
@@ -86,11 +92,18 @@ func test_characters() -> void:
 		passiva = {id = &"rattoppo", al_secondo = 0.5, tetto = 30.0},
 	})
 	eq(Db.character(&"pescatore"), {
-		danno = 62, colpi_s = 0.75, bersaglio = &"vicino_finche_muore", fascia = &"bordo", dopo_campagna = true,
-		abilita = {id = &"amo", attesa_s = 10.0, attesa_min_s = 4.0, durata_s = 2.0, durata_boss_s = 1.5, a_vuoto_s = 1.0,
-				a_vuoto_boss_s = 0.5, fiato_s = 2.0, appeso = 0.1, scatto_s = 1.0},
-		crescita = {id = &"pescata", per_scatto = 0.15, per_colpo = 0.005, bonus_danno = 0.5, attesa_s = 6.0},
+		danno = 60, colpi_s = 0.75, bersaglio = &"vicino_finche_muore", fascia = &"bordo", dopo_campagna = true,
+		abilita = {id = &"amo", attesa_s = 8.0, attesa_min_s = 3.0, durata_s = 2.0, durata_boss_s = 1.5, a_vuoto_s = 1.0,
+				a_vuoto_boss_s = 0.5, fiato_s = 2.0, appeso = 0.1, scatto_s = 1.0, tira_s = 1.0, fino_a_m = 4.0,
+				dentro_m = 0.5},
+		crescita = {id = &"pescata", per_scatto = 0.15, per_pescato = 0.05, per_colpo = 0.005, bonus_danno = 0.5, attesa_s = 5.0},
 		passiva = {id = &"rete", durata_s = 0.7, durata_boss_s = 0.25, quota_salute = 0.02, quota_salute_boss = 0.01},
+	})
+	eq(Db.character(&"cieco"), {
+		danno = 30, colpi_s = 1.25, bersaglio = &"buio", fascia = &"buio", sente_m = 9.0, oltre_luce_m = 2.0, dopo_campagna = true, mappe_vinte = 3,
+		abilita = {id = &"spegni", attesa_s = 21.0, durata_s = 3.0},
+		crescita = {id = &"silenzio", per_morte = 0.008, bonus_danno = 0.5, attesa_s = 15.0, stretta = 0.5, media = 1.0, larga = 1.5},
+		passiva = {id = &"dito", oltre_luce_m = 0.5},
 	})
 
 
@@ -167,6 +180,9 @@ func test_hero_upgrades() -> void:
 		&"punta_dentata": {eroe = &"pescatore", bonus_danno = 0.25},
 		&"lenza_corta": {eroe = &"pescatore", attesa_s = 1.0},
 		&"mani_callose": {eroe = &"pescatore", per_scatto = 0.05},
+		&"orecchio_teso": {eroe = &"cieco", bonus_danno = 0.25},
+		&"stoppino_bagnato": {eroe = &"cieco", attesa_s = 2.0},
+		&"abitudine": {eroe = &"cieco", per_morte = 0.004},
 	}
 	eq(Db.ids(&"potenziamenti_eroe"), expected.keys())
 	for id: StringName in expected:
@@ -213,10 +229,16 @@ func test_cards() -> void:
 		cimitero_di_mare = {barra = 0.01},
 		acque_ferme = {rallentamento = 0.15},
 		sangue_nell_acqua = {sotto_salute = 0.5, danno_subito = 0.2},
-		strappo = {spinta_m = 1.5, spinta_boss_m = 0.75},
+		strappo = {spinta_m = 2.0, spinta_boss_m = 1.0},
 		acqua_nera = {oltre_luce_m = 3.0, rallentamento = 0.3},
 		pescato_fresco = {ripara = 2.0},
 		cima_di_salvataggio = {durata_s = 3.0, durata_boss_s = 1.0},
+		udito_fine = {sente_m = 2.0}, penombra = {anche = &"bordo"}, notte_lunga = {durata_s = 1.5},
+		sepolti_al_buio = {barra = 0.02}, passi_nel_fango = {durata_s = 0.5, durata_boss_s = 0.25},
+		sguardo_cieco = {danno_subito = 0.15}, voci_lontane = {quota_salute = 0.05, quota_salute_boss = 0.02},
+		lume_basso = {stretta = 0.3, media = 0.2}, prima_del_raggio = {fino_a_m = 9.0, solo_con = &"guardiano"},
+		bende_nere = {ripara = 1.0}, notte_quieta = {al_secondo = 0.5, tetto = 10.0},
+		pesca_notturna = {olio = 1, ogni_uccisi = 3}, passi_in_corsa = {danno_subito = 0.25},
 		roba_altrui = {olio = 75, valore_occhi = 42, salute = 60, cresce = 0.1, fortuna = [0.6, 1.4], agguato = 0.5, piu_nemici = 0.12},
 	}
 	for id: StringName in Db.ids(&"carte"):
@@ -256,7 +278,8 @@ func test_each_pair_has_two_synergies_and_each_character_three_cards() -> void:
 		"sincronia guardiano+pescatore": 2, "sincronia cerusico+pescatore": 2,
 		"sincronia becchino+veggente": 2, "sincronia becchino+guardiano": 2, "sincronia guardiano+veggente": 2,
 		"sincronia becchino+cerusico": 2, "sincronia cerusico+veggente": 2, "sincronia cerusico+guardiano": 2,
-		"patto ": 8,
+		"patto ": 8, "personaggio cieco": 3, "sincronia becchino+cieco": 2, "sincronia cieco+veggente": 2,
+		"sincronia cieco+guardiano": 2, "sincronia cerusico+cieco": 2, "sincronia cieco+pescatore": 2,
 	})
 
 
@@ -271,13 +294,13 @@ func test_eyes_differ_beyond_colour() -> void:
 		numbers[String(id)] = eyes[id].numero
 		ok(Color.html_is_valid(eyes[id].colore), "%s: colore" % id)
 	eq(numbers, {naufrago = 2, levriero = 2, grappolo = 3, larva = 1, polena = 2, granchio = 4, falena = 8,
-			rematore = 2, calafato = 2, palombaro = 1, soffio = 6, banco = 9, relitto = 8})
+			rematore = 2, calafato = 2, palombaro = 1, soffio = 6, banco = 9, nenia = 2, relitto = 8})
 	var layouts := {}
 	for id: StringName in eyes:
 		layouts[String(id)] = eyes[id].get("disposizione")
 	eq(layouts, {naufrago = &"coppia", levriero = &"coppia", grappolo = &"sparsi", larva = &"singolo",
 			polena = &"coppia", granchio = &"fila_bassa", falena = &"cerchio", palombaro = &"singolo",
-			soffio = &"due_colonne", banco = &"cerchio", rematore = &"coppia", calafato = &"sparsi", relitto = &"fila_lunga"})
+			soffio = &"due_colonne", banco = &"cerchio", nenia = &"coppia", rematore = &"coppia", calafato = &"sparsi", relitto = &"fila_lunga"})
 	# Due creature qualsiasi differiscono in almeno due aspetti oltre al colore.
 	var names := eyes.keys()
 	for i in names.size():
@@ -356,7 +379,7 @@ func test_no_placeholder_left_and_no_handwritten_number() -> void:
 
 
 ## Ciò che dell'amo si scopre giocando.
-const UNTOLD: Array[String] = ["attesa_min_s", "a_vuoto_s", "a_vuoto_boss_s", "fiato_s", "appeso", "scatto_s"]
+const UNTOLD: Array[String] = ["attesa_min_s", "a_vuoto_s", "a_vuoto_boss_s", "fiato_s", "appeso", "scatto_s", "tira_s", "dentro_m"]
 
 
 ## Ogni numero di una carta, un potenziamento, un artefatto, un personaggio o un obiettivo è citato nel suo testo.
@@ -367,7 +390,7 @@ func test_texts_mention_every_number() -> void:
 		for id in Db.ids(kind):
 			var entry: Dictionary = Db._entry(kind, id)
 			for field: String in entry:
-				if field not in ["tipo", "di", "eroe", "costi", "anche", "solo_chi_combatte"]:
+				if field not in ["tipo", "di", "eroe", "costi", "anche", "solo_chi_combatte", "solo_con"]:
 					expected["%s.%s" % [id, field]] = "%s.%s.effetto" % [kind, id]
 	for id in Db.ids(&"obiettivi"):
 		for field: String in Db.achievement(id):
@@ -434,7 +457,7 @@ func test_override_rejects_mistakes() -> void:
 	Db.override("carte", {})
 	Db.override("personaggi.becchino.danno", "30")
 	ok(not Db.character(&"becchino").has("dano"))
-	eq(Db.ids(&"carte").size(), 43)
+	eq(Db.ids(&"carte").size(), 56)
 	eq(Db.character(&"becchino").danno, 30)
 	Db.reset()
 
@@ -487,6 +510,7 @@ func test_validate_finds_mistakes() -> void:
 				"carte.marea_calma.solo_chi_combatte: vero o falso, e solo nelle sincronie"],
 		"carte.olio_nero": [{tipo = "patto", di = [], bonus_danno = 0.3, solo_chi_combatte = true},
 				"carte.olio_nero.solo_chi_combatte: vero o falso, e solo nelle sincronie"],
+		"carte.prima_del_raggio.solo_con": ["becchino", "carte.prima_del_raggio.solo_con: uno dei suoi due, e solo nelle sincronie"],
 		"carte.occhio_nel_buio": [{tipo = "sincronia", di = ["veggente", "guardiano"], oltre_luce_m = 1.5},
 				"carte.occhio_nel_buio: manca solo_chi_combatte"],
 		"carte.epitaffio.danno": [10.5, "carte.epitaffio.danno: deve essere intero"],

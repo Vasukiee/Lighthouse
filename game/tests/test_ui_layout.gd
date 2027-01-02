@@ -31,7 +31,7 @@ func test_layout() -> void:
 			_viewport.free()
 		var order: OrderScreen = load("res://ui/order.tscn").instantiate()
 		order.state = RunState.new_run(1)
-		order.late = [&"pescatore"]
+		order.late = [&"pescatore", &"cieco"]
 		await _check_screen(order, canvas, "ordine", true)
 		# Ogni eroe si tocca senza scorrere, e di lui si legge almeno a cosa serve.
 		for id in Db.ids(&"personaggi"):

@@ -470,10 +470,11 @@ func test_end_banner_waits_for_the_boss() -> void:
 		_win(play)
 		eq(play.controller.state.phase, &"card", "la fine del round è già salvata")
 		var banner: Label = play.get_node("%Banner")
-		if BossDeath.has(boss):
-			_run(play, BossDeath.DURATIONS[boss] - 0.1)
+		var dies_s: float = VeilView.FALLEN_S if boss == Veil.SINGER else BossDeath.DURATIONS.get(boss, 0.0)
+		if dies_s > 0.0:
+			_run(play, dies_s - 0.1)
 			eq(banner.text, "", boss)
-			_run(play, 0.1)
+			_run(play, 0.1 + FRAME_S)
 		eq(banner.text, "Round 5 superato", boss)
 		eq(play.arena.deaths_left_s(), 0.0, boss)
 		_run(play, Play.END_S - 0.2)

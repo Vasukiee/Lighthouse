@@ -603,6 +603,17 @@ static func _oblo() -> PackedFloat32Array:
 	return out
 
 
+# --- La Nenia: provvisori. Una voce di donna sola, e sotto chi le risponde. ---
+
+
+static func _lament(length: float, notes: Array, low: float, high: float) -> PackedFloat32Array:
+	var throat := _voice(length, notes, 0.008, 0.12)
+	_add(throat, _noise(length), 0.05)
+	throat = _formants(throat, [[[[0.0, low * 0.8], [length * 0.35, low], [length, low * 0.75]], 4.0, 1.0],
+			[[[0.0, high * 0.9], [length * 0.35, high], [length, high * 0.8]], 7.0, 0.45]])
+	return _shape(throat, _curve([[0.0, 0.0], [length * 0.25, 1.0], [length * 0.6, 0.8], [length, 0.0]]))
+
+
 # --- Easter egg ---
 
 

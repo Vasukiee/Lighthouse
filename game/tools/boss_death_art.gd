@@ -737,6 +737,12 @@ func _first_frame(part: String) -> Image:
 	return image.get_region(Rect2i(0, 0, body.get_width() / EnemyView.BODY_FRAMES, high))
 
 
+# --- Nenia: il velo si stende sul fondo e lei ci si corica, apre gli occhi un'ultima volta e li chiude. Provvisoria. ---
+
+const HEAD := Vector2i(41, 17)
+const OPEN_EYES := [Vector2i(-6, 0), Vector2i(1, 0)]
+
+
 ## Quanta parte del tratto da `from` a `to` è passata.
 static func _part(t: float, from: float, to: float) -> float:
 	return clampf((t - from) / (to - from), 0.0, 1.0)

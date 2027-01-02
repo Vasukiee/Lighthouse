@@ -26,7 +26,7 @@ const BUST_PX := 18
 const SHELVES := {&"personaggio": [Rect2(22, 8, 36, 36)], &"sincronia": [Rect2(2, 14, 36, 30), Rect2(46, 14, 36, 30)]}
 ## La colonna da cui comincia il busto in ogni ritratto.
 const BUST_X: Dictionary[StringName, int] = {&"guardiano": 3, &"becchino": 0, &"cerusico": 0, &"veggente": 3,
-	&"pescatore": 2}
+	&"pescatore": 2, &"cieco": 1}
 const ART := "res://art/%s.png"
 
 var type := &""

@@ -5,14 +5,15 @@ extends PanelContainer
 
 const UNLIT_ALPHA := 0.72
 
-## La fascia mostrata, una di Bands.ALL.
+## La fascia mostrata, una di Bands.ALL, o il buio.
 var band := &""
 
 
 func show_state(s: RunState) -> void:
-	var on := band in Bands.lit_in(s.light_mode)
+	var is_dark := band == Bands.DARK
+	var on := is_dark or band in Bands.lit_in(s.light_mode)
 	var name_text := Db.text("fascia.%s" % band)
-	theme_type_variation = &"LitBand" if on else &"DarkBand"
+	theme_type_variation = &"LitBand" if on and not is_dark else &"DarkBand"
 	%Name.text = Db.text("gioco.fascia") % [name_text, Db.number(s.light_strength())] if on \
 			else Db.text("gioco.fascia.spenta") % name_text
 	%Name.theme_type_variation = &"Warm" if on else &""
@@ -46,6 +47,10 @@ func _line(s: RunState, id: StringName, on: bool) -> String:
 			# Quiete guarda sempre e solo la fascia di casa, anche se una carta gli dà il bonus in un'altra.
 			if Db.character(id).crescita.id == &"quiete":
 				kind = "quiete" if Db.character(id).fascia == band else "solo_danno"
+			elif Db.character(id).crescita.id == &"silenzio":
+				# La forza scritta accanto al nome della fascia vale per il danno: la sua barra va al contrario.
+				return Db.text("gioco.fascia.silenzio") % [name_text, Db.number(Abilities.home_damage(s, band) * 100.0),
+						Db.number(Abilities.silence_by_light(s))]
 			return Db.text("gioco.fascia." + kind) % [name_text, Db.number(Abilities.home_damage(s, band) * 100.0)]
 		# La stessa cosa che dice la scheda accanto alla crescita.
 		var still := Abilities.is_bar_still(s, Bands.lit_in(s.light_mode))

@@ -4,7 +4,7 @@ extends RefCounted
 ## Le usano il combattimento e le schede: nessuno dei due rifà questi conti da solo.
 
 ## Le sincronie che riempiono le barre dei loro due, dovunque siano.
-const BAR_CARDS: Array[StringName] = [&"nome_sulla_lapide", &"cimitero_di_mare"]
+const BAR_CARDS: Array[StringName] = [&"nome_sulla_lapide", &"cimitero_di_mare", &"sepolti_al_buio"]
 
 
 ## Le fasce di un personaggio: la sua e, solo mentre combatte, quella che gli dà la carta. Chi ha il Centro ha anche
@@ -26,17 +26,20 @@ static func home_damage(s: RunState, band: StringName) -> float:
 
 
 ## Vero se la barra di chi combatte non può salire: nessuna delle sue fasce è tra quelle accese, non c'è una carta che ai
-## suoi due la riempie anche da fuori, e non è la Pescata, che sale con ogni scatto colto.
+## suoi due la riempie anche da fuori, e non è la Pescata, che sale con ogni scatto colto. Il buio c'è con ogni luce.
 static func is_bar_still(s: RunState, lit: Array[StringName]) -> bool:
 	if Db.character(s.active()).crescita.id == &"pescata":
+		return false
+	if Bands.DARK in home_bands(s, s.active()):
 		return false
 	return not BAR_CARDS.any(func(id: StringName) -> bool: return s.synergy_on(id) and s.active() in Db.card(id).di) \
 			and not home_bands(s, s.active()).any(func(band: StringName) -> bool: return band in lit)
 
 
-## Vero se il personaggio aiuta chi combatte: è di supporto, e la luce scelta accende la sua fascia.
+## Vero se il personaggio aiuta chi combatte: è di supporto, e la luce scelta accende la sua fascia, se non è il buio.
 static func is_passive_on(s: RunState, id: StringName) -> bool:
-	return id in s.char_order and id != s.active() and helping_band(s, id) in Bands.lit_in(s.light_mode)
+	return id in s.char_order and id != s.active() \
+			and (helping_band(s, id) == Bands.DARK or helping_band(s, id) in Bands.lit_in(s.light_mode))
 
 
 ## La fascia in cui un personaggio aiuta: la sua, o quella che ne fa le veci.
@@ -142,6 +145,17 @@ static func hook_s(s: RunState, on_boss: bool, caught: bool) -> float:
 	return ability[("durata" if caught else "a_vuoto") + ("_boss_s" if on_boss else "_s")] + longer_hold_s(s, on_boss)
 
 
+## Fin dove l'amo tira chi pesca nel buio, in metri dal faro: appena dentro la luce, se è più corta.
+static func hook_to_m(light: float) -> float:
+	var ability: Dictionary = Db.character(&"pescatore").abilita
+	return minf(ability.fino_a_m, light - ability.dentro_m)
+
+
+## Quanto riempie la barra della Pescata ogni creatura tirata fuori dal buio.
+static func pescata_per_catch(s: RunState) -> float:
+	return s.light_strength() * Db.character(&"pescatore").crescita.per_pescato
+
+
 ## Quanto dura in più ogni blocco con Fondale molle.
 static func longer_hold_s(s: RunState, on_boss: bool) -> float:
 	if not s.has_card(&"fondale_molle") or not s.synergy_on(&"fondale_molle"):
@@ -174,6 +188,42 @@ static func net_share(s: RunState, on_boss: bool) -> float:
 	var limits: Dictionary = Db.rules().limiti
 	return minf(limits.rete_salute_boss if on_boss else limits.rete_salute,
 			(passive.quota_salute_boss if on_boss else passive.quota_salute) * passive_multiplier(s, &"pescatore"))
+
+
+## Quanto resta spenta la lampada quando il Cieco la spegne.
+static func lamp_off_s(s: RunState) -> float:
+	return Db.character(&"cieco").abilita.durata_s + (Db.card(&"notte_lunga").durata_s if s.has_card(&"notte_lunga") else 0.0)
+
+
+## Quanto deve restare accesa prima che si possa rispegnere: la barra del Silenzio accorcia l'attesa.
+static func lamp_wait_s(s: RunState) -> float:
+	var data := Db.character(&"cieco")
+	return data.abilita.attesa_s + (data.crescita.attesa_s - data.abilita.attesa_s) * s.growth[&"cieco"] \
+			- Db.hero_upgrade(&"stoppino_bagnato").attesa_s * s.hero_level(&"stoppino_bagnato")
+
+
+## Fino a quanti metri dal faro sente il Cieco. Oltre la luce sente sempre un po', anche quando la luce arriva lontano:
+## senza, con la Larga e la Lente non gli resterebbe buio.
+static func hearing_m(s: RunState, light: float) -> float:
+	var data := Db.character(&"cieco")
+	var ear: float = maxf(data.sente_m, light + data.oltre_luce_m if light > 0.0 else 0.0)
+	return ear + (Db.card(&"udito_fine").sente_m if s.has_card(&"udito_fine") else 0.0)
+
+
+## Per quanto la luce scelta moltiplica il Silenzio: al contrario di tutte le altre barre, più luce più in fretta.
+static func silence_by_light(s: RunState) -> float:
+	return Db.character(&"cieco").crescita[s.light_mode]
+
+
+## Quanto riempie la barra del Silenzio ogni morte nel buio.
+static func silence_per_death(s: RunState) -> float:
+	return silence_by_light(s) * (Db.character(&"cieco").crescita.per_morte
+			+ Db.hero_upgrade(&"abitudine").per_morte * s.hero_level(&"abitudine"))
+
+
+## Di quanti metri oltre la luce fa colpire chi combatte il Cieco che aiuta, entro il limite del gioco.
+static func pointing_m(s: RunState) -> float:
+	return minf(Db.rules().limiti.dito_m, Db.character(&"cieco").passiva.oltre_luce_m * passive_multiplier(s, &"cieco"))
 
 
 ## Bonus al danno dato dai potenziamenti di chi è attivo.
@@ -263,6 +313,8 @@ static func is_passive_capped(s: RunState, id: StringName, on_boss: bool) -> boo
 			return false
 		&"pescatore":
 			return net_s(s, on_boss) >= (limits.rete_boss_s if on_boss else limits.rete_s) - Combat.EPSILON
+		&"cieco":
+			return pointing_m(s) >= limits.dito_m - Combat.EPSILON
 	return passive_vulnerability(s, id) >= limits.danno_subito - Combat.EPSILON
 
 

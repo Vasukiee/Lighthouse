@@ -52,7 +52,7 @@ func test_fourth_hero_is_only_read() -> void:
 
 ## Chi arriva a campagna finita si vede solo allora: il conto di chi c'è non ne parla prima.
 func test_last_hero_appears_at_the_end() -> void:
-	for late: Array in [[], [&"pescatore"]]:
+	for late: Array in [[], [&"pescatore"], [&"pescatore", &"cieco"]]:
 		var screen: OrderScreen = load("res://ui/order.tscn").instantiate()
 		screen.state = RunState.new_run(1)
 		screen.late.assign(late)
@@ -154,12 +154,14 @@ func test_pact_price_stands_out() -> void:
 		_viewport.free()
 
 
-## Quanto dura una sincronia lo dice la carta: tre valgono solo quando combatte uno dei suoi due. Con due eroi in
+## Quanto dura una sincronia lo dice la carta: tre valgono solo quando combatte uno dei suoi due, una solo
+## quando combatte il Guardiano. Con due eroi in
 ## squadra combatte sempre uno dei due, e non c'è altro da dire.
 func test_synergy_says_when_it_works() -> void:
 	const BOTH := "Vale fino all'alba, se combatte uno dei due o se aiutano tutti e due."
 	const FIGHTER := "Vale fino all'alba, ma solo quando combatte uno dei due."
 	const PAIR := "Vale fino all'alba."
+	const ONE := "Vale fino all'alba, ma solo quando combatte il Guardiano."
 	for id in Db.ids(&"carte"):
 		if Db.card(id).tipo != &"sincronia":
 			continue
@@ -168,8 +170,8 @@ func test_synergy_says_when_it_works() -> void:
 			var screen := _cards_screen([id])
 			screen.state.char_order.resize(count)
 			await _open_alone(screen)
-			eq(_texts(screen).filter(func(text: String) -> bool: return text in [BOTH, FIGHTER, PAIR]),
-					[PAIR if count == 2 else usual], "%s in %d" % [id, count])
+			eq(_texts(screen).filter(func(text: String) -> bool: return text in [BOTH, FIGHTER, PAIR, ONE]),
+					[ONE if id == &"prima_del_raggio" else PAIR if count == 2 else usual], "%s in %d" % [id, count])
 			_viewport.free()
 
 

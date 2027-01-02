@@ -116,4 +116,6 @@ static func _is_out_of_place(s: RunState, id: StringName) -> bool:
 		&"epitaffio", &"nome_sulla_lapide", &"diagnosi":
 			# Vogliono il Marchio, che si prende nel Centro, o i colpi della Veggente che combatte.
 			return &"veggente" not in s.heroes_left() and not Nights.can_light(s.night, &"centro")
+		&"prima_del_raggio":
+			return Db.card(id).solo_con not in s.heroes_left()
 	return false

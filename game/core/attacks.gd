@@ -2,8 +2,14 @@ class_name Attacks
 extends RefCounted
 ## Attacchi, abilità e crescita del personaggio attivo. Appartiene a un Combat, che lo fa avanzare.
 
+## Chi, con la Nenia in campo, per il Cerusico sta per toccare il faro: a meno di tanti metri.
+const AT_THE_DOOR_M := 1.5
+
 ## Colpi di seguito già dati al bersaglio di Fissare.
 var focus_stacks := 0
+
+## Chi corre o sbuca all'improvviso, per Passi in corsa.
+const RUNNERS: Array[StringName] = [&"levriero", &"polena", &"falena"]
 
 ## Solo un riferimento debole: Combat possiede già questo oggetto, e un ciclo non si libera mai.
 var _combat: WeakRef
@@ -19,6 +25,15 @@ var _hook_wait: Array[float] = [0.0, 0.0]
 var _hooked: Array[int] = [0, 0]
 ## Chi il Pescatore sta colpendo, null se nessuno.
 var _prey: Enemy
+## Per quanti passi la lampada resta ancora spenta, quanto manca a poterla rispegnere e quanto dura quell'attesa.
+var _lamp_off_ticks := 0
+var _lamp_t := 0.0
+var _lamp_wait := 0.0
+## Vero se il giocatore ha chiesto di spegnerla.
+var _lamp_asked := false
+## uid di chi nel buio ha già preso il primo colpo (Passi nel fango), e quanti ci sono morti in questo round.
+var _mired := {}
+var _dead_in_dark := 0
 ## Dove il giocatore vuole la prossima Fossa, in metri dal faro. Vale per un passo solo: null se non l'ha chiesta.
 var _fossa_at: Variant = null
 ## Il nemico che il giocatore ha detto di colpire, null se l'eroe sceglie da solo.
@@ -43,8 +58,12 @@ func step() -> void:
 		_ordered = null
 	if _active_data().abilita.id == &"fossa":
 		_step_fossa()
+	elif _active_data().abilita.id == &"spegni":
+		_step_lamp()
 	for i in _hook_t.size():
 		_hook_t[i] = maxf(0.0, _hook_t[i] - Combat.TICK)
+	if _active_data().abilita.id == &"amo":
+		_fish_alone()
 	if _active_data().crescita.id == &"quiete" and _c().heart_calm and _c().has_appeared(1):
 		_grow(_c().state.active(), Abilities.quiete_per_s(_c().state) * Combat.TICK)
 	# Un tempo già a zero vuol dire che si aspettava un bersaglio.
@@ -81,8 +100,11 @@ func obey(order: Dictionary) -> void:
 			_c().state.standing_order = {kind = &"direction", angle = order.angle}
 		&"amo":
 			_throw(order.uid)
+		&"spegni":
+			_lamp_asked = true
 		&"auto":
 			_c().state.standing_order = {}
+			_c().state.hook_by_hand = false
 			_fossa_at = null
 			_ordered = null
 
@@ -92,6 +114,8 @@ func can_obey(order: Dictionary) -> bool:
 	match order.kind:
 		&"target":
 			return _hittable(order.uid) != null
+		&"spegni":
+			return lamp_ready()
 		&"auto":
 			return has_order()
 	return true
@@ -99,7 +123,12 @@ func can_obey(order: Dictionary) -> bool:
 
 ## Vero se il giocatore comanda qualcosa, e l'eroe non fa tutto da solo.
 func has_order() -> bool:
-	return _ordered != null or not _c().state.standing_order.is_empty()
+	return _ordered != null or not _c().state.standing_order.is_empty() or is_hook_by_hand()
+
+
+## Vero se l'amo lo lancia solo chi gioca: da solo non pesca e non prende chi scatta.
+func is_hook_by_hand() -> bool:
+	return _active_data().abilita.id == &"amo" and _c().state.hook_by_hand
 
 
 ## Il nemico scelto dal giocatore, null se non c'è o non si può più colpire.
@@ -117,6 +146,21 @@ func fossa_charge() -> float:
 	return 1.0 if _fossa_wait <= 0.0 else clampf(1.0 - _fossa_t / _fossa_wait, 0.0, 1.0)
 
 
+## Vero mentre il Cieco tiene spenta la lampada: la luce non c'è, e chi cammina torna indietro.
+func is_lamp_off() -> bool:
+	return _lamp_off_ticks > 0
+
+
+## Vero se la lampada si può spegnere adesso.
+func lamp_ready() -> bool:
+	return not is_lamp_off() and _lamp_t <= Combat.EPSILON
+
+
+## Quanto manca a poterla rispegnere: da 0, appena riaccesa, a 1.
+func lamp_charge() -> float:
+	return 1.0 if _lamp_wait <= 0.0 else clampf(1.0 - _lamp_t / _lamp_wait, 0.0, 1.0)
+
+
 ## Vero se un amo è pronto.
 func hook_ready() -> bool:
 	return _free_hook() >= 0
@@ -131,16 +175,16 @@ func hook_charge() -> float:
 
 
 ## Da chiamare quando una creatura scatta: per `window_s` secondi chi la prende la coglie in pieno. L'amo ci pensa da solo,
-## se è pronto e non è in mano al giocatore. Vero se la tiene: perché la prende adesso, o perché l'aveva già presa.
+## se è pronto e non è manuale; chi sta per sparire nel buio lo prende anche manuale. Vero se la tiene: perché la prende adesso, o perché l'aveva già presa.
 func snaps(e: Enemy, window_s := 0.0) -> bool:
-	if not _c().attackers_enabled or _active_data().abilita.id != &"amo":
+	if not _c().attackers_enabled or _active_data().abilita.id != &"amo" or e.haul_t > Combat.EPSILON:
 		return false
 	e.snap_t = window_s
 	if e.hook_t > Combat.EPSILON:
 		_catch(e, _slot_of(e))
 		return true
 	var slot := _free_hook()
-	if _c().state.standing_order.get("kind") == &"amo" or slot < 0 or not can_trap(e):
+	if slot < 0 or not can_trap(e) or is_hook_by_hand() and not BossMoves.will_dive(e) or not e.is_boss and _is_last_kept():
 		return false
 	e.snap_t = maxf(window_s, Combat.TICK)
 	_launch(slot, e)
@@ -165,6 +209,10 @@ func vulnerability(e: Enemy) -> float:
 		total += Db.card(&"sangue_amaro").danno_subito
 	if not e.is_boss and _synergy_on(&"sangue_nell_acqua") and e.hp < Db.card(&"sangue_nell_acqua").sotto_salute * e.max_hp:
 		total += Db.card(&"sangue_nell_acqua").danno_subito
+	if _c().is_in_dark(e) and _synergy_on(&"sguardo_cieco"):
+		total += Db.card(&"sguardo_cieco").danno_subito
+	if e.kind in RUNNERS and _synergy_on(&"passi_in_corsa"):
+		total += Db.card(&"passi_in_corsa").danno_subito
 	return minf(total, Db.rules().limiti.danno_subito)
 
 
@@ -202,6 +250,8 @@ func targets() -> Array[Enemy]:
 			main = _nearest_threat()
 		&"vicino_finche_muore":
 			main = _nearest_kept()
+		&"buio":
+			main = _nearest_heard()
 		_:
 			main = _nearest()
 	if main == null:
@@ -235,15 +285,36 @@ func on_death(e: Enemy, source: StringName) -> void:
 				_grow(state.active(), Abilities.veglia_per_death(state))
 			&"visioni" when e.uid in _already_hit:
 				_grow(state.active(), Abilities.visioni_per_death(state))
+			&"silenzio" when not e.has_risen:
+				_grow(state.active(), Abilities.silence_per_death(state))
 	if _triggers(&"nome_sulla_lapide", e) and _c().band_of(e) == &"cuore":
 		for id: StringName in Db.card(&"nome_sulla_lapide").di:
 			_grow(id, Db.card(&"nome_sulla_lapide").barra)
 	if _synergy_on(&"cimitero_di_mare") and _c().is_stuck(e):
 		for id: StringName in Db.card(&"cimitero_di_mare").di:
 			_grow(id, Db.card(&"cimitero_di_mare").barra)
+	if _pays_in_dark(e):
+		_die_in_dark()
 	_sew(e, source)
 	if _triggers(&"epitaffio", e):
 		_explode(e)
+
+
+## Vero se la sua morte vale per le carte del buio. Chi la Nenia ha rialzato ha già pagato la prima volta, come per olio e
+## Occhi, e non riempie nemmeno il Silenzio: se no basterebbe lasciarla cantare.
+func _pays_in_dark(e: Enemy) -> bool:
+	return not e.has_risen and _c().is_in_dark(e)
+
+
+## Ciò che dà la morte di un nemico nel buio, oltre a riparare.
+func _die_in_dark() -> void:
+	if _synergy_on(&"sepolti_al_buio"):
+		for id: StringName in Db.card(&"sepolti_al_buio").di:
+			_grow(id, Db.card(&"sepolti_al_buio").barra)
+	if _synergy_on(&"pesca_notturna"):
+		_dead_in_dark += 1
+		if _dead_in_dark % Db.card(&"pesca_notturna").ogni_uccisi == 0:
+			_c().state.oil += Db.card(&"pesca_notturna").olio
 
 
 ## Ciò che la morte di un nemico ripara: la Sutura di chi l'ha ucciso, e le sincronie del Cerusico.
@@ -258,6 +329,8 @@ func _sew(e: Enemy, source: StringName) -> void:
 		given += _c().repair(Db.card(&"diagnosi").ripara, &"diagnosi")
 	if _synergy_on(&"pescato_fresco") and _c().band_of(e) == &"bordo":
 		given += _c().repair(Db.card(&"pescato_fresco").ripara, &"pescato_fresco")
+	if _pays_in_dark(e) and _synergy_on(&"bende_nere"):
+		given += _c().repair(Db.card(&"bende_nere").ripara, &"bende_nere")
 	if given > 0.0:
 		_c().emit_event({type = &"suture", uid = e.uid, amount = given})
 
@@ -312,20 +385,91 @@ func _step_fossa() -> void:
 	_c().emit_event({type = &"fossa", uid = 0, uids = uids})
 
 
-## L'amo lanciato dal giocatore a un nemico. Se non può prenderlo, il prossimo resta in mano a lui.
+## La lampada si spegne quando lo vuole chi gioca o, da sola, quando qualcuno arriva al faro.
+func _step_lamp() -> void:
+	var asked := _lamp_asked
+	_lamp_asked = false
+	if is_lamp_off():
+		_lamp_off_ticks -= 1
+		if not is_lamp_off():
+			_c().emit_event({type = &"lamp_on", uid = 0})
+		return
+	_lamp_t = maxf(0.0, _lamp_t - Combat.TICK)
+	if _lamp_t > Combat.EPSILON:
+		return
+	if not asked and not _c().enemies.any(func(e: Enemy) -> bool: return e.hp > 0.0 and _c().is_at_tower(e)):
+		return
+	_lamp_off_ticks = roundi(Abilities.lamp_off_s(_c().state) / Combat.TICK)
+	_lamp_wait = Abilities.lamp_wait_s(_c().state)
+	_lamp_t = _lamp_wait
+	_c().emit_event({type = &"lamp_off", uid = 0, duration_s = _lamp_off_ticks * Combat.TICK, alone = not asked})
+
+
+## L'amo lanciato dal giocatore a un nemico: chi lo lancia di solito resta quello di prima. Con 0 diventa manuale.
 func _throw(uid: int) -> void:
-	var state := _c().state
-	state.standing_order = {kind = &"amo"}
 	if uid == 0:
+		_c().state.hook_by_hand = true
 		return
 	var slot := _free_hook()
 	for e in _c().enemies:
-		if e.uid == uid and can_trap(e) and slot >= 0:
-			_launch(slot, e)
-			# Un tocco ne comanda uno solo.
-			state.standing_order = {}
+		if e.uid == uid and slot >= 0 and (can_trap(e) or can_fish(e)):
+			if can_fish(e):
+				_fish(slot, e)
+			else:
+				_launch(slot, e)
 			return
 	_c().emit_event({type = &"hook_refused", uid = 0, why = &"recharge" if slot < 0 else &"nobody"})
+
+
+## Da solo, quando alla luce non c'è nessuno, pesca il più vicino nel buio. I boss no: a tirarli lo decide chi gioca.
+func _fish_alone() -> void:
+	if _c().light <= 0.0 or is_hook_by_hand() or not hook_ready():
+		return
+	var best: Enemy = null
+	for e in _c().enemies:
+		if e.haul_t > Combat.EPSILON or can_trap(e):
+			return
+		if can_fish(e) and not e.is_boss and (best == null or e.r < best.r):
+			best = e
+	if best != null:
+		_fish(_free_hook(), best)
+
+
+## Comincia a tirarlo: lo fa arrivare pull(), un passo alla volta.
+func _fish(slot: int, e: Enemy) -> void:
+	_cast(slot, e)
+	e.haul_t = _active_data().abilita.tira_s
+	e.push_left_m = 0.0
+	_c().emit_event({type = &"fished", uid = e.uid, duration_s = e.haul_t, slot = slot})
+
+
+## Tira chi l'amo ha preso nel buio. Vero finché lo tira. Arrivato resta fermo un momento, e chi combatte colpisce lui.
+func pull(e: Enemy) -> bool:
+	if e.haul_t <= Combat.EPSILON:
+		return false
+	if _c().light <= 0.0:
+		# Il mare si è ripreso la luce: la lenza lo perde.
+		e.haul_t = 0.0
+		return false
+	var to := maxf(Combat.contact_distance(e), Abilities.hook_to_m(_c().light))
+	if e.r > to:
+		e.r = maxf(to, e.r - (e.r - to) * minf(1.0, Combat.TICK / e.haul_t))
+	e.haul_t -= Combat.TICK
+	if e.haul_t <= Combat.EPSILON:
+		e.haul_t = 0.0
+		_prey = e
+		_keep(e, Abilities.hook_s(_c().state, e.is_boss, false))
+		_c().emit_event({type = &"landed", uid = e.uid})
+		_grow(_c().state.active(), Abilities.pescata_per_catch(_c().state))
+	return true
+
+
+## Vero se l'ultimo amo pronto va tenuto per chi, alla luce, deve ancora sparire nel buio. A mano si lancia lo stesso.
+func _is_last_kept() -> bool:
+	var free := 0
+	for i in Abilities.hook_count(_c().state):
+		free += int(_hook_t[i] <= Combat.EPSILON)
+	return free == 1 and _c().enemies.any(func(e: Enemy) -> bool: return BossMoves.will_dive(e) and can_trap(e))
 
 
 func _free_hook() -> int:
@@ -340,10 +484,15 @@ func _slot_of(e: Enemy) -> int:
 	return maxi(0, _hooked.find(e.uid))
 
 
-func _launch(slot: int, e: Enemy) -> void:
+## L'amo parte verso di lui, e comincia a ricaricarsi.
+func _cast(slot: int, e: Enemy) -> void:
 	_hook_wait[slot] = Abilities.hook_wait_s(_c().state)
 	_hook_t[slot] = _hook_wait[slot]
 	_hooked[slot] = e.uid
+
+
+func _launch(slot: int, e: Enemy) -> void:
+	_cast(slot, e)
 	if e.snap_t > Combat.EPSILON:
 		_catch(e, slot)
 	else:
@@ -364,9 +513,13 @@ func _catch(e: Enemy, slot: int) -> void:
 
 func _hold(e: Enemy, slot: int, caught: bool) -> void:
 	var duration := Abilities.hook_s(_c().state, e.is_boss, caught)
+	_keep(e, duration)
+	_c().emit_event({type = &"hook", uid = e.uid, duration_s = duration, caught = caught, slot = slot})
+
+
+func _keep(e: Enemy, duration: float) -> void:
 	e.hook_t = maxf(e.hook_t, duration)
 	e.stun_t = maxf(e.stun_t, duration)
-	_c().emit_event({type = &"hook", uid = e.uid, duration_s = duration, caught = caught, slot = slot})
 
 
 ## `in_line` sono i nemici colpiti insieme, `share` è la quota del colpo che arriva a questo.
@@ -379,6 +532,13 @@ func _attack(e: Enemy, in_line: int, share := 1.0) -> void:
 	var bonus: float = state.level_bonus() + Abilities.growth_damage(state, state.active())
 	bonus += _ability_bonus(in_line) + _card_bonus() + Abilities.hero_damage(state)
 	bonus += Abilities.home_damage(state, _bonus_band(e))
+	if _synergy_on(&"lume_basso"):
+		bonus += Db.card(&"lume_basso").get(state.light_mode, 0.0)
+	if _c().is_in_dark(e):
+		if e.uid not in _mired and _synergy_on(&"passi_nel_fango"):
+			_mired[e.uid] = true
+			var mud := Db.card(&"passi_nel_fango")
+			e.stun_t = maxf(e.stun_t, (mud.durata_boss_s if e.is_boss else mud.durata_s) + Abilities.longer_hold_s(state, e.is_boss))
 	var pointed := _synergy_on(&"faro_puntato") and e.uid not in _already_hit
 	_already_hit[e.uid] = true
 	if pointed and not is_focus:
@@ -479,13 +639,30 @@ func _nearest_kept() -> Enemy:
 	return held if held != null else _nearest()
 
 
+## Chi sta già colpendo il faro, altrimenti il più vicino nel buio, altrimenti il più vicino.
+func _nearest_heard() -> Enemy:
+	var best := _nearest(_c().is_at_tower)
+	if best == null:
+		best = _nearest(_c().is_in_dark)
+	return best if best != null else _nearest()
+
+
 ## Quello scelto dal giocatore, altrimenti quello con meno salute. A parità, il primo comparso.
+## Con la Nenia in campo sarebbero sempre quelli che lei fa rialzare: da solo colpisce lei, e si volta solo verso chi sta per
+## toccare il faro. Se lei non si può colpire torna a fare come sempre.
 func _least_healthy() -> Enemy:
 	if _ordered != null and can_hit(_ordered):
 		return _ordered
 	var best: Enemy = null
+	if _c().veil != null and _c().veil.singer != null:
+		best = _weakest(func(e: Enemy) -> bool: return e.is_boss or e.r <= AT_THE_DOOR_M)
+	return best if best != null else _weakest()
+
+
+func _weakest(accepts := Callable()) -> Enemy:
+	var best: Enemy = null
 	for e in _c().enemies:
-		if can_hit(e) and (best == null or e.hp < best.hp):
+		if can_hit(e) and (accepts.is_null() or accepts.call(e)) and (best == null or e.hp < best.hp):
 			best = e
 	return best
 
@@ -505,6 +682,8 @@ func _is_at_home(e: Enemy) -> bool:
 ## di chi combatte. Chi colpire si sceglie come sempre.
 func _bonus_band(e: Enemy) -> StringName:
 	var band := _c().band_of(e)
+	if _active_data().fascia == Bands.DARK and _c().is_in_dark(e):
+		return Bands.DARK
 	return _active_data().fascia if band != &"" and _c().is_artifact_on(&"lanterna_rossa") else band
 
 
@@ -579,11 +758,33 @@ func can_trap(e: Enemy) -> bool:
 	return e.hp > 0.0 and e.lit and e.r <= _c().light and not _c().is_untouchable(e)
 
 
+## Vero se l'amo può tirarlo fuori dal buio, dovunque si vedano gli occhi. Il Relitto è troppo grosso. Non arriva a chi gli sta
+## dietro o gli gira attorno, a chi si sta ancora rialzando, e a lampada spenta non pesca.
+func can_fish(e: Enemy) -> bool:
+	return _c().light > 0.0 and e.hp > 0.0 and e.kind != Wreck.SHIP and e.r > _c().light + Combat.EPSILON and not _c().is_untouchable(e) \
+			and not e.is_rounding and e.rise_t <= Combat.EPSILON and e.haul_t <= Combat.EPSILON
+
+
 ## Fin dove colpisce l'eroe oltre la luce, in metri. Occhio nel buio e il Razzo si sommano: da soli arrivano
-## uguale, e con la carta il Razzo non servirebbe a niente. A lampada spenta arriva solo il Razzo, che fa luce da sé.
+## uguale, e con la carta il Razzo non servirebbe a niente. Il Cieco arriva fin dove sente, e a chi aiuta indica la strada.
+## Con Prima del raggio la indica al Guardiano fino a una distanza dal faro, che non si somma al resto.
+## A lampada spenta arrivano solo il Cieco e il Razzo, che fa luce da sé.
 func beyond_light_m() -> float:
-	return (Db.card(&"occhio_nel_buio").oltre_luce_m if _c().light > 0.0 and _synergy_on(&"occhio_nel_buio") else 0.0) \
-			+ (Db.artifact(&"razzo").oltre_luce_m if _c().is_artifact_on(&"razzo") else 0.0)
+	var by_hero := 0.0
+	if _active_data().abilita.id == &"spegni":
+		by_hero = maxf(0.0, Abilities.hearing_m(_c().state, _c().light) - _c().light)
+	elif _c().light > 0.0 and Abilities.is_passive_on(_c().state, &"cieco"):
+		by_hero = Abilities.pointing_m(_c().state)
+	if _c().light > 0.0 and _synergy_on(&"occhio_nel_buio"):
+		by_hero += Db.card(&"occhio_nel_buio").oltre_luce_m
+	return maxf(by_hero, told_m()) + (Db.artifact(&"razzo").oltre_luce_m if _c().is_artifact_on(&"razzo") else 0.0)
+
+
+## Quanto oltre la luce il Cieco dice al Guardiano chi arriva, in metri: solo con Prima del raggio.
+func told_m() -> float:
+	if _c().light <= 0.0 or not _synergy_on(&"prima_del_raggio"):
+		return 0.0
+	return maxf(0.0, Db.card(&"prima_del_raggio").fino_a_m - _c().light)
 
 
 func _has_card(id: StringName) -> bool:

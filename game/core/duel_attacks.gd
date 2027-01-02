@@ -29,6 +29,16 @@ func _throw(_uid: int) -> void:
 	_c().state.standing_order = {}
 
 
+## Nel duello l'amo è sempre quello che la tiene.
+func is_hook_by_hand() -> bool:
+	return false
+
+
+## Nel duello nessuno arriva dal buio.
+func _fish_alone() -> void:
+	pass
+
+
 ## Dimentica la Fossa chiesta nel silenzio: si aprirebbe a vuoto appena si aprono gli occhi.
 func forget_fossa() -> void:
 	_fossa_at = null
@@ -116,9 +126,9 @@ func _bonus_band(_e: Enemy) -> StringName:
 	return _active_data().fascia
 
 
-## Le carte del Pescatore parlano di ciò che in un duello non c'è: la rete, l'amo, la folla.
+## Le carte del Pescatore e del Cieco parlano di ciò che in un duello non c'è: la rete, l'amo, la folla, il buio.
 func _synergy_on(id: StringName) -> bool:
-	return &"pescatore" not in Db.card(id).di and super(id)
+	return &"pescatore" not in Db.card(id).di and &"cieco" not in Db.card(id).di and super(id)
 
 
 ## Nel duello le barre non salgono: la salute della Nemesi è già calcolata su quella di adesso.

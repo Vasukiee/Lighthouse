@@ -450,6 +450,7 @@ func test_profile_of_the_0_5_1() -> void:
 func test_runs_of_the_0_5_1_go_on() -> void:
 	Db.override("personaggi.veggente.danno", 22)
 	Db.override("regole.nemici.crescita_salute.libera", 0.09)
+	Db.override("regole.mare.per_punto", 0.0)
 	Db.override("regole.composizione.per_round.libera", 1.4)
 	Db.override("personaggi.cerusico.danno", 20)
 	var c := _resume_0_5_1("preparazione")

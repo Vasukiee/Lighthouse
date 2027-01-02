@@ -11,6 +11,8 @@ extends Control
 ## quanto dura dopo che è tornato, `back_m` da quanto lontano. Il resto lo dicono i suoi dati. I tempi sono in secondi di gioco. `counter`: cosa cambia per chi sa già come si contrasta.
 ## Per chi è troppo grande per arrivare di lato: `tall` quanto è alto il riquadro, e `tower_up` a quanti pixel dal fondo sta
 ## il faro.
+## Per chi fa rialzare i caduti: `with` chi c'è con lei, con il lato in gradi e i metri, `falls` quando cade ognuno, `sings`
+## quando comincia a cantare.
 ## Un colpo toglie una parte della salute massima, o del fiato a chi lo sta trattenendo.
 const MOVES: Dictionary[StringName, Dictionary] = {
 	&"soffio": {
@@ -33,6 +35,13 @@ const MOVES: Dictionary[StringName, Dictionary] = {
 		light = &"media", from = Vector2(-90, 4.6), above = 0.1, fast = 2.6, speed = 4, back_m = 7.0, after_back = 13.0,
 		tall = 170.0, tower_up = 24.0,
 		hits = [Vector2(0.6, 0.05), Vector2(1.2, 0.03), Vector2(1.8, 0.05)],
+	},
+	&"nenia": {
+		light = &"media", from = Vector2(0, 4.6), length = 7.6, sings = 2.0,
+		with = [[&"naufrago", 24.0, 4.0], [&"levriero", -27.0, 4.4], [&"naufrago", -14.0, 3.2]], falls = [0.5, 1.0, 1.5],
+		counter = {
+			length = 9.2, hits = [Vector2(5.7, 0.2), Vector2(6.1, 0.2), Vector2(6.5, 0.2), Vector2(6.9, 1.0)],
+		},
 	},
 }
 ## Chi dà i colpi: il suo sguardo parte dal faro, e si capisce da dove arrivano.
@@ -161,6 +170,10 @@ func _restart() -> void:
 	if boss.kind == Wreck.SHIP:
 		combat.wreck = Wreck.new(combat)
 		combat.wreck.begin_alone(boss)
+	for other: Array in _move.get("with", []):
+		combat.spawn(other[0], deg_to_rad(other[1]), other[2])
+	if "sings" in _move:
+		combat.veil.sing_in(_move.sings)
 	arena.bind(combat)
 	# Di chi combatte qui non importa: le fasce sono tutte uguali.
 	arena.set_bands(combat.light, [])
@@ -174,8 +187,14 @@ func _step() -> void:
 		# Il resto della strada, al buio, qui non serve.
 		combat.wreck.ship.r = _move.back_m
 		combat.wreck.ship.prev_r = _move.back_m
+	for i in _move.get("falls", []).size():
+		# Gli uid vanno in ordine: il primo è il suo.
+		if combat.tick == roundi(_move.falls[i] / Combat.TICK):
+			for e in combat.enemies.filter(func(e: Enemy) -> bool: return e.uid == i + 2):
+				combat.damage(e, e.hp + e.data.get("corazza", 0.0), HERO)
 	var hits: Array = _move.get("hits", [])
-	while _next_hit < hits.size() and combat.t >= hits[_next_hit].x - Combat.EPSILON:
+	# A passi: mentre la Nenia canta il tempo del round non va avanti.
+	while _next_hit < hits.size() and combat.tick * Combat.TICK >= hits[_next_hit].x - Combat.EPSILON:
 		_hit(hits[_next_hit].y)
 		_next_hit += 1
 
@@ -187,6 +206,8 @@ func _hit(share: float) -> void:
 		if e.is_boss and (target == null or e.act < target.act
 				or e.act == target.act and e.hp / e.max_hp > target.hp / target.max_hp):
 			target = e
+	if target == null:
+		return
 	var act := target.act
 	combat.damage(target, share * (target.breath_need if target.is_inhaling else target.max_hp), HERO)
 	if "back_deg" in _move and target.act > act:

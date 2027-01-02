@@ -69,9 +69,9 @@ static func light_modes(night: int) -> Array[StringName]:
 	return Db.LIGHT_MODES.filter(func(mode: StringName) -> bool: return fixed == null or mode in fixed)
 
 
-## Vero se una delle luci che si possono scegliere accende questa fascia.
+## Vero se una delle luci che si possono scegliere accende questa fascia. Il buio c'è sempre.
 static func can_light(night: int, band: StringName) -> bool:
-	return light_modes(night).any(func(mode: StringName) -> bool: return band in Bands.lit_in(mode))
+	return band == Bands.DARK or light_modes(night).any(func(mode: StringName) -> bool: return band in Bands.lit_in(mode))
 
 
 ## I potenziamenti del faro in vendita: non quello vietato, né quelli che non farebbero nulla. La Riserva agisce
@@ -95,6 +95,12 @@ static func enemy_level(night: int, number: int) -> float:
 		return number
 	var entry := Db.night(night)
 	return entry.da + (entry.a - entry.da) * (number - 1) / float(rounds(night) - 1)
+
+
+## Quanto cresce la salute dei nemici comuni a ogni round. Nella partita libera dipende anche dalla squadra, vedi SeaMood.
+static func health_growth(s: RunState) -> float:
+	var usual: float = Db.rules().nemici.crescita_salute[growth_key(s.night)]
+	return SeaMood.growth(s, usual) if s.kind() == RunState.Kind.FREE else usual
 
 
 ## Quale crescita dei nemici vale, tra quelle scritte nelle regole: nella partita libera sono meno e più robusti.

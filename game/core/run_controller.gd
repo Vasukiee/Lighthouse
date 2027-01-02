@@ -156,6 +156,8 @@ func choose_order(ids: Array[StringName]) -> bool:
 		if ids.any(func(id: StringName) -> bool: return Db.is_late(id) and id not in late):
 			return false
 	state.char_order = ids.duplicate()
+	if _store != null and state.kind() == RunState.Kind.FREE and state.sea.counts:
+		state.sea.seen = SeaMood.eyes(_store.profile().mare.wins, ids)
 	_enter_character()
 	_commit()
 	return true
@@ -361,6 +363,7 @@ func _finish_vigil_duel() -> void:
 func skip_to_duel() -> bool:
 	if not _is_preparing() or state.night != 0:
 		return false
+	_hide_from_sea()
 	state.phase = &"combat"
 	state.nemeses.round = state.round
 	_begin_duel()
@@ -373,6 +376,7 @@ func skip_to_duel() -> bool:
 func skip_to_boss(boss: StringName) -> bool:
 	if not _is_preparing() or state.night != 0 or state.round != 1:
 		return false
+	_hide_from_sea()
 	var block := 0 if Db.boss(boss).get("mai_prima_del_round", 0) <= Db.rules().partita.round_per_blocco else 1
 	state.boss_order.erase(boss)
 	state.boss_order.insert(block, boss)
@@ -387,6 +391,11 @@ func skip_to_boss(boss: StringName) -> bool:
 	state.round = Db.rules().partita.round_per_blocco * (block + 1)
 	_commit()
 	return true
+
+
+## Una partita di prova, che salta dei round: il mare non la guarda e non se la ricorda.
+func _hide_from_sea() -> void:
+	state.sea = {seen = 0, counts = false}
 
 
 ## Il tema musicale di questo duello, da 1 a Nemeses.THEMES.
@@ -618,6 +627,8 @@ func _record_fight(fight: RunController, closed := false) -> bool:
 				Campaign.record_end(profile, c.state)
 			RunState.Kind.MAP:
 				Maps.record_end(profile, c.state)
+			RunState.Kind.FREE:
+				SeaMood.record_end(profile, c.state)
 	if not _store.save_profile(profile):
 		return false
 	c.state.nemeses.tally = {}
@@ -669,6 +680,7 @@ func _forget_counted() -> void:
 			profile.mappe.last = {seed = Maps.NO_SEED, fresh = []}
 		_:
 			profile.nemesi.counted = {}
+			profile.mare.last = SeaMood.NO_SEED
 	if profile != before:
 		_store.save_profile(profile)
 

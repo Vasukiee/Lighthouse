@@ -11,9 +11,10 @@ const DIR := "res://audio/musica/"
 ## dev'essere acceso.
 const TRACKS: Array[StringName] = [&"lampada", &"nebbia", &"turno", &"fondale", &"isola"]
 ## Chi ha un brano suo: quando è il suo turno si sente sempre quello, e agli altri non capita mai.
-const OWN: Dictionary[StringName, StringName] = {&"pescatore": &"lenza"}
+const OWN: Dictionary[StringName, StringName] = {&"pescatore": &"lenza", &"cieco": &"bastone"}
 ## Brano in più tracce → i file, lunghi uguali: suonano insieme, e ognuna ha il suo volume, vedi set_guest().
 const PARTS: Dictionary[StringName, Array] = {
+	&"giostra": [&"nenia/calma", &"nenia/piena"],
 	&"coro": [&"coro/ultimo", &"coro/seconda", &"coro/bassi", &"coro/coro", &"coro/passi"],
 }
 const BUS := &"Musica"
@@ -33,6 +34,8 @@ const FADE_S := 3.0
 ## Quanto resta della musica in pausa, e in quanto tempo ci arriva.
 const PAUSED_LEVEL := 0.35
 const PAUSED_FADE_S := 0.4
+## In quanto tace mentre la Nenia canta.
+const HUSH_FADE_S := 0.12
 ## Se un fotogramma si blocca, la dissolvenza lo aspetta invece di saltare.
 const MAX_DELTA_S := 0.1
 
@@ -45,6 +48,10 @@ class Track extends RefCounted:
 
 ## Il mare a cui dà il cambio. Quando i suoni sono fermi per la pausa, la musica si abbassa.
 var sfx: Sfx
+## Vero mentre la Nenia canta: si sente solo lei.
+var hushed := false
+## Dal silenzio torna svelta come se n'era andata.
+var _was_hushed := false
 ## I brani da usare: vuoto vuol dire TRACKS. Si imposta prima di aggiungere il nodo.
 var tracks: Array[StringName] = []
 ## Il volume scelto dal giocatore, da 0 a 1.
@@ -214,6 +221,7 @@ func set_guest(id: StringName, parts: Array[float] = []) -> void:
 		_parts = parts.duplicate()
 		_apply_parts()
 		_guest.level = 1.0
+		_guest.player.pitch_scale = 1.0
 		_guest_late_s = AudioServer.get_output_latency()
 		_guest.player.play()
 	_apply()
@@ -233,6 +241,11 @@ func guest_file_s() -> float:
 			if _guest != null and _guest.player.playing else 0.0
 
 
+## Quanto più su suona, e quindi più svelto.
+func pitch_guest(pitch: float) -> void:
+	_guest.player.pitch_scale = pitch
+
+
 func seek_guest(to_s: float) -> void:
 	_guest.player.seek(fposmod(to_s, _guest.player.stream.get_length()))
 
@@ -247,7 +260,9 @@ func advance(delta: float) -> void:
 	# Chi lascia la partita dalla pausa non deve sentire la musica risalire prima di sfumare.
 	if mode == Mode.MUSIC or is_theme_on():
 		var paused := sfx != null and sfx.paused
-		_pause_level = move_toward(_pause_level, PAUSED_LEVEL if paused else 1.0, delta / PAUSED_FADE_S)
+		_was_hushed = hushed or _was_hushed and _pause_level < 1.0
+		_pause_level = move_toward(_pause_level, 0.0 if hushed else PAUSED_LEVEL if paused else 1.0,
+				delta / (HUSH_FADE_S if _was_hushed and not paused else PAUSED_FADE_S))
 	if _parts != _wanted_parts:
 		for i in _parts.size():
 			_parts[i] = move_toward(_parts[i], _wanted_parts[i], delta / PART_FADE_S)

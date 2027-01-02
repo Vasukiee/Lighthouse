@@ -11,6 +11,7 @@ extends Node
 ##                  terra, e la terra al buio ha solo i suoi. Le linee delle fasce si leggono anche sulla roccia. E
 ##                  nessun quadretto di mare o di terra si accende e si spegne in poco tempo
 ##   preparazione, combattimento, pausa  la schermata di gioco al round 15
+##   ricomincia  la pausa quando chiede se ricominciare
 ##   crollo, crollo_lato, buio  una partita appena persa: il faro che sprofonda, che si rovescia, e quando è a terra
 ##   uscita, giorno  una partita appena vinta: chi l'ha chiusa fa il suo gesto, e la fine. In una notte la fine è la sua,
 ##              e non va consegnata
@@ -37,12 +38,21 @@ extends Node
 ##   mossa_BOSS_UCCISIONI_SECONDI  la scheda di un boss con la sua scena a quel punto, per esempio mossa_soffio_0_3
 ##   relitto_METRI, relitto_largo_OBLO, relitto_torna_METRI  il round 10 con il Relitto arrivato a quei metri, al largo con
 ##              quegli oblò accesi, o a quei metri dopo che è tornato, con la luce larga. Gli eroi non lo colpiscono
+##   nenia_MOMENTO_QUANTI  il round 10 con la Nenia e tanti nel velo: cammina, canta (a metà), rialza (appena in piedi) o
+##              cade (a metà della fine). Con un terzo numero, il lato in gradi: 0 a destra, 90 in basso
 ##   notte_NOTTE_CASO  la schermata di gioco, o una tra ordine, carte e fine, in quella notte: per esempio
 ##              notte_6_pausa. Con "quattro" al posto del numero, una notte di prova con tutti gli eroi
 ##   notte_NOTTE_anteprima  la preparazione con tutti gli occhi accesi insieme, come in gioco non succede
 ##   notte_NOTTE_faro, notte_NOTTE_squadra  la pagina Faro in preparazione, e la squadra piena ma senza chi non può
 ##              mancare
-##   pescatore_CASO  lo stesso caso della partita libera, con il Pescatore che combatte o tra cui scegliere
+##   pescatore_CASO, cieco_CASO  lo stesso caso della partita libera, con lui che combatte o tra cui scegliere
+##   cieco_lampada_spenta  il combattimento un attimo dopo che il Cieco ha spento la lampada
+##   pescatore_pescato, pescatore_pescato_boss  il combattimento mentre l'amo tira fuori dal buio chi si è appena toccato
+##   pescatore_amo_automatico, pescatore_amo_manuale  il combattimento con l'amo nei due modi
+##   ordine_mappe  la scelta della squadra quando a uno mancano ancora delle mappe
+##   ordine_mare, ordine_mare_visto, ordine_mare_visti  la squadra al completo tra tutti gli eroi, con ciò che ne pensa il
+##              mare: la prima volta, e dopo averci vinto una e due volte
+##   preparazione_mare  la preparazione del primo round con una squadra che il mare conosce
 ##   storia_NOTTE_PARTE[_PAGINA]  una pagina della storia, per esempio storia_6_dopo_2
 ##   nemesi_NOME_MOMENTO[_GRADI]  il campo di un duello: silenzio, occhi (appena aperti), una posa (cammina, terra...), frusta,
 ##              la lenza mollata della Sfuggita (molle), una posa con _tardi quando sta per finire, momento, muore, svanita, guarda (ha vinto lei). GRADI è da
@@ -52,11 +62,15 @@ extends Node
 ##   diario_vuoto, diario_meta, diario_pieno  il diario; con _fondo in più, l'ultima parte
 
 const PLAY: PackedScene = preload("res://ui/play.tscn")
-const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "carta_aperta", "pausa",
-		"prima_preparazione", "scheda", "scheda_supporto",
+const PLAY_CASES: Array[String] = ["preparazione", "combattimento", "carta_aperta", "pausa", "ricomincia",
+		"prima_preparazione", "preparazione_mare", "scheda", "scheda_supporto",
 		"eroe", "eroe_combattimento", "scheda_eroe", "faro", "anteprima",
-		"ordine_becchino", "ordine_veggente", "ordine_guardiano",
+		"lampada_spenta", "pescato", "pescato_boss", "amo_automatico", "amo_manuale", "ordine_becchino", "ordine_veggente", "ordine_guardiano",
 		"crollo", "crollo_lato", "buio", "uscita", "giorno", "luce_un_terzo", "luce_due_terzi"]
+## Da quanto è spenta la lampada.
+const LAMP_OFF_S := 1.0
+## Da quanto lo tira.
+const PULLED_S := 0.5
 ## A che punto della sua scena si ferma ogni caso, in secondi.
 const ENDINGS := {"crollo": 0.8, "crollo_lato": 0.8, "buio": 2.5, "uscita": 1.4, "giorno": 10.0,
 		"luce_un_terzo": 2.87, "luce_due_terzi": 3.43}
@@ -65,7 +79,7 @@ const SCREENS := {
 	"menu_aggiornamento": preload("res://ui/menu.tscn"),
 	"menu_notte": preload("res://ui/menu.tscn"),
 	"menu_finita": preload("res://ui/menu.tscn"), "conferma": preload("res://ui/menu.tscn"),
-	"ordine": preload("res://ui/order.tscn"), "squadra": preload("res://ui/order.tscn"), "carte": preload("res://ui/cards.tscn"),
+	"ordine": preload("res://ui/order.tscn"), "ordine_mappe": preload("res://ui/order.tscn"), "ordine_mare": preload("res://ui/order.tscn"), "ordine_mare_visto": preload("res://ui/order.tscn"), "ordine_mare_visti": preload("res://ui/order.tscn"), "squadra": preload("res://ui/order.tscn"), "carte": preload("res://ui/cards.tscn"),
 	"carte_cambiate": preload("res://ui/cards.tscn"),
 	"fine_scorta": preload("res://ui/result.tscn"),
 	"fine": preload("res://ui/result.tscn"), "fine_vinta": preload("res://ui/result.tscn"),
@@ -77,6 +91,9 @@ const SCREENS := {
 	"tutorial_luce": preload("res://ui/settings.tscn"), "tutorial_eroi": preload("res://ui/settings.tscn"),
 	"tutorial_risorse": preload("res://ui/settings.tscn"), "tutorial_ordini": preload("res://ui/settings.tscn"),
 }
+## Le squadre scelte nei casi del mare.
+const SEA_TEAMS: Dictionary[String, Array] = {"ordine_mare": [&"pescatore", &"guardiano", &"veggente"], "ordine_mare_visto": [&"veggente", &"cieco", &"becchino"], "ordine_mare_visti": [&"veggente", &"cieco", &"becchino"]}
+const SEA_WINS: Dictionary[String, int] = {"ordine_mare": 0, "ordine_mare_visto": 1, "ordine_mare_visti": 2}
 ## Un bestiario a metà: id → [visti, uccisi, livello già letto].
 const BESTIARY := {
 	&"naufrago": [48, 41, 3], &"levriero": [23, 19, 2], &"grappolo": [9, 6, 2], &"larva": [21, 17, 3],
@@ -104,7 +121,7 @@ const LAST_ROUND := 15
 ## La notte che diventa quella di prova.
 const FOUR_NIGHT := 3
 ## Il round delle altre immagini: gli altri casi sono all'ultimo.
-const ROUNDS := {"prima_preparazione": 1, "eroe": 12, "ordine_becchino": 4, "ordine_veggente": 9, "ordine_guardiano": 13}
+const ROUNDS := {"prima_preparazione": 1, "preparazione_mare": 1, "eroe": 12, "ordine_becchino": 4, "ordine_veggente": 9, "ordine_guardiano": 13}
 const HERO_LEVELS := {&"lampada_rovente": 2, &"raggio_lungo": 1, &"fuoco_vivo": 3}
 const FRAME_S := 1.0 / 60.0
 ## Da quanto dura la posa di un duello nell'immagine, quando non basta un attimo.
@@ -160,7 +177,7 @@ const SEA_STILL_S := 1.5
 var _failed := false
 ## La notte del caso, 0 per la partita libera.
 var _night := 0
-## La squadra dei casi con il Pescatore, vuota negli altri.
+## La squadra dei casi con il Pescatore o il Cieco, vuota negli altri.
 var _team: Array[StringName] = []
 
 
@@ -202,6 +219,9 @@ func _shoot(case_name: String, size_text: String) -> Image:
 	if case_name.begins_with("pescatore_"):
 		case_name = case_name.trim_prefix("pescatore_")
 		_team.assign([&"veggente", &"becchino", &"pescatore"])
+	elif case_name.begins_with("cieco_"):
+		case_name = case_name.trim_prefix("cieco_")
+		_team.assign([&"veggente", &"becchino", &"cieco"])
 	Db.reset()
 	if case_name.begins_with("notte_"):
 		case_name = _begin_night(case_name.trim_prefix("notte_"))
@@ -215,6 +235,8 @@ func _shoot(case_name: String, size_text: String) -> Image:
 		return await _shoot_move(viewport, case_name.split("_"))
 	if case_name.begins_with("relitto_"):
 		return await _shoot_wreck(viewport, case_name.split("_"))
+	if case_name.begins_with("nenia_"):
+		return await _shoot_singer(viewport, case_name.split("_"))
 	if case_name.begins_with("titoli_"):
 		return await _shoot_credits(viewport, case_name.split("_"))
 	if case_name.begins_with("campagna_"):
@@ -302,25 +324,38 @@ func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
 		return null
 	if case_name == "faro":
 		play.controller.state.artifact = &"campana"
+	if case_name == "preparazione_mare":
+		play.controller.state.sea.seen = SeaEyes.MOST
 	if "eroe" in case_name:
 		play.controller.state.eyes = 38
 		play.controller.state.hero_upgrades.merge(HERO_LEVELS, true)
 	viewport.add_child(play)
 	play.set_process(false)
-	if case_name not in ["preparazione", "prima_preparazione", "eroe", "faro", "anteprima"]:
+	if case_name not in ["preparazione", "prima_preparazione", "preparazione_mare", "eroe", "faro", "anteprima"]:
 		play.controller.ignite()
 		play.show_phase()
 	play.ticker.paused = false
-	var seconds: float = {"preparazione": TIME_S, "prima_preparazione": FIRST_ROUND_S, "eroe": TIME_S,
+	var seconds: float = {"preparazione": TIME_S, "prima_preparazione": FIRST_ROUND_S, "preparazione_mare": TIME_S, "eroe": TIME_S,
 			"faro": TIME_S, "anteprima": TIME_S}.get(case_name, FIGHT_S)
 	for i in roundi(seconds / FRAME_S):
 		play.advance(FRAME_S)
+	if case_name == "lampada_spenta":
+		play.controller.give_order({kind = &"spegni"})
+		for i in roundi(LAMP_OFF_S / FRAME_S):
+			play.advance(FRAME_S)
+	if case_name == "amo_manuale":
+		play._press_ability()
+		play.advance(FRAME_S)
+	if case_name.begins_with("pescato"):
+		_fish(play, case_name == "pescato_boss")
 	if case_name in ENDINGS:
 		_end_run(play, case_name)
 	elif case_name.begins_with("ordine_"):
 		_give_order(play)
-	elif case_name == "pausa":
+	elif case_name in ["pausa", "ricomincia"]:
 		play.pause()
+		if case_name == "ricomincia":
+			play._ask_restart(true)
 	elif case_name == "carta_aperta":
 		var buttons: Array[Button] = play.get_node("%Panel").get_node("%Cards").shown_buttons()
 		buttons[mini(1, buttons.size() - 1)].button_pressed = true
@@ -339,7 +374,7 @@ func _shoot_play(viewport: SubViewport, case_name: String) -> Image:
 	# La disposizione si sistema in più fotogrammi.
 	for i in 3:
 		await get_tree().process_frame
-	play.get_node("%Pause").visible = case_name == "pausa"
+	play.get_node("%Pause").visible = case_name in ["pausa", "ricomincia"]
 	var image := await _capture(viewport)
 	viewport.free()
 	return image
@@ -360,6 +395,26 @@ func _end_run(play: Play, case_name: String) -> void:
 	var until := play.arena.deaths_left_s() + Play.SCENE_AT_S + minf(ENDINGS[case_name], Ending.LENGTHS[ending.kind])
 	for i in roundi(until / FRAME_S):
 		play.advance(FRAME_S)
+
+
+## Tocca gli occhi più lontani nel buio, appena l'amo è pronto e ce ne sono.
+func _fish(play: Play, boss: bool) -> void:
+	var attacks := play.controller.combat.attacks
+	if boss:
+		play.controller.combat.spawn(&"palombaro", 2.2, 13.0)
+	for i in roundi(ORDER_WAIT_S / FRAME_S):
+		play.advance(FRAME_S)
+		var dark := play.controller.combat.enemies.filter(func(e: Enemy) -> bool: return attacks.can_fish(e) and e.is_boss == boss)
+		var veil := play.controller.combat.veil
+		# Mentre la Nenia canta non si muove nessuno.
+		if dark.is_empty() or not attacks.hook_ready() or veil != null and veil.is_hushed():
+			continue
+		dark.sort_custom(func(a: Enemy, b: Enemy) -> bool: return a.r > b.r)
+		play._tap_field(play.arena.views[dark[0].uid].position)
+		for step in roundi(PULLED_S / FRAME_S):
+			play.advance(FRAME_S)
+		return
+	_fail("nessuno da pescare")
 
 
 ## Tocca il nemico colpibile più lontano appena ce ne sono tre. La Fossa la prende in mano prima, e poi
@@ -404,10 +459,18 @@ func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 				screen.update = "0.8.4"
 			if case_name == "menu_notte":
 				screen.night_run = {night = 4, round = 3}
-		"ordine", "squadra", "carte", "carte_cambiate", "fine", "fine_vinta", "fine_scorta":
+		"ordine", "ordine_mappe", "ordine_mare", "ordine_mare_visto", "ordine_mare_visti", "squadra", "carte", "carte_cambiate", "fine", "fine_vinta", "fine_scorta":
 			screen.state = state
 			if screen is OrderScreen and not _team.is_empty():
 				screen.late.assign(Db.ids(&"personaggi").filter(Db.is_late))
+			if case_name == "ordine_mappe":
+				screen.late = [&"pescatore"] as Array[StringName]
+				screen.waiting = [&"cieco"] as Array[StringName]
+				screen.maps_won = 1
+			if case_name in SEA_TEAMS:
+				screen.late.assign(Db.ids(&"personaggi").filter(Db.is_late))
+				for i in SEA_WINS[case_name]:
+					screen.sea_wins.append(SEA_TEAMS[case_name])
 			if case_name == "fine_scorta":
 				screen.aid_available = true
 		"bestiario", "voce_studiata", "voce_avvistata", "voce_boss":
@@ -427,6 +490,10 @@ func _shoot_screen(viewport: SubViewport, case_name: String) -> Image:
 			screen.get_node("%Tutorial").get_node("%Next").pressed.emit()
 	elif case_name == "ordine":
 		screen.tiles.values()[-1].pressed.emit()
+	elif case_name in SEA_TEAMS:
+		for id: StringName in SEA_TEAMS[case_name]:
+			screen.tiles[id].pressed.emit()
+		screen.eyes.settle()
 	elif case_name == "squadra":
 		for id: StringName in screen.tiles:
 			if id not in Nights.required(_night) and &"" in screen.places:
@@ -584,6 +651,42 @@ func _shoot_wreck(viewport: SubViewport, parts: PackedStringArray) -> Image:
 		await get_tree().process_frame
 	for i in roundi(TIME_S / FRAME_S):
 		play.advance(FRAME_S)
+	return await _shoot_settled(viewport)
+
+
+func _shoot_singer(viewport: SubViewport, parts: PackedStringArray) -> Image:
+	var play: Play = PLAY.instantiate()
+	play.controller = _controller(10)
+	play.controller.state.boss_order[1] = Veil.SINGER
+	play.controller.set_light(&"larga")
+	viewport.add_child(play)
+	play.set_process(false)
+	play.controller.ignite()
+	play.show_phase()
+	play.ticker.paused = false
+	var c := play.controller.combat
+	c.attackers_enabled = false
+	c.state.hp = 1e6
+	while c.veil == null:
+		play.advance(FRAME_S)
+	var her := c.veil.singer
+	while c.enemies.size() < 9:
+		play.advance(FRAME_S)
+	her.angle = deg_to_rad(parts[3].to_float() if parts.size() > 3 else -40.0)
+	her.r = 5.5
+	her.songs = 1
+	for i in parts[2].to_int():
+		c.veil.fallen.append([&"naufrago", &"levriero", &"grappolo", &"polena", &"granchio", &"falena"][i % 6])
+	c.veil.sing_in(0.0 if parts[1] != "cammina" else 9.0)
+	# Quanti passi, prima della fine: a metà canto, o appena si sono alzati.
+	for i in roundi({"cammina": 0.4, "canta": 1.5, "rialza": 3.3, "cade": 4.0}[parts[1]] / FRAME_S):
+		play.advance(FRAME_S)
+	for i in 3:
+		await get_tree().process_frame
+	if parts[1] == "cade":
+		c.damage(her, her.hp, c.state.active())
+		for i in roundi(0.6 / FRAME_S):
+			play.advance(FRAME_S)
 	return await _shoot_settled(viewport)
 
 

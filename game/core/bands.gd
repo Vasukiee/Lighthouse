@@ -1,10 +1,12 @@
 class_name Bands
 extends RefCounted
 ## Le tre fasce in cui si divide la luce: il Cuore attorno al faro, il Bordo dove la luce finisce, il
-## Centro in mezzo. Ogni punto alla luce sta in una sola. Il buio non è una fascia.
+## Centro in mezzo. Ogni punto alla luce sta in una sola. Il buio non è una fascia, ma per il Cieco vale come la sua.
 
 ## Dal faro verso il buio.
 const ALL: Array[StringName] = [&"cuore", &"centro", &"bordo"]
+## Fuori dalla luce: nessuna luce lo accende e nessuna lo toglie.
+const DARK := &"buio"
 
 
 ## La fascia a `r` metri dal faro quando la luce arriva a `light` metri, &"" se lì è buio.

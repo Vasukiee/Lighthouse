@@ -7,10 +7,20 @@ func test_what_is_told() -> void:
 	_progress(profile, Nights.total() - 1)
 	eq(Campaign.untold(profile), [] as Array[StringName], "prima niente ne parla")
 	_progress(profile, Nights.total())
-	eq(Campaign.unlocks(profile), [&"esperto"] + Db.ids(&"personaggi").filter(Db.is_late))
+	eq(Campaign.unlocks(profile), [&"esperto", &"pescatore"] as Array[StringName], "al Cieco servono anche le mappe")
 	eq(Campaign.untold(profile), [] as Array[StringName])
 	profile.campagna.dette = [&"esperto"] as Array[StringName]
 	eq(Campaign.untold(profile), Campaign.late_heroes(profile), "solo ciò che manca")
+
+
+## Il Cieco arriva con la terza mappa vinta, e si annuncia da solo tornando al menu.
+func test_the_third_map_brings_the_blind_man() -> void:
+	var profile := _progress(SaveStore.new(temp_dir()).profile(), Nights.total())
+	for i in 3:
+		eq(&"cieco" in Campaign.unlocks(profile), false, "%d mappe" % i)
+		profile.mappe.done[Maps.ids()[i]] = [&"vinci"] as Array[StringName]
+	eq(Campaign.unlocks(profile), [&"esperto"] + Db.ids(&"personaggi").filter(Db.is_late))
+	eq(Campaign.untold(profile), [&"cieco"] as Array[StringName])
 
 
 func test_damaged_saves() -> void:

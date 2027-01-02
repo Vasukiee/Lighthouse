@@ -35,12 +35,19 @@ class FastCombat extends Combat:
 		if finished:
 			return
 		tick += 1
+		if veil != null and veil.is_hushed():
+			_hush()
+			return
 		if wreck != null:
 			wreck.step()
+		if veil != null:
+			veil.step()
 		if not _queue.is_empty():
 			_spawn_due()
 		_update_light()
 		_enter_bands()
+		_hear_voices()
+		_rest_in_silence()
 		_bury()
 		_look_at_heart()
 		if t + EPSILON >= _tide_s:
@@ -104,6 +111,10 @@ class FastCombat extends Combat:
 		return _speed
 
 	func _step_enemy(e: Enemy) -> void:
+		var is_off := attacks.is_lamp_off()
+		if is_off and (e.is_hiding or e.kind == Wreck.SHIP):
+			super(e)
+			return
 		if wreck != null and wreck.holds(e):
 			return
 		var data := e.data
@@ -118,17 +129,25 @@ class FastCombat extends Combat:
 			e.slow = _slow(e)
 		if e.is_boss:
 			BossMoves.step(self, e)
-		if _loosen(e):
+		if _loosen(e) or attacks.pull(e):
 			return
 		if wreck != null:
 			wreck.look_at_stroke(e)
 		var is_stunned := e.stun_t > EPSILON
 		if is_stunned:
 			e.stun_t -= TICK
+		var is_rising := e.rise_t > EPSILON
+		if is_rising:
+			e.rise_t -= TICK
 		if e.push_left_m > 0.0:
 			_push(e)
 			return
-		if is_stunned:
+		if is_stunned or is_rising:
+			return
+		if veil != null and veil.holds(e):
+			return
+		if is_off:
+			e.r = minf(Db.rules().luce.comparsa_m, e.r + data.velocita * _speed * TICK)
 			return
 		if wreck != null and e.kind == Wreck.CAULKER:
 			wreck.mend(e)

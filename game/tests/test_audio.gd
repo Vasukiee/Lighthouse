@@ -6,13 +6,18 @@ const RATE := 22050
 const LOOPS: Array[StringName] = [&"mare", &"vento"]
 const ENEMIES: Array[StringName] = [
 	&"naufrago", &"levriero", &"grappolo", &"larva", &"polena", &"granchio", &"falena",
-	&"palombaro", &"soffio", &"banco", &"relitto", &"rematore", &"calafato",
+	&"palombaro", &"soffio", &"banco", &"relitto", &"rematore", &"calafato", &"nenia",
 ]
 const OTHERS: Array[StringName] = [
 	&"campana", &"colpo_becchino", &"colpo_veggente", &"colpo_guardiano", &"colpo_pescatore", &"amo", &"faro_colpito", &"fossa",
 	&"carta", &"acquisto", &"vittoria", &"sconfitta", &"morte", &"esplosione", &"marea",
 	&"tuffo", &"fiato", &"fiato_spezzato", &"soffio", &"divisione", &"affonda", &"riemerge", &"oblo",
 	&"uovo_rintocco", &"uovo_motivetto", &"uovo_fusa", &"uovo_sonagli", &"nave_bottino", &"nave_agguato",
+	&"colpo_cieco", &"lampada_spenta", &"lampada_accesa", &"canto_1", &"canto_2", &"canto_3",
+]
+## Quelli che non fa make_sounds.gd: vengono da tools/cieco_suoni.py e da tools/nenia.
+const MADE_APART: Array[StringName] = [
+	&"colpo_cieco", &"lampada_spenta", &"lampada_accesa", &"canto_1", &"canto_2", &"canto_3", &"verso_nenia",
 ]
 ## Suoni che possono far sobbalzare: devono crescere, non scattare.
 const SCARY_OTHERS: Array[StringName] = [&"campana", &"faro_colpito", &"fossa", &"sconfitta",
@@ -199,9 +204,12 @@ func test_cries_differ() -> void:
 			ok(distance > 0.4, "%s e %s si somigliano: %.2f" % [ENEMIES[i], ENEMIES[j], distance])
 
 
-## Lo script produce sempre gli stessi file, tutti.
+## Lo script produce sempre gli stessi file, tutti quelli che fa.
 func test_the_generator_is_repeatable() -> void:
 	for id in _all_ids():
+		if id in MADE_APART:
+			ok(id not in Sounds.MIX, id)
+			continue
 		var made: PackedFloat32Array = Sounds.render(id)
 		var saved := _samples(id)
 		eq(made.size(), saved.size(), id)
@@ -436,6 +444,18 @@ func test_the_tide_is_heard_in_a_crowd() -> void:
 	_sfx.react(combat.events, combat)
 	eq(_sfx.voices_of(&"marea").size(), 1)
 	eq(_sfx.voices_of(&"marea")[0].panner.pan, 0.0)
+	await _end()
+
+
+## La lampada del Cieco si sente quando si spegne e quando si riaccende, una volta sola.
+func test_the_lamp_of_the_blind_man() -> void:
+	await _start()
+	var s := RunState.new_run(5)
+	s.char_order.assign([&"cieco", &"veggente", &"becchino"])
+	var c := Combat.new(s, {groups = [], bosses = []})
+	for event: Array in [[&"lamp_off", &"lampada_spenta"], [&"lamp_on", &"lampada_accesa"]]:
+		_sfx.react([{type = event[0], uid = 0}] as Array[Dictionary], c)
+		eq(_sfx.voices_of(event[1]).size(), 1, event[1])
 	await _end()
 
 

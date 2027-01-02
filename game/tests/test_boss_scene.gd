@@ -72,12 +72,22 @@ func test_relitto_sinks_and_comes_back() -> void:
 	_end()
 
 
-## Nessuno muore, nessun boss arriva al faro, e da quando sono alla luce stanno nel riquadro.
+## Tre cadono, lei canta e si rialzano. A chi sa già come si contrasta si vede anche la fine: caduta lei, non resta nessuno.
+func test_nenia_raises_the_fallen() -> void:
+	for countered: bool in [false, true]:
+		var told := await _play(Veil.SINGER, countered)
+		eq([told.events.count(&"veiled"), told.events.count(&"song"), told.events.count(&"raised")], [3, 1, 1])
+		eq(told.events.count(&"farewell"), int(countered))
+		eq(_scene.combat.enemies.size(), 0 if countered else 4)
+		_end()
+
+
+## Nessuno muore, tranne con la Nenia, dove serve a capire. Nessun boss arriva al faro, e da quando sono alla luce stanno nel riquadro.
 func test_bosses_stay_in_the_picture() -> void:
 	for id in Db.ids(&"boss"):
 		for countered: bool in [false, true]:
 			var told := await _play(id, countered)
-			ok(&"die" not in told.events, id)
+			ok(&"die" not in told.events or id == Veil.SINGER, id)
 			ok(told.closest > Db.rules().nemici.contatto_m + 0.5, "%s: fino a %s m" % [id, told.closest])
 			# Del Relitto, appena arriva, restano fuori le punte degli alberi.
 			ok(told.out_px <= (12.0 if id == Wreck.SHIP else 8.0), "%s: esce di %s px" % [id, told.out_px])

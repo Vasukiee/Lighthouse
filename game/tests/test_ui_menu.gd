@@ -42,7 +42,7 @@ func test_run_of_the_previous_version_is_announced() -> void:
 	await _open()
 	ok(NOTICE in _texts(_main), str(_texts(_main)))
 	eq(_has_free_run(), false)
-	eq(_main.screen.get_node("%Bestiary").text, "Bestiario · 1 di 13", "il bestiario resta")
+	eq(_main.screen.get_node("%Bestiary").text, "Bestiario · 1 di 14", "il bestiario resta")
 	await _to_first_preparation()
 	await _reopen()
 	ok(NOTICE not in _texts(_main), "la partita nuova si continua")

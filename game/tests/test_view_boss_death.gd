@@ -15,6 +15,7 @@ func test_every_boss_has_its_own_death() -> void:
 		ok(BossDeath.DURATIONS[kind] >= shortest and BossDeath.DURATIONS[kind] <= 1.5, kind)
 	eq(BossDeath.DURATIONS.size(), _looks().size())
 	eq(BossDeath.has(&"palombaro"), false)
+	eq(BossDeath.has(Veil.SINGER), false, "la sua la fa WaxView")
 	for kind in Db.ids(&"nemici"):
 		ok(not BossDeath.has(kind), kind)
 
@@ -58,6 +59,24 @@ func test_boss_dies_in_real_time_and_others_fade_as_before() -> void:
 		eq(view.modulate.a, 1.0, kind)
 	for kind: StringName in [&"naufrago", &"calafato"]:
 		near(_seconds_to_fade(await _view(kind, Vector2(-60, 20))), EnemyView.DEATH_S, STEP + 0.001, kind)
+	_clear()
+
+
+## La Nenia ci mette di più, anche lei in tempo vero: la stoffa cade, la maschera resta a guardare, e chiude gli occhi.
+func test_the_singer_takes_her_time() -> void:
+	var view := await _view(Veil.SINGER, Vector2(-60, 20))
+	view.marked = true
+	near(view.death_left_s(), VeilView.FALLEN_S)
+	var seen: Array[String] = []
+	var seconds := 0.0
+	while not view.fade(STEP) and seconds < 10.0:
+		seconds += STEP
+		if seen.is_empty() or seen[-1] != view._wax._shown:
+			seen.append(view._wax._shown)
+	near(seconds, VeilView.PART_S, 2.0 * STEP + 0.001)
+	eq(seen[0], "fine_000")
+	eq(seen.slice(-2), ["fine_%03d" % WaxView.FALL_FIGURES, "fine_%03d" % (WaxView.FALL_FIGURES + 1)], "chiude gli occhi per ultima cosa")
+	eq([view.mark.visible, view._wax.modulate.a], [false, 0.0])
 	_clear()
 
 
@@ -161,6 +180,7 @@ func _looks() -> Array[StringName]:
 	for kind in Db.ids(&"boss"):
 		result.append_array(EnemyView.LOOKS.get(kind, [kind]))
 	result.erase(&"palombaro")
+	result.erase(Veil.SINGER)
 	return result
 
 

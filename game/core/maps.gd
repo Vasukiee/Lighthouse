@@ -84,6 +84,11 @@ static func is_won(profile: Dictionary, id: StringName) -> bool:
 	return is_done(profile, id, &"vinci")
 
 
+## Quante mappe diverse si sono vinte.
+static func won_count(profile: Dictionary) -> int:
+	return ids().filter(func(id: StringName) -> bool: return is_won(profile, id)).size()
+
+
 ## A che punto è una sfida in questa partita: {state, count, of}. `of` è 0 se non c'è niente da contare. Finché si
 ## gioca nessuna è riuscita: bisogna anche vincere.
 static func progress(s: RunState, challenge: StringName) -> Dictionary:

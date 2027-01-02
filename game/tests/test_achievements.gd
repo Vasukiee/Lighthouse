@@ -206,7 +206,7 @@ func test_mai_colpito_replaces_the_old_one() -> void:
 	var store := _store()
 	var profile := {
 		bestiary = {&"naufrago": _entry(4, 2)}, counted = {seed = 7, round = 3, discovered = [&"naufrago"]},
-		counted_night = {}, counted_map = {}, mappe = Maps.read({}), achievements = {
+		counted_night = {}, counted_map = {}, mappe = Maps.read({}), mare = SeaMood.read({}), achievements = {
 			done = {&"alba": {seed = 7, read = true}, &"nemmeno_un_graffio": {seed = 7, read = true},
 					&"prima_campana": {seed = 7, read = false}, &"niente_mura": {seed = 7, read = true},
 					&"mani_pulite": {seed = 7, read = true}},
@@ -403,12 +403,12 @@ func test_bestiary_ones() -> void:
 		c.combat.enemies.erase(e)
 	var meet_in_dark := func(c: RunController) -> void: _kill(c.combat, c.combat.spawn(&"falena", 0.0, 12.0))
 	eq(_after_round({}, meet_in_dark, store), [&"colpo_alla_cieca"], "morta al buio, nessuno l'ha vista")
-	eq(Achievements.progress(store.profile(), &"conoscenza"), Vector2i(12, 13))
+	eq(Achievements.progress(store.profile(), &"conoscenza"), Vector2i(13, 14))
 	eq(_after_round({}, meet, store), [&"conoscenza"])
 	all[&"falena"] = _entry(15, 14)
 	all[&"soffio"].kills = 2
 	store.save_profile({bestiary = all, achievements = store.profile().achievements})
-	eq(Achievements.progress(store.profile(), &"non_avere_paura"), Vector2i(12, 13))
+	eq(Achievements.progress(store.profile(), &"non_avere_paura"), Vector2i(13, 14))
 	eq(_after_round({}, func(c: RunController) -> void: _kill(c.combat, _dummy(c.combat, 3.0)), store), [&"tre_nomi"])
 	var last_kill := func(c: RunController) -> void: _kill(c.combat, c.combat.spawn(&"falena", 0.0, 3.0))
 	eq(_after_round({}, last_kill, store), [&"non_avere_paura"])

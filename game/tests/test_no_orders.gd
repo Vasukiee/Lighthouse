@@ -61,6 +61,7 @@ func _fight(hero: StringName, boss: StringName, cards: Array = [&"epitaffio", &"
 	Db.override("personaggi.veggente.danno", 22)
 	# La salute dei nemici si regola ancora: qui resta quella con cui sono state scritte le righe.
 	Db.override("regole.nemici.crescita_salute.libera", 0.09)
+	Db.override("regole.mare.per_punto", 0.0)
 	Db.override("regole.composizione.per_round.libera", 1.4)
 	Db.override("personaggi.cerusico.danno", 20)
 	Db.override("regole.boss.moltiplicatori_salute", [1.0, 1.25, 1.7, 1.7])

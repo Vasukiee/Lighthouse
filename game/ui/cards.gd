@@ -47,16 +47,21 @@ func _add_card(id: StringName) -> void:
 	var card: Card = CARD.instantiate()
 	%List.add_child(card)
 	card.setup(data.tipo, data.di, load("res://art/icona_%s.png" % id), Db.text("carte.%s.nome" % id), type,
-			Db.text("carte.%s.effetto" % id), price, Db.text("carta.%s.durata" % data.tipo + _duration_case(data)))
+			Db.text("carte.%s.effetto" % id), price, _duration(data))
 	card.tapped.connect(_select.bind(id))
 	entries[id] = card
 
 
-## Le sincronie hanno più casi. In due combatte sempre uno dei suoi, e valgono sempre.
-func _duration_case(card: Dictionary) -> String:
+## Per quanto vale. Le sincronie hanno più casi: in due combatte sempre uno dei suoi, e valgono sempre, tranne quella che ne
+## vuole uno preciso.
+func _duration(card: Dictionary) -> String:
+	var path := "carta.%s.durata" % card.tipo
+	if "solo_con" in card:
+		var hero := _name(card.solo_con)
+		return Db.text(path + ".solo_con") % (hero[0].to_lower() + hero.substr(1))
 	if card.tipo == &"sincronia" and state.char_order.size() == 2:
-		return ".in_due"
-	return ".solo_chi_combatte" if card.get("solo_chi_combatte", false) else ""
+		return Db.text(path + ".in_due")
+	return Db.text(path + (".solo_chi_combatte" if card.get("solo_chi_combatte", false) else ""))
 
 
 func _select(id: StringName) -> void:

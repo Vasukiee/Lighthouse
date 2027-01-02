@@ -33,11 +33,27 @@ func test_first_offers_are_the_same() -> void:
 
 
 ## Tutte le squadre della partita libera e delle notti 1-6 (alle altre pensa test_night_offers), a ogni scelta: con il cambio usato in una sola, e per
-## controllo in tutte. Prendendo la prima carta, la seconda o la terza.
+## controllo in tutte. Prendendo la prima carta, la seconda o la terza. In quattro parti: sono tante squadre.
 func test_every_team_at_every_choice() -> void:
+	_check_every_team(0)
+
+
+func test_every_team_at_every_choice_2() -> void:
+	_check_every_team(1)
+
+
+func test_every_team_at_every_choice_3() -> void:
+	_check_every_team(2)
+
+
+func test_every_team_at_every_choice_4() -> void:
+	_check_every_team(3)
+
+
+func _check_every_team(part: int) -> void:
 	for night in 7:
 		for team: Array[StringName] in Nights.teams(night):
-			for number in 12:
+			for number in range(part, 12, 4):
 				for at in range(-1, Nights.places(night)):
 					for pick in 3:
 						_go_through(_run(number, night, team), at, pick)
@@ -76,7 +92,8 @@ func _others(s: RunState, before: Array[StringName], id: StringName) -> Array:
 				and (card.di.is_empty() or s.active() in card.di) \
 				and card.di.all(func(hero: StringName) -> bool: return hero in s.char_order) \
 				and not (other == &"occhi_chiusi" and s.night == 6) \
-				and not (other == &"voci_nella_nebbia" and s.char_order.size() == 1))
+				and not (other == &"voci_nella_nebbia" and s.char_order.size() == 1) \
+				and not (other == &"prima_del_raggio" and &"guardiano" not in s.heroes_left()))
 
 
 func _check_offer(s: RunState, label: String) -> void:
@@ -89,6 +106,7 @@ func _check_offer(s: RunState, label: String) -> void:
 		ok(card.di.all(func(hero: StringName) -> bool: return hero in s.char_order), "%s: %s" % [label, id])
 		ok(not (id == &"occhi_chiusi" and s.night == 6), label)
 		ok(not (id == &"voci_nella_nebbia" and s.char_order.size() == 1), label)
+		ok(not (id == &"prima_del_raggio" and &"guardiano" not in s.heroes_left()), label)
 
 
 ## Da solo un eroe ha tre carte, e due si sono già viste: arriva la terza, e la seconda resta.

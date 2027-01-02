@@ -172,6 +172,10 @@ func show_phase() -> void:
 			var order: OrderScreen = ORDER.instantiate()
 			order.state = controller.state
 			order.late = Campaign.late_heroes(profile)
+			order.waiting = Campaign.waiting_heroes(profile)
+			order.maps_won = Maps.won_count(profile)
+			order.sea_wins = profile.mare.wins if _forced_boss == &"" else []
+			order.gentle = settings.fewer_flashes
 			if _forced != &"" and controller.state.night == 0:
 				order.first = Db.nemesis(_forced).eroe
 			order.look_requested.connect(_change_look)
@@ -209,12 +213,10 @@ func show_phase() -> void:
 			play.knows_larva = Bestiary.level(store.profile().bestiary, &"larva") >= Bestiary.SEEN
 			play.left.connect(func(_phase: StringName) -> void: show_phase())
 			play.menu_requested.connect(_leave_play)
-			play.again_requested.connect(func() -> void:
-				var vigil: Dictionary = controller.state.vigil
-				if vigil.order.is_empty():
-					_start_rematch(vigil.nemesis)
-				else:
-					_start_vigil(vigil.order))
+			play.again_requested.connect(_start_again)
+			play.restart_requested.connect(func() -> void:
+				_leave_only_ambience()
+				_start_again())
 			play.settings_requested.connect(_show_settings)
 			play.look_requested.connect(_change_look)
 			_show(play)
@@ -469,6 +471,18 @@ func _start_vigil(order: Array[StringName]) -> void:
 	_notices.clear()
 	if controller.start_vigil(randi(), order):
 		show_phase()
+
+
+## Un'altra partita come questa, con altre ondate: la stessa notte o mappa, la stessa rivincita, la Veglia da capo. Quella di
+## adesso va persa. Nella partita libera si sceglie di nuovo la squadra.
+func _start_again() -> void:
+	var s := controller.state
+	if not s.is_vigil():
+		_start(s.night, s.aid)
+	elif s.vigil.order.is_empty():
+		_start_rematch(s.vigil.nemesis)
+	else:
+		_start_vigil(s.vigil.order)
 
 
 ## `night` e `aid` come in RunController.start().

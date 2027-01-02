@@ -8,7 +8,7 @@ const TEAMS: Array[Array] = [
 	[&"guardiano", &"becchino", &"veggente"], [&"cerusico", &"veggente", &"becchino"],
 	[&"pescatore", &"veggente", &"becchino"],
 ]
-const ATTACKS: Array[StringName] = [&"shovel", &"gaze", &"beam", &"cut", &"harpoon"]
+const ATTACKS: Array[StringName] = [&"shovel", &"gaze", &"beam", &"cut", &"harpoon", &"echo", &"finger"]
 
 
 ## Partite vere, fino a quando il pannello della preparazione torna: anche l'ultimo morto del round.

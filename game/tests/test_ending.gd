@@ -2,7 +2,7 @@ extends PlayCase
 ## La scena con cui finisce la partita: quando comincia, che cosa muove e che cosa lascia fermo, e come si salta.
 ## Le immagini le fa tools/shot.gd.
 
-const HEROES: Array[StringName] = [&"becchino", &"veggente", &"guardiano", &"cerusico"]
+const HEROES: Array[StringName] = [&"becchino", &"veggente", &"guardiano", &"cerusico", &"cieco"]
 
 
 func test_everything_stays_still_first() -> void:

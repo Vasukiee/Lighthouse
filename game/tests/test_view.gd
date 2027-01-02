@@ -44,8 +44,8 @@ func test_every_creature_has_files() -> void:
 func test_drawings_are_well_formed() -> void:
 	var images := MakeSprites.build()
 	# Oltre al loro, il Palombaro e il Relitto hanno un aspetto in più e il Banco due, ognuno con corpo, occhi e occhi
-	# spalancati. Poi il "?!", e il nero del Calafato.
-	eq(images.size(), APP_ICONS.size() + 3 * _creatures().size() + 3 * 4 + 1 + 1 + 1 + Db.ids(&"personaggi").size()
+	# spalancati. Poi il "?!", il nero del Calafato, e il canto e i graffi della Nenia.
+	eq(images.size(), APP_ICONS.size() + 3 * _creatures().size() + 3 * 4 + 1 + 1 + 2 + 1 + Db.ids(&"personaggi").size()
 			+ Db.ids(&"carte").size() + Db.ids(&"potenziamenti").size()
 			+ Db.ids(&"potenziamenti_eroe").size() + Db.ids(&"artefatti").size() + Db.ids(&"obiettivi").size()
 			+ HIDDEN.size() + CURRENCIES.size() + LOGO.size() + PASSIVES.size())
@@ -180,8 +180,8 @@ func test_eye_movements() -> void:
 	var arena := await _arena()
 	for kind in _creatures():
 		# In combattimento gli occhi del Soffio seguono il respiro, vedi test_view_bosses.gd, e quelli del Relitto sono i suoi
-		# oblò, vedi test_relitto.gd.
-		if kind in [&"soffio", &"relitto"]:
+		# oblò, vedi test_relitto.gd. Quelli della Nenia si aprono quando canta, vedi test_nenia.gd.
+		if kind in [&"soffio", &"relitto", &"nenia"]:
 			continue
 		var view := _spawn_view(arena, kind)
 		var frames := {}
@@ -553,7 +553,7 @@ func test_each_character_has_its_attack() -> void:
 		shown[arena.effects.kinds()[0]] = true
 		if id == &"guardiano":
 			eq(arena.effects.kinds().size(), 1, "un raggio solo, che li attraversa")
-	eq(shown.size(), 5, "cinque segni diversi: %s" % [shown.keys()])
+	eq(shown.size(), 6, "sei segni diversi: %s" % [shown.keys()])
 	arena.free()
 
 

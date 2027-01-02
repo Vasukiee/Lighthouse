@@ -8,6 +8,8 @@ extends Control
 
 signal menu_requested
 signal settings_requested
+## Dalla pausa se ne vuole subito un'altra uguale, con altre ondate.
+signal restart_requested
 ## Un eroe mette, o toglie, il suo aspetto nuovo: chi tiene il profilo lo segna e poi chiama refresh_looks().
 signal look_requested(hero: StringName, on: bool)
 ## Il momento di fine round è passato e la partita aspetta un'altra schermata: card, won o lost, o prep se prima ci sono le
@@ -93,6 +95,8 @@ var _ending: Ending
 var _ending_at := 0.0
 var _over_s := 0.0
 var _guard_left := 0.0
+## Chiesto se ricominciare, per quanto un tocco non conta ancora come un sì: può essere lo stesso dato due volte.
+var _asked_left := 0.0
 ## Vero se si vede già che la Fossa appena chiesta non si aprirà: il passo dopo lo conferma e basta.
 var _refusal_shown := false
 ## Vero da quando il giocatore chiede la Fossa a quando il passo dopo risponde.
@@ -106,6 +110,8 @@ var _dance_s := 0.0
 var _mirror: MirrorLight
 ## Il coro dei Naufraghi.
 var _shanty := Shanty.new()
+## La musica della Nenia.
+var _carousel := Carousel.new()
 ## Il suggerimento che il duello dà in questo passo, e per quanti secondi veri si legge ancora l'ultimo comparso.
 var _hint := &""
 var _hint_left := 0.0
@@ -117,6 +123,7 @@ var _choices_height := 0.0
 ## Vero da quando il faro ha un posto: prima non c'è da dove scivolare.
 var _is_placed := false
 var _sea_ships := SeaShips.new()
+var _sea_eyes := SeaEyes.new(true)
 var _cat := TowerCat.new()
 ## La carta o l'artefatto di cui si legge l'effetto, &"" se nessuno.
 var _info := &""
@@ -141,8 +148,6 @@ func _ready() -> void:
 		_start_debug_run()
 	# Il tempo dell'arena lo dà advance(): in pausa si ferma anche la nebbia.
 	arena.set_process(false)
-	%PauseTitle.text = Db.text("gioco.pausa")
-	%PauseNote.text = Db.text("gioco.pausa.nota")
 	var night := controller.state.night
 	var rules := rule_lines(night)
 	%PauseNight.visible = night != 0
@@ -150,6 +155,10 @@ func _ready() -> void:
 	%PauseRules.visible = not rules.is_empty()
 	%PauseRules.text = "\n".join(rules)
 	%Resume.text = Db.text("gioco.riprendi")
+	%Restart.text = Db.text("gioco.ricomincia")
+	%RestartYes.text = Db.text("gioco.ricomincia")
+	%RestartNo.text = Db.text("gioco.ricomincia.no")
+	_ask_restart(false)
 	%Settings.text = Db.text("gioco.impostazioni")
 	%Menu.text = Db.text("gioco.menu")
 	%PauseButton.pressed.connect(pause)
@@ -170,6 +179,11 @@ func _ready() -> void:
 		button.pressed.connect(func() -> void: ticker.speed = speed)
 	%PauseVisitor.box = %PauseTitle
 	%Resume.pressed.connect(_resume)
+	%Restart.pressed.connect(_ask_restart.bind(true))
+	%RestartNo.pressed.connect(_ask_restart.bind(false))
+	%RestartYes.pressed.connect(func() -> void:
+		if _asked_left <= 0.0:
+			restart_requested.emit())
 	%Settings.pressed.connect(settings_requested.emit)
 	%Menu.pressed.connect(menu_requested.emit)
 	_panel.light_chosen.connect(_choose_light)
@@ -182,6 +196,10 @@ func _ready() -> void:
 	_panel.artifact_pressed.connect(_tap_artifact)
 	%Waves.chosen.connect(_choose_wave)
 	arena.add_child(_sea_ships)
+	# Come il mare, in pausa si fermano.
+	_sea_eyes.set_process(false)
+	add_child(_sea_eyes)
+	move_child(_sea_eyes, arena.get_index() + 1)
 	arena.upgrades.get_node("Barrels").add_child(_cat)
 	_cat.purred.connect(_play_sound.bind(PURRING))
 	_cat.hushed.connect(func() -> void:
@@ -267,6 +285,7 @@ func show_phase() -> void:
 
 func _show_preview() -> void:
 	arena.show_preview(RoundGen.preview(controller.state), Maps.has_two_waves(controller.state))
+	_place_sea_eyes()
 
 
 ## La scelta tra due ondate e la riga delle navi ci sono solo in preparazione, dopo la scelta dell'artefatto. Tolgono spazio al
@@ -276,6 +295,7 @@ func _show_choices() -> void:
 	var is_open := _moment == Moment.PREP and not _offer.visible
 	%Waves.visible = is_open and Maps.has_two_waves(s)
 	%Ships.visible = is_open and ShipRow.is_needed(s)
+	_show_sea()
 	_sea_ships.visible = _moment == Moment.PREP
 	_sea_ships.show_state(s)
 	# Un'altezza decisa qui: se dipendesse dalla pagina aperta, il faro si sposterebbe a ogni linguetta.
@@ -290,6 +310,15 @@ func _show_choices() -> void:
 		if _is_placed:
 			_slide_left = SLIDE_S
 			_slide_from = arena.global_position
+
+
+## Che cosa pensa il mare della squadra, in preparazione. Sta sull'acqua, sopra i comandi: lì non toglie spazio al faro, che così
+## resta fermo. Si fa da parte se lì si apre la descrizione di una carta o dell'artefatto.
+func _show_sea() -> void:
+	var s := controller.state
+	%Sea.text = SeaMood.line(s.char_order, s.sea.seen) if s.kind() == RunState.Kind.FREE else ""
+	%Sea.visible = _moment == Moment.PREP and not _offer.visible and not %CardInfo.visible and %Sea.text != ""
+	_sea_eyes.level = s.sea.seen if _moment == Moment.PREP else 0
 
 
 ## Vero se chi era su una nave arriva appena si accende. Nel round del Relitto no: lì li manda lui.
@@ -308,6 +337,7 @@ func _choose_wave(heavy: bool) -> void:
 func advance(delta: float) -> void:
 	# Anche in pausa: conta il tempo del dito, non quello del gioco.
 	_double_tap_left -= delta
+	_asked_left -= delta
 	# La scheda ferma il gioco per conto suo: chiuderla non toglie una pausa.
 	if ticker.paused or _sheet.visible:
 		return
@@ -339,6 +369,8 @@ func advance(delta: float) -> void:
 				else:
 					_leave_round()
 	arena.advance(delta)
+	_sea_eyes.gentle = arena.gentle
+	_sea_eyes.advance(delta)
 	_follow_dance(delta)
 	if _moment != Moment.END:
 		_cat.follow(controller.state, controller.combat)
@@ -367,6 +399,8 @@ func _exit_tree() -> void:
 ## Il boss che balla e il coro dei Naufraghi, e i loro brani. Insieme non capitano; se capitasse, si sente quello del boss.
 func _follow_dance(delta: float) -> void:
 	_dance_s += delta
+	if music != null:
+		music.hushed = _combat != null and _combat.veil != null and _combat.veil.is_hushed()
 	if _combat == null:
 		if _mirror != null:
 			_mirror.clear()
@@ -381,7 +415,15 @@ func _follow_dance(delta: float) -> void:
 	var shanty := _shanty.follow(delta, _combat, arena.views, song_s) if song == &"" else &""
 	if music == null:
 		return
-	if shanty != &"":
+	var songs := _carousel.songs()
+	var carousel := _carousel.follow(delta, _combat)
+	if carousel != &"":
+		music.set_guest(carousel, _carousel.parts())
+		music.pitch_guest(_carousel.pitch())
+		# Ha finito di cantare: la giostra riparte dal tema.
+		if carousel == Carousel.SONG and _carousel.songs() > songs:
+			music.seek_guest(0.0)
+	elif shanty != &"":
 		music.set_guest(shanty, _shanty.levels())
 	else:
 		music.set_guest(song)
@@ -404,9 +446,23 @@ func pause() -> void:
 		%PauseVisitor.top = %Safe.get_child(0).global_position.y
 		%PauseVisitor.start(knows_larva and not _is_dueling())
 	ticker.paused = true
+	_ask_restart(false)
+	# Finita la partita prima si legge com'è andata.
+	%Restart.visible = controller.state.phase not in [&"won", &"lost"]
 	_show_pause_hints()
 	_show_challenges()
 	%Pause.visible = true
+
+
+## Ricominciare butta via la partita: al posto dei pulsanti della pausa si chiede se è quello che si vuole.
+func _ask_restart(asking: bool) -> void:
+	_asked_left = GUARD_S
+	%PauseTitle.text = Db.text("gioco.ricomincia.titolo" if asking else "gioco.pausa")
+	%PauseNote.text = Db.text("gioco.ricomincia.nota" if asking else "gioco.pausa.nota")
+	for button: Control in [%Resume, %Others, %Menu]:
+		button.visible = not asking
+	for button: Control in [%RestartYes, %RestartNo]:
+		button.visible = asking
 
 
 ## Tiene il contenuto lontano da fotocamera e angoli: sinistra, alto, destra, basso.
@@ -524,7 +580,7 @@ static func debug_controller(round_number: int, team: Array[StringName] = [&"bec
 			s.cards.append(&"notte_corta")
 		s.growth[team[3]] = 0.4
 	s.char_card = {&"becchino": &"fame_di_terra", &"veggente": &"sguardo_lungo", &"guardiano": &"cristallo",
-			&"cerusico": &"mano_ferma", &"pescatore": &"fiocina_passante"}[s.active()]
+			&"cerusico": &"mano_ferma", &"pescatore": &"fiocina_passante", &"cieco": &"udito_fine"}[s.active()]
 	s.hp = s.max_hp()
 	s.oil = 60
 	if &"media" in Nights.light_modes(night):
@@ -623,6 +679,9 @@ func _tap_field(at: Vector2) -> void:
 		&"amo":
 			_ask_hook(near, at)
 			return
+		&"spegni":
+			# La lampada ha il suo pulsante: un tocco nel buio non deve spegnerla per sbaglio.
+			return
 		&"target" when near != null:
 			order = {kind = &"target", uid = near.uid}
 			at = arena.views[near.uid].position
@@ -651,18 +710,22 @@ func _ask_fossa(at: Vector2) -> void:
 	_fossa_asked = _give_order({kind = &"fossa", x = at.x / Arena.PX_PER_M, y = at.y / Arena.PX_PER_M})
 
 
-## Il pulsante dell'abilità: la Fossa si apre, l'amo passa in mano a chi gioca.
+## Il pulsante dell'abilità: la Fossa si apre, l'amo passa da automatico a manuale o torna indietro, la lampada si spegne.
 func _press_ability() -> void:
 	if Orders.kind_for(_combat.state.active()) == &"amo":
 		if _can_order():
 			_refusal_shown = false
 			_panel.refuse_fossa(&"")
-			_give_order({kind = &"amo", uid = 0})
+			_give_order({kind = &"auto"} if _combat.attacks.is_hook_by_hand() else {kind = &"amo", uid = 0})
+	elif Orders.kind_for(_combat.state.active()) == &"spegni":
+		if _can_order():
+			var is_early := not _give_order({kind = &"spegni"}) and not _combat.attacks.is_lamp_off()
+			_panel.refuse_fossa(&"recharge" if is_early else &"")
 	else:
 		_ask_fossa(Vector2.ZERO)
 
 
-## Lancia l'amo a `near`, o senza nessuno lì lo prende in mano.
+## Lancia l'amo a `near`. Un tocco a vuoto, o prima che sia pronto, non cambia niente: dice solo perché.
 func _ask_hook(near: Enemy, at: Vector2) -> void:
 	if _double_tap_left > 0.0:
 		return
@@ -671,17 +734,22 @@ func _ask_hook(near: Enemy, at: Vector2) -> void:
 		_mark_tap((_combat as Duel).line() == Sfuggita.TAUT, at if near == null else arena.views[near.uid].position)
 		_give_order({kind = &"amo", uid = 0 if near == null else near.uid})
 		return
+	var unreached := _closest_to(at, func(_e: Enemy) -> bool: return true) if near == null else null
+	if near != null and near.haul_t > Combat.EPSILON or unreached != null and unreached.haul_t > Combat.EPSILON:
+		# La lenza la sta già tirando: toccarla ancora non è un errore.
+		return
 	var why := &""
 	if near != null and not _combat.attacks.hook_ready():
 		why = &"recharge"
-	elif near == null and _combat.attacks.has_order():
+	elif unreached != null:
+		why = &"heavy" if unreached.kind == Wreck.SHIP and not unreached.is_sunk else &"far"
+	elif near == null:
 		why = &"nobody"
 	_refusal_shown = why != &""
 	_panel.refuse_fossa(why)
 	_mark_tap(why == &"", at if near == null else arena.views[near.uid].position)
-	_give_order({kind = &"amo", uid = near.uid if near != null and why == &"" else 0})
-	if near != null and not _combat.attacks.has_order():
-		# Lanciato: un secondo tocco in fretta non deve riprenderlo in mano.
+	if why == &"" and _give_order({kind = &"amo", uid = near.uid}):
+		# Lanciato: a un secondo tocco in fretta non si risponde che si ricarica.
 		_double_tap_left = DOUBLE_TAP_S
 
 
@@ -745,10 +813,17 @@ func _enemy_near(at: Vector2) -> Enemy:
 	if preferred != null and preferred.uid in arena.views and _combat.attacks.can_hit(preferred) \
 			and arena.views[preferred.uid].position.distance_to(at) <= NEMESIS_PX:
 		return preferred
+	var attacks := _combat.attacks
+	var fishes := Orders.kind_for(_combat.state.active()) == &"amo" and not _combat is Duel
+	return _closest_to(at, func(e: Enemy) -> bool: return attacks.can_hit(e) or fishes and attacks.can_fish(e))
+
+
+## Il più vicino a un punto sotto il dito, tra quelli per cui `accepts` è vera.
+func _closest_to(at: Vector2, accepts: Callable) -> Enemy:
 	var result: Enemy = null
 	var best := INF
 	for e in _combat.enemies:
-		if e.uid not in arena.views or not _combat.attacks.can_hit(e):
+		if e.uid not in arena.views or not accepts.call(e):
 			continue
 		var distance := arena.views[e.uid].position.distance_to(at)
 		var reach := NEMESIS_PX if e.kind == &"riflessa" else FINGER_PX
@@ -1007,7 +1082,8 @@ func _begin_ending() -> void:
 	_say("", "", 0.0)
 	_show_card(&"")
 	notice.hold()
-	_ending = Ending.open(arena, controller.state, _combat.light)
+	# Vinta a lampada spenta, la lampada si riaccende.
+	_ending = Ending.open(arena, controller.state, _combat.light if controller.state.phase == &"lost" else arena.lamp_m())
 	_ending_at = arena.deaths_left_s() + SCENE_AT_S
 	%Skip.visible = true
 
@@ -1069,7 +1145,8 @@ func _leave_round() -> void:
 
 
 func _refresh() -> void:
-	if controller.state == null:
+	# Appena ricominciata la partita libera non ha ancora una squadra, e questa schermata sta per andarsene.
+	if controller.state == null or controller.state.char_order.is_empty():
 		return
 	# Si legge ancora com'è finito il round: quello nuovo compare dopo.
 	if _moment == Moment.END:
@@ -1160,6 +1237,7 @@ func _show_card(id: StringName) -> void:
 func _show_info(id: StringName, title: String, effect: String) -> void:
 	_info = id
 	%CardInfo.visible = id != &""
+	_show_sea()
 	%CardName.text = title
 	%CardEffect.text = effect
 
@@ -1180,6 +1258,14 @@ func _place_arena() -> void:
 	_is_placed = true
 	arena.room_px = %Space.size.y / 2.0
 	_sea_ships.fit(arena.room_px)
+	_place_sea_eyes()
+
+
+## Lontano dagli occhi di chi arriva: quelli del Relitto, al largo, possono finire negli angoli.
+func _place_sea_eyes() -> void:
+	var taken: Array[Rect2] = []
+	taken.assign(arena.preview_rects().map(func(rect: Rect2) -> Rect2: return Rect2(rect.position - global_position, rect.size)))
+	_sea_eyes.float_on(Rect2(%Space.global_position - global_position, %Space.size), taken)
 
 
 func _update_safe_margins() -> void:

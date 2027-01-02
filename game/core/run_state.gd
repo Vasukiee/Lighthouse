@@ -11,7 +11,8 @@ const FIELDS: Array[StringName] = [
 	&"hero_upgrades", &"growth",
 	&"standing_order", &"cards", &"char_card", &"seen_cards", &"offered", &"debt_rounds", &"closed_eyes_kills",
 	&"light_mode", &"lights_used", &"stats", &"artifact", &"offered_artifacts", &"seen_artifacts", &"night", &"aid",
-	&"redrawn", &"duel", &"nemeses", &"vigil", &"map", &"unlocked",
+	&"redrawn", &"duel", &"nemeses", &"vigil", &"map", &"unlocked", &"hook_by_hand",
+	&"sea",
 ]
 ## Quelli che le prime partite della versione 2 dei salvataggi non hanno, con il valore che prendono.
 const LATER_FIELDS := {
@@ -22,10 +23,11 @@ const LATER_FIELDS := {
 		"round": 0, "artifact_used": false, "tally": {}, "outcome": &""},
 	&"vigil": {"nemesis": &"", "theme": 0, "order": [] as Array[StringName], "place": 0},
 	&"map": {"heavy": false, "heavies": [] as Array[int], "known": [] as Array[StringName], "wanted": &""},
-	&"unlocked": [] as Array[StringName],
+	&"unlocked": [] as Array[StringName], &"hook_by_hand": false,
+	&"sea": {"seen": 0, "counts": true},
 }
 ## Gli eroi arrivati dopo quelle partite: a loro mancano la barra e i potenziamenti.
-const LATER_HEROES: Array[StringName] = [&"cerusico", &"pescatore"]
+const LATER_HEROES: Array[StringName] = [&"cerusico", &"pescatore", &"cieco"]
 
 @warning_ignore("shadowed_global_identifier")
 var seed: int
@@ -55,6 +57,8 @@ var hero_upgrades := {}
 var growth := {}
 ## L'ordine in corso del giocatore, vedi Orders. {} se l'eroe fa da solo. "Accendi" lo toglie.
 var standing_order := {}
+## Vero se l'amo del Pescatore lo lancia solo chi gioca. Resta così da un round all'altro, finché non lo si rimette automatico.
+var hook_by_hand := false
 ## Sincronie e patti: valgono fino a fine partita.
 var cards: Array[StringName] = []
 ## La carta di chi è attivo, &"" se non c'è.
@@ -75,6 +79,8 @@ var vigil := Vigil.empty_run()
 var map := Maps.empty_run()
 ## I premi delle mappe che in questa partita possono uscire: si decide quando comincia.
 var unlocked: Array[StringName] = []
+## Quanto il mare conosce questa squadra, vedi SeaMood.empty_run(). Si decide quando la si sceglie.
+var sea := SeaMood.empty_run()
 ## Round in cui solo i boss danno ancora olio.
 var debt_rounds: int
 ## Nemici uccisi da quando si ha la carta Occhi chiusi.
@@ -247,11 +253,14 @@ func has_card(id: StringName) -> bool:
 
 
 ## Vero se la sincronia è posseduta e uno dei suoi due personaggi combatte, o se li aiutano tutti e due: per le
-## carte che potenziano i colpi di chi dei due combatte, segnate nei dati, il secondo caso non vale.
+## carte che potenziano i colpi di chi dei due combatte, segnate nei dati, il secondo caso non vale. Una può volere che a
+## combattere sia proprio uno: `solo_con`.
 func synergy_on(id: StringName) -> bool:
 	if not has_card(id):
 		return false
 	var card := Db.card(id)
+	if "solo_con" in card:
+		return active() == card.solo_con
 	return active() in card.di or (not card.get("solo_chi_combatte", false)
 			and card.di.all(func(hero: StringName) -> bool: return Abilities.is_passive_on(self, hero)))
 

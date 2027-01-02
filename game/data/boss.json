@@ -17,5 +17,10 @@
 		"figlio": "larva", "figli": 1, "divide": {"volte": 2, "apertura_gradi": [60, 30], "forza": 0.6},
 		"esperto": {"divide": {"volte": 3, "apertura_gradi": [60, 30, 15]}},
 		"occhi": {"colore": "ff7a2e", "forma": "tondo", "numero": 9, "dimensione": "varia", "movimento": "nuoto_in_cerchio", "disposizione": "cerchio"}
+	},
+	"nenia": {
+		"salute": 900, "velocita": 0.35, "danno": 16, "intervallo_s": 2, "olio": 30, "valore_occhi": 10, "solo_partita_libera": true,
+		"canta": {"ogni_s": 14, "dura_s": 2.5, "quota_salute": 0.5, "si_alza_s": 1, "dietro_m": [0.3, 1.5], "largo_m": 0.4},
+		"occhi": {"colore": "b848f6", "forma": "archi", "numero": 2, "dimensione": "media", "movimento": "chiusi", "disposizione": "coppia"}
 	}
 }

@@ -10,31 +10,37 @@ signal look_requested(hero: StringName, on: bool)
 ## Le carte da leggere accanto a ogni parte. Le parti hanno l'id che hanno in personaggi.json.
 const CARDS := {
 	&"fossa": [&"doppia_pala", &"fossa_comune", &"fossa_luminosa", &"ultimo_metro", &"terra_di_sutura", &"ossa_e_filo",
-			&"fondale_molle"],
-	&"anime": [&"fame_di_terra", &"nome_sulla_lapide", &"cimitero_di_mare"],
+			&"fondale_molle", &"passi_nel_fango"],
+	&"anime": [&"fame_di_terra", &"nome_sulla_lapide", &"cimitero_di_mare", &"sepolti_al_buio"],
 	&"mani": [&"fossa_luminosa", &"ultimo_metro", &"terra_di_sutura", &"ossa_e_filo", &"fondale_molle",
-			&"voci_nella_nebbia"],
+			&"passi_nel_fango", &"voci_nella_nebbia"],
 	&"fissare": [&"terzo_occhio", &"sguardo_lungo", &"epitaffio", &"faro_puntato", &"occhio_nel_buio",
-			&"diagnosi", &"sangue_amaro", &"acque_ferme", &"sangue_nell_acqua"],
+			&"diagnosi", &"sangue_amaro", &"acque_ferme", &"sangue_nell_acqua", &"sguardo_cieco", &"voci_lontane"],
 	&"visioni": [&"presagio", &"nome_sulla_lapide"],
-	&"marchio": [&"epitaffio", &"diagnosi", &"sangue_amaro", &"acque_ferme", &"sangue_nell_acqua", &"voci_nella_nebbia"],
+	&"marchio": [&"epitaffio", &"diagnosi", &"sangue_amaro", &"acque_ferme", &"sangue_nell_acqua", &"sguardo_cieco",
+			&"voci_lontane", &"voci_nella_nebbia"],
 	&"lama_di_luce": [&"cristallo", &"faro_puntato", &"occhio_nel_buio", &"marea_calma", &"luce_pulita",
-			&"strappo", &"acqua_nera"],
+			&"strappo", &"acqua_nera", &"lume_basso", &"prima_del_raggio"],
 	&"veglia": [&"turno_di_notte", &"stoppino_corto"],
-	&"risacca": [&"marea_calma", &"luce_pulita", &"strappo", &"acqua_nera", &"voci_nella_nebbia"],
+	&"risacca": [&"marea_calma", &"luce_pulita", &"strappo", &"acqua_nera", &"lume_basso", &"voci_nella_nebbia"],
 	&"sutura": [&"emostasi", &"ricucire", &"mano_ferma", &"terra_di_sutura", &"diagnosi", &"sangue_amaro",
-			&"pescato_fresco", &"cima_di_salvataggio"],
+			&"pescato_fresco", &"cima_di_salvataggio", &"bende_nere", &"notte_quieta"],
 	&"quiete": [&"ossa_e_filo", &"marea_calma", &"luce_pulita"],
 	&"rattoppo": [&"ossa_e_filo", &"terra_di_sutura", &"diagnosi", &"sangue_amaro", &"marea_calma", &"luce_pulita",
-			&"pescato_fresco", &"cima_di_salvataggio", &"voci_nella_nebbia"],
+			&"pescato_fresco", &"cima_di_salvataggio", &"bende_nere", &"notte_quieta", &"voci_nella_nebbia"],
 	&"amo": [&"fiocina_passante", &"due_ami", &"fondale_molle", &"acque_ferme", &"sangue_nell_acqua", &"strappo", &"acqua_nera",
-			&"pescato_fresco", &"cima_di_salvataggio"],
+			&"pescato_fresco", &"cima_di_salvataggio", &"pesca_notturna", &"passi_in_corsa"],
 	&"pescata": [&"acque_basse", &"cimitero_di_mare"],
 	&"rete": [&"fondale_molle", &"acque_ferme", &"sangue_nell_acqua", &"strappo", &"acqua_nera", &"pescato_fresco",
-			&"cima_di_salvataggio", &"voci_nella_nebbia"],
+			&"cima_di_salvataggio", &"pesca_notturna", &"passi_in_corsa", &"voci_nella_nebbia"],
+	&"spegni": [&"udito_fine", &"notte_lunga", &"passi_nel_fango", &"sguardo_cieco", &"voci_lontane", &"lume_basso",
+			&"bende_nere", &"notte_quieta", &"pesca_notturna", &"passi_in_corsa"],
+	&"silenzio": [&"penombra", &"sepolti_al_buio"],
+	&"dito": [&"passi_nel_fango", &"sguardo_cieco", &"voci_lontane", &"lume_basso", &"prima_del_raggio", &"bende_nere",
+			&"notte_quieta", &"pesca_notturna", &"passi_in_corsa", &"voci_nella_nebbia"],
 }
 ## Queste agiscono anche sulla parte spenta: la barra che sale in supporto, la forza che avrà la passiva.
-const ALWAYS_CARDS: Array[StringName] = [&"nome_sulla_lapide", &"cimitero_di_mare", &"voci_nella_nebbia"]
+const ALWAYS_CARDS: Array[StringName] = [&"nome_sulla_lapide", &"cimitero_di_mare", &"sepolti_al_buio", &"voci_nella_nebbia"]
 
 ## Il personaggio della scheda aperta.
 var shown_id := &""
@@ -217,16 +223,22 @@ func _now(part_id: StringName) -> String:
 			patch.insert(1, Db.number(Abilities.patch_cap(s)))
 			return (text % patch).strip_edges()
 		&"amo":
-			return text % [Db.number(Abilities.hook_s(s, false, true)), Db.number(Abilities.hook_s(s, true, true)),
+			return text % [Db.number(Abilities.hook_to_m(s.light)), Db.number(Abilities.hook_s(s, false, true)), Db.number(Abilities.hook_s(s, true, true)),
 					Db.number(snappedf(Abilities.hook_wait_s(s), 0.1))]
 		&"pescata":
-			return text % [_percent(Abilities.pescata_per_snap(s)), _percent(Abilities.pescata_per_hit(s)), _where(),
+			return text % [_percent(Abilities.pescata_per_catch(s)), _percent(Abilities.pescata_per_snap(s)), _percent(Abilities.pescata_per_hit(s)), _where(),
 					roundi(Abilities.growth_damage(s, shown_id) * 100.0)]
 		&"rete":
 			var net := _limited(part_id, [Abilities.net_s(s, false), Abilities.net_s(s, true)])
 			net.insert(2, _percent(snappedf(Abilities.net_share(s, false), 0.001)))
 			net.insert(3, _percent(snappedf(Abilities.net_share(s, true), 0.001)))
 			return (text % net).strip_edges()
+		&"spegni":
+			return text % [Db.number(Abilities.lamp_off_s(s)), Db.number(snappedf(Abilities.lamp_wait_s(s), 0.1))]
+		&"silenzio":
+			return text % [_percent(Abilities.silence_per_death(s)), _where(), roundi(Abilities.growth_damage(s, shown_id) * 100.0)]
+		&"dito":
+			return (text % _limited(part_id, [Abilities.pointing_m(s)])).strip_edges()
 	return text
 
 
@@ -249,7 +261,8 @@ func _bands() -> String:
 				.filter(func(band: StringName) -> bool: return _band_state(band) == state) \
 				.map(func(band: StringName) -> String: return Db.text("fascia.%s" % band))
 		if not names.is_empty():
-			groups.append(Db.text("scheda.fascia.%s%s" % [state, ".tutte" if names.size() > 1 else ""])
+			var is_dark := Bands.DARK in Abilities.home_bands(_state, shown_id) and state == "accesa"
+			groups.append(Db.text("scheda.fascia.buio" if is_dark else "scheda.fascia.%s%s" % [state, ".tutte" if names.size() > 1 else ""])
 					% _list(names))
 	var gives := ""
 	if shown_id != _state.active():
@@ -283,6 +296,9 @@ func _is_lantern_ready() -> bool:
 ## Come si trova adesso una fascia: spenta se la luce scelta non ci arriva, coperta se in questo momento del
 ## combattimento qualcuno accorcia la luce e la nasconde.
 func _band_state(band: StringName) -> String:
+	# Il buio c'è sempre.
+	if band == Bands.DARK:
+		return "accesa"
 	var fights := shown_id == _state.active()
 	if fights and _combat != null and _combat.is_artifact_on(&"ampolla"):
 		# Per chi combatte l'Ampolla accende anche fasce che la luce scelta non ha.

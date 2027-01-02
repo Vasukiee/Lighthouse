@@ -31,6 +31,8 @@ var stun_t: float
 ## Quanto lo tengono ancora l'amo e la rete del Pescatore: intanto è anche bloccato, vedi `stun_t`.
 var hook_t: float
 var net_t: float
+## Quanto manca perché l'amo finisca di tirarlo fuori dal buio, vedi Attacks.pull().
+var haul_t: float
 ## Quanto dura ancora lo scatto che l'amo può cogliere, vedi Attacks.snaps().
 var snap_t: float
 ## Vero mentre pende dalla corda invece di sparire nel buio, vedi BossMoves.
@@ -74,7 +76,7 @@ var is_heard: bool
 var is_sunk: bool
 ## Quanti oblò ha accesi: tutti, tranne mentre è al largo.
 var portholes: int
-## Vero se è andato giù con lui: alla fine del passo non c'è più.
+## Vero se se n'è andato con il boss che l'aveva chiamato, il Relitto o la Nenia: alla fine del passo non c'è più.
 var is_drowned: bool
 ## Vero finché resta al riparo dietro di lui. Quanto gli sta dietro e quanto di lato, in metri: il segno dice da che parte.
 var is_hiding: bool
@@ -82,3 +84,12 @@ var behind_m: float
 var side_m: float
 ## Vero finché gli gira attorno: da quando esce a quando ne supera la prua.
 var is_rounding: bool
+
+# --- Solo della Nenia e di chi rialza, vedi Veil ---
+
+## Vero mentre canta, e quante volte ha già finito di cantare.
+var is_singing: bool
+var songs: int
+## Vero se l'ha rialzato lei, e quanto manca perché sia in piedi: intanto sta fermo, ma non è bloccato.
+var has_risen: bool
+var rise_t: float

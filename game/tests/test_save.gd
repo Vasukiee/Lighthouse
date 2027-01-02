@@ -17,6 +17,7 @@ const EMPTY_PROFILE := {
 	veglia = {theme = 0, done = 0, best = 0, light = true, counted = -1},
 	campagna = {vinte = {normale = {}, esperto = {}}, sconfitte = {}, lette = {}, finita = -1, ossa = false, dette = [] as Array[StringName]}, settings = {}, tutorial_seen = false,
 	mappe = {done = {}, last = {seed = -1, fresh = []}},
+	mare = {wins = [], last = -1},
 }
 
 
@@ -137,7 +138,7 @@ func test_corrupt_save() -> void:
 func test_runs_of_the_previous_version() -> void:
 	var profile := {
 		bestiary = {&"naufrago": {seen = 4, kills = 2, read = 1}}, counted = {}, counted_night = {}, counted_map = {},
-		mappe = Maps.read({}), achievements = NO_ACHIEVEMENTS, nemesi = Nemeses.read({}), veglia = Vigil.read({}), campagna = Campaign.read({}),
+		mappe = Maps.read({}), mare = SeaMood.read({}), achievements = NO_ACHIEVEMENTS, nemesi = Nemeses.read({}), veglia = Vigil.read({}), campagna = Campaign.read({}),
 		settings = {volume = 0.5}, tutorial_seen = true,
 	}
 	for name: String in OLD_RUNS:
@@ -164,6 +165,7 @@ func test_runs_of_the_previous_version() -> void:
 func test_fight_of_the_0_3_goes_on() -> void:
 	# Le ondate con cui la partita è stata salvata: con quelle di adesso ripartirebbe da "Accendi".
 	Db.override("regole.nemici.crescita_salute.libera", 0.105)
+	Db.override("regole.mare.per_punto", 0.0)
 	Db.override("regole.composizione.per_round.libera", 1.4)
 	Db.override("personaggi.veggente.danno", 22)
 	_write_bytes(SaveStore.RUN_FILE, FileAccess.get_file_as_bytes(LAST_SAVES % "combattimento"))
@@ -344,6 +346,7 @@ func test_profile() -> void:
 		counted_night = {seed = 8, round = 2, discovered = []},
 		counted_map = {seed = 9, round = 3, discovered = []},
 		mappe = {done = {luce_falsa = [&"vinci", &"pesanti"]}, last = {seed = 9, fresh = [&"pesanti"]}},
+		mare = {wins = [[&"becchino", &"veggente", &"cieco"] as Array[StringName]], last = 7},
 		achievements = {
 			done = {&"alba": {seed = 7, read = true}}, last_heroes = [&"veggente"] as Array[StringName],
 			full_bars = [&"becchino", &"guardiano"] as Array[StringName],

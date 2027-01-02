@@ -57,9 +57,9 @@ class CountingAttacks extends Attacks:
 		var beyond := beyond_light_m()
 		return beyond > 0.0 and e.r <= c.light + beyond
 
-	## Oltre alla carta c'è solo il Razzo. A lampada spenta la carta non vale.
+	## Oltre alla carta c'è solo il Razzo. Con il Cieco invece cambia di continuo, e a lampada spenta la carta non vale.
 	func beyond_light_m() -> float:
-		if _c().artifact_ticks > 0 or _c().light <= 0.0:
+		if _c().artifact_ticks > 0 or _c().light <= 0.0 or &"cieco" in _c().state.char_order:
 			return super()
 		if _beyond_m < 0.0:
 			_beyond_m = super()

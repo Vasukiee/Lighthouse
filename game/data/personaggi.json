@@ -24,12 +24,18 @@
 		"passiva": {"id": "rattoppo", "al_secondo": 0.5, "tetto": 30}
 	},
 	"pescatore": {
-		"danno": 62, "colpi_s": 0.75, "bersaglio": "vicino_finche_muore", "fascia": "bordo", "dopo_campagna": true,
+		"danno": 60, "colpi_s": 0.75, "bersaglio": "vicino_finche_muore", "fascia": "bordo", "dopo_campagna": true,
 		"abilita": {
-			"id": "amo", "attesa_s": 10, "attesa_min_s": 4, "durata_s": 2, "durata_boss_s": 1.5, "a_vuoto_s": 1, "a_vuoto_boss_s": 0.5,
-			"fiato_s": 2, "appeso": 0.1, "scatto_s": 1
+			"id": "amo", "attesa_s": 8, "attesa_min_s": 3, "durata_s": 2, "durata_boss_s": 1.5, "a_vuoto_s": 1, "a_vuoto_boss_s": 0.5,
+			"fiato_s": 2, "appeso": 0.1, "scatto_s": 1, "tira_s": 1, "fino_a_m": 4, "dentro_m": 0.5
 		},
-		"crescita": {"id": "pescata", "per_scatto": 0.15, "per_colpo": 0.005, "bonus_danno": 0.5, "attesa_s": 6},
+		"crescita": {"id": "pescata", "per_scatto": 0.15, "per_pescato": 0.05, "per_colpo": 0.005, "bonus_danno": 0.5, "attesa_s": 5},
 		"passiva": {"id": "rete", "durata_s": 0.7, "durata_boss_s": 0.25, "quota_salute": 0.02, "quota_salute_boss": 0.01}
+	},
+	"cieco": {
+		"danno": 30, "colpi_s": 1.25, "bersaglio": "buio", "fascia": "buio", "sente_m": 9, "oltre_luce_m": 2, "dopo_campagna": true, "mappe_vinte": 3,
+		"abilita": {"id": "spegni", "attesa_s": 21, "durata_s": 3},
+		"crescita": {"id": "silenzio", "per_morte": 0.008, "bonus_danno": 0.5, "attesa_s": 15, "stretta": 0.5, "media": 1, "larga": 1.5},
+		"passiva": {"id": "dito", "oltre_luce_m": 0.5}
 	}
 }

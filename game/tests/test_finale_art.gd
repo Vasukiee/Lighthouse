@@ -4,9 +4,9 @@ extends TestCase
 const Art := preload("res://tools/finale_art.gd")
 const MakeFinale := preload("res://tools/make_finale.gd")
 const LooksArt := preload("res://tools/finale_looks_art.gd")
-const HEROES: Array[StringName] = [&"becchino", &"veggente", &"guardiano", &"cerusico", &"pescatore"]
+const HEROES: Array[StringName] = [&"becchino", &"veggente", &"guardiano", &"cerusico", &"pescatore", &"cieco"]
 ## Chi non ha una Nemesi, e quindi nemmeno un aspetto nuovo.
-const PLAIN_ONLY: Array[StringName] = []
+const PLAIN_ONLY: Array[StringName] = [&"cieco"]
 
 
 func test_pictures_match_the_drawings() -> void:
@@ -81,7 +81,7 @@ func test_warm_light_is_only_of_the_lighthouse() -> void:
 						ok(false, "%s%s: colore caldo in %d, %d" % [hero, look, x, y])
 						return
 			eq(used > 0, look != "", hero + look)
-	eq(HEROES.size(), 5)
+	eq(HEROES.size(), 6)
 
 
 func test_pits_and_shade() -> void:

@@ -197,8 +197,8 @@ func test_teams() -> void:
 	var make := func(number: int) -> Dictionary:
 		var place: int = Simulate._cell(number).order.find(&"cerusico")
 		return {won = place in [0, 1] or (place == -1 and number % 2 == 0)}
-	var rows := _rows("reasoned", 1, make, 360) + _rows("attentive", 1, Callable(), 360)
-	var output := _report(rows, 1, 360)
+	var rows := _rows("reasoned", 1, make, 720) + _rows("attentive", 1, Callable(), 720)
+	var output := _report(rows, 1, 720)
 	_has(output, "Squadre (ragionato)")
 	_has(output, "FUORI  cerusico: con 66.7% (1° 100.0%, 2° 100.0%, 3° 0.0%), senza 50.0%: +16.7%")
 	_has(output, "FUORI  ogni squadra: da 0.0% (")

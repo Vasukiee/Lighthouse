@@ -38,6 +38,8 @@ var buttons: Dictionary[StringName, UpgradeButton] = {}
 var hero_buttons: Array[UpgradeButton] = []
 ## Cosa accende la luce scelta, dal Cuore al Bordo.
 var band_rows: Array[BandRow] = []
+## Il buio, sotto le altre: si legge solo se per qualcuno vale come una fascia.
+var dark_row: BandRow
 
 ## Id → secondi che mancano prima di poterlo comprare di nuovo.
 var _resting: Dictionary[StringName, float] = {}
@@ -54,10 +56,8 @@ var _hero := &""
 
 func _ready() -> void:
 	for band in Bands.ALL:
-		var row: BandRow = BAND_SCENE.instantiate()
-		row.band = band
-		%LightPage.add_child(row)
-		band_rows.append(row)
+		band_rows.append(_add_band(band))
+	dark_row = _add_band(Bands.DARK)
 	for id in Db.ids(&"potenziamenti"):
 		var button: UpgradeButton = UPGRADE_SCENE.instantiate()
 		%TowerPage.add_child(button)
@@ -86,6 +86,13 @@ func _ready() -> void:
 	%Commands.fossa_requested.connect(fossa_requested.emit)
 	%Commands.auto_requested.connect(auto_requested.emit)
 	%Artifact.pressed.connect(artifact_pressed.emit)
+
+
+func _add_band(band: StringName) -> BandRow:
+	var row: BandRow = BAND_SCENE.instantiate()
+	row.band = band
+	%LightPage.add_child(row)
+	return row
 
 
 ## Passa dai comandi della preparazione a quelli del combattimento, o viceversa.
@@ -123,6 +130,9 @@ func show_state(s: RunState) -> void:
 	%Ignite.text = Db.text("gioco.accendi") if lit == s.light_mode else Db.text("gioco.accendi.luce") % Db.text("luce.%s" % lit)
 	for row in band_rows:
 		row.show_state(s)
+	dark_row.visible = s.char_order.any(func(id: StringName) -> bool: return Db.character(id).fascia == Bands.DARK)
+	if dark_row.visible:
+		dark_row.show_state(s)
 	%Cards.show_state(s)
 	%Artifact.visible = s.artifact != &""
 	if s.artifact != &"":

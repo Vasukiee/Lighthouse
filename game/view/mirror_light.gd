@@ -65,7 +65,7 @@ func advance(delta: float, c: Combat, views: Dictionary[int, EnemyView], turns: 
 	for e in c.enemies:
 		if e.kind == KIND and e.uid in views and views[e.uid].is_dancing() and found.size() < MOST:
 			var at := views[e.uid].dance_centre()
-			var lit := clampf((c.light + ENTER_M / 2.0 - e.r) / ENTER_M, 0.0, 1.0)
+			var lit := 0.0 if c.light <= 0.0 else clampf((c.light + ENTER_M / 2.0 - e.r) / ENTER_M, 0.0, 1.0)
 			found.append(Vector4(at.x, at.y, BALL_PX[views[e.uid].look], lit))
 	if not found.is_empty():
 		_balls = found
