@@ -362,6 +362,7 @@ func test_whole_campaign() -> void:
 	await _win()
 	await _read_if_any(last, &"dopo")
 	await _pass_credits()
+	await _pass_unlocks()
 	ok(_main.screen is ResultScreen)
 	eq([_main.screen.get_node("%Next").visible, _main.screen.get_node("%Retry").visible], [false, false])
 	await _tap_on(_main.screen.get_node("%Campaign"))

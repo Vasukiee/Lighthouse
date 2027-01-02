@@ -37,7 +37,9 @@ func show_state(c: Combat, on: bool) -> void:
 	%Fossa.visible = has_button
 	%Hint.visible = not has_button
 	%Auto.visible = ordered
-	if has_button:
+	if has_button and kind == &"amo" and c is Duel and (c as Duel).is_open():
+		_show_line(c as Duel)
+	elif has_button:
 		_show_button(c.attacks, kind, ordered)
 	else:
 		%Hint.text = Db.text("ordini.%s.%s" % [Db.character(c.state.active()).abilita.id, "attivo" if ordered else "guida"]
@@ -98,6 +100,20 @@ func _show_button(attacks: Attacks, kind: StringName, by_hand: bool) -> void:
 	var state := "automatica" if not by_hand else ("pronta" if ready else "ricarica")
 	%FossaTitle.text = Db.text("ordini.%s.%s" % [kind, state])
 	%FossaNote.text = Db.text("ordini.%s.%s" % [kind, REASONS[_refusal] if _refusal != &"" else state + ".nota"])
+
+
+## Nel duello il pulsante molla la lenza, e si riempie mentre torna tesa.
+func _show_line(duel: Duel) -> void:
+	_refusal = &""
+	var line := duel.line()
+	var taut := line == Sfuggita.TAUT
+	%Charge.value = 1.0 if taut else 1.0 - duel.line_left() if line != &"" else 0.0
+	%Charge.theme_type_variation = &"ChargeReady" if taut else &"Charge"
+	%Fossa.theme_type_variation = &"ActiveCell" if taut else &""
+	%FossaTitle.theme_type_variation = &"Warm" if taut else &""
+	var state: StringName = line if line != &"" else &"secca" if duel.is_right_moment() else &"attesa"
+	%FossaTitle.text = Db.text("ordini.lenza.%s" % state)
+	%FossaNote.text = Db.text("ordini.lenza.%s.nota" % state)
 
 
 func _enable(on: bool) -> void:

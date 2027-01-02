@@ -8,7 +8,7 @@ const TEAM: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
 const SAVES_0_5_1 := "res://tests/salvataggi/versione_2_0.5.1_%s.dat"
 const FREE_ONLY: Array[StringName] = [&"alba", &"cambio_della_guardia", &"mai_troppa_luce", &"mani_pulite", &"tre_firme",
 		&"niente_mura", &"mai_colpito"]
-const EMPTY := {vinte = {normale = {}, esperto = {}}, sconfitte = {}, lette = {}, finita = -1, ossa = false}
+const EMPTY := {vinte = {normale = {}, esperto = {}}, sconfitte = {}, lette = {}, finita = -1, ossa = false, dette = []}
 
 ## Il seme della prossima notte finita: ognuna è un'altra partita.
 var _next_seed := 100
@@ -126,7 +126,7 @@ func test_damaged_progress() -> void:
 	store.save_profile({campagna = {vinte = {normale = {1: true, 2: 4}}, sconfitte = {2: 2, 3: null},
 			lette = {1: [&"dopo", 5, &"prima", &"prima"], 2: 8}, finita = 12}})
 	eq(store.profile().campagna, {vinte = {normale = {1: true}, esperto = {}}, sconfitte = {2: 2},
-			lette = {1: [&"prima", &"dopo"]}, finita = 12, ossa = false})
+			lette = {1: [&"prima", &"dopo"]}, finita = 12, ossa = false, dette = []})
 
 
 # --- Due partite in corso ---

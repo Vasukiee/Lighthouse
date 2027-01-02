@@ -24,6 +24,11 @@ func forget_target() -> void:
 	_kept_bonus = 0.0
 
 
+## Nel duello l'amo non si lancia: la prende da solo, e un ordine molla la lenza. Resta all'eroe, vedi Duel._on_order().
+func _throw(_uid: int) -> void:
+	_c().state.standing_order = {}
+
+
 ## Dimentica la Fossa chiesta nel silenzio: si aprirebbe a vuoto appena si aprono gli occhi.
 func forget_fossa() -> void:
 	_fossa_at = null

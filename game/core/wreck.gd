@@ -4,6 +4,7 @@ extends RefCounted
 ## faro è quella della prua: lo scafo sta dietro. Dietro c'è anche la sua ombra, una striscia larga quanto lui: chi è lì è al buio
 ## e niente lo tocca, nemmeno un'esplosione. A metà salute affonda: finché è al largo non si può
 ## colpire, e i suoi oblò si accendono uno alla volta. Accesi tutti torna, e non affonda più.
+## Se si sono svuotate delle navi, mentre è al largo il mare si riprende la luce: la lampada si spegne e poi si riaccende da sola.
 ## Appartiene a un Combat, che lo fa avanzare. Lo stesso fa `veloce/lampo.cpp`: una regola cambiata qui va cambiata anche lì.
 
 const SHIP := &"relitto"
@@ -24,6 +25,10 @@ var mended := 0.0
 var _combat: WeakRef
 ## Da quanto è al largo.
 var _away_t := 0.0
+## Quando si spegne la lampada, contando da che è al largo, e per quanto: 0 se resta accesa.
+var _dark_from_s := 0.0
+var _dark_s := 0.0
+var _is_dark := false
 ## Quali ondate ha già mandato, e quanti Rematori ci sono in ognuna.
 var _sent: Array[bool] = []
 var _rowers: Array[int] = []
@@ -33,6 +38,9 @@ func _init(c: Combat) -> void:
 	_combat = weakref(c)
 	_rowers = rowers(c.state)
 	_sent.resize(_rowers.size())
+	_dark_s = Ships.dark_s(c.state)
+	if _dark_s > 0.0:
+		_dark_from_s = Nights.rule(c.state.night, &"navi").buio.oblo * Db.boss(SHIP).affonda.oblo_s
 
 
 ## Vero se con lui arrivano i suoi. Se nei dati non ha ondate arrivano le creature comuni, come con ogni altro boss.
@@ -90,11 +98,25 @@ func step() -> void:
 		ship.portholes = lit
 		if lit >= data.affonda.oblo:
 			_rise()
+	_look_at_lamp()
 	for i: int in data.ondate.size():
 		if not _sent[i] and _is_due(data.ondate[i]):
 			_send(i)
 	if ship.r <= data.escono_a_m + Combat.EPSILON:
 		_uncover()
+
+
+## Vero se adesso la lampada è spenta.
+func is_dark() -> bool:
+	return _is_dark
+
+
+func _look_at_lamp() -> void:
+	var is_out := part == AWAY and _away_t + Combat.EPSILON >= _dark_from_s and _away_t + Combat.EPSILON < _dark_from_s + _dark_s
+	if is_out == _is_dark:
+		return
+	_is_dark = is_out
+	_c().emit_event({type = &"dark", uid = 0, duration_s = _dark_s} if is_out else {type = &"relit", uid = 0})
 
 
 ## Vero se `e` è nella sua ombra, al buio anche dove la luce arriva.

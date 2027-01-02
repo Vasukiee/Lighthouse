@@ -86,7 +86,7 @@ static func _in_reach(c: Combat) -> Array[Enemy]:
 	var s := c.state
 	match s.artifact:
 		&"campana":
-			return c.enemies.filter(func(e: Enemy) -> bool: return c.band_of(e) == &"cuore")
+			return c.enemies.filter(c.is_near)
 		&"razzo":
 			return c.enemies.filter(func(e: Enemy) -> bool:
 				var reach: float = c.light + c.attacks.beyond_light_m() + Db.artifact(&"razzo").oltre_luce_m
@@ -124,7 +124,7 @@ static func apply(c: Combat) -> void:
 		&"campana":
 			var data := Db.artifact(&"campana")
 			for e in c.enemies:
-				if c.band_of(e) == &"cuore":
+				if c.is_near(e):
 					c.push(e, data.spinta_boss_m if e.is_boss else data.spinta_m)
 		&"catrame":
 			c.state.hp = minf(c.state.max_hp(), c.state.hp + Db.artifact(&"catrame").salute)

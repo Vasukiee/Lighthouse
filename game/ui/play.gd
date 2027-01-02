@@ -28,6 +28,8 @@ enum Moment { PREP, START, FIGHT, END }
 const START_S := 1.3
 ## Quanto resta scritto che arriva chi era sulla nave, da quando parte.
 const AMBUSH_S := 1.6
+## Quanto si legge almeno che la lampada si è spenta.
+const DARK_S := 2.0
 const END_S := 2.2
 const TIDE_S := 2.0
 ## Quanto si legge che l'artefatto è scattato da solo.
@@ -102,6 +104,8 @@ var _speed_before := 0
 var _dance_s := 0.0
 ## La luce sul Banco che balla.
 var _mirror: MirrorLight
+## Il coro dei Naufraghi.
+var _shanty := Shanty.new()
 ## Il suggerimento che il duello dà in questo passo, e per quanti secondi veri si legge ancora l'ultimo comparso.
 var _hint := &""
 var _hint_left := 0.0
@@ -360,21 +364,27 @@ func _exit_tree() -> void:
 		_mirror.clear()
 
 
-## Il boss che balla, e il suo brano.
+## Il boss che balla e il coro dei Naufraghi, e i loro brani. Insieme non capitano; se capitasse, si sente quello del boss.
 func _follow_dance(delta: float) -> void:
 	_dance_s += delta
 	if _combat == null:
 		if _mirror != null:
 			_mirror.clear()
+		if music != null:
+			music.set_guest(&"")
 		return
 	var song_s := music.guest_s() if music != null else _dance_s
 	var song := BossDance.follow(_combat, arena.views, song_s)
 	if _mirror == null:
 		_mirror = MirrorLight.new(arena)
 	_mirror.advance(delta, _combat, arena.views, BossDance.turns(song, song_s), arena.gentle)
+	var shanty := _shanty.follow(delta, _combat, arena.views, song_s) if song == &"" else &""
 	if music == null:
 		return
-	music.set_guest(song)
+	if shanty != &"":
+		music.set_guest(shanty, _shanty.levels())
+	else:
+		music.set_guest(song)
 	if song == BossDance.AT_SEA:
 		var away_s := _combat.wreck.away_s() + ticker.ahead_s()
 		var file_s := music.guest_file_s()
@@ -535,6 +545,8 @@ func _fight(delta: float) -> void:
 		match event.type:
 			&"tide":
 				_say(Db.text("gioco.marea"), "", TIDE_S)
+			&"dark":
+				_say(Db.text("mappe.navi.buio.arrivo"), "", maxf(DARK_S, event.duration_s))
 			&"artifact":
 				_panel.notify("", "")
 				if event.alone:
@@ -653,6 +665,11 @@ func _press_ability() -> void:
 ## Lancia l'amo a `near`, o senza nessuno lì lo prende in mano.
 func _ask_hook(near: Enemy, at: Vector2) -> void:
 	if _double_tap_left > 0.0:
+		return
+	if _is_dueling():
+		# L'amo la tiene già: un tocco, dovunque, molla la lenza se è tesa.
+		_mark_tap((_combat as Duel).line() == Sfuggita.TAUT, at if near == null else arena.views[near.uid].position)
+		_give_order({kind = &"amo", uid = 0 if near == null else near.uid})
 		return
 	var why := &""
 	if near != null and not _combat.attacks.hook_ready():
@@ -930,9 +947,10 @@ func _tell_duel(duel: Duel, number: int, hp: int, oil: int, was_beaten: bool) ->
 	if duel.won and not was_beaten:
 		var hero := Db.text("personaggi.%s.nome" % Db.nemesis(duel.nemesis).eroe)
 		lines.append(Db.text("nemesi.vinto.aspetto") % (hero[0].to_lower() + hero.substr(1)))
+		var left := Db.vigil_ids().filter(func(id: StringName) -> bool: return id not in s.nemeses.beaten)
 		if s.nemeses.beaten.is_empty():
 			lines.append(Db.text("veglia.annuncio"))
-		elif s.nemeses.beaten.size() == Db.nemesis_ids().size() - 1:
+		elif left == [duel.nemesis]:
 			lines.append(Db.text("veglia.annuncio.tutte"))
 	_verdict = [Db.text(end), "\n".join(lines)]
 	notice.release()

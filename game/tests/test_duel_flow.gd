@@ -163,8 +163,8 @@ func test_when_it_comes() -> void:
 		eq(_in_duel(5, _store(), [HERE, HERE, HERE], team).state.duel, Db.nemesis_of(hero))
 
 
-## Con il Pescatore in campo, che c'è solo a campagna finita e non ha una Nemesi, arriva il boss di sempre e si va avanti.
-func test_the_last_hero_meets_the_boss() -> void:
+## Anche il Pescatore, che c'è solo a campagna finita, ha la sua Nemesi: arriva al posto del boss, e poi si va avanti.
+func test_the_last_hero_has_his_own() -> void:
 	for place in 3:
 		_clean()
 		var store := _store()
@@ -178,10 +178,13 @@ func test_the_last_hero_meets_the_boss() -> void:
 		var c := _in_prep(number, store, [HERE, HERE, HERE], team)
 		eq([c.state.active(), c.state.nemeses.rolls.size()], [&"pescatore", 3])
 		c.ignite()
-		eq([Nemeses.is_coming(c.state), RoundGen.generate(c.state).bosses.size()], [false, 1], "round %d" % number)
+		eq([Nemeses.is_coming(c.state), RoundGen.generate(c.state).bosses.size()], [true, 0], "round %d" % number)
 		_to_the_end(c)
 		c.finish_combat()
-		eq([c.combat is Duel, c.state.duel], [false, &""])
+		eq([c.combat is Duel, c.state.duel], [true, &"sfuggita"])
+		c.combat.finished = true
+		c.combat.won = true
+		c.finish_combat()
 		ok(c.state.phase == &"won" if number == 15 else c.state.round == number + 1, "round %d: %s" % [number, c.state.phase])
 		if number < 15:
 			eq(_resumed().state.to_dict(), c.state.to_dict())
@@ -828,7 +831,7 @@ func test_hints() -> void:
 func test_data() -> void:
 	eq(Db.validate(), PackedStringArray())
 	Db.override("nemesi.lungo.eroe", "becchino")
-	eq(Array(Db.validate()), ["nemesi: becchino deve averne una", "nemesi: guardiano deve averne una"])
+	eq(Array(Db.validate()), ["nemesi: becchino ne ha più di una", "nemesi: guardiano deve averne una"])
 	Db.override("nemesi.regole.olio", 1.5)
 	eq(Db.validate().size(), 3)
 	Db.reset()

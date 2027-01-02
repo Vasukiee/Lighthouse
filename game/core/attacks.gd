@@ -580,9 +580,9 @@ func can_trap(e: Enemy) -> bool:
 
 
 ## Fin dove colpisce l'eroe oltre la luce, in metri. Occhio nel buio e il Razzo si sommano: da soli arrivano
-## uguale, e con la carta il Razzo non servirebbe a niente.
+## uguale, e con la carta il Razzo non servirebbe a niente. A lampada spenta arriva solo il Razzo, che fa luce da sé.
 func beyond_light_m() -> float:
-	return (Db.card(&"occhio_nel_buio").oltre_luce_m if _synergy_on(&"occhio_nel_buio") else 0.0) \
+	return (Db.card(&"occhio_nel_buio").oltre_luce_m if _c().light > 0.0 and _synergy_on(&"occhio_nel_buio") else 0.0) \
 			+ (Db.artifact(&"razzo").oltre_luce_m if _c().is_artifact_on(&"razzo") else 0.0)
 
 

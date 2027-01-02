@@ -10,13 +10,14 @@ const SHEET := "res://art/nemesi_%s_%s.png"
 const POSES := "res://art/nemesi_%s.json"
 ## Quanto stanno i piedi sotto `position`, dove tocca il dito e dove arrivano i colpi: a metà del corpo. Solo il
 ## Risepolto è posato lì: la terra che si muove è il punto in cui va aperta la Fossa.
-const FEET_PX := {&"risepolto": 8.0, &"riflessa": 37.0, &"lungo": 14.0, &"scucito": 33.0, &"pezzo": 5.0}
+const FEET_PX := {&"risepolto": 8.0, &"riflessa": 37.0, &"lungo": 14.0, &"scucito": 33.0, &"pezzo": 5.0, &"sfuggita": 0.0}
 ## Quanto sta sopra `position` il punto in cui si vedono arrivare i colpi, e quanto sta in alto il Marchio.
 const HIT_UP_PX := {&"risepolto": 22.0}
-const MARK_UP_PX := {&"risepolto": 72.0, &"riflessa": 46.0, &"lungo": 28.0, &"scucito": 45.0, &"pezzo": 14.0}
+const MARK_UP_PX := {&"risepolto": 72.0, &"riflessa": 46.0, &"lungo": 28.0, &"scucito": 45.0, &"pezzo": 14.0,
+		&"sfuggita": 30.0}
 ## Le pose con gli occhi bene aperti.
 const STARES := {&"risepolto": &"cammina", &"riflessa": &"ferma", &"lungo": &"fila_vicino", &"scucito": &"aperto",
-		&"pezzo": &"striscia"}
+		&"pezzo": &"striscia", &"sfuggita": &"nuota"}
 ## Metà del riquadro di chi è fissato.
 const TARGET_HALF := {&"riflessa": Vector2(21, 42), &"scucito": Vector2(44, 38)}
 ## Gli occhi si aprono al buio, e il corpo si vede dopo: da quando a quando, in secondi veri.
@@ -160,6 +161,8 @@ func show_duel(duel: Duel, e: Enemy, alpha: float) -> void:
 			_show_lungo(since, angle - e.angle)
 		&"scucito":
 			_show_scucito(since, duel.t)
+		&"sfuggita":
+			_show_sfuggita(since)
 		_:
 			_show_piece(since)
 	mark.visible = marked and body.visible and pose.pose != &"terra"
@@ -242,7 +245,7 @@ func death_left_s() -> float:
 
 ## Vero se il colpo al faro è quello pesante, da vicino.
 func is_striking() -> bool:
-	return kind in [&"risepolto", &"lungo"] and pose.get("pose") == &"colpisce"
+	return kind in [&"risepolto", &"lungo", &"sfuggita"] and pose.get("pose") == &"colpisce"
 
 
 # --- Una per ogni Nemesi ---
@@ -341,6 +344,21 @@ static func gesture_row(what: StringName, count: int) -> StringName:
 	var rows := {&"perde": {0: &"perde_0", 2: &"perde_2", 4: &"perde", 6: &"perde_6", 8: &"perde_8"},
 			&"ricuce": {2: &"ricuce_2", 4: &"ricuce_4", 6: &"ricuce"}}
 	return rows[what].get(count, &"")
+
+
+## Guarda sempre il faro, anche quando torna al largo: dalla luce esce la testa, il resto si perde nel buio.
+func _show_sfuggita(since: float) -> void:
+	var row: StringName = &"nuota" if pose.pose == &"torna" else pose.pose
+	_put(0, row, _frame(row, since) if _sheet.poses[row].ripete else _stretched(row, since, pose.length_s),
+			Vector2.ZERO, position.x > 0.0)
+
+
+## Dove le si attacca la lenza, nelle unità del campo.
+func mouth() -> Vector2:
+	# La chiede l'arena solo finché c'è la lenza: lì la posa è sempre una riga del foglio.
+	var row: Dictionary = _sheet.poses[pose.pose]
+	var from: Vector2 = Vector2(row.bocca[0], row.bocca[1]) - _sheet.feet
+	return position + Vector2(-from.x if body.flip_h else from.x, from.y + FEET_PX[kind])
 
 
 func _show_piece(since: float) -> void:

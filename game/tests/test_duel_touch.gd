@@ -20,6 +20,10 @@ func test_scucito() -> void:
 	await _all_ends(&"scucito")
 
 
+func test_sfuggita() -> void:
+	await _all_ends(&"sfuggita")
+
+
 func _all_ends(id: StringName) -> void:
 	_hide_texts = true
 	for number: int in [5, 10, 15]:
@@ -141,6 +145,13 @@ func _until(condition: Callable) -> void:
 ## Un tocco dov'è lei, o il pulsante della Fossa: l'ordine arriva.
 func _touch_her(id: StringName, label: String) -> void:
 	var play := _play()
+	if id == &"sfuggita":
+		# Un tocco dovunque molla la lenza, e non resta un ordine.
+		_until(func() -> bool: return _duel().line() == Sfuggita.TAUT)
+		_tap(play.arena.global_position + Vector2(20, 70))
+		_frames(0.1)
+		eq([_duel().line(), _main.controller.has_order()], [Sfuggita.LOOSE, false], label)
+		return
 	if id == &"risepolto":
 		_tap(play.get_node("%Panel").get_node("%Commands").get_node("%Fossa").get_global_rect().get_center())
 	else:

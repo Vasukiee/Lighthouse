@@ -13,6 +13,7 @@ func _progress(profile: Dictionary, won: int, aided: Array[int] = []) -> Diction
 	for night in range(1, won + 1):
 		profile.campagna.vinte[Campaign.NORMAL][night] = night in aided
 		profile.campagna.lette[night] = Campaign.PARTS.duplicate()
+	profile.campagna.dette = Campaign.unlocks(profile)
 	# Dopo qualche notte le creature si sono viste tutte.
 	if won > 0:
 		for kind in Bestiary.ids():
@@ -76,3 +77,9 @@ func _pass_credits() -> void:
 	ok(_main.screen is CreditsScreen, "i titoli di coda")
 	for i in 2:
 		await _tap_on(_main.screen.get_node("%Tap"))
+
+
+## Cosa si è aperto: si legge e si va avanti.
+func _pass_unlocks() -> void:
+	ok(_main.screen is UnlocksScreen, "cosa si è aperto")
+	await _tap_on(_main.screen.get_node("%Close"))

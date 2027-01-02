@@ -37,5 +37,12 @@
 		"sciame": 8, "stacco_m": 1.5, "ventaglio_gradi": 85, "pezzo_m_s": 1.2, "sbanda": 0.12, "varia": 0.15,
 		"carica_s": 0.6, "colpo": 0.04, "colpo_cresce": 1.3, "colpo_max": 0.05, "ritorno_m_s": 3.5, "cuce_m": 0.6, "ricuce": 0.03,
 		"disfa_s": 0.6, "tardi_s": 1, "chiuso": 0.05
+	},
+	"sfuggita": {
+		"eroe": "pescatore", "momenti": 3.6, "occhi": {"colore": "3fd0c8"},
+		"giro": 0.92, "gira_m_s": 1.6, "attesa_s": [1.5, 3.5], "scatto_s": 0.6, "morso_m": 6.2,
+		"primo_tira_s": [1.2, 2.6], "tira_s": [0.8, 3.4], "riavvolge_m_s": 1, "trema_s": 1.3, "strappo_s": 0.4, "strappo_m_s": 2.2,
+		"molla_s": 1.2, "fuga_m_s": 0.8, "secca_m": 2.4, "secca_s": 4,
+		"corsa_s": 0.9, "braccio_m": 1.6, "colpo_avviso_s": 0.4, "dopo_colpo_s": 0.4, "torna_s": 1.2, "colpo": 0.6, "colpo_prima": 0.45
 	}
 }

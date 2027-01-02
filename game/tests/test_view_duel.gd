@@ -1,5 +1,5 @@
 extends TestCase
-## I duelli sul campo: ciò che l'arena mostra di ognuna delle quattro Nemesi, dal silenzio alla fine.
+## I duelli sul campo: ciò che l'arena mostra di ognuna delle Nemesi, dal silenzio alla fine.
 
 const FRAME := 1.0 / 60.0
 const TEAM: Array[StringName] = [&"becchino", &"veggente", &"guardiano"]
@@ -9,7 +9,7 @@ var _arenas: Array[Arena] = []
 var _owed := 0.0
 
 
-## Tutte e quattro, fino in fondo: battute e no. Alla fine non resta nessuno e la luce è com'era.
+## Tutte, fino in fondo: battute e no. Alla fine non resta nessuno e la luce è com'era.
 func test_every_duel_to_the_end() -> void:
 	for id in Db.nemesis_ids():
 		for win: bool in [true, false]:
@@ -213,6 +213,50 @@ func test_ending_does_not_name_them() -> void:
 	ok(&"risepolto" not in met.kinds)
 	ending.free()
 	_clear()
+
+
+## La lenza dice tutto da sola, anche ferma e con meno lampi: dritta se tira, a onde se trema, curva da un lato se è molle.
+func test_the_line_of_sfuggita() -> void:
+	for gentle: bool in [false, true]:
+		var d := _duel(&"sfuggita")
+		var arena := await _arena(d)
+		arena.gentle = gentle
+		var shapes := {}
+		var released := false
+		while shapes.size() < 3 and d.t < 30.0:
+			_play(arena, d, Combat.TICK)
+			if d.is_open() and d.pose_of(d.main).pose == &"trema" and d.pose_of(d.main).time_s > 0.6 and not released:
+				released = true
+				d.attacks.obey({kind = &"amo", uid = 0})
+			var line := arena.effects.fish_line
+			eq(line.is_empty(), not d.is_open() or d.line() == &"")
+			if line.is_empty():
+				continue
+			var view := arena.views[d.main.uid] as NemesisView
+			ok(line[0].distance_to(view.position) < 48.0, "parte dalla bocca")
+			shapes[line[1]] = Effects.fish_line_points(line[0], line[1], line[3])
+		eq(shapes.size(), 3, str(shapes.keys()))
+		var wide := {}
+		for shape: StringName in shapes:
+			var points: PackedVector2Array = shapes[shape]
+			var way := (points[-1] - points[0]).normalized()
+			var sides := Array(points).map(func(point: Vector2) -> float: return way.cross(point - points[0]))
+			wide[shape] = [sides.max() > 2.0, sides.min() < -2.0]
+		eq([wide[&"tesa"], wide[&"trema"], wide[&"molle"].count(true)], [[false, false], [true, true], 1])
+	_clear()
+
+
+## Da ogni parte del faro, anche quasi sopra o sotto: molle si scosta da un lato solo, e se può verso il basso.
+func test_a_loose_line_shows_from_every_side() -> void:
+	for degrees in range(0, 360, 5):
+		for far: float in [25.0, 60.0]:
+			var tip := Vector2.from_angle(deg_to_rad(degrees)) * far
+			var points := Effects.fish_line_points(tip, &"molle", 0.0)
+			var way := (points[-1] - points[0]).normalized()
+			var sides := Array(points).map(func(point: Vector2) -> float: return absf(way.cross(point - points[0])))
+			near(sides.max(), Effects.SAG_PX, 0.5, "%d gradi" % degrees)
+			var height: float = Array(points).reduce(func(sum: float, point: Vector2) -> float: return sum + point.y, 0.0) / points.size()
+			ok(height > (points[0].y + points[-1].y) / 2.0 - Effects.SAG_PX * Effects.UPRIGHT, "%d gradi: sale" % degrees)
 
 
 func test_eyes_to_show_elsewhere() -> void:

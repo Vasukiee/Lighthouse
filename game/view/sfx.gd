@@ -24,6 +24,9 @@ const ARTIFACTS: Dictionary[StringName, StringName] = {
 ## I suoni delle Nemesi stanno a parte: verso_ID quando si aprono gli occhi, momento_ID quando riesce il momento
 ## giusto, morte_ID. Si leggono solo quando comincia un duello.
 const NEMESIS := "nemesi/%s_%s"
+## La lenza della Sfuggita: quando comincia a tremare, quando si molla e quando si spezza.
+const LINE: Dictionary[StringName, StringName] = {&"line_shakes": &"nemesi/lenza_trema", &"line_runs": &"nemesi/lenza_corre",
+		&"line_breaks": &"nemesi/lenza_spezzata"}
 ## Chi colpisce con il suono di un altro.
 const SAME_HIT: Dictionary[StringName, StringName] = {&"cerusico": &"veggente"}
 ## Senza voci libere, questi e i versi dei boss prendono il posto di un suono qualunque.
@@ -162,7 +165,7 @@ func stop_effects() -> void:
 
 
 ## Suona `id`, il nome del file senza estensione. `pan` va da -1, sinistra, a 1; `db` è il volume. `pitch` vale solo per
-## un suono importante: gli altri ne hanno già uno a caso.
+## un suono importante e per la lenza: gli altri ne hanno già uno a caso.
 ## Se non c'è posto, o ce ne sono già troppi uguali, il suono si perde.
 func play(id: StringName, pan := 0.0, db := 0.0, pitch := 1.0) -> void:
 	var is_cry := id.begins_with("verso_")
@@ -180,7 +183,7 @@ func play(id: StringName, pan := 0.0, db := 0.0, pitch := 1.0) -> void:
 	voice.panner.pan = pan
 	# Spostando un suono mono il lato vicino raddoppia: così invece resta com'era e si abbassa l'altro.
 	voice.player.volume_db = db - linear_to_db(1.0 + absf(pan))
-	voice.player.pitch_scale = pitch if id in IMPORTANT else randf_range(1.0 - PITCH_SPREAD, 1.0 + PITCH_SPREAD)
+	voice.player.pitch_scale = pitch if id in IMPORTANT or id in LINE.values() else randf_range(1.0 - PITCH_SPREAD, 1.0 + PITCH_SPREAD)
 	voice.player.stream = _streams[id]
 	voice.player.play()
 
@@ -195,6 +198,9 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 		if combat is Duel:
 			for part: String in ["verso", "momento", "morte"]:
 				_load(NEMESIS % [part, combat.nemesis])
+			if combat is Sfuggita:
+				for id: StringName in LINE.values():
+					_load(id)
 	for e in combat.enemies:
 		_known[e.uid] = e
 	# Ogni suono parte una volta sola per chiamata: copie identiche insieme fanno solo più rumore.
@@ -243,6 +249,12 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 				_play_at(&"fossa", _known.get(event.uids[0]), started)
 			&"hook":
 				_play_at(&"amo", enemy, started, Pace.CROWD_GAP_S)
+			&"line_taken":
+				_play_at(&"amo", enemy, started)
+			&"line_shakes", &"line_runs", &"line_breaks":
+				# A ×2 trema per metà del tempo: il suono corre con lei.
+				stop(LINE[&"line_shakes"])
+				_play_at(LINE[event.type], enemy, started, 0.0, float(pace.speed) if event.type == &"line_shakes" else 1.0)
 			&"tower_hit":
 				# Il faro è al centro, da qualunque lato arrivi il colpo.
 				_play_at(&"faro_colpito", null, started, Pace.CROWD_GAP_S)
@@ -253,6 +265,9 @@ func react(events: Array[Dictionary], combat: Combat) -> void:
 				_play_at(&"affonda", enemy, started)
 			&"rise":
 				_play_at(&"riemerge", enemy, started)
+			&"dark":
+				# Il mare spegne la lampada in un soffio.
+				_play_at(&"soffio", null, started)
 			&"porthole":
 				# Ogni oblò che si accende è un poco più alto: si sente che sta per tornare.
 				_play_at(&"oblo", enemy, started, Pace.PORTHOLE_GAP_S, 1.0 + PORTHOLE_RISE * (event.count - 1))

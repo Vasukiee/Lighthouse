@@ -157,6 +157,8 @@ var _hand_places := PackedVector2Array()
 var _death: BossDeath
 ## Il suo ballo: c'è solo finché balla.
 var _dance: BossDance
+## Il boccale di chi canta, vedi Shanty.
+var _singer: Singer
 ## Per quale posto e quale luce sono già sistemate.
 var _placed_for := Vector3.INF
 
@@ -559,6 +561,28 @@ func stop_dancing() -> void:
 		_dance.leave(self)
 		_dance.queue_free()
 		_dance = null
+
+
+## Canta, a tanti battiti dall'inizio del brano. Va chiamato una volta sola dopo ogni animate(). Chi è sorpreso si ferma.
+func sing(beats: float) -> void:
+	var is_still := is_startled()
+	_hold_mug(Singer.Pose.LOW if is_still else Singer.pose_at(beats))
+	if not is_still:
+		var sway := Singer.sway_at(beats)
+		body.position += sway
+		eyes.position += sway
+
+
+## Il canto è finito, e il faro è loro: il boccale resta in alto.
+func toast() -> void:
+	_hold_mug(Singer.Pose.HIGH)
+
+
+func _hold_mug(pose: Singer.Pose) -> void:
+	if _singer == null:
+		_singer = Singer.new()
+		body.add_child(_singer)
+	_singer.show_pose(pose, self)
 
 
 ## Per quanto ancora lo si guarda morire, in secondi: 0 per chi sfuma e basta.

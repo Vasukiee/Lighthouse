@@ -92,6 +92,14 @@ const HARPOON_BACK_PX := 14.0
 ## Quanto ci mette l'amo ad arrivare, in secondi, e di quanto cede la lenza quando si allenta.
 const CAST_S := 0.1
 const SLACK_PX := 12.0
+## La lenza della Sfuggita: quanto pende quando è molle, quanto si scosta mentre trema, quanto è lunga un'onda, e quante
+## ne passano al secondo. Con meno lampi l'onda si muove più piano, ma resta larga uguale: la forma dice tutto da sola.
+const SAG_PX := 15.0
+const UPRIGHT := 0.2
+const QUIVER_PX := 5.0
+const QUIVER_LONG_PX := 15.0
+const QUIVERS_PER_S := 7.0
+const GENTLE_QUIVER := 4.0
 ## Le maglie della rete: quanto sono larghe, e da quanto più grande cala addosso, nella prima parte del suo tempo.
 const MESH_PX := 6.0
 const NET_FALLS := 0.2
@@ -119,6 +127,9 @@ var ropes: Array[Array] = []
 
 ## Le lenze tese: dov'è chi è agganciato, e da quanti secondi.
 var lines: Array[Array] = []
+## La lenza che tiene la Sfuggita: [la sua bocca, tesa, trema o molle, da quanto l'ha presa, il tempo di chi la mostra].
+## Vuoto se non ce n'è.
+var fish_line := []
 ## Le reti addosso: dov'è chi è preso, metà della sua misura, e a che punto è, da 0 a 1.
 var nets: Array[Array] = []
 ## Chi è legato dalla cima: dov'è, metà della sua misura, e quanto si vede, da 0 a 1.
@@ -262,6 +273,7 @@ func clear() -> void:
 	breaths.clear()
 	ropes.clear()
 	lines.clear()
+	fish_line = []
 	nets.clear()
 	moorings.clear()
 	queue_redraw()
@@ -311,6 +323,8 @@ func _draw() -> void:
 		_draw_mooring(mooring[0], mooring[1], mooring[2])
 	for line in lines:
 		_draw_line_to(line[0], 1.0 if gentle else minf(1.0, line[1] / CAST_S), minf(1.0, line[1] / CAST_S) if gentle else 1.0)
+	if not fish_line.is_empty():
+		_draw_fish_line(fish_line[0], fish_line[1], fish_line[2], fish_line[3])
 	if direction != null:
 		_draw_direction(direction)
 	if target_at != null:
@@ -551,6 +565,34 @@ func _draw_line_to(at: Vector2, flown: float, alpha: float) -> void:
 	draw_line(LANTERN, tip, Color(TAR, 0.55 * alpha), 3.0)
 	draw_line(LANTERN, tip, Color(SALT, 0.95 * alpha), 1.0)
 	_draw_hook(tip, way, alpha)
+
+
+## Le tre forme si distinguono anche ferme, da qualunque parte stia lei: dritta, a onde, curva da un lato solo.
+func _draw_fish_line(mouth: Vector2, state: StringName, since: float, time: float) -> void:
+	var tip := LANTERN.lerp(mouth, 1.0 if gentle else minf(1.0, since / CAST_S))
+	var points := fish_line_points(tip, state, time / (GENTLE_QUIVER if gentle else 1.0))
+	var is_shaking := state == &"trema"
+	draw_polyline(points, Color(TAR, 0.75), 5.0 if is_shaking else 4.0)
+	draw_polyline(points, PALE if is_shaking else SALT, 2.0)
+	_draw_hook(tip, (tip - points[-2]).normalized(), 1.0)
+
+
+static func fish_line_points(tip: Vector2, state: StringName, time: float) -> PackedVector2Array:
+	var length := LANTERN.distance_to(tip)
+	var side := (tip - LANTERN).normalized().orthogonal()
+	# Molle pende dal lato che va più in basso. Quasi verticale non ne ha uno: si piega sempre dalla stessa parte.
+	var hang := side * (signf(side.y) if absf(side.y) > UPRIGHT else signf(side.x))
+	var parts := 1 if state == &"tesa" else maxi(12, int(length / 3.0))
+	var points := PackedVector2Array()
+	for i in parts + 1:
+		var along := float(i) / parts
+		var off := Vector2.ZERO
+		if state == &"trema":
+			off = side * QUIVER_PX * sqrt(sin(along * PI)) * sin(TAU * (along * length / QUIVER_LONG_PX - time * QUIVERS_PER_S))
+		elif state == &"molle":
+			off = hang * SAG_PX * sin(along * PI)
+		points.append(LANTERN.lerp(tip, along) + off)
+	return points
 
 
 ## L'amo: la curva guarda indietro, verso il faro.

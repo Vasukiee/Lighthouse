@@ -212,7 +212,7 @@ func test_mai_colpito_replaces_the_old_one() -> void:
 					&"mani_pulite": {seed = 7, read = true}},
 			last_heroes = [&"guardiano"] as Array[StringName], full_bars = [&"becchino"] as Array[StringName],
 		},
-		nemesi = Nemeses.read({}), veglia = Vigil.read({}), campagna = {vinte = {normale = {1: false}, esperto = {}}, sconfitte = {2: 1}, lette = {1: [&"prima", &"dopo"]}, finita = 8, ossa = false},
+		nemesi = Nemeses.read({}), veglia = Vigil.read({}), campagna = {vinte = {normale = {1: false}, esperto = {}}, sconfitte = {2: 1}, lette = {1: [&"prima", &"dopo"]}, finita = 8, ossa = false, dette = []},
 		settings = {volume = 0.5}, tutorial_seen = true,
 	}
 	store.save_profile(profile)

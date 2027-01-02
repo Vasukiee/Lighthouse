@@ -110,6 +110,14 @@ static func crew(s: RunState) -> int:
 	return total
 
 
+## Per quanti secondi il mare si riprende la luce nell'ultimo round, con il Relitto al largo: tanti per ogni nave svuotata. Gli
+## agguati e le navi del patto non contano. Lo fa succedere Wreck.
+static func dark_s(s: RunState) -> float:
+	var looted: int = s.map.opened.keys().filter(func(number: int) -> bool:
+		return offered(s, number)[s.map.opened[number]].crew > 0).size()
+	return looted * Nights.rule(s.night, &"navi").buio.secondi if looted > 0 else 0.0
+
+
 ## In quanti round si è aperta quella con più lune.
 static func brightest_opened(s: RunState) -> int:
 	return s.map.opened.keys().filter(func(number: int) -> bool:

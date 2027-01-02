@@ -12,6 +12,10 @@ const DIR := "res://audio/musica/"
 const TRACKS: Array[StringName] = [&"lampada", &"nebbia", &"turno", &"fondale", &"isola"]
 ## Chi ha un brano suo: quando è il suo turno si sente sempre quello, e agli altri non capita mai.
 const OWN: Dictionary[StringName, StringName] = {&"pescatore": &"lenza"}
+## Brano in più tracce → i file, lunghi uguali: suonano insieme, e ognuna ha il suo volume, vedi set_guest().
+const PARTS: Dictionary[StringName, Array] = {
+	&"coro": [&"coro/ultimo", &"coro/seconda", &"coro/bassi", &"coro/coro", &"coro/passi"],
+}
 const BUS := &"Musica"
 ## I temi dei duelli: il numero, da 1 a Nemeses.THEMES, e di chi è lo strumento che si sente. Cominciano con un'apertura,
 ## che nel giro dopo non torna: `loop_offset` nell'import.
@@ -20,6 +24,8 @@ const THEME_PATH := DIR + "nemesi/tema_%d_%s.ogg"
 const THEME_FADE_S := 1.2
 ## Quanto ci mette la musica a lasciare il posto al brano di un boss che balla, e poi a riprenderselo.
 const GUEST_FADE_S := 0.8
+## Quanto ci mette una traccia a tacere o a entrare: una voce che si strozza.
+const PART_FADE_S := 0.14
 ## Come il limite dei suoni: insieme non superano il massimo, nemmeno mentre due brani si incrociano.
 const LIMIT_DB := -6.0
 ## Quanto ci mettono mare e musica, o due brani, a darsi il cambio.
@@ -72,6 +78,9 @@ var _guest: Track
 var _guest_id := &""
 ## Quanto il suono arriva dopo. Chiederlo costa: si fa una volta per brano.
 var _guest_late_s := 0.0
+## Se il brano è in più tracce: quanto si sente ognuna, e quanto si deve sentire.
+var _parts: Array[float] = []
+var _wanted_parts: Array[float] = []
 
 
 ## Il file di un tema.
@@ -185,9 +194,14 @@ func theme_player() -> AudioStreamPlayer:
 
 
 ## Il brano di un boss che balla, dall'inizio e subito a piena forza; con &"" torna quello di prima. Si può ripetere a ogni
-## fotogramma. Vale solo mentre si sente la musica della partita.
-func set_guest(id: StringName) -> void:
-	if mode != Mode.MUSIC or id == _guest_id:
+## fotogramma. Vale solo mentre si sente la musica della partita. `parts`, da 0 a 1, è quanto si sente ogni traccia di chi è
+## in PARTS: cambia anche mentre suona.
+func set_guest(id: StringName, parts: Array[float] = []) -> void:
+	if mode != Mode.MUSIC:
+		return
+	if id != &"":
+		_wanted_parts = parts
+	if id == _guest_id:
 		return
 	_guest_id = id
 	_fade_s = GUEST_FADE_S
@@ -196,7 +210,9 @@ func set_guest(id: StringName) -> void:
 			_guest = Track.new()
 			_guest.player.bus = BUS
 			add_child(_guest.player)
-		_guest.player.stream = load(path_of(id))
+		_guest.player.stream = _together(PARTS[id]) if id in PARTS else load(path_of(id))
+		_parts = parts.duplicate()
+		_apply_parts()
 		_guest.level = 1.0
 		_guest_late_s = AudioServer.get_output_latency()
 		_guest.player.play()
@@ -232,7 +248,16 @@ func advance(delta: float) -> void:
 	if mode == Mode.MUSIC or is_theme_on():
 		var paused := sfx != null and sfx.paused
 		_pause_level = move_toward(_pause_level, PAUSED_LEVEL if paused else 1.0, delta / PAUSED_FADE_S)
+	if _parts != _wanted_parts:
+		for i in _parts.size():
+			_parts[i] = move_toward(_parts[i], _wanted_parts[i], delta / PART_FADE_S)
+		_apply_parts()
 	_apply()
+
+
+## Quanto si sente adesso ogni traccia del brano, se ne ha più d'una.
+func guest_parts() -> Array[float]:
+	return _parts
 
 
 func track_level(index: int) -> float:
@@ -290,6 +315,20 @@ func _apply() -> void:
 		if _guest.level == 0.0:
 			_guest.player.stop()
 		_guest.player.stream_paused = _in_background
+
+
+## Le tracce di un brano come un suono solo: non possono andare fuori tempo tra loro.
+static func _together(ids: Array) -> AudioStreamSynchronized:
+	var result := AudioStreamSynchronized.new()
+	result.stream_count = ids.size()
+	for i in ids.size():
+		result.set_sync_stream(i, load(path_of(ids[i])))
+	return result
+
+
+func _apply_parts() -> void:
+	for i in _parts.size():
+		(_guest.player.stream as AudioStreamSynchronized).set_sync_stream_volume(i, maxf(-80.0, linear_to_db(_parts[i])))
 
 
 ## A metà strada chi esce e chi entra valgono ognuno il 71%: insieme hanno sempre la stessa forza.

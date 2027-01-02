@@ -72,13 +72,14 @@ theme_override_fonts/font = ExtResource("font_titoli")
 theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1
 
-[node name="Nemeses" type="HBoxContainer" parent="Page/Column/Grid"]
+[node name="Nemeses" type="GridContainer" parent="Page/Column/Grid"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(0, 100)
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
 
 [node name="VigilRow" type="HBoxContainer" parent="Page/Column/Grid"]
 layout_mode = 2

@@ -474,6 +474,36 @@ func test_a_new_combat_forgets_the_old_one() -> void:
 	await _end()
 
 
+## La lenza trema per metà del tempo a ×2: il suono corre il doppio, e tace appena la si molla.
+func test_the_line_keeps_up_with_the_speed() -> void:
+	await _start()
+	var s := RunState.new_run(7)
+	s.char_order.assign([&"pescatore", &"becchino", &"veggente"])
+	s.round = 5
+	s.phase = &"combat"
+	s.duel = &"sfuggita"
+	for speed: int in [1, 2]:
+		var d := Duel.create(s)
+		_sfx.pace.speed = speed
+		var hear := func(pose: StringName) -> void:
+			while not d.is_open() or d.pose_of(d.main).pose != pose:
+				d.step()
+			_sfx.stop_effects()
+			_sfx.react(d.events.slice(-3), d)
+			d.events.clear()
+		hear.call(&"trema")
+		var voices := _sfx.voices_of(&"nemesi/lenza_trema")
+		eq(voices.size(), 1)
+		if voices.size() == 1:
+			near(voices[0].player.pitch_scale, speed, 0.001)
+		d.attacks.obey({kind = &"amo", uid = 0})
+		d.step()
+		_sfx.react(d.events, d)
+		eq([_sfx.voices_of(&"nemesi/lenza_trema").size(), _sfx.voices_of(&"nemesi/lenza_corre").size()], [0, 1])
+		_sfx.stop_effects()
+	await _end()
+
+
 func test_vibration_only_when_the_tower_is_hit() -> void:
 	await _start()
 	var combat := _combat(1)

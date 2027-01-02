@@ -379,9 +379,8 @@ func test_lifeline() -> void:
 		ok(not _events(c, &"tower_hit").is_empty(), "il secondo colpisce"))
 
 
-## Nel duello di un altro la rete e le sue carte non fanno nulla, e lui non ha una Nemesi.
+## Nel duello di un altro la rete e le sue carte non fanno nulla.
 func test_duels_ignore_him() -> void:
-	eq(Db.nemesis_of(&"pescatore"), &"")
 	var s := RunState.new_run(5)
 	s.char_order.assign([&"becchino", &"pescatore", &"veggente"])
 	s.cards.append_array([&"fondale_molle", &"cimitero_di_mare", &"sangue_nell_acqua"] as Array[StringName])

@@ -91,8 +91,8 @@ class FastCombat extends Combat:
 				return
 
 	func _look_at_heart() -> void:
-		heart_empty = true
-		heart_calm = true
+		heart_empty = light > 0.0
+		heart_calm = light > 0.0
 		for e in enemies:
 			if e.r <= _heart_m and e.r <= light and not is_shaded(e):
 				heart_empty = false

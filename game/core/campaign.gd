@@ -1,13 +1,14 @@
 class_name Campaign
 extends RefCounted
 ## I progressi della campagna: quali notti sono vinte, quante volte di fila si è perso e cosa si è già letto.
-## `profile` è il risultato di SaveStore.profile(). Sotto `campagna` tiene {vinte, sconfitte, lette, finita, ossa}:
+## `profile` è il risultato di SaveStore.profile(). Sotto `campagna` tiene {vinte, sconfitte, lette, finita, ossa, dette}:
 ##   vinte      difficoltà → {notte: vero se si è vinta solo con la scorta, che in Esperto non c'è}
 ##   sconfitte  notte → quante di fila
 ##   lette      notte → le parti della storia già lette, tra PARTS
 ##   finita     il seme dell'ultima notte annotata: chiudendo l'app prima che la partita si cancelli il round si
 ##              rifà, e senza questo segno una sconfitta conterebbe due volte
 ##   ossa       vero se il faro porta l'aspetto delle ossa, vedi has_bones()
+##   dette      le cose aperte che si sono già annunciate, tra unlocks()
 
 const PARTS: Array[StringName] = [&"prima", &"dopo"]
 const NORMAL := &"normale"
@@ -24,7 +25,8 @@ static func read(data: Dictionary) -> Dictionary:
 	var won_expert := _dictionary(won.get(EXPERT))
 	var defeats := _dictionary(saved.get("sconfitte"))
 	var parts := _dictionary(saved.get("lette"))
-	var result := {vinte = {NORMAL: {}, EXPERT: {}}, sconfitte = {}, lette = {}, finita = NO_SEED, ossa = false}
+	var result := {vinte = {NORMAL: {}, EXPERT: {}}, sconfitte = {}, lette = {}, finita = NO_SEED, ossa = false,
+			dette = [] as Array[StringName]}
 	for night in range(1, Nights.count() + 1):
 		if won_normal.get(night) is bool:
 			result.vinte[NORMAL][night] = won_normal[night]
@@ -40,6 +42,11 @@ static func read(data: Dictionary) -> Dictionary:
 	if saved.get("finita") is int:
 		result.finita = saved.finita
 	result.ossa = is_same(saved.get("ossa"), true) and has_bones({campagna = result})
+	var told: Variant = saved.get("dette")
+	if told is Array:
+		for id: Variant in told:
+			if id is StringName and id not in result.dette:
+				result.dette.append(id)
 	return result
 
 
@@ -73,15 +80,16 @@ static func has_aid_mark(profile: Dictionary, night: int) -> bool:
 	return profile.campagna.vinte[NORMAL].get(night, false)
 
 
-## Le notti si aprono una alla volta, e quelle vinte restano aperte. In Esperto si aprono tutte insieme.
+## Le notti si aprono una alla volta, e quelle vinte restano aperte. In Esperto anche, ma serve la campagna finita.
 static func is_open(profile: Dictionary, night: int) -> bool:
-	if Expert.is_on(night):
-		return is_expert_open(profile, night)
-	return night == 1 or is_won(profile, night) or (night <= Nights.count() and is_won(profile, night - 1))
+	if Expert.is_on(night) and not is_expert_open(profile):
+		return false
+	return Expert.base(night) == 1 or is_won(profile, night) \
+			or (Expert.base(night) <= Nights.count() and is_won(profile, night - 1))
 
 
-## Vero se una notte si può giocare in Esperto: serve la campagna finita.
-static func is_expert_open(profile: Dictionary, _night := Expert.FIRST) -> bool:
+## Vero se si può giocare in Esperto: serve la campagna finita.
+static func is_expert_open(profile: Dictionary) -> bool:
 	return current(profile) > Nights.total()
 
 
@@ -105,9 +113,31 @@ static func late_heroes(profile: Dictionary) -> Array[StringName]:
 	return Db.ids(&"personaggi").filter(Db.is_late)
 
 
+## Ciò che si apre a campagna finita e va annunciato: l'Esperto e gli eroi.
+static func unlocks(profile: Dictionary) -> Array[StringName]:
+	var result: Array[StringName] = []
+	if is_expert_open(profile):
+		result.append(EXPERT)
+	result.append_array(late_heroes(profile))
+	return result
+
+
+## Quelli non ancora annunciati.
+static func untold(profile: Dictionary) -> Array[StringName]:
+	return unlocks(profile).filter(func(id: StringName) -> bool: return id not in profile.campagna.dette)
+
+
 ## La prima notte aperta non ancora vinta, Nights.count() + 1 se sono tutte vinte.
 static func current(profile: Dictionary) -> int:
 	var night := 1
+	while is_won(profile, night):
+		night += 1
+	return night
+
+
+## Come current(), ma in Esperto: un numero di partita.
+static func current_expert(profile: Dictionary) -> int:
+	var night := Expert.FIRST
 	while is_won(profile, night):
 		night += 1
 	return night

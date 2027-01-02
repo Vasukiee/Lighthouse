@@ -4,6 +4,7 @@ extends PlayCase
 const TEAMS := {
 	&"risepolto": [&"becchino", &"veggente", &"guardiano"], &"riflessa": [&"veggente", &"becchino", &"guardiano"],
 	&"lungo": [&"guardiano", &"becchino", &"veggente"], &"scucito": [&"cerusico", &"becchino", &"veggente"],
+	&"sfuggita": [&"pescatore", &"becchino", &"veggente"],
 }
 const SMALL := Vector2i(360, 640)
 
@@ -328,6 +329,63 @@ func test_the_fossa() -> void:
 	Db.reset()
 
 
+## Con la Sfuggita il pulsante dell'amo molla la lenza, e la riga dice sempre com'è. Mai che sta per dare uno strappo.
+func test_the_line() -> void:
+	_harmless(&"sfuggita")
+	var play := await _duel(&"sfuggita")
+	_open_eyes(play)
+	var duel: Duel = play.controller.combat
+	var row := play.get_node("%Panel").get_node("%Commands")
+	var title: Label = row.get_node("%FossaTitle")
+	eq([title.text, row.get_node("%Auto").visible], [Db.text("ordini.lenza.attesa"), false])
+	var wait := func(pose: StringName) -> void:
+		for i in 3000:
+			if duel.pose_of(duel.main).pose == pose:
+				break
+			play.advance(FRAME_S)
+		eq(duel.pose_of(duel.main).pose, pose)
+	wait.call(&"tirata")
+	_run(play, 0.1)
+	eq(title.text, Db.text("ordini.lenza.tesa"))
+	wait.call(&"trema")
+	_run(play, 0.1)
+	eq(title.text, Db.text("ordini.lenza.tesa"), "non lo dice")
+	ok(&"nemesi/lenza_trema" in _spy.started)
+	play._panel.fossa_requested.emit()
+	_run(play, 0.1)
+	eq([title.text, row.get_node("%Auto").visible], [Db.text("ordini.lenza.molle"), false])
+	ok(&"nemesi/lenza_corre" in _spy.started)
+	wait.call(&"strappa")
+	_run(play, 0.5)
+	ok(duel.pose_of(duel.main).pose in [&"tirata", &"secca"], "ha strappato a vuoto")
+	eq(&"nemesi/lenza_spezzata" in _spy.started, false)
+	wait.call(&"corre")
+	_run(play, 0.1)
+	ok(&"nemesi/lenza_spezzata" in _spy.started)
+	eq(title.text, Db.text("ordini.lenza.attesa"))
+	_free()
+	Db.reset()
+
+
+## La lenza si molla toccando il campo dovunque, su una finestra larga anche lontano dal centro.
+func test_the_line_from_the_whole_field() -> void:
+	for canvas: Vector2i in [Vector2i(1280, 720), SMALL]:
+		for part: float in [0.03, 0.3, 0.5, 0.7, 0.97]:
+			_harmless(&"sfuggita")
+			var play := await _duel(&"sfuggita", canvas)
+			_open_eyes(play)
+			var duel: Duel = play.controller.combat
+			for i in 3000:
+				if duel.line() == Sfuggita.TAUT:
+					break
+				play.advance(FRAME_S)
+			_tap(Vector2(canvas.x * part, play.arena.global_position.y + 30.0))
+			_run(play, 0.1)
+			eq(duel.line(), Sfuggita.LOOSE, "%s, %.2f" % [canvas, part])
+			_free()
+	Db.reset()
+
+
 ## A occhi aperti il dito vicino al corpo prende il corpo, anche se un pezzo è più vicino.
 func test_the_body_comes_first() -> void:
 	_harmless(&"scucito")
@@ -416,7 +474,8 @@ func test_layout() -> void:
 			var play := await _show(c, canvas)
 			_run(play, Play.START_S + 0.2)
 			play._say_name()
-			for order: Dictionary in [{}, {kind = &"target", uid = c.combat.main.uid}, {kind = &"direction", angle = 1.0}]:
+			for order: Dictionary in [{}, {kind = &"target", uid = c.combat.main.uid}, {kind = &"direction", angle = 1.0},
+					{kind = &"amo", uid = 0}]:
 				if not order.is_empty():
 					play._give_order(order)
 				await _settle()

@@ -15,17 +15,17 @@ func _open() -> void:
 
 func test_every_track_loops() -> void:
 	ok(Music.TRACKS.size() >= 2)
-	for id: StringName in Music.TRACKS + Music.OWN.values() + BossDance.BEATS_S.keys():
+	for id: StringName in Music.TRACKS + Music.OWN.values() + BossDance.BEATS_S.keys() + Music.PARTS[Shanty.SONG]:
 		var stream: AudioStreamOggVorbis = load(Music.path_of(id))
 		eq([stream.loop, stream.loop_offset], [true, 0.0], id)
 		# I brani delle partite sono tanti e lunghi: bastano 22050. Quelli disco hanno piatti e battiti di mani.
-		eq(stream.packet_sequence.sampling_rate, 44100.0 if id in BossDance.BEATS_S else 22050.0, id)
+		eq(stream.packet_sequence.sampling_rate, 22050.0 if id in Music.TRACKS + Music.OWN.values() else 44100.0, id)
 
 
 ## Il secondo giro è uguale al primo, campione per campione, e dove si toccano non c'è uno scatto.
 func test_the_seam_is_exact() -> void:
 	var rate := AudioServer.get_mix_rate()
-	for id: StringName in Music.TRACKS + Music.OWN.values() + BossDance.BEATS_S.keys():
+	for id: StringName in Music.TRACKS + Music.OWN.values() + BossDance.BEATS_S.keys() + Music.PARTS[Shanty.SONG]:
 		var stream: AudioStreamOggVorbis = load(Music.path_of(id))
 		var file_rate := stream.packet_sequence.sampling_rate
 		# La durata arriva arrotondata: prima si ricava quanti campioni ha il file.
@@ -386,6 +386,51 @@ func test_the_match_calls_the_song() -> void:
 	_wait_fade()
 	_hears_music("finito il round")
 	BossDance.always = false
+	await _close()
+
+
+## Il coro suona in più tracce, tutte insieme: a ogni voce che manca la sua tace, e le altre non ricominciano.
+func test_a_song_in_parts() -> void:
+	await _open()
+	await _to_first_preparation()
+	_wait_fade()
+	_music.set_guest(Shanty.SONG, Shanty.voices(5, 5))
+	eq(_music.guest_parts(), Shanty.voices(5, 5), "subito tutte")
+	var stream: AudioStreamSynchronized = _music.guest_player().stream
+	near(stream.get_length(), load(Music.path_of(&"coro/ultimo")).get_length())
+	var playback := _music.guest_player().get_stream_playback().get_instance_id()
+	_music.set_guest(Shanty.SONG, Shanty.voices(1, 5))
+	_music.advance(Music.PART_FADE_S / 2.0)
+	near(_music.guest_parts()[1], 0.5, 0.01, "si strozza, non si taglia")
+	_music.advance(Music.PART_FADE_S)
+	eq(_music.guest_parts(), Shanty.voices(1, 5))
+	eq([stream.get_sync_stream_volume(0), stream.get_sync_stream_volume(1) < -59.0], [0.0, true])
+	eq(_music.guest_player().get_stream_playback().get_instance_id(), playback)
+	_music.set_guest(&"")
+	_wait_fade()
+	_hears_music("finito il coro")
+	_music.set_guest(BossDance.SONGS.values()[0])
+	_wait_fade()
+	eq(_playing(), 1, "e dopo un brano solo va ancora")
+	await _close()
+
+
+## Nella partita vera, con tutti e due accesi: dove c'è un boss che balla si sente solo lui.
+func test_one_song_at_a_time() -> void:
+	await _open()
+	await _to_first_preparation()
+	BossDance.always = true
+	Shanty.always = true
+	_ignite()
+	_run_play(Play.START_S + 0.3)
+	ok(_music.guest_player().stream is AudioStreamSynchronized, "i Naufraghi cantano")
+	_main.controller.combat.spawn(&"palombaro", 0.7, 9.0)
+	_run_play(0.2)
+	eq(_music.guest_player().stream.resource_path, Music.path_of(BossDance.SONGS[&"palombaro"]))
+	_wait_fade()
+	eq(_playing(), 1)
+	BossDance.always = false
+	Shanty.always = false
 	await _close()
 
 

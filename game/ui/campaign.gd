@@ -91,10 +91,9 @@ func _opening_night() -> int:
 	if _is_running():
 		return run.night
 	# Chi ha cominciato a vincere in Esperto riparte dalla prima che gli manca.
-	var left := range(Expert.FIRST, Expert.FIRST + Nights.count()).filter(func(number: int) -> bool:
-		return Campaign.is_open(profile, number) and not Campaign.is_won(profile, number))
-	if not (left.is_empty() or profile.campagna.vinte[Campaign.EXPERT].is_empty()):
-		return left[0]
+	var next := Campaign.current_expert(profile)
+	if Campaign.is_open(profile, next) and not profile.campagna.vinte[Campaign.EXPERT].is_empty():
+		return next
 	return mini(Campaign.current(profile), Nights.count())
 
 
@@ -107,11 +106,11 @@ func _choose(new_night: int) -> void:
 	_show_confirm(false)
 
 
-## La stessa notte nell'altra difficoltà.
+## La stessa notte nell'altra difficoltà. Se in Esperto è ancora chiusa, la prima che manca.
 func _change_mode() -> void:
 	var other: int = Expert.number(Expert.base(night)) if %Expert.button_pressed else Expert.base(night)
 	if other != night and not Campaign.is_open(profile, other):
-		other = Expert.number(1) if %Expert.button_pressed else 1
+		other = Campaign.current_expert(profile) if %Expert.button_pressed else 1
 	_choose(other)
 	_keep_in_sight.call_deferred()
 

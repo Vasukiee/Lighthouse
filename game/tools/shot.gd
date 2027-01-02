@@ -45,9 +45,10 @@ extends Node
 ##   pescatore_CASO  lo stesso caso della partita libera, con il Pescatore che combatte o tra cui scegliere
 ##   storia_NOTTE_PARTE[_PAGINA]  una pagina della storia, per esempio storia_6_dopo_2
 ##   nemesi_NOME_MOMENTO[_GRADI]  il campo di un duello: silenzio, occhi (appena aperti), una posa (cammina, terra...), frusta,
-##              una posa con _tardi quando sta per finire, momento, muore, svanita, guarda (ha vinto lei). GRADI è da
+##              la lenza mollata della Sfuggita (molle), una posa con _tardi quando sta per finire, momento, muore, svanita, guarda (ha vinto lei). GRADI è da
 ##              che parte sta: 0 a destra, 90 in basso
 ##   titoli_SECONDI  i titoli di coda a quel punto, per esempio titoli_12
+##   sbloccato  cosa si è aperto a campagna finita
 ##   diario_vuoto, diario_meta, diario_pieno  il diario; con _fondo in più, l'ultima parte
 
 const PLAY: PackedScene = preload("res://ui/play.tscn")
@@ -85,6 +86,7 @@ const SHEETS := {"voce_studiata": &"naufrago", "voce_avvistata": &"polena", "voc
 const STORY: PackedScene = preload("res://ui/story.tscn")
 const CREDITS: PackedScene = preload("res://ui/credits.tscn")
 const DIARY: PackedScene = preload("res://ui/diary.tscn")
+const UNLOCKS: PackedScene = preload("res://ui/unlocks.tscn")
 const CAMPAIGN: PackedScene = preload("res://ui/campaign.tscn")
 const PHONE_FROM_PX := 800.0
 const PHONE_MARGINS := Vector4(0, 47, 0, 21)
@@ -94,7 +96,7 @@ const CAMPAIGNS := {
 	"inizio": {won = 0}, "meta": {won = 3}, "finita": {won = 99}, "segno": {won = 4, aided = [2, 4]},
 	"scorta": {won = 2, lost = 3}, "corso": {won = 4, run = 5}, "corsoscorta": {won = 5, run = 6, lost = 6},
 	"conferma": {won = 4, run = 5, ask = 2}, "nebbia": {won = 5},
-	"scortata": {won = 5, run = 6, lost = 6, aid = true}, "esperto": {won = 99, expert = [1, 2, 4, 5]},
+	"scortata": {won = 5, run = 6, lost = 6, aid = true}, "esperto": {won = 99, expert = [1, 2, 3, 4]},
 }
 ## Fino a che notte è letto il diario.
 const DIARIES := {"vuoto": 0, "meta": 3, "pieno": 99}
@@ -219,6 +221,12 @@ func _shoot(case_name: String, size_text: String) -> Image:
 		return await _shoot_campaign(viewport, case_name.split("_"))
 	if case_name.begins_with("nemesi_"):
 		return await _shoot_duel(viewport, case_name.split("_"))
+	if case_name == "sbloccato":
+		var unlocks: UnlocksScreen = UNLOCKS.instantiate()
+		unlocks.unlocks.append(Campaign.EXPERT)
+		unlocks.unlocks.append_array(Db.ids(&"personaggi").filter(Db.is_late))
+		viewport.add_child(unlocks)
+		return await _shoot_settled(viewport)
 	if case_name.begins_with("diario_"):
 		return await _shoot_diary(viewport, case_name.split("_"))
 	var arena: Arena = ARENA.instantiate()
@@ -468,6 +476,10 @@ func _shoot_duel(viewport: SubViewport, parts: PackedStringArray) -> Image:
 		if what in [&"fila", &"colpisce", &"trapassato"] and id == &"lungo":
 			var aside := PI if what != &"trapassato" or duel.pose_of(duel.main).pose != &"fila" else 0.0
 			duel.attacks.obey({kind = &"direction", angle = duel.main.angle + aside})
+		if id == &"sfuggita" and what in [&"strappa", &"secca", &"torna", &"molle"] and duel.pose_of(duel.main).pose == &"trema":
+			duel.attacks.obey({kind = &"amo", uid = 0})
+			if what == &"molle" and duel.pose_of(duel.main).time_s > 0.5:
+				break
 		if what == &"preso" and duel.pose_of(duel.main).pose == &"terra" and duel.attacks.fossa_ready():
 			duel.attacks.obey({kind = &"fossa", x = 0.0, y = 0.0})
 		if what == &"frusta" and duel.pose_of(duel.main).get("whip", 0.0) > 0.8:

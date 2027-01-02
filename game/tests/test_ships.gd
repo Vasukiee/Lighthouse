@@ -268,6 +268,9 @@ func test_fast_fight_is_the_same() -> void:
 			if round_number == 10:
 				s.round = 10
 				s.map.opened = _loot_everywhere(s)
+				# Al buio nemmeno questa carta colpisce.
+				s.char_order.assign([&"veggente", &"guardiano"])
+				s.cards.append(&"occhio_nel_buio")
 			s.hp = 1e5
 			s.light_mode = &"media"
 			s.upgrades[&"sale"] = 2
@@ -279,6 +282,144 @@ func test_fast_fight_is_the_same() -> void:
 			ok(c.won, "round %d: finisce" % round_number)
 			ends.append([c.tick, s.to_dict()])
 		eq(ends[1], ends[0], "round %d" % round_number)
+
+
+# --- Il mare si riprende la luce ---
+
+## Anche svuotandone una ogni volta che si può, la lampada si riaccende prima che lui torni.
+func test_dark_rules() -> void:
+	ok(Db._is_dark(Nights.rule(NIGHT, &"navi").buio))
+	for wrong: Variant in [null, {}, {oblo = 5}, {oblo = 0, secondi = 0.5}, {oblo = 5, secondi = 0.0}, {oblo = 7, secondi = 0.5},
+			{oblo = 5.0, secondi = 0.5}, {oblo = 5, secondi = 1.0}, {oblo = 5, secondi = 0.5, altro = 1}]:
+		ok(not Db._is_dark(wrong), str(wrong))
+
+
+## Mezzo secondo per ogni nave svuotata. Gli agguati e la nave del patto non contano.
+func test_how_long_it_is_dark() -> void:
+	for number in 40:
+		var s := _run(number)
+		eq(Ships.dark_s(s), 0.0)
+		s.cards.append(PACT)
+		eq(Ships.dark_s(s), 0.0, "il patto non conta")
+		var looted := 0
+		for round_number in range(1, 10):
+			s.map.opened[round_number] = number % 2
+			looted += int(Ships.offered(s, round_number)[number % 2].ambush <= 0.0)
+			eq(Ships.dark_s(s), looted * 0.5)
+	for night: int in [0, 101]:
+		eq(Ships.dark_s(RunState.new_run(1, night)), 0.0)
+
+
+## Si spegne al quinto oblò, resta spenta quanto deve e si riaccende da sola, prima che lui torni. Intanto niente è alla luce.
+func test_lamp_goes_out_at_the_fifth_porthole() -> void:
+	for opened: bool in [true, false]:
+		var s := _last_round(opened)
+		var c := _sunk(s)
+		var out := 0
+		var seen: Array[StringName] = []
+		while c.wreck.part == Wreck.AWAY:
+			c.events.clear()
+			c.step()
+			for event in c.events:
+				if event.type in [&"dark", &"relit"]:
+					seen.append(event.type)
+					eq(c.wreck.ship.portholes, 5 if event.type == &"dark" else 5 + floori(Ships.dark_s(s) / 2.5), str(event.type))
+			if c.wreck.is_dark():
+				out += 1
+				eq([c.light, c.is_band_lit(&"cuore"), c.is_band_lit_for_helpers(&"cuore")], [0.0, false, false])
+				ok(c.enemies.all(func(e: Enemy) -> bool: return not e.lit and not c.attacks.can_hit(e) and not c.attacks.can_trap(e)))
+			else:
+				eq(c.light, s.light)
+		eq(out, roundi(Ships.dark_s(s) / Combat.TICK))
+		eq(seen, [&"dark", &"relit"] as Array[StringName] if opened else [] as Array[StringName])
+		ok(opened == (out > 0))
+
+
+## Al buio nessun eroe colpisce, nemmeno con Occhio nel buio, e chi aiuta non ripara. I nemici invece camminano e colpiscono.
+func test_nobody_strikes_in_the_dark() -> void:
+	for hero: StringName in [&"becchino", &"veggente", &"guardiano", &"cerusico"]:
+		var s := _last_round(true)
+		s.char_order.assign([&"cerusico" if hero != &"cerusico" else &"guardiano", hero])
+		if hero in [&"veggente", &"guardiano"]:
+			s.char_order[0] = &"veggente" if hero == &"guardiano" else &"guardiano"
+			s.cards.append(&"occhio_nel_buio")
+		var c := _in_the_dark(s)
+		s.upgrades[&"mura"] = 5
+		s.hp = s.max_hp() - 50.0
+		for e in c.enemies.duplicate():
+			if e != c.wreck.ship:
+				c.enemies.erase(e)
+		c.spawn(&"rematore", 1.0, 0.5)
+		c.spawn(&"rematore", 2.0, 3.0)
+		var far := c.spawn(&"rematore", 3.0, 9.0)
+		var before := s.hp
+		var growth: float = s.growth[hero]
+		while c.wreck.is_dark() and not c.finished:
+			c.events.clear()
+			c.step()
+			if c.wreck.is_dark():
+				eq(c.events.filter(func(event: Dictionary) -> bool: return event.type in [&"hit", &"die", &"fossa", &"suture"]), [], str(hero))
+				eq([s.growth[hero], c.total_repaired()], [growth, 0.0], "%s: niente Quiete né Rattoppo" % hero)
+		ok(s.hp < before, "%s: chi è al faro colpisce" % hero)
+		ok(far.r < 9.0, "gli altri camminano")
+
+
+## Gli artefatti si usano anche al buio: Campana e Catrame funzionano, Ampolla e Razzo fanno luce da sé.
+func test_artifacts_in_the_dark() -> void:
+	for id: StringName in [&"campana", &"catrame", &"ampolla", &"razzo"]:
+		var s := _last_round(true)
+		s.char_order.assign([&"becchino", &"guardiano"])
+		s.artifact = id
+		var c := _in_the_dark(s)
+		for e in c.enemies.duplicate():
+			if e != c.wreck.ship:
+				c.enemies.erase(e)
+		s.hp = s.max_hp() - 30.0
+		ok(id == &"catrame" or not c.use_artifact(), "%s: senza nessuno resta pronta" % id)
+		var near := c.spawn(&"rematore", 1.0, 1.0)
+		var outside := c.spawn(&"rematore", 1.0, 6.0)
+		ok(c.use_artifact(), str(id))
+		c.events.clear()
+		c.step()
+		ok(c.wreck.is_dark())
+		match id:
+			&"campana":
+				ok(near.r > 1.0 and near.push_left_m > 0.0 and outside.push_left_m == 0.0, "respinge chi è vicino")
+			&"catrame":
+				ok(s.hp > s.max_hp() - 11.0)
+			&"ampolla":
+				eq([c.light, near.lit, outside.lit, c.is_band_lit_for_helpers(&"cuore")], [8.0, true, true, false])
+			&"razzo":
+				eq([c.light, c.attacks.can_hit(near), c.attacks.can_hit(outside)], [0.0, true, false])
+
+
+## Chiuso il gioco al buio, riaperto riprende da lì e finisce uguale.
+func test_resuming_in_the_dark() -> void:
+	var store := SaveStore.new(temp_dir())
+	var c := RunController.new(store)
+	c.start(4, NIGHT)
+	c.choose_order(TEAM)
+	c.choose_card(c.state.offered.filter(func(id: StringName) -> bool: return id != PACT)[0])
+	c.state.round = 10
+	c.state.map.opened = _loot_everywhere(c.state)
+	for id in [&"mura", &"sale", &"lente"]:
+		c.state.upgrades[id] = 5
+	for id in Db.hero_upgrades_of(&"guardiano"):
+		c.state.hero_upgrades[id] = 3
+	c.state.growth[&"guardiano"] = 1.0
+	c.state.hp = c.state.max_hp()
+	ok(c.ignite())
+	while not c.combat.finished and not (c.combat.wreck.is_dark() and c.combat.tick % 7 == 0):
+		c.combat.step()
+	ok(not c.combat.finished and c.combat.wreck.is_dark(), "è arrivato il buio")
+	c.save_fight()
+	var other := RunController.new(store)
+	ok(other.resume(RunState.Kind.MAP))
+	eq([other.combat.tick, other.combat.wreck.is_dark(), other.combat.wreck.away_s(), other.combat.light], [c.combat.tick, true, c.combat.wreck.away_s(), 0.0])
+	for i in 400:
+		c.combat.step()
+		other.combat.step()
+	eq([other.combat.tick, other.state.hp, other.combat.light], [c.combat.tick, c.state.hp, c.combat.light])
 
 
 # --- Le sfide ---
@@ -742,6 +883,35 @@ func _ambushers(s: RunState, usual: Array[Dictionary], label: String) -> Array[D
 	eq(met, usual.size(), "%s: gli altri restano quelli" % label)
 	ok(not more.is_empty() and more[0].t == 0.0, "%s: arriva qualcuno, appena si accende" % label)
 	return more
+
+
+## L'ultimo round, con una nave svuotata ogni volta che si può o nessuna.
+func _last_round(opened: bool) -> RunState:
+	var s := _run(4)
+	s.round = 10
+	s.hp = HUGE_HP
+	s.light_mode = &"larga"
+	if opened:
+		s.map.opened = _loot_everywhere(s)
+	return s
+
+
+## Un combattimento in cui il Relitto è appena affondato.
+func _sunk(s: RunState) -> Combat:
+	var c := Combat.new(s, RoundGen.generate(s))
+	c.step()
+	var ship := c.wreck.ship
+	ship.r = 7.5
+	c.damage(ship, 1e9, &"becchino")
+	eq(c.wreck.part, Wreck.AWAY)
+	return c
+
+
+func _in_the_dark(s: RunState) -> Combat:
+	var c := _sunk(s)
+	while not c.wreck.is_dark():
+		c.step()
+	return c
 
 
 ## Una partita in preparazione in quel round, senza il patto.

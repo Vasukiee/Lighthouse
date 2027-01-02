@@ -191,6 +191,16 @@ func is_right_moment() -> bool:
 	return false
 
 
+## Com'è la lenza che la tiene, &"" se non ce n'è una: serve a chi la disegna e alla riga degli ordini.
+func line() -> StringName:
+	return &""
+
+
+## Mollata la lenza, quanto manca a quando si ricomincia a tirare: da 1 a 0.
+func line_left() -> float:
+	return 0.0
+
+
 ## Chi sceglie un dito che tocca vicino a più figure, null se vale la più vicina come sempre.
 func preferred_target() -> Enemy:
 	return null

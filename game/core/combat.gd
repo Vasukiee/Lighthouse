@@ -23,6 +23,7 @@ var won := false
 ## Tipi: spawn, enter, leave, hit, die, split, tower_hit, fossa, explosion, tide,
 ## dive, back, inhale, breath_broken, blow e divide {other}, le mosse dei boss: vedi BossMoves,
 ## sink, porthole {count} e rise, quando il Relitto affonda, accende un oblò e torna,
+## dark {duration_s} e relit, quando il mare si riprende la luce e quando la lampada si riaccende,
 ## hands {duration_s}, mark e wave {push_m}, quando una passiva agisce su un nemico, e
 ## fossa_refused {why: recharge o nobody}, quando il giocatore la chiede e non si può aprire, e
 ## artifact {id, alone: vero se è scattato da solo}, e
@@ -255,6 +256,11 @@ func band_of(e: Enemy) -> StringName:
 	return &"" if is_shaded(e) else Bands.at(e.r, light)
 
 
+## Vero se un nemico è a distanza di Cuore: alla luce, o a lampada spenta anche se non si vede.
+func is_near(e: Enemy) -> bool:
+	return band_of(e) == &"cuore" or (light <= 0.0 and e.r <= Db.rules().fasce.cuore_m and not is_shaded(e))
+
+
 ## Vero se una fascia c'è, con la luce di adesso: chi accorcia la luce può coprire anche quelle scelte.
 func is_band_lit(band: StringName) -> bool:
 	return Bands.span(band, light) != Vector2.ZERO
@@ -437,8 +443,9 @@ func _push_with_neighbours(e: Enemy) -> void:
 
 
 func _look_at_heart() -> void:
-	heart_empty = true
-	heart_calm = true
+	# A lampada spenta il Cuore non c'è: chi aspetta che sia vuoto non fa niente.
+	heart_empty = light > 0.0
+	heart_calm = light > 0.0
 	var ignores_stuck := state.synergy_on(&"ossa_e_filo")
 	for e in enemies:
 		if band_of(e) == &"cuore":
@@ -454,9 +461,10 @@ func _patch() -> void:
 			and repair(Abilities.patch_per_s(state) * TICK, &"rattoppo", Abilities.patch_cap(state)) > 0.0
 
 
-## La luce di adesso: quella scelta, meno ciò che tolgono le Falene già entrate e il Soffio, o fin dove la porta l'Ampolla.
+## La luce di adesso: quella scelta, meno ciò che tolgono le Falene già entrate e il Soffio, o fin dove la porta l'Ampolla, che fa
+## luce da sé anche a lampada spenta.
 func _effective_light() -> float:
-	_own_light = _shortened_light()
+	_own_light = 0.0 if wreck != null and wreck.is_dark() else _shortened_light()
 	return maxf(_own_light, Db.artifact(&"ampolla").raggio_m) if is_artifact_on(&"ampolla") else _own_light
 
 

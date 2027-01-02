@@ -14,7 +14,7 @@ func test_hidden_until_the_end() -> void:
 
 func test_the_page() -> void:
 	for canvas in CANVASES:
-		await _page(Nights.total(), [], {}, canvas)
+		await _page(Nights.total(), range(1, Nights.total() + 1), {}, canvas)
 		eq([_node("%Modes").is_visible_in_tree(), _screen.night], [true, Nights.total()])
 		await _press("%Expert")
 		eq([_screen.night, _node("%Stair").is_over], [Expert.number(Nights.total()), false])
@@ -37,6 +37,21 @@ func test_the_page() -> void:
 		_viewport.free()
 
 
+## La prima volta si comincia dalla notte 1, e le altre sono chiuse. Dopo si va alla prima che manca.
+func test_one_at_a_time() -> void:
+	for won: int in [0, 1, 6]:
+		await _page(Nights.total(), range(1, won + 1), {night = 30, round = 2})
+		await _press("%Expert")
+		eq(_screen.night, Expert.number(won + 1), "%d vinte" % won)
+		var step: StairStep = _node("%Stair").steps[won + 1]
+		ok(_node("%Scroll").get_global_rect().encloses(step.get_global_rect()), "%d vinte: si vede" % won)
+		for night in range(1, Nights.total() + 1):
+			eq(_node("%Stair").steps[night].disabled, night > won + 1, "%d vinte, notte %d" % [won, night])
+		await _choose(won + 2)
+		eq(_screen.night, Expert.number(won + 1), "quella dopo non si tocca")
+		_viewport.free()
+
+
 func test_red_moons() -> void:
 	await _page(Nights.total(), [1, 3])
 	eq([_screen.night, _moon(1), _moon(2), _moon(3)], [202, true, false, true])
@@ -56,7 +71,7 @@ func test_where_it_opens() -> void:
 
 ## In corso ce n'è una sola: l'altra si lascia solo dicendolo.
 func test_asks_before_leaving_the_other() -> void:
-	await _page(Nights.total(), [], {night = 9, round = 4})
+	await _page(Nights.total(), range(1, 9), {night = 9, round = 4})
 	await _press("%Expert")
 	eq([_screen.night, _node("%Continue").visible], [209, false])
 	await _press("%Start")
@@ -91,11 +106,9 @@ func test_a_night_from_start_to_end() -> void:
 	await _open_with(Nights.total())
 	await _tap_on(_main.screen.get_node("%Campaign"))
 	await _tap_on(_main.screen.get_node("%Expert"))
-	_main.screen._choose(204)
-	await _settle()
 	await _ready_to_tap()
 	await _tap_on(_main.screen.get_node("%Start"))
-	eq([_main.controller.state.night, _main.screen is StoryScreen], [204, false])
+	eq([_main.controller.state.night, _main.screen is StoryScreen], [201, false])
 	await _choose_card()
 	_main.controller.state.lights_used.append(&"larga")
 	_main.controller.state.round = 2
@@ -103,7 +116,7 @@ func test_a_night_from_start_to_end() -> void:
 	var panel: ControlPanel = _main.screen.get_node("%Panel")
 	eq([panel.light_buttons[&"larga"].disabled, panel.light_buttons[&"larga"].text], [true, "Larga\nappena usata"])
 	eq([panel.light_buttons[&"media"].disabled, panel.light_buttons[&"stretta"].disabled], [false, false])
-	eq(_main.screen.get_node("%PauseNight").text, "Notte 4, in Esperto")
+	eq(_main.screen.get_node("%PauseNight").text, "Notte 1, in Esperto")
 	await _close()
 
 
@@ -112,7 +125,8 @@ func test_back_to_the_same_ladder() -> void:
 	for night: int in [12, 212]:
 		var store := SaveStore.new(temp_dir())
 		var profile := _progress(store.profile(), Nights.total())
-		profile.campagna.vinte[Campaign.EXPERT][1] = false
+		for won in range(1, 13):
+			profile.campagna.vinte[Campaign.EXPERT][won] = false
 		store.save_profile(profile)
 		await _open()
 		_main.controller.start(1, night)

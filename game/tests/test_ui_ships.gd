@@ -222,6 +222,58 @@ func test_last_round_and_combat() -> void:
 	_free()
 
 
+## Accanto ai Rematori c'è quanto durerà il buio, qui e al faro, e non c'è finché non si è svuotata una nave.
+func test_dark_is_told_before() -> void:
+	var found := _find(4, false)
+	var controller: RunController = found[0]
+	await _open_ships(controller)
+	eq(_ships.get_node("%Dark").visible, false)
+	await _mark(found[1])
+	await _press("%Open")
+	eq(_ships.get_node("%Dark").visible, false, "non prima di aver visto che cosa c'era")
+	_ships.advance(AFTER_S)
+	eq([_ships.get_node("%Dark").visible, _ships.get_node("%Dark").text], [true, "Poi buio per 0,5 s"])
+	_free()
+	controller.state.round = 10
+	await _open_play(controller)
+	eq([_row().get_node("%Dark").visible, _row().get_node("%Dark").text], [true, "Poi buio per 0,5 s"])
+	_free()
+
+
+## Quando la lampada si spegne lo dicono una scritta e un suono, e la luce sfuma: con meno lampi più piano.
+func test_dark_is_seen() -> void:
+	for gentle: bool in [false, true]:
+		var controller := _controller(10)
+		for number in range(1, 10):
+			controller.state.map.opened[number] = 0
+		ok(Ships.dark_s(controller.state) > 2.0)
+		await _open_play(controller)
+		_play.sfx = Sfx.new()
+		_play.add_child(_play.sfx)
+		_play.arena.gentle = gentle
+		controller.state.hp = 1e6
+		_play._ignite()
+		_play.advance(Play.START_S)
+		_play.advance(0.1)
+		var c := controller.combat
+		c.wreck.ship.r = 7.5
+		c.damage(c.wreck.ship, 1e9, &"becchino")
+		while not c.wreck.is_dark():
+			c.step()
+		var full := _play.arena._shown_m
+		var shown: Array[float] = []
+		for i in 90:
+			_play.advance(1.0 / 60.0)
+			shown.append(_play.arena._shown_m)
+			if i == 2:
+				eq(_play.get_node("%Banner").text, "Il mare si riprende la luce")
+				ok(_play.sfx._voices.any(func(voice: Sfx.Voice) -> bool: return voice.id == &"soffio"))
+		for i in range(1, shown.size()):
+			ok(shown[i] <= shown[i - 1] and shown[i - 1] - shown[i] < full / (20.0 if gentle else 10.0), "scende piano")
+		ok(shown[0] > full * 0.9 and shown[-1] == 0.0 and (shown[30] > 0.0) == gentle, "%s: %s" % [gentle, shown[30]])
+		_free()
+
+
 ## Quando si accende, chi era sulla nave parte subito: lo dicono una scritta sotto il round e il suo suono. Vale anche per la
 ## nave del patto, ma non nel round del Relitto: lì li manda lui, più tardi.
 func test_ambush_is_announced() -> void:
@@ -277,7 +329,7 @@ func test_gift_line() -> void:
 			continue
 		seen[gift.ambush > 0.0] = true
 		await _open_play(controller)
-		eq([_row().visible, _row().get_node("%Ambush").visible, _row().get_node("%Crew").visible], [true, false, false])
+		eq([_row().visible, _row().get_node("%Ambush").visible, _row().get_node("%Wait").visible], [true, false, false])
 		eq(_row().get_node("%Gift").text, "Roba d'altri: erano svegli" if gift.ambush > 0.0 else "Roba d'altri: %s" % ShipRow.content(gift))
 		_free()
 	eq(seen.size(), 2, "un bottino e un agguato")

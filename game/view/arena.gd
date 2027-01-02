@@ -65,6 +65,9 @@ const WIDEN_S := 1.4
 const WIDEN_AFTER_S := 0.4
 ## In quanto si allarga, e poi torna, con l'Ampolla.
 const POUR_S := 0.35
+## Quanto ci mette la lampada a spegnersi e a riaccendersi, e con meno lampi.
+const DARK_FADE_S := 0.45
+const GENTLE_DARK_FADE_S := 1.0
 ## In quanto si ferma il mare, e in quanto torna.
 const HUSH_S := 0.5
 const SEA_BACK_S := 2.0
@@ -134,6 +137,9 @@ var _lamp_s := INF
 ## L'Ampolla allarga la luce in un attimo, non di colpo: se sta agendo, da quanto è cambiata, e da dove è partita.
 var _is_poured := false
 var _pour_s := INF
+var _pour_for_s := POUR_S
+## Vero mentre il mare si è ripreso la luce.
+var _is_out := false
 var _pour_from_m := 0.0
 ## Il raggio disegnato l'ultima volta in combattimento.
 var _shown_m := 0.0
@@ -169,6 +175,9 @@ var _watching: Array[EnemyView] = []
 ## vede; chi è legato dalla cima → da quanto.
 var _hooked: Dictionary[int, float] = {}
 var _hooked_at: Dictionary[int, Vector2] = {}
+## La Sfuggita: da quanto l'amo l'ha presa, in secondi veri, INF se era già presa. E dov'era la sua bocca.
+var _line_s := INF
+var _line_at := Vector2.ZERO
 var _netted: Dictionary[int, Vector2] = {}
 var _moored: Dictionary[int, float] = {}
 ## Chi ha ricevuto un colpo che il ritmo ha taciuto → {source, power, angle, explodes}: da chi, &"" se da
@@ -256,6 +265,7 @@ func bind(c: Combat) -> void:
 		_sea = 0.0
 	_is_poured = c.is_artifact_on(&"ampolla")
 	_pour_s = INF
+	_is_out = c.wreck != null and c.wreck.is_dark()
 	_shown_m = c.light
 	_hands_on = Abilities.is_passive_on(c.state, &"becchino")
 	_marks_on = Abilities.is_passive_on(c.state, &"veggente")
@@ -416,6 +426,8 @@ func react(events: Array[Dictionary]) -> void:
 				effects.add(&"moment", view.middle())
 			&"scatter" when view != null:
 				effects.add(&"refused", view.position)
+			&"line_taken":
+				_line_s = 0.0
 			&"hook" when _has_view(event.uid):
 				view = views[event.uid]
 				if event.caught and _is_shown(&"startle", Pace.CROWD_GAP_S, shown):
@@ -475,6 +487,13 @@ func sync(alpha: float) -> void:
 		_is_poured = not _is_poured
 		_pour_from_m = _shown_m
 		_pour_s = 0.0
+		_pour_for_s = POUR_S
+	var is_out := _combat.wreck != null and _combat.wreck.is_dark()
+	if is_out != _is_out:
+		_is_out = is_out
+		_pour_from_m = _shown_m
+		_pour_s = 0.0
+		_pour_for_s = GENTLE_DARK_FADE_S if gentle else DARK_FADE_S
 	_shown_m = _lamp_m()
 	set_light(_shown_m)
 	effects.lasting = _combat.state.artifact if _combat.artifact_ticks > 0 else &""
@@ -504,6 +523,8 @@ func sync(alpha: float) -> void:
 		if view is NemesisView:
 			view.marked = e.marked and _marks_on
 			(view as NemesisView).show_duel(_duel, e, alpha)
+			if e == _duel.main:
+				_show_line(view as NemesisView)
 			if is_opening:
 				(view as NemesisView).begin()
 			continue
@@ -690,6 +711,7 @@ func advance(delta: float) -> void:
 	_sea = move_toward(_sea, 0.0 if is_hushed else 1.0, delta / (HUSH_S if is_hushed else SEA_BACK_S))
 	if _parting_s < RELIT_S:
 		_part(delta)
+	_line_s += delta
 	for uid in _hooked:
 		_hooked[uid] += delta
 	for uid: int in _netted.keys():
@@ -773,6 +795,7 @@ func _clear(keep_dying := false) -> void:
 		_withheld.clear()
 		_hooked.clear()
 		_hooked_at.clear()
+		_line_s = INF
 		_netted.clear()
 		_moored.clear()
 		effects.clear()
@@ -953,8 +976,8 @@ func _add_view(kind: StringName) -> EnemyView:
 
 ## La luce che si vede: nel duello, quando si aprono gli occhi, si allarga da sola.
 func _lamp_m() -> float:
-	if _pour_s < POUR_S:
-		return lerpf(_pour_from_m, _combat.light, smoothstep(0.0, POUR_S, _pour_s))
+	if _pour_s < _pour_for_s:
+		return lerpf(_pour_from_m, _combat.light, smoothstep(0.0, _pour_for_s, _pour_s))
 	var done := clampf((_lamp_s - WIDEN_AFTER_S) / WIDEN_S, 0.0, 1.0)
 	return lerpf(_lamp_from_m, _combat.light, smoothstep(0.0, 1.0, done)) if _duel != null and _lamp_s < INF and done < 1.0 \
 			else _combat.light
@@ -969,6 +992,17 @@ func _is_beam_held() -> bool:
 func _gesture(row: StringName, count: int) -> void:
 	if _duel.main.uid in views:
 		(views[_duel.main.uid] as NemesisView).gesture(row, count, _duel.t)
+
+
+## La lenza con cui il Pescatore tiene la Sfuggita. Quando non la tiene più, spezzata o in secca, ricade.
+func _show_line(view: NemesisView) -> void:
+	var line := _duel.line()
+	if line != &"":
+		_line_at = view.mouth()
+		effects.fish_line = [_line_at, &"trema" if line == Sfuggita.TAUT and view.pose.pose == &"trema" else line, _line_s, _time]
+	elif not effects.fish_line.is_empty():
+		effects.fish_line = []
+		effects.add(&"slack", _line_at)
 
 
 ## Con quale posa se ne va chi muore, o chi sparisce perché è morta quella vera.
@@ -1016,6 +1050,7 @@ func _show_lamp(color: Color) -> void:
 
 func _end_duel() -> void:
 	effects.hide_orders()
+	effects.fish_line = []
 	effects.lasting = &""
 	effects.patching = false
 	if _duel.lost and not views.is_empty():

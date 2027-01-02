@@ -1,7 +1,8 @@
 extends SceneTree
 ## Gioca solo i duelli con le Nemesi e stampa quanto si vince. Uso:
 ##   godot --headless --path game -s sim/duel.gd -- --make-snap=FILE        prepara le squadre: partite vere, fotografate
-##                                                    alla fine dei round 5, 10 e 15 senza il boss. Circa due minuti
+##                                                    alla fine dei round 5, 10 e 15 senza il boss. Circa cinque minuti.
+##                                                    Con i primi quattro eroi, o con quelli di --heroes=ID,ID,...
 ##   godot --headless --path game -s sim/duel.gd -- --snap=FILE --nemesis=ID [--players=auto,once,hint,slow,good]
 ##   godot --headless --path game -s sim/duel.gd -- --alone=200 --nemesis=ID [--players=...]   la rivincita, tante volte
 ##   godot --headless --path game -s sim/duel.gd -- --vigil=200 [--players=hint] [--part=0/4]   la Veglia in ogni ordine,
@@ -18,7 +19,7 @@ const LONGEST_S := 240.0
 
 
 func _initialize() -> void:
-	var options := {"make-snap": "", "snap": "", "nemesis": "", "players": "auto,once,hint,slow,good", "teams": "24", "modes": "reasoned,random,idle", "alone": "", "vigil": "", "part": "0/1"}
+	var options := {"make-snap": "", "snap": "", "nemesis": "", "players": "auto,once,hint,slow,good", "teams": "24", "modes": "reasoned,random,idle", "alone": "", "vigil": "", "heroes": ",".join(Db.first_heroes()), "part": "0/1"}
 	for arg in OS.get_cmdline_user_args():
 		var parts := arg.trim_prefix("--").split("=", true, 1)
 		if parts[0] == "set":
@@ -30,7 +31,7 @@ func _initialize() -> void:
 			push_error("opzione sconosciuta: " + arg)
 			return
 	if options["make-snap"] != "":
-		_make_snap(options["make-snap"])
+		_make_snap(options["make-snap"], options.heroes.split(","))
 		return
 	if options.vigil != "":
 		var part: PackedStringArray = options.part.split("/")
@@ -83,7 +84,7 @@ func _print_row(snaps: Array, nemesis: StringName, mode: String, player: StringN
 func _print_vigils(player: StringName, times: int, part: int, parts: int) -> void:
 	var profile := {nemesi = Nemeses.read({}), veglia = Vigil.read({})}
 	profile.nemesi.beaten.assign(Db.nemesis_ids())
-	var orders := Nights._arrangements(Db.nemesis_ids(), Db.nemesis_ids().size())
+	var orders := Nights._arrangements(Db.vigil_ids(), Db.vigil_ids().size())
 	for number in orders.size():
 		if number % parts != part:
 			continue
@@ -134,11 +135,12 @@ static func fight(saved: Dictionary, nemesis: StringName, player: StringName, se
 	return d
 
 
-func _make_snap(path: String) -> void:
+func _make_snap(path: String, heroes: PackedStringArray) -> void:
 	const Sim := preload("res://sim/simulate.gd")
 	var out: Array = []
-	# Solo chi ha una Nemesi: le stesse squadre con cui si sono misurate.
-	Sim.choose_heroes(Db.first_heroes())
+	if not Sim.choose_heroes(heroes):
+		push_error("eroi sbagliati: " + ",".join(heroes))
+		return
 	for mode in MODES:
 		for number in GAMES:
 			var cell: Dictionary = Sim._cell(number)

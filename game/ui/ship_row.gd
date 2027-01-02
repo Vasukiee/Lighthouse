@@ -1,7 +1,7 @@
 class_name ShipRow
 extends HBoxContainer
 ## Le navi al largo, in preparazione, quando si è già scelto: la nave che si è aperta da sé con il patto, l'agguato che
-## arriverà in questo round, e i Rematori che aspettano la fine.
+## arriverà in questo round, i Rematori che aspettano la fine e il buio che farà.
 
 
 ## Vero se in questo round c'è qualcosa da far vedere.
@@ -16,8 +16,15 @@ func show_state(s: RunState) -> void:
 		%Gift.text = gift_text(gift)
 	%Ambush.visible = Ships.opened(s).get("ambush", 0.0) > 0.0
 	%Ambush.text = Db.text("mappe.navi.agguato.riga")
-	%Crew.visible = Ships.are_on(s)
-	%Crew.text = Db.text("mappe.navi.attesa") % Ships.crew(s)
+	%Wait.visible = Ships.are_on(s)
+	show_wait(s, %Crew, %Dark)
+
+
+## Che cosa aspetta nell'ultimo round: i Rematori in più, e per quanto si resterà al buio.
+static func show_wait(s: RunState, crew: Label, dark: Label) -> void:
+	crew.text = Db.text("mappe.navi.attesa") % Ships.crew(s)
+	dark.text = Db.text("mappe.navi.buio") % Db.number(Ships.dark_s(s))
+	dark.visible = Ships.dark_s(s) > 0.0
 
 
 ## Che cosa c'era in una nave, in due parole.

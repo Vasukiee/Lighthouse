@@ -198,7 +198,21 @@ func test_progress() -> void:
 	for night in range(1, Nights.count() + 1):
 		eq([Campaign.is_expert_open(profile), Campaign.is_open(profile, 201)], [false, false], "dopo %d" % (night - 1))
 		_end(profile, night, &"won")
-	eq([Campaign.is_open(profile, 201), Campaign.is_open(profile, 230), Campaign.is_open(profile, 231)], [true, true, false])
+	# Poi una alla volta, dalla prima.
+	for night in range(1, Nights.count() + 1):
+		eq(_open_experts(profile), range(1, night + 1), "vinte %d" % (night - 1))
+		_end(profile, Expert.number(night), &"lost")
+		eq(_open_experts(profile), range(1, night + 1), "persa la %d" % night)
+		_end(profile, Expert.number(night), &"won")
+	eq([_open_experts(profile), Campaign.is_open(profile, 231)], [range(1, Nights.count() + 1), false])
+
+
+## Chi ne ha vinte saltando, quando erano tutte aperte, le tiene, e ha aperta anche quella dopo.
+func test_wins_out_of_order_stay() -> void:
+	var store := SaveStore.new(temp_dir())
+	var profile := store.profile()
+	for night in range(1, Nights.count() + 1):
+		_end(profile, night, &"won")
 	for i in 5:
 		_end(profile, 209, &"lost")
 	eq([Campaign.may_have_aid(profile, 209), Campaign.may_have_aid(profile, 9), profile.campagna.sconfitte], [false, false, {}])
@@ -208,8 +222,15 @@ func test_progress() -> void:
 	eq(profile.campagna.vinte.normale.size(), Nights.count())
 	_end(profile, 209, &"lost")
 	eq(Campaign.is_won(profile, 209), true)
+	eq(_open_experts(profile), [1, 9, 10])
 	store.save_profile(profile)
 	eq(store.profile().campagna, profile.campagna)
+
+
+## Le notti della campagna che si possono giocare in Esperto.
+func _open_experts(profile: Dictionary) -> Array:
+	return range(1, Nights.count() + 1).filter(func(night: int) -> bool:
+		return Campaign.is_open(profile, Expert.number(night)))
 
 
 ## Chi gioca nelle simulazioni non sceglie mai una luce spenta: le partite finiscono, e senza avvisi.

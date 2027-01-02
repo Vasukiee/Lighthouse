@@ -17,6 +17,7 @@ const MAPS: PackedScene = preload("res://ui/maps.tscn")
 const STORY: PackedScene = preload("res://ui/story.tscn")
 const CREDITS: PackedScene = preload("res://ui/credits.tscn")
 const DIARY: PackedScene = preload("res://ui/diary.tscn")
+const UNLOCKS: PackedScene = preload("res://ui/unlocks.tscn")
 const ORDER: PackedScene = preload("res://ui/order.tscn")
 const CARDS: PackedScene = preload("res://ui/cards.tscn")
 const SHIPS: PackedScene = preload("res://ui/ships.tscn")
@@ -57,6 +58,8 @@ var _guard_left := 0.0
 var _field: Arena
 ## Vero se le impostazioni in uso non sono ancora nel profilo.
 var _settings_unsaved := false
+## Ciò che si è già annunciato da quando l'app è aperta, vedi _tell_unlocks().
+var _told: Array[StringName] = []
 ## La Nemesi delle copie di prova, &"" in quella vera, e se il suo duello comincia subito.
 var _forced := &""
 var _at_once := false
@@ -110,7 +113,15 @@ func _notification(what: int) -> void:
 		_save_settings()
 
 
+## Prima si annuncia ciò che si è aperto, ma non se manca ancora da leggere com'è finita: lo si dirà dopo.
 func show_menu() -> void:
+	if Campaign.unread_fragment(store.profile()) != Nights.total():
+		_tell_unlocks(_show_menu)
+	else:
+		_show_menu()
+
+
+func _show_menu() -> void:
 	# Una notte vinta può aver cambiato il faro.
 	Looks.follow(store.profile())
 	var menu: MenuScreen = MENU.instantiate()
@@ -344,8 +355,27 @@ func _open_campaign() -> void:
 func _show_credits(then: Callable) -> void:
 	var credits: CreditsScreen = CREDITS.instantiate()
 	credits.fewer_flashes = settings.fewer_flashes
-	credits.finished.connect(func() -> void: then.call())
+	credits.finished.connect(_tell_unlocks.bind(then))
 	_show(credits)
+
+
+## Dice cosa si è aperto, se c'è qualcosa di nuovo, poi chiama `then`. Anche senza riuscire a scriverlo, finché l'app è
+## aperta non lo ripete.
+func _tell_unlocks(then: Callable) -> void:
+	var fresh := Campaign.untold(store.profile()).filter(func(id: StringName) -> bool: return id not in _told)
+	if fresh.is_empty():
+		then.call()
+		return
+	var page: UnlocksScreen = UNLOCKS.instantiate()
+	page.unlocks = fresh
+	page.closed.connect(func() -> void:
+		_told.append_array(fresh)
+		var profile := store.profile()
+		profile.campagna.dette.append_array(fresh)
+		store.save_profile(profile)
+		then.call())
+	_show(page)
+	sfx.play(&"carta")
 
 
 ## `first_night` come in CampaignScreen.
@@ -605,7 +635,7 @@ func _go_back() -> void:
 	elif screen is MapsScreen:
 		if not is_new and not screen.go_back():
 			show_menu()
-	elif screen is DiaryScreen:
+	elif screen is DiaryScreen or screen is UnlocksScreen:
 		if not is_new:
 			screen.closed.emit()
 	elif _is_between_fights() and controller.state.is_night():

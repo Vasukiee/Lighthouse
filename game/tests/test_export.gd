@@ -55,9 +55,9 @@ func test_name_and_identity() -> void:
 			preset.get_value("preset.0.options", "package/name")]:
 		eq(name, "Lighthouse")
 	eq(preset.get_value("preset.0.options", "package/unique_name"), "it.faronellanebbia.gioco")
-	eq(preset.get_value("preset.0.options", "version/code"), 18)
-	eq(preset.get_value("preset.0.options", "version/name"), "0.10.1")
-	eq(Updates.current(), "0.10.1", "in project.godot, che si legge anche sul telefono")
+	eq(preset.get_value("preset.0.options", "version/code"), 19)
+	eq(preset.get_value("preset.0.options", "version/name"), "0.10.2")
+	eq(Updates.current(), "0.10.2", "in project.godot, che si legge anche sul telefono")
 
 
 ## Internet serve a sapere se c'è una versione nuova, la vibrazione ai colpi. Nient'altro.

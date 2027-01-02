@@ -382,7 +382,12 @@ static func nemesis_ids() -> Array[StringName]:
 	return result
 
 
-## La Nemesi di un eroe.
+## Quelle della Veglia: solo le Nemesi dei primi eroi. Chi arriva dopo non la richiude a chi l'ha già aperta.
+static func vigil_ids() -> Array[StringName]:
+	return nemesis_ids().filter(func(id: StringName) -> bool: return not is_late(nemesis(id).eroe))
+
+
+## La Nemesi di un eroe, &"" se non ce l'ha ancora.
 static func nemesis_of(hero: StringName) -> StringName:
 	for id in nemesis_ids():
 		if nemesis(id).eroe == hero:
@@ -779,9 +784,9 @@ static func _check_nemeses(problems: PackedStringArray) -> void:
 			if "nemesi.%s.%s" % [id, field] not in _data[&"testi"]:
 				problems.append("testi: manca nemesi.%s.%s" % [id, field])
 	for hero in ids(&"personaggi"):
-		var wanted := 0 if is_late(hero) else 1
-		if nemesis_ids().filter(func(id: StringName) -> bool: return nemesis(id).get("eroe") == hero).size() != wanted:
-			problems.append("nemesi: %s %s" % [hero, "deve averne una" if wanted == 1 else "non deve averne"])
+		var count := nemesis_ids().filter(func(id: StringName) -> bool: return nemesis(id).get("eroe") == hero).size()
+		if count > 1 or (count == 0 and not is_late(hero)):
+			problems.append("nemesi: %s %s" % [hero, "deve averne una" if count == 0 else "ne ha più di una"])
 
 
 static func _check_nights(problems: PackedStringArray) -> void:
@@ -902,7 +907,7 @@ static func _check_maps(problems: PackedStringArray) -> void:
 
 
 static func _are_ships(value: Variant) -> bool:
-	if not value is Dictionary or value.size() != SHIP_AMOUNTS.size() + SHIP_LEVELS.size() + 1:
+	if not value is Dictionary or value.size() != SHIP_AMOUNTS.size() + SHIP_LEVELS.size() + 2:
 		return false
 	var are_positive := func(list: Variant, size: int) -> bool:
 		return list is Array and list.size() == size and list.all(func(each: Variant) -> bool:
@@ -911,7 +916,15 @@ static func _are_ships(value: Variant) -> bool:
 			and SHIP_LEVELS.all(func(field: String) -> bool: return are_positive.call(value.get(field), Ships.LEVELS)) \
 			and are_positive.call(value.get("fortuna"), 2) and value.fortuna[0] <= value.fortuna[1] \
 			and value.rematori.all(func(each: Variant) -> bool: return each is int) \
-			and value.agguato.all(func(share: float) -> bool: return share < 1.0)
+			and value.agguato.all(func(share: float) -> bool: return share < 1.0) and _is_dark(value.get("buio"))
+
+
+## Il buio comincia a un oblò del Relitto, e anche con una nave per round finisce prima che lui torni.
+static func _is_dark(value: Variant) -> bool:
+	if not value is Dictionary or value.size() != 2 or not value.get("oblo") is int or not _is_level(value.get("secondi")):
+		return false
+	var away: Dictionary = boss(Wreck.SHIP).affonda
+	return value.oblo > 0 and value.secondi > 0.0 and value.oblo * away.oblo_s + 9 * value.secondi < away.oblo * away.oblo_s
 
 
 static func _is_level(value: Variant) -> bool:

@@ -20,6 +20,9 @@ signal hushed
 
 const FREES_LARVAE: Array[StringName] = [&"grappolo", &"banco"]
 ## Quanto sono alti i due disegni in cima alla scheda.
+## Quante Nemesi stanno su una riga sola, e quanto sono alte le due righe quando sono di più.
+const NEMESES_IN_A_ROW := 4
+const NEMESES_TWO_ROWS_PX := 158.0
 const PICTURES_PX := 140.0
 const TILE: PackedScene = preload("res://ui/bestiary_tile.tscn")
 
@@ -103,7 +106,7 @@ func _add_vigil() -> void:
 	%VigilWarning.text = _warning() if %VigilWarning.visible else ""
 	%VigilStart.text = Db.text("veglia.comincia")
 	%VigilStart.pressed.connect(func() -> void: vigil_requested.emit(_order))
-	for id in Db.nemesis_ids():
+	for id in Db.vigil_ids():
 		var button := Button.new()
 		button.custom_minimum_size.y = 52.0
 		button.pressed.connect(_pick.bind(id))
@@ -194,6 +197,12 @@ func _add_nemeses() -> void:
 	%NemesesTitle.visible = not nemeses.is_empty()
 	%Nemeses.visible = not nemeses.is_empty()
 	%NemesesTitle.text = Db.text("bestiario.nemesi") if not nemeses.is_empty() else ""
+	# In cinque su una riga i nomi non ci stanno: si va a capo, tre per riga come le altre creature.
+	if nemeses.size() > NEMESES_IN_A_ROW:
+		%Nemeses.columns = 3
+		%Nemeses.custom_minimum_size.y = NEMESES_TWO_ROWS_PX
+	else:
+		%Nemeses.columns = maxi(1, nemeses.size())
 	for id in Db.nemesis_ids():
 		if id not in nemeses:
 			continue

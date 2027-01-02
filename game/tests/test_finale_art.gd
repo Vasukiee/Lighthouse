@@ -6,7 +6,7 @@ const MakeFinale := preload("res://tools/make_finale.gd")
 const LooksArt := preload("res://tools/finale_looks_art.gd")
 const HEROES: Array[StringName] = [&"becchino", &"veggente", &"guardiano", &"cerusico", &"pescatore"]
 ## Chi non ha una Nemesi, e quindi nemmeno un aspetto nuovo.
-const PLAIN_ONLY: Array[StringName] = [&"pescatore"]
+const PLAIN_ONLY: Array[StringName] = []
 
 
 func test_pictures_match_the_drawings() -> void:

@@ -69,6 +69,9 @@ var bears := {&"becchino": 22.0, &"veggente": 28.0, &"guardiano": 42.0, &"cerusi
 var bears_any := 26.0
 ## Quanto pesa in olio l'ultimo Rematore che regge, e quanto un agguato che raddoppia l'ondata.
 var rower_price := 30.0
+## Quanto pesa in più ogni nave svuotata, in olio, per il buio che aggiunge alla fine: cresce con quelle già svuotate.
+var dark_price := {&"becchino": 10.0, &"veggente": 7.0, &"guardiano": 1.0, &"cerusico": 4.0, &"pescatore": 5.0}
+var dark_price_any := 5.0
 var ambush_price := 100.0
 
 
@@ -286,6 +289,8 @@ func _ship_worth(s: RunState, moons: int) -> float:
 	for i in _rowers_of(s, moons):
 		var share := (crew + i + 1) / most
 		price += rower_price * share * share * share
+	var per_dark: float = dark_price_any if ship_habit == "plain" else dark_price[s.char_order[-1]]
+	price += per_dark * (Ships.dark_s(s) / rules.buio.secondi + 1.0)
 	var danger: float = rules.piu_nemici[moons - 1] * ambush_price \
 			* (4.0 if health < 0.35 else 2.0 if health < 0.6 else 1.0 if health < 0.85 else 0.6) \
 			* (1.5 if RoundGen.is_boss_round(s.round) else 1.0) * (0.5 + 0.1 * s.round)

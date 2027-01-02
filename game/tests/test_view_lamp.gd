@@ -3,7 +3,7 @@ extends RematchCase
 
 const EYES := {
 	&"palombaro": "ffe14a", &"soffio": "c4f1ff", &"banco": "ff7a2e", &"relitto": "b9db3c",
-	&"risepolto": "a9ab5a", &"riflessa": "e58ac0", &"lungo": "5b7cff", &"scucito": "c6f04a",
+	&"risepolto": "a9ab5a", &"riflessa": "e58ac0", &"lungo": "5b7cff", &"scucito": "c6f04a", &"sfuggita": "3fd0c8",
 }
 
 

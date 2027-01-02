@@ -22,8 +22,19 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Small"
 
-[node name="Crew" type="Label" parent="."]
+[node name="Wait" type="VBoxContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Crew" type="Label" parent="Wait"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Small"
+
+[node name="Dark" type="Label" parent="Wait"]
+unique_name_in_owner = true
+layout_mode = 2
 theme_type_variation = &"Small"

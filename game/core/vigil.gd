@@ -26,9 +26,9 @@ static func can_face(id: StringName, profile: Dictionary) -> bool:
 	return id in profile.nemesi.beaten
 
 
-## Vero quando sono state battute tutte: prima niente deve dire che la Veglia c'è.
+## Vero quando sono state battute tutte le sue, vedi Db.vigil_ids(): prima niente deve dire che la Veglia c'è.
 static func is_open(profile: Dictionary) -> bool:
-	return Db.nemesis_ids().all(can_face.bind(profile))
+	return Db.vigil_ids().all(can_face.bind(profile))
 
 
 ## Vero se la luce della Veglia è stata vinta ed è accesa.
@@ -37,7 +37,7 @@ static func has_light(profile: Dictionary) -> bool:
 
 
 static func is_order(order: Array[StringName]) -> bool:
-	return order.size() == Db.nemesis_ids().size() and Db.nemesis_ids().all(func(id: StringName) -> bool: return id in order)
+	return order.size() == Db.vigil_ids().size() and Db.vigil_ids().all(func(id: StringName) -> bool: return id in order)
 
 
 ## La partita del duello dopo, con ciò che resta della salute e una parte ridata. `s` è quella del duello appena vinto.

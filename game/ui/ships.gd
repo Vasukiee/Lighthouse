@@ -110,7 +110,7 @@ func _refresh() -> void:
 		picture.get_node("Frame").theme_type_variation = &"Chosen" if i == maxi(marked, opened) else &"Unchosen"
 	%Open.disabled = opened < 0 and marked < 0
 	if opened < 0:
-		%Crew.text = Db.text("mappe.navi.attesa") % Ships.crew(controller.state)
+		ShipRow.show_wait(controller.state, %Crew, %Dark)
 		return
 	var ship := pictures[opened].ship
 	var told := pictures[opened].get_node("Told")
@@ -133,4 +133,4 @@ func _show_told() -> void:
 	pictures[1 - opened].get_node("Moons").modulate.a = lerpf(1.0, FADED, smoothstep(0.5, 2.0, pictures[1 - opened].since))
 	if seen > 0.0:
 		%Hud.show_totals(controller.state)
-		%Crew.text = Db.text("mappe.navi.attesa") % Ships.crew(controller.state)
+		ShipRow.show_wait(controller.state, %Crew, %Dark)
